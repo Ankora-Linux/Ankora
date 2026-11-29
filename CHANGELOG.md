@@ -15,6 +15,12 @@
 ### 20 Yerleşik Uygulama Kontrast ve Kalite Denetimi
 - Dosyalar, Yazılım Merkezi (detay katmanı dahil), USB & ISO Yazıcı (`win-flasher`), Paket Yükleyici (`win-pkg-installer`), Sistem Raporu (`win-report`), Güncelleyici (`win-updater`), Ekran Görüntüsü (`win-screenshot`), Spotlight, Bildirim Merkezi ve Ayarlar alt panellerindeki tüm açık tema kontrast, `z-index` ve büyütülmüş pencere kenarlık sorunları giderildi.
 
+### Son Kullanıcı Ekosistem ve Uyumluluk Özellikleri
+- **İlk Açılış Hoş Geldin Sihirbazı (OOBE):** `win-welcome` penceresine 4 adımlı kurulum akışı eklendi (Yüz/Tema seçimi, Wi-Fi tarama ve bağlantı, Windows'tan geçenler için tek tıkla başlangıç paketi kurulumu, Ekosistem özeti).
+- **Telefon Bağlantısı (KDE Connect):** `win-phone-connect` penceresiyle bildirim eşitleme, ortak pano, metin/dosya gönderme, telefonu çaldırma ve sunum kumandası desteği eklendi.
+- **İsteğe Bağlı Android Uygulama Desteği (Waydroid + Weston + SysVinit):** `win-android-support` penceresi, `ankora-android-setup` yardımcısı, F-Droid / Aurora Store kurulumu ve Dosya Yöneticisi üzerinden `.apk` çift tık kurucu eklendi.
+- **Oyun & Windows Uyumluluk Merkezi:** `win-gaming-hub` ile Steam (Proton), Heroic, Lutris, Bottles, Wine, Winetricks, GameMode, Vulkan araçları ve temel Windows yazı tipleri tek ekranda profil tabanlı kuruluma bağlandı.
+
 
 ## 4.7.0 "Bora" (2026-11-16)
 

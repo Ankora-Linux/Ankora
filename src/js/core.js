@@ -87,6 +87,9 @@
       download_and_apply_de_update: 30 * 60 * 1000,
       apt_update_clean: 10 * 60 * 1000,
       system_update_apt: 15 * 60 * 1000,
+      android_support_action: 20 * 60 * 1000,
+      phone_connect_setup: 10 * 60 * 1000,
+      install_apk_package: 5 * 60 * 1000,
       execute_desktop_program: 60 * 1000
     },
 
@@ -503,21 +506,78 @@
 
         case 'inspect_package_file': {
           const fn = (args.filePath || '').split('/').pop() || 'paket.deb';
-          const isDeb = fn.toLowerCase().endsWith('.deb');
+          const lowerFn = fn.toLowerCase();
+          const isDeb = lowerFn.endsWith('.deb');
+          const isApk = lowerFn.endsWith('.apk');
           return {
             file_name: fn,
             file_path: args.filePath || '',
-            pkg_type: isDeb ? 'deb' : 'appimage',
-            name: fn.replace(/\.(deb|AppImage|appimage)$/i, ''),
-            version: '1.0.0',
-            arch: 'amd64',
+            pkg_type: isApk ? 'apk' : (isDeb ? 'deb' : 'appimage'),
+            name: fn.replace(/\.(deb|AppImage|appimage|apk)$/i, ''),
+            version: isApk ? 'Android APK' : '1.0.0',
+            arch: isApk ? 'Waydroid' : 'amd64',
             size_human: '14.2 MB',
-            description: isDeb ? 'Debian sistemi ikili kurulum paketi.' : 'Taşınabilir Linux uygulaması (AppImage).'
+            depends: isApk ? 'Ankora Android Desteği (Waydroid)' : '',
+            description: isApk
+              ? 'Android uygulama paketi (.apk). Waydroid + Weston köprüsü ile kurulur.'
+              : (isDeb ? 'Debian sistemi ikili kurulum paketi.' : 'Taşınabilir Linux uygulaması (AppImage).')
           };
         }
 
         case 'install_local_deb_package':
           return `${args.filePath || 'Paket'} başarıyla kuruldu.`;
+
+        case 'install_apk_package':
+          return `${args.filePath || 'APK'} önizleme modunda doğrulandı.`;
+
+        case 'android_support_status':
+          return {
+            waydroid_installed: false,
+            weston_installed: false,
+            binderfs_ready: false,
+            container_running: false,
+            initialized: false,
+            fdroid_installed: false,
+            aurora_installed: false,
+            demo: true
+          };
+
+        case 'android_support_action':
+          return `Android işlemi (${args.action || 'status'}) önizleme modunda tamamlandı.`;
+
+        case 'phone_connect_status':
+          return {
+            installed: false,
+            daemon_running: false,
+            devices: [],
+            demo: true
+          };
+
+        case 'phone_connect_setup':
+          return 'KDE Connect önizleme modunda hazır.';
+
+        case 'phone_connect_action':
+          return `Telefon işlemi (${args.action || 'refresh'}) önizleme modunda tamamlandı.`;
+
+        case 'gaming_hub_status':
+          return {
+            vulkan_ready: false,
+            demo: true,
+            items: {
+              steam: false,
+              heroic: false,
+              lutris: false,
+              bottles: false,
+              wine: false,
+              winetricks: false,
+              gamemode: false,
+              win_fonts: false,
+              vulkan_tools: false
+            }
+          };
+
+        case 'scan_wifi_networks':
+          return [];
 
         case 'launch_interactive_terminal':
           return 'Sistem terminali (simüle) başlatıldı.';

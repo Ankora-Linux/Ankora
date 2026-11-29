@@ -14060,3 +14060,422 @@ body.is-light-theme #calendar-flyout {
   border-color: rgba(15, 23, 42, 0.12);
   color: #0f172a;
 }
+
+
+/* ==========================================================================
+   EKOSİSTEM ÖZELLİKLERİ (OOBE SİHİRBAZI, TELEFON BAĞLANTISI, ANDROİD, OYUN)
+   ========================================================================== */
+.oobe-stepper {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.oobe-step-tab {
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.22));
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.oobe-step-tab:hover {
+  color: var(--text-primary);
+  background: rgba(128, 128, 128, 0.08);
+}
+.oobe-step-tab.active {
+  color: var(--accent, #3b7230);
+  border-color: var(--accent, #3b7230);
+  background: var(--accent-soft, rgba(59, 114, 48, 0.14));
+}
+.oobe-step-tab:focus-visible,
+.oobe-theme-pill:focus-visible,
+.eco-profile-btn:focus-visible,
+.eco-input:focus-visible,
+.btn-pkg-sm:focus-visible {
+  outline: 2px solid var(--accent, #3b7230);
+  outline-offset: 2px;
+}
+.oobe-step-panel[hidden] {
+  display: none !important;
+}
+.oobe-step-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.oobe-theme-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.oobe-theme-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.24));
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.oobe-theme-pill.active {
+  background: var(--accent, #3b7230);
+  border-color: var(--accent, #3b7230);
+  color: #ffffff;
+}
+.oobe-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.oobe-status-line {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.oobe-wifi-list,
+.oobe-starter-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.oobe-wifi-row,
+.oobe-starter-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.2));
+  background: rgba(128, 128, 128, 0.05);
+}
+.oobe-wifi-info,
+.oobe-starter-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.oobe-wifi-ssid,
+.oobe-starter-text .feature-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.oobe-wifi-meta,
+.oobe-starter-text .feature-desc {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.oobe-starter-badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(128, 128, 128, 0.14);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.oobe-starter-badge.is-done {
+  background: rgba(16, 185, 129, 0.16);
+  color: #10b981;
+}
+.oobe-starter-badge.is-busy {
+  background: rgba(59, 130, 246, 0.16);
+  color: #3b82f6;
+}
+.oobe-starter-badge.is-err {
+  background: rgba(239, 68, 68, 0.16);
+  color: #ef4444;
+}
+.oobe-wifi-connect-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-medium, rgba(128, 128, 128, 0.28));
+}
+.oobe-wifi-pass-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.oobe-wifi-pass-input {
+  flex: 1;
+  min-width: 140px;
+}
+.oobe-empty-note {
+  padding: 14px;
+  border-radius: 8px;
+  border: 1px dashed var(--border-subtle, rgba(128, 128, 128, 0.28));
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.oobe-bundle-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+.oobe-nav-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.oobe-nav-btns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.eco-window-view {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  overflow-y: auto;
+}
+.eco-header-bar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.eco-title {
+  margin: 0 0 4px 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.eco-subtitle {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+.eco-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.eco-state-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: rgba(128, 128, 128, 0.14);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.eco-state-chip.is-ready {
+  background: rgba(16, 185, 129, 0.16);
+  color: #10b981;
+}
+.eco-setup-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border-medium, rgba(128, 128, 128, 0.25));
+  background: var(--accent-soft, rgba(59, 114, 48, 0.10));
+}
+.eco-setup-banner[hidden] {
+  display: none !important;
+}
+.eco-setup-banner p {
+  margin: 4px 0 0 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.eco-feature-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.eco-feature-pills span {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.22));
+  color: var(--text-secondary);
+}
+.eco-list-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+  min-height: 120px;
+  overflow-y: auto;
+}
+.eco-empty-card,
+.eco-device-card,
+.eco-action-card,
+.eco-gaming-card {
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.22));
+  background: rgba(128, 128, 128, 0.05);
+}
+.eco-empty-card {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+.eco-device-head,
+.eco-gaming-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.eco-device-titles,
+.eco-gaming-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.eco-device-name,
+.eco-gaming-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.eco-device-sub,
+.eco-gaming-cat {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.eco-device-actions,
+.eco-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.eco-share-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
+  gap: 6px;
+  margin-top: 10px;
+}
+.eco-input {
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.28));
+  background: var(--bg-panel, rgba(255, 255, 255, 0.06));
+  color: var(--text-primary);
+  font-size: 12px;
+}
+.eco-status-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+.eco-stat-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.22));
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.eco-action-grid,
+.eco-gaming-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.eco-action-card h3 {
+  margin: 0 0 6px 0;
+  font-size: 13px;
+  color: var(--text-primary);
+}
+.eco-action-card p,
+.eco-gaming-desc {
+  margin: 0 0 10px 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+.eco-profile-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.eco-profile-btn {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 12px;
+  text-align: left;
+  border-radius: 10px;
+  border: 1px solid var(--border-medium, rgba(128, 128, 128, 0.28));
+  background: rgba(128, 128, 128, 0.06);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.eco-profile-btn strong {
+  font-size: 12.5px;
+}
+.eco-profile-btn span {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.eco-profile-btn:hover {
+  border-color: var(--accent, #3b7230);
+  background: var(--accent-soft, rgba(59, 114, 48, 0.12));
+}
+.eco-gaming-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.eco-ready-note {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #10b981;
+}
+.eco-footer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.eco-log-line {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.2));
+  flex: 1;
+}
+body.theme-light .eco-input,
+body.is-light-theme .eco-input {
+  background: #ffffff;
+  color: #0f172a;
+}
+body.theme-light .oobe-theme-pill,
+body.is-light-theme .oobe-theme-pill {
+  color: #1e293b;
+}

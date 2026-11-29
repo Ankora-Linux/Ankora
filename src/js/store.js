@@ -50,6 +50,8 @@
       { id: 'fastfetch', name: 'Fastfetch Sistem Bilgi Kartı', deb: 'fastfetch', desc: 'Terminal açılışında dağıtım logosu ve donanım özetini gösteren modern hızlı araç', cat: 'sys', size: '2 MB', installed: false },
       { id: 'antigravity', name: 'Antigravity Yapay Zekâ IDE', deb: 'antigravity', vendor: 'antigravity', desc: 'Google’ın ajan öncesi dönem için tasarladığı ajan destekli kod editörü', cat: 'dev', size: '420 MB', installed: false },
       { id: 'opencode-desktop', name: 'OpenCode Masaüstü (AI Kod Ajanı)', deb: '', extUrl: 'https://opencode.ai', desc: 'Terminal, masaüstü ve IDE eklentisi olarak çalışan açık kaynak yapay zekâ kod ajanı', cat: 'dev', size: 'Site', installed: false },
+      { id: 'ankora-android', name: 'Ankora Android Desteği (Waydroid)', action: 'android-support', desc: 'İsteğe bağlı Waydroid + Weston + SysVinit katmanı, Aurora Store, F-Droid ve .apk çift tık kurulum desteği', cat: 'util', size: 'İsteğe bağlı', featured: true, installed: false },
+      { id: 'kdeconnect', name: 'KDE Connect (Telefon Bağlantısı)', deb: 'kdeconnect', desc: 'Android ve iOS telefonlarla bildirim, ortak pano, kablosuz dosya gönderme ve sunum kumandası', cat: 'net', size: '18 MB', featured: true, installed: false },
 
       // 1b. OKUL & EĞİTİM (sınıfta doğrudan işe yarar)
       { id: 'fatih-kalem', name: 'Fatih Kalem 2 (Akıllı Tahta)', deb: 'fatih-kalem', desc: 'Etkileşimli tahtalar için ekran kalemi; ekrandaki her şeyin üzerine çizim, ders notu ve vurgu yapma aracı', cat: 'office', school: true, size: '2 MB', featured: true, installed: false },
@@ -951,9 +953,9 @@
       const card = document.createElement('article');
       card.className = big ? 'store-card store-card-featured' : 'store-card';
       const isFlatpak = Boolean(pkg.flatpak);
-      const pkgSub = pkg.flatpak || pkg.deb || (pkg.action === 'meb-cert' ? 'mebcert' : '');
-      const sourceLabel = isFlatpak ? 'Flathub' : (pkg.action === 'meb-cert' ? 'Sistem' : (pkg.vendor ? 'Resmî' : 'APT'));
-      const sourceClass = isFlatpak ? 'badge-flatpak' : (pkg.action === 'meb-cert' ? 'badge-cert' : 'badge-apt');
+      const pkgSub = pkg.flatpak || pkg.deb || (pkg.action === 'meb-cert' ? 'mebcert' : (pkg.action || ''));
+      const sourceLabel = isFlatpak ? 'Flathub' : (pkg.action ? 'Sistem' : (pkg.vendor ? 'Resmî' : 'APT'));
+      const sourceClass = isFlatpak ? 'badge-flatpak' : (pkg.action ? 'badge-cert' : 'badge-apt');
 
       card.innerHTML = `
         <div class="store-card-body">
@@ -976,6 +978,8 @@
           <div class="store-card-actions">
             ${pkg.extUrl ? `
               <button class="btn-pkg btn-pkg-site" id="btn-site-${pkg.id}">Resmî Site</button>
+            ` : pkg.action === 'android-support' ? `
+              <button class="btn-pkg" id="btn-pkg-${pkg.id}">Yönet / Kur</button>
             ` : pkg.installed ? `
               ${pkg.action === 'meb-cert' ? '' : `<button class="btn-pkg btn-pkg-open" id="btn-open-${pkg.id}">Aç</button>`}
               <button class="btn-pkg installed" id="btn-pkg-${pkg.id}">Kaldır</button>
@@ -1057,17 +1061,19 @@
       if (nameEl) nameEl.textContent = pkg.name;
       if (leadEl) leadEl.textContent = pkg.desc;
       if (descEl) descEl.textContent = `${pkg.desc}. Kaynak: ${sourceLabel}. Paket boyutu: ${pkg.size || 'Standart'}.`;
-      if (sourceEl) sourceEl.textContent = isFlatpak ? 'FLATHUB' : (pkg.action === 'meb-cert' ? 'SİSTEM' : 'APT DEPOSU');
+      if (sourceEl) sourceEl.textContent = isFlatpak ? 'FLATHUB' : (pkg.action ? 'SİSTEM' : 'APT DEPOSU');
       if (catEl) catEl.textContent = (pkg.cat || 'UYGULAMA').toUpperCase();
       if (sizeEl) sizeEl.textContent = pkg.size || 'Hafif';
       if (pkgSpec) pkgSpec.textContent = pkgSub || pkg.id;
       if (sourceSpec) sourceSpec.textContent = sourceLabel;
-      if (sandboxSpec) sandboxSpec.textContent = isFlatpak ? 'Bubblewrap Sandbox (İzole)' : (pkg.action === 'meb-cert' ? 'Sistem Güven Deposu' : 'Yerel Sistem / APT');
+      if (sandboxSpec) sandboxSpec.textContent = isFlatpak ? 'Bubblewrap Sandbox (İzole)' : (pkg.action === 'android-support' ? 'Waydroid + Weston (SysVinit)' : (pkg.action === 'meb-cert' ? 'Sistem Güven Deposu' : 'Yerel Sistem / APT'));
 
       if (actionWrap) {
         actionWrap.innerHTML = `
           ${pkg.extUrl ? `
             <button class="btn-pkg btn-pkg-site" id="dtl-site-${pkg.id}">Resmî Web Sitesi</button>
+          ` : pkg.action === 'android-support' ? `
+            <button class="btn-pkg" id="dtl-btn-${pkg.id}">Yönet / Kur</button>
           ` : pkg.installed ? `
             ${pkg.action === 'meb-cert' ? '' : `<button class="btn-pkg btn-pkg-open" id="dtl-open-${pkg.id}">Uygulamayı Aç</button>`}
             <button class="btn-pkg installed" id="dtl-btn-${pkg.id}">Kaldır</button>
@@ -1116,6 +1122,10 @@
         if (pkg.action === 'meb-cert') {
           await TauriBridge.invoke('install_meb_certificate', {});
           Terminal.log(`[BAŞARILI] ${pkg.name} yenilendi.`, 'success');
+          return;
+        }
+        if (pkg.action === 'android-support') {
+          if (typeof WindowManager !== 'undefined') WindowManager.open('win-android-support');
           return;
         }
         if (pkg.flatpak) {
@@ -1228,9 +1238,16 @@
         ReportManager.showToast(`${pkg.name} işlemi zaten devam ediyor.`, 'info');
         return;
       }
-      const usesApt = !pkg.flatpak && pkg.action !== 'meb-cert';
+      const usesApt = !pkg.flatpak && !pkg.action;
       if (usesApt && this._aptBusy) {
         ReportManager.showToast('Başka bir APT paket işlemi sürüyor; bitmesini bekleyin.', 'info');
+        return;
+      }
+
+      if (pkg.action === 'android-support') {
+        if (typeof WindowManager !== 'undefined') {
+          WindowManager.open('win-android-support');
+        }
         return;
       }
 

@@ -1772,9 +1772,49 @@ async fn inspect_package_file(file_path: String) -> Result<PackageMeta, String> 
             description: "Taşınabilir, bağımsız ve sandbox uyumlu Linux uygulama paketi (AppImage).".to_string(),
             depends: String::new(),
         });
+    } else if lower.ends_with(".apk") {
+        let mut name = file_name.replace(".apk", "").replace(".APK", "");
+        let mut version = "Android APK".to_string();
+        #[cfg(target_os = "linux")]
+        {
+            if let Ok(out) = Command::new("aapt").args(["dump", "badging", &clean]).output() {
+                if out.status.success() {
+                    let info = String::from_utf8_lossy(&out.stdout);
+                    for line in info.lines() {
+                        if let Some(rest) = line.strip_prefix("application-label:") {
+                            let lbl = rest.trim().trim_matches('\'');
+                            if !lbl.is_empty() {
+                                name = lbl.to_string();
+                            }
+                        } else if line.starts_with("package:") {
+                            if let Some(v) = line
+                                .split("versionName='")
+                                .nth(1)
+                                .and_then(|s| s.split('\'').next())
+                            {
+                                if !v.is_empty() {
+                                    version = v.to_string();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return Ok(PackageMeta {
+            file_name,
+            file_path: clean,
+            pkg_type: "apk".to_string(),
+            name,
+            version,
+            arch: "Waydroid".to_string(),
+            size_human,
+            description: "Android uygulama paketi (.apk). Ankora Android Desteği (Waydroid + Weston) üzerinden kurulur ve başlatılır.".to_string(),
+            depends: "Ankora Android Desteği (Waydroid)".to_string(),
+        });
     }
 
-    Err("Desteklenmeyen paket formatı (Yalnızca .deb ve .AppImage kabul edilir).".to_string())
+    Err("Desteklenmeyen paket formatı (Yalnızca .deb, .AppImage ve .apk kabul edilir).".to_string())
 }
 
 #[tauri::command]
@@ -12192,6 +12232,482 @@ fn configure_render_environment() {
     }
 }
 
+// ============================================================================
+// EKOSİSTEM VE UYUMLULUK YARDIMCILARI (APK/WAYDROID, KDE CONNECT, OYUN MERKEZİ)
+// ============================================================================
+
+fn is_allowed_android_action(action: &str) -> bool {
+    matches!(
+        action.trim(),
+        "install" | "install-stores" | "start-session" | "stop-session" | "remove"
+    )
+}
+
+fn is_valid_kdeconnect_id(id: &str) -> bool {
+    let t = id.trim();
+    (4..=128).contains(&t.len())
+        && t.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b':'))
+}
+
+#[cfg(target_os = "linux")]
+fn which_exists(bin: &str) -> bool {
+    Command::new("which")
+        .arg(bin)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
+}
+
+#[tauri::command]
+async fn install_apk_package(file_path: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let clean = file_path.trim().to_string();
+        if clean.is_empty()
+            || clean
+                .chars()
+                .any(|c| matches!(c, '\n' | '\r' | '"' | '\''))
+        {
+            return Err("Geçersiz APK dosya yolu.".to_string());
+        }
+        let p = Path::new(&clean);
+        if !p.exists() || !p.is_file() {
+            return Err("Kurulacak .apk dosyası bulunamadı.".to_string());
+        }
+        if !clean.to_lowercase().ends_with(".apk") {
+            return Err("Yalnızca .apk uzantılı Android paketleri kurulabilir.".to_string());
+        }
+
+        #[cfg(target_os = "linux")]
+        {
+            if !which_exists("waydroid") {
+                return Err(
+                    "Ankora Android Desteği (Waydroid) kurulu değil. Android Desteği penceresinden tek tıkla kurabilirsiniz."
+                        .to_string(),
+                );
+            }
+            let out = Command::new("waydroid")
+                .args(["app", "install", clean.as_str()])
+                .output()
+                .map_err(|e| format!("Waydroid çalıştırılamadı: {}", e))?;
+            if out.status.success() {
+                Ok(format!("{} Android uygulaması başarıyla kuruldu.", clean))
+            } else {
+                let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                let detail = if err.is_empty() { stdout } else { err };
+                Err(format!(
+                    "APK kurulumu başarısız (Waydroid oturumunun açık olduğundan emin olun):\n{}",
+                    detail
+                ))
+            }
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            Ok(format!("{} (APK) önizleme modunda doğrulandı.", clean))
+        }
+    })
+    .await
+    .map_err(|e| format!("APK kurulum işlemi hatası: {}", e))?
+}
+
+#[tauri::command]
+async fn android_support_status() -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "linux")]
+        {
+            let helper = Path::new("/usr/local/bin/ankora-android-setup");
+            if helper.exists() {
+                if let Ok(out) = Command::new(helper).arg("status").output() {
+                    if out.status.success() {
+                        if let Ok(val) = serde_json::from_slice::<serde_json::Value>(&out.stdout) {
+                            return Ok(val);
+                        }
+                    }
+                }
+            }
+            let waydroid_installed = which_exists("waydroid");
+            let weston_installed = which_exists("weston");
+            let binderfs_ready =
+                Path::new("/dev/binderfs").exists() || Path::new("/dev/binder").exists();
+            let container_running = Command::new("pgrep")
+                .args(["-f", "waydroid.*container"])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false);
+            let initialized = Path::new("/var/lib/waydroid/waydroid.cfg").exists();
+            Ok(serde_json::json!({
+                "waydroid_installed": waydroid_installed,
+                "weston_installed": weston_installed,
+                "binderfs_ready": binderfs_ready,
+                "container_running": container_running,
+                "initialized": initialized,
+                "fdroid_installed": false,
+                "aurora_installed": false,
+                "demo": false
+            }))
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            Ok(serde_json::json!({
+                "waydroid_installed": false,
+                "weston_installed": false,
+                "binderfs_ready": false,
+                "container_running": false,
+                "initialized": false,
+                "fdroid_installed": false,
+                "aurora_installed": false,
+                "demo": true
+            }))
+        }
+    })
+    .await
+    .map_err(|e| format!("Android durum sorgusu hatası: {}", e))?
+}
+
+#[tauri::command]
+async fn android_support_action(action: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let act = action.trim().to_string();
+        if !is_allowed_android_action(&act) {
+            return Err("Geçersiz Android destek eylemi.".to_string());
+        }
+        #[cfg(target_os = "linux")]
+        {
+            let helper = "/usr/local/bin/ankora-android-setup";
+            if !Path::new(helper).exists() {
+                return Err("ankora-android-setup yardımcısı sistemde bulunamadı.".to_string());
+            }
+            let needs_root = matches!(act.as_str(), "install" | "remove");
+            let out = if needs_root {
+                root_command(helper, &[act.as_str()])
+            } else {
+                Command::new(helper).arg(act.as_str()).output()
+            }
+            .map_err(|e| format!("Android yardımcısı çalıştırılamadı: {}", e))?;
+
+            let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            if out.status.success() {
+                Ok(if stdout.is_empty() {
+                    format!("Android işlemi ({}) tamamlandı.", act)
+                } else {
+                    stdout
+                })
+            } else {
+                let detail = if stderr.is_empty() { stdout } else { stderr };
+                Err(format!("Android işlemi başarısız:\n{}", detail))
+            }
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            Ok(format!("Android işlemi ({}) önizleme modunda tetiklendi.", act))
+        }
+    })
+    .await
+    .map_err(|e| format!("Android eylem yürütme hatası: {}", e))?
+}
+
+#[tauri::command]
+async fn phone_connect_status() -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "linux")]
+        {
+            let installed =
+                which_exists("kdeconnect-cli") || is_deb_package_installed("kdeconnect");
+            if !installed {
+                return Ok(serde_json::json!({
+                    "installed": false,
+                    "daemon_running": false,
+                    "devices": [],
+                    "demo": false
+                }));
+            }
+            let mut daemon_running = Command::new("pgrep")
+                .args(["-x", "kdeconnectd"])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false);
+            if !daemon_running {
+                for cand in [
+                    "kdeconnectd",
+                    "/usr/lib/x86_64-linux-gnu/libexec/kdeconnectd",
+                    "/usr/libexec/kdeconnectd",
+                ] {
+                    if Command::new(cand)
+                        .stdout(Stdio::null())
+                        .stderr(Stdio::null())
+                        .spawn()
+                        .is_ok()
+                    {
+                        daemon_running = true;
+                        break;
+                    }
+                }
+            }
+            let mut paired_ids = std::collections::HashSet::new();
+            let mut devices: Vec<serde_json::Value> = Vec::new();
+            let mut seen_ids = std::collections::HashSet::new();
+
+            if let Ok(out) = Command::new("kdeconnect-cli")
+                .args(["-l", "--id-name-only"])
+                .output()
+            {
+                if out.status.success() {
+                    for line in String::from_utf8_lossy(&out.stdout).lines() {
+                        if let Some((id, _name)) = line.trim().split_once(char::is_whitespace) {
+                            if is_valid_kdeconnect_id(id) {
+                                paired_ids.insert(id.trim().to_string());
+                            }
+                        }
+                    }
+                }
+            }
+            if let Ok(out) = Command::new("kdeconnect-cli")
+                .args(["-a", "--id-name-only"])
+                .output()
+            {
+                if out.status.success() {
+                    for line in String::from_utf8_lossy(&out.stdout).lines() {
+                        if let Some((id, name)) = line.trim().split_once(char::is_whitespace) {
+                            let clean_id = id.trim().to_string();
+                            if is_valid_kdeconnect_id(&clean_id) && seen_ids.insert(clean_id.clone())
+                            {
+                                let paired = paired_ids.contains(&clean_id);
+                                devices.push(serde_json::json!({
+                                    "id": clean_id,
+                                    "name": name.trim(),
+                                    "reachable": true,
+                                    "paired": paired
+                                }));
+                            }
+                        }
+                    }
+                }
+            }
+            if let Ok(out) = Command::new("kdeconnect-cli")
+                .args(["-l", "--id-name-only"])
+                .output()
+            {
+                if out.status.success() {
+                    for line in String::from_utf8_lossy(&out.stdout).lines() {
+                        if let Some((id, name)) = line.trim().split_once(char::is_whitespace) {
+                            let clean_id = id.trim().to_string();
+                            if is_valid_kdeconnect_id(&clean_id) && seen_ids.insert(clean_id.clone())
+                            {
+                                devices.push(serde_json::json!({
+                                    "id": clean_id,
+                                    "name": name.trim(),
+                                    "reachable": false,
+                                    "paired": true
+                                }));
+                            }
+                        }
+                    }
+                }
+            }
+            Ok(serde_json::json!({
+                "installed": true,
+                "daemon_running": daemon_running,
+                "devices": devices,
+                "demo": false
+            }))
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            Ok(serde_json::json!({
+                "installed": false,
+                "daemon_running": false,
+                "devices": [],
+                "demo": true
+            }))
+        }
+    })
+    .await
+    .map_err(|e| format!("Telefon Bağlantısı durum hatası: {}", e))?
+}
+
+#[tauri::command]
+async fn phone_connect_setup() -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "linux")]
+        {
+            install_deb_package_inner("kdeconnect".to_string(), true)?;
+            for cand in [
+                "kdeconnectd",
+                "/usr/lib/x86_64-linux-gnu/libexec/kdeconnectd",
+                "/usr/libexec/kdeconnectd",
+            ] {
+                if Command::new(cand)
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .spawn()
+                    .is_ok()
+                {
+                    break;
+                }
+            }
+            Ok("KDE Connect kuruldu ve telefon eşleştirme servisi başlatıldı.".to_string())
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            Ok("KDE Connect önizleme modunda hazır.".to_string())
+        }
+    })
+    .await
+    .map_err(|e| format!("KDE Connect kurulum hatası: {}", e))?
+}
+
+#[tauri::command]
+async fn phone_connect_action(
+    action: String,
+    device_id: Option<String>,
+    payload: Option<String>,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let act = action.trim().to_string();
+        if !matches!(
+            act.as_str(),
+            "refresh" | "pair" | "unpair" | "ping" | "ring" | "send-clipboard" | "send-text" | "send-file"
+        ) {
+            return Err("Geçersiz Telefon Bağlantısı komutu.".to_string());
+        }
+        #[cfg(target_os = "linux")]
+        {
+            if !which_exists("kdeconnect-cli") {
+                return Err("KDE Connect kurulu değil. Önce tek tıkla kurun.".to_string());
+            }
+            if act == "refresh" {
+                let _ = Command::new("kdeconnect-cli").arg("--refresh").output();
+                return Ok("Ağdaki cihazlar yenilendi.".to_string());
+            }
+            let dev = device_id.unwrap_or_default().trim().to_string();
+            if !is_valid_kdeconnect_id(&dev) {
+                return Err("Geçersiz cihaz kimliği.".to_string());
+            }
+            let mut cmd = Command::new("kdeconnect-cli");
+            cmd.args(["-d", dev.as_str()]);
+            match act.as_str() {
+                "pair" => {
+                    cmd.arg("--pair");
+                }
+                "unpair" => {
+                    cmd.arg("--unpair");
+                }
+                "ping" => {
+                    cmd.args(["--ping-msg", "Ankora Linux masaüstünden test bildirimi"]);
+                }
+                "ring" => {
+                    cmd.arg("--ring");
+                }
+                "send-clipboard" => {
+                    cmd.arg("--send-clipboard");
+                }
+                "send-text" => {
+                    let msg = payload.unwrap_or_default().trim().to_string();
+                    if msg.is_empty() || msg.len() > 512 {
+                        return Err("Gönderilecek metin 1-512 karakter arasında olmalıdır.".to_string());
+                    }
+                    cmd.args(["--share-text", msg.as_str()]);
+                }
+                "send-file" => {
+                    let fp = payload.unwrap_or_default().trim().to_string();
+                    if fp.is_empty() || fp.contains('\n') || fp.contains('\r') {
+                        return Err("Geçersiz dosya yolu.".to_string());
+                    }
+                    let p = Path::new(&fp);
+                    if !p.exists() || !p.is_file() {
+                        return Err("Gönderilecek dosya bulunamadı.".to_string());
+                    }
+                    cmd.args(["--share", fp.as_str()]);
+                }
+                _ => return Err("Desteklenmeyen eylem.".to_string()),
+            }
+            let out = cmd
+                .output()
+                .map_err(|e| format!("kdeconnect-cli çalıştırılamadı: {}", e))?;
+            if out.status.success() {
+                Ok(format!("Telefon işlemi ({}) tamamlandı.", act))
+            } else {
+                let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                Err(if err.is_empty() { stdout } else { err })
+            }
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = (device_id, payload);
+            Ok(format!("Telefon işlemi ({}) önizleme modunda çalıştırıldı.", act))
+        }
+    })
+    .await
+    .map_err(|e| format!("Telefon Bağlantısı işlem hatası: {}", e))?
+}
+
+#[tauri::command]
+async fn gaming_hub_status() -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "linux")]
+        {
+            let fp_out = Command::new("flatpak")
+                .args(["list", "--app", "--columns=application"])
+                .output()
+                .ok()
+                .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
+                .unwrap_or_default();
+            let has_fp = |id: &str| fp_out.lines().any(|l| l.trim() == id);
+            let vulkan_ready = Path::new("/usr/share/vulkan/icd.d")
+                .read_dir()
+                .map(|mut d| d.next().is_some())
+                .unwrap_or(false);
+            let win_fonts = is_deb_package_installed("fonts-liberation")
+                && is_deb_package_installed("fonts-crosextra-carlito");
+
+            Ok(serde_json::json!({
+                "vulkan_ready": vulkan_ready,
+                "demo": false,
+                "items": {
+                    "steam": has_fp("com.valvesoftware.Steam"),
+                    "heroic": has_fp("com.heroicgameslauncher.hgl"),
+                    "lutris": has_fp("net.lutris.Lutris"),
+                    "bottles": has_fp("com.usebottles.bottles"),
+                    "wine": is_deb_package_installed("wine"),
+                    "winetricks": is_deb_package_installed("winetricks"),
+                    "gamemode": is_deb_package_installed("gamemode"),
+                    "win_fonts": win_fonts,
+                    "vulkan_tools": is_deb_package_installed("vulkan-tools")
+                }
+            }))
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            Ok(serde_json::json!({
+                "vulkan_ready": false,
+                "demo": true,
+                "items": {
+                    "steam": false,
+                    "heroic": false,
+                    "lutris": false,
+                    "bottles": false,
+                    "wine": false,
+                    "winetricks": false,
+                    "gamemode": false,
+                    "win_fonts": false,
+                    "vulkan_tools": false
+                }
+            }))
+        }
+    })
+    .await
+    .map_err(|e| format!("Oyun Merkezi durum hatası: {}", e))?
+}
+
 fn main() {
     configure_render_environment();
     // WebKit Bubblewrap (bwrap) sandbox varsayılan olarak etkindir; yalnızca
@@ -12367,6 +12883,13 @@ fn main() {
             system_user_add,
             system_user_remove,
             system_update_apt,
+            install_apk_package,
+            android_support_status,
+            android_support_action,
+            phone_connect_status,
+            phone_connect_setup,
+            phone_connect_action,
+            gaming_hub_status,
         ])
         .setup(|app| {
             // OS seviyesi global PrintScreen: odak hangi pencerede olursa olsun
@@ -12741,5 +13264,22 @@ mod tests {
         assert!(parse_apt_passthrough("apt update; id").is_none());
         assert!(parse_apt_passthrough("sudo bash").is_none());
         assert!(is_terminal_command_permitted("apt-get update").is_err());
+    }
+
+    #[test]
+    fn test_ecosystem_validators() {
+        assert!(is_allowed_android_action("install"));
+        assert!(is_allowed_android_action("install-stores"));
+        assert!(is_allowed_android_action("start-session"));
+        assert!(is_allowed_android_action("stop-session"));
+        assert!(is_allowed_android_action("remove"));
+        assert!(!is_allowed_android_action("shell"));
+        assert!(!is_allowed_android_action("install; rm -rf /"));
+
+        assert!(is_valid_kdeconnect_id("a1b2c3d4_e5f6"));
+        assert!(is_valid_kdeconnect_id("pixel-9-pro:01"));
+        assert!(!is_valid_kdeconnect_id("ab"));
+        assert!(!is_valid_kdeconnect_id("bad;id"));
+        assert!(!is_valid_kdeconnect_id("../etc/passwd"));
     }
 }

@@ -304,6 +304,39 @@
           on_desktop: false
         },
         {
+          id: 'ankora-phone-connect',
+          name: 'Telefon Bağlantısı',
+          exec: 'internal:win-phone-connect',
+          targetWindow: 'win-phone-connect',
+          cat: 'net',
+          comment: 'KDE Connect ile bildirim, pano, dosya ve sunum kumandası',
+          isBuiltin: true,
+          is_installed_by_user: true,
+          on_desktop: false
+        },
+        {
+          id: 'ankora-android-support',
+          name: 'Android Desteği',
+          exec: 'internal:win-android-support',
+          targetWindow: 'win-android-support',
+          cat: 'util',
+          comment: 'Waydroid, Aurora Store, F-Droid ve .apk uygulama çalıştırma',
+          isBuiltin: true,
+          is_installed_by_user: true,
+          on_desktop: false
+        },
+        {
+          id: 'ankora-gaming-hub',
+          name: 'Oyun & Windows Merkezi',
+          exec: 'internal:win-gaming-hub',
+          targetWindow: 'win-gaming-hub',
+          cat: 'util',
+          comment: 'Steam Proton, Heroic, Bottles, Wine ve Windows yazı tipleri',
+          isBuiltin: true,
+          is_installed_by_user: true,
+          on_desktop: false
+        },
+        {
           id: 'fatih-kalem',
           name: 'Fatih Kalem',
           exec: 'fatih-kalem',
@@ -341,6 +374,17 @@
           if (freshWidgetApp) this.installedApps.push(freshWidgetApp);
         }
         SafeStorage.setItem('ankora_builtin_widgets_added', 'true');
+      }
+
+      if (SafeStorage.getItem('ankora_builtin_ecosystem_v1_added') !== 'true') {
+        const defaults = this.getDefaultApps();
+        ['ankora-phone-connect', 'ankora-android-support', 'ankora-gaming-hub'].forEach((bid) => {
+          if (!this.installedApps.some(a => a.id === bid)) {
+            const match = defaults.find(a => a.id === bid);
+            if (match) this.installedApps.push(match);
+          }
+        });
+        SafeStorage.setItem('ankora_builtin_ecosystem_v1_added', 'true');
       }
 
       // Masaüstü simge ve klasör kalabalığını temizleme:

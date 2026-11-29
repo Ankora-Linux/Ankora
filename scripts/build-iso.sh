@@ -1336,6 +1336,10 @@ cp "$ROOT_DIR/scripts/ankora-ollama-install.sh" "$CHROOT_DIR/usr/local/bin/ankor
 chmod 0755 "$CHROOT_DIR/usr/local/bin/ankora-ollama-install" || true
 chown root:root "$CHROOT_DIR/usr/local/bin/ankora-ollama-install" 2>/dev/null || true
 
+cp "$ROOT_DIR/scripts/ankora-android-setup.sh" "$CHROOT_DIR/usr/local/bin/ankora-android-setup" || true
+chmod 0755 "$CHROOT_DIR/usr/local/bin/ankora-android-setup" || true
+chown root:root "$CHROOT_DIR/usr/local/bin/ankora-android-setup" 2>/dev/null || true
+
 cp "$ROOT_DIR/scripts/ankora-updater-sudoers" "$CHROOT_DIR/etc/sudoers.d/ankora-updater" || true
 sed -i 's/\r$//' "$CHROOT_DIR/etc/sudoers.d/ankora-updater" 2>/dev/null || true
 chmod 0440 "$CHROOT_DIR/etc/sudoers.d/ankora-updater" || true
@@ -1374,6 +1378,7 @@ for f in \
     "$CHROOT_DIR/usr/local/bin/ayaz-pkg-helper" \
     "$CHROOT_DIR/usr/local/bin/ankora-doctor" \
     "$CHROOT_DIR/usr/local/bin/ankora-ollama-install" \
+    "$CHROOT_DIR/usr/local/bin/ankora-android-setup" \
     "$CHROOT_DIR/usr/bin/ayaz-ctl" \
     "$CHROOT_DIR/usr/bin/ayaz-session" \
     "$CHROOT_DIR/usr/share/applications/ayaz.desktop" \

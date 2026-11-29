@@ -601,6 +601,15 @@
       if (winId === 'win-updater' && typeof UpdaterManager !== 'undefined' && !UpdaterManager.latestRelease) {
         UpdaterManager.checkForUpdates();
       }
+      if (winId === 'win-phone-connect' && typeof PhoneConnectManager !== 'undefined') {
+        PhoneConnectManager.refresh();
+      }
+      if (winId === 'win-android-support' && typeof AndroidSupportManager !== 'undefined') {
+        AndroidSupportManager.refresh();
+      }
+      if (winId === 'win-gaming-hub' && typeof GamingHubManager !== 'undefined') {
+        GamingHubManager.refresh();
+      }
       SessionManager.touch();
     },
 

@@ -338,39 +338,133 @@
             </div>
           </aside>
 
-          <!-- Sağ Gruplanmış Native Sistem Satırları -->
+          <!-- Sağ Gruplanmış Native Sistem Satırları + 4 Adımlı OOBE Sihirbazı -->
           <div class="welcome-native-main">
-            <div class="welcome-native-group">
-              <div class="welcome-native-row">
-                <div class="welcome-row-text">
-                  <span class="feature-name">Yazılım Mağazası</span>
-                  <span class="feature-desc">APT ve Flathub uygulamaları</span>
-                </div>
-                <button class="preview-action-btn" id="welcome-btn-store">Aç</button>
+            <div class="oobe-stepper" role="tablist" aria-label="Kurulum Adımları">
+              <button type="button" class="oobe-step-tab active" data-oobe-step="1" role="tab" aria-selected="true">1. Yüz</button>
+              <button type="button" class="oobe-step-tab" data-oobe-step="2" role="tab" aria-selected="false">2. Wi-Fi</button>
+              <button type="button" class="oobe-step-tab" data-oobe-step="3" role="tab" aria-selected="false">3. Başlangıç</button>
+              <button type="button" class="oobe-step-tab" data-oobe-step="4" role="tab" aria-selected="false">4. Ekosistem</button>
+            </div>
+
+            <!-- ADIM 1: YÜZ, TEMA VE TEMEL ARAÇLAR -->
+            <div class="oobe-step-panel" data-oobe-panel="1">
+              <div class="oobe-theme-pills" role="group" aria-label="Hızlı Tema Seçimi">
+                <button type="button" class="oobe-theme-pill active" data-oobe-theme="theme-bostan">Bostan</button>
+                <button type="button" class="oobe-theme-pill" data-oobe-theme="theme-bakir">Bakır</button>
+                <button type="button" class="oobe-theme-pill" data-oobe-theme="theme-arduvaz">Arduvaz</button>
+                <button type="button" class="oobe-theme-pill" data-oobe-theme="theme-civata">Cıvata</button>
+                <button type="button" class="oobe-theme-pill" data-oobe-theme="theme-light">Nordik</button>
+                <button type="button" class="oobe-theme-pill" data-oobe-theme="theme-dark">Grafit</button>
               </div>
 
-              <div class="welcome-native-row">
-                <div class="welcome-row-text">
-                  <span class="feature-name">Sistem Ayarları</span>
-                  <span class="feature-desc">Ağ, ekran, ses ve görünüm</span>
+              <div class="welcome-native-group">
+                <div class="welcome-native-row">
+                  <div class="welcome-row-text">
+                    <span class="feature-name">Yazılım Mağazası</span>
+                    <span class="feature-desc">APT ve Flathub uygulamaları</span>
+                  </div>
+                  <button class="preview-action-btn" id="welcome-btn-store">Aç</button>
                 </div>
-                <button class="preview-action-btn" id="welcome-btn-settings">Aç</button>
+
+                <div class="welcome-native-row">
+                  <div class="welcome-row-text">
+                    <span class="feature-name">Sistem Ayarları</span>
+                    <span class="feature-desc">Ağ, ekran, ses ve görünüm</span>
+                  </div>
+                  <button class="preview-action-btn" id="welcome-btn-settings">Aç</button>
+                </div>
+
+                <div class="welcome-native-row">
+                  <div class="welcome-row-text">
+                    <span class="feature-name">Uçbirim</span>
+                    <span class="feature-desc">Doğrudan sistem kabuğu</span>
+                  </div>
+                  <button class="preview-action-btn" id="welcome-btn-term">Aç</button>
+                </div>
+
+                <div class="welcome-native-row">
+                  <div class="welcome-row-text">
+                    <span class="feature-name">Sistem Güncellemeleri</span>
+                    <span class="feature-desc">Ayaz DE ve paket denetimi</span>
+                  </div>
+                  <button class="preview-action-btn" id="welcome-btn-update">Denetle</button>
+                </div>
               </div>
 
-              <div class="welcome-native-row">
-                <div class="welcome-row-text">
-                  <span class="feature-name">Uçbirim</span>
-                  <span class="feature-desc">Doğrudan sistem kabuğu</span>
+              <div class="welcome-native-group welcome-pin-group">
+                <div class="welcome-native-row lock-pin-row">
+                  <div class="welcome-row-text">
+                    <span class="feature-name">Oturum Kilidi</span>
+                    <span class="feature-desc" id="welcome-lock-status-label">Kilit ekranı PIN kodu</span>
+                  </div>
+                  <div class="welcome-key-box">
+                    <input type="password" id="welcome-lock-pin-input" class="welcome-key-input" placeholder="4+ hane PIN" maxlength="16" autocomplete="off">
+                    <button class="preview-action-btn" id="welcome-btn-save-pin">Kaydet</button>
+                  </div>
                 </div>
-                <button class="preview-action-btn" id="welcome-btn-term">Aç</button>
               </div>
+            </div>
 
-              <div class="welcome-native-row">
-                <div class="welcome-row-text">
-                  <span class="feature-name">Sistem Güncellemeleri</span>
-                  <span class="feature-desc">Ayaz DE ve paket denetimi</span>
+            <!-- ADIM 2: WI-FI VE AĞ BAĞLANTISI -->
+            <div class="oobe-step-panel" data-oobe-panel="2" hidden>
+              <div class="oobe-panel-head">
+                <span class="oobe-status-line" id="oobe-wifi-status">Kablosuz ağları tarayın veya kablolu bağlantıyla devam edin.</span>
+                <button type="button" class="preview-action-btn" id="oobe-wifi-refresh">Tara</button>
+              </div>
+              <div class="oobe-wifi-list" id="oobe-wifi-list"></div>
+              <div class="oobe-wifi-connect-box" id="oobe-wifi-connect-box" hidden>
+                <span class="feature-desc" id="oobe-wifi-ssid-label">Ağ parolası</span>
+                <div class="oobe-wifi-pass-row">
+                  <input type="password" id="oobe-wifi-pass" class="welcome-key-input oobe-wifi-pass-input" placeholder="Wi-Fi Parolası" autocomplete="off">
+                  <button type="button" class="preview-action-btn" id="oobe-wifi-connect-btn">Bağlan</button>
+                  <button type="button" class="btn-text-link" id="oobe-wifi-cancel-btn">Vazgeç</button>
                 </div>
-                <button class="preview-action-btn" id="welcome-btn-update">Denetle</button>
+              </div>
+            </div>
+
+            <!-- ADIM 3: WINDOWS'TAN GEÇİŞ BAŞLANGIÇ PAKETİ -->
+            <div class="oobe-step-panel" data-oobe-panel="3" hidden>
+              <div class="oobe-panel-head">
+                <span class="oobe-status-line" id="oobe-bundle-status">Windows alışkanlıkları için temel yazılımları tek tıkla kurun.</span>
+              </div>
+              <div class="oobe-starter-list" id="oobe-starter-list"></div>
+              <div class="oobe-bundle-actions">
+                <button type="button" class="btn-pkg" id="oobe-btn-install-bundle">Seçili Paketleri Tek Tıkla Kur</button>
+              </div>
+            </div>
+
+            <!-- ADIM 4: EKOSİSTEM VE KURULUM -->
+            <div class="oobe-step-panel" data-oobe-panel="4" hidden>
+              <div class="welcome-native-group">
+                <div class="welcome-native-row">
+                  <div class="welcome-row-text">
+                    <span class="feature-name">Telefon Bağlantısı (KDE Connect)</span>
+                    <span class="feature-desc">Bildirim, ortak pano ve kablosuz dosya paylaşımı</span>
+                  </div>
+                  <button type="button" class="preview-action-btn" data-oobe-open="win-phone-connect">Aç</button>
+                </div>
+                <div class="welcome-native-row">
+                  <div class="welcome-row-text">
+                    <span class="feature-name">Oyun &amp; Windows Merkezi</span>
+                    <span class="feature-desc">Steam Proton, Heroic, Bottles, Wine ve fontlar</span>
+                  </div>
+                  <button type="button" class="preview-action-btn" data-oobe-open="win-gaming-hub">Aç</button>
+                </div>
+                <div class="welcome-native-row">
+                  <div class="welcome-row-text">
+                    <span class="feature-name">Android Desteği (İsteğe Bağlı)</span>
+                    <span class="feature-desc">Waydroid + Aurora Store / F-Droid ve .apk kurucu</span>
+                  </div>
+                  <button type="button" class="preview-action-btn" data-oobe-open="win-android-support">Aç</button>
+                </div>
+                <div class="welcome-native-row">
+                  <div class="welcome-row-text">
+                    <span class="feature-name">Sistemi Diske Kur</span>
+                    <span class="feature-desc">Canlı USB oturumundan kalıcı kuruluma geçin</span>
+                  </div>
+                  <button type="button" class="preview-action-btn" data-oobe-open="win-installer">Kur</button>
+                </div>
               </div>
             </div>
 
@@ -381,23 +475,15 @@
               <button id="welcome-btn-save-key"></button>
             </div>
 
-            <div class="welcome-native-group welcome-pin-group">
-              <div class="welcome-native-row lock-pin-row">
-                <div class="welcome-row-text">
-                  <span class="feature-name">Oturum Kilidi</span>
-                  <span class="feature-desc" id="welcome-lock-status-label">Kilit ekranı PIN kodu</span>
-                </div>
-                <div class="welcome-key-box">
-                  <input type="password" id="welcome-lock-pin-input" class="welcome-key-input" placeholder="4+ hane PIN" maxlength="16" autocomplete="off">
-                  <button class="preview-action-btn" id="welcome-btn-save-pin">Kaydet</button>
-                </div>
-              </div>
-            </div>
-
-            <div class="welcome-main-footer">
+            <div class="welcome-main-footer oobe-nav-footer">
               <button class="btn-text-link" id="btn-open-advanced-settings" title="Tüm sistem ayarlarını aç">
                 Tüm Ayarlar
               </button>
+              <div class="oobe-nav-btns">
+                <button type="button" class="btn-pkg-sm" id="oobe-btn-prev" disabled>Geri</button>
+                <button type="button" class="btn-pkg-sm btn-pkg-primary" id="oobe-btn-next">İleri</button>
+                <button type="button" class="btn-pkg-sm btn-pkg-primary" id="oobe-btn-finish" hidden>Kurulumu Tamamla</button>
+              </div>
             </div>
           </div>
         </div>
@@ -3180,6 +3266,161 @@
       </div>
     </section>
 
+    <!-- ======================================================================= -->
+    <!-- TELEFON BAĞLANTISI (KDE CONNECT TABANLI)                               -->
+    <!-- ======================================================================= -->
+    <section class="window" id="win-phone-connect" style="top: 70px; left: 190px; width: 720px; height: 510px;" aria-labelledby="phone-connect-title">
+      <div class="window-header">
+        <div class="window-meta">
+          <img src="icons/linux/phone-connect.svg" alt="" class="win-header-icon" width="16" height="16">
+          <span id="phone-connect-title">Telefon Bağlantısı (KDE Connect)</span>
+        </div>
+        <div class="window-controls">
+          <button class="ctrl-btn min" title="Simge Durumuna Küçült" aria-label="Küçült">—</button>
+          <button class="ctrl-btn max" title="Tam Ekran Yap" aria-label="Ekranı Kapla">□</button>
+          <button class="ctrl-btn close" title="Kapat (Esc)" aria-label="Kapat">✕</button>
+        </div>
+      </div>
+      <div class="window-view eco-window-view">
+        <div class="eco-header-bar">
+          <div class="eco-header-text">
+            <h2 class="eco-title">Telefon ve Masaüstü Eşitleme</h2>
+            <p class="eco-subtitle">Bildirimleri masaüstünde görün, ortak pano kullanın, kablosuz dosya gönderin veya telefonunuzu sunum kumandasına dönüştürün.</p>
+          </div>
+          <div class="eco-header-actions">
+            <span class="eco-state-chip" id="phone-status-pill">Kontrol ediliyor</span>
+            <button type="button" class="btn-pkg-sm" id="phone-btn-refresh">Yenile</button>
+          </div>
+        </div>
+
+        <div class="eco-setup-banner" id="phone-install-banner">
+          <div>
+            <strong>KDE Connect henüz kurulu değil</strong>
+            <p>Android (Play Store / F-Droid) ve iPhone/iPad (App Store) ile aynı Wi-Fi ağından güvenli eşleşme sağlar.</p>
+          </div>
+          <button type="button" class="btn-pkg" id="phone-btn-install">KDE Connect Kur</button>
+        </div>
+
+        <div class="eco-feature-pills">
+          <span>Bildirim Eşitleme</span>
+          <span>Ortak Pano</span>
+          <span>Kablosuz Dosya Aktarımı</span>
+          <span>Sunum Kumandası (Telefon Uygulamasından)</span>
+        </div>
+
+        <div id="phone-devices-list" class="eco-list-stack"></div>
+        <div id="phone-action-log" class="eco-log-line">Ağdaki eşleşmeye hazır telefonlar taranıyor...</div>
+      </div>
+    </section>
+
+    <!-- ======================================================================= -->
+    <!-- ANKORA ANDROİD UYGULAMA DESTEĞİ (WAYDROİD + WESTON + SYSVİNİT)         -->
+    <!-- ======================================================================= -->
+    <section class="window" id="win-android-support" style="top: 64px; left: 180px; width: 730px; height: 520px;" aria-labelledby="android-support-title">
+      <div class="window-header">
+        <div class="window-meta">
+          <img src="icons/linux/android-support.svg" alt="" class="win-header-icon" width="16" height="16">
+          <span id="android-support-title">Ankora Android Uygulama Desteği</span>
+        </div>
+        <div class="window-controls">
+          <button class="ctrl-btn min" title="Simge Durumuna Küçült" aria-label="Küçült">—</button>
+          <button class="ctrl-btn max" title="Tam Ekran Yap" aria-label="Ekranı Kapla">□</button>
+          <button class="ctrl-btn close" title="Kapat (Esc)" aria-label="Kapat">✕</button>
+        </div>
+      </div>
+      <div class="window-view eco-window-view">
+        <div class="eco-header-bar">
+          <div class="eco-header-text">
+            <h2 class="eco-title">Waydroid Android Katmanı (İsteğe Bağlı)</h2>
+            <p class="eco-subtitle">X11 ortamında Weston köprüsü ve SysVinit konteyner servisi ile çalışır; F-Droid, Aurora Store ve çift tıklamayla .apk kurulumunu destekler.</p>
+          </div>
+          <button type="button" class="btn-pkg-sm" id="android-btn-refresh">Durumu Yenile</button>
+        </div>
+
+        <div class="eco-status-grid">
+          <div class="eco-stat-cell"><span>Waydroid Motoru</span><strong class="eco-state-chip" id="android-st-waydroid">--</strong></div>
+          <div class="eco-stat-cell"><span>Weston X11 Köprüsü</span><strong class="eco-state-chip" id="android-st-weston">--</strong></div>
+          <div class="eco-stat-cell"><span>Binder Çekirdek</span><strong class="eco-state-chip" id="android-st-binder">--</strong></div>
+          <div class="eco-stat-cell"><span>SysVinit Konteyner</span><strong class="eco-state-chip" id="android-st-container">--</strong></div>
+          <div class="eco-stat-cell"><span>Aurora / F-Droid</span><strong class="eco-state-chip" id="android-st-stores">--</strong></div>
+        </div>
+
+        <div class="eco-action-grid">
+          <article class="eco-action-card">
+            <h3>1. Altyapıyı Kur</h3>
+            <p>Resmî Waydroid, Weston köprüsü ve SysVinit servisini kurar, Android sistem imajını indirir.</p>
+            <button type="button" class="btn-pkg" id="android-btn-install">Waydroid Kur ve Başlat</button>
+          </article>
+          <article class="eco-action-card">
+            <h3>2. Aurora Store &amp; F-Droid</h3>
+            <p>Açık kaynak uygulama mağazası F-Droid ve Play kataloğu istemcisi Aurora Store'u tek tıkla ekler.</p>
+            <button type="button" class="btn-pkg" id="android-btn-stores">Mağazaları Ekle</button>
+          </article>
+          <article class="eco-action-card">
+            <h3>3. Android Penceresi &amp; .apk</h3>
+            <p>Tam Android arayüzünü pencerede açar; indirdiğiniz .apk dosyalarını Dosyalar üzerinden çift tıklayarak kurabilirsiniz.</p>
+            <div class="eco-btn-row">
+              <button type="button" class="btn-pkg btn-pkg-open" id="android-btn-start">Android Penceresini Aç</button>
+              <button type="button" class="btn-pkg-sm" id="android-btn-stop">Oturumu Durdur</button>
+              <button type="button" class="btn-pkg-sm" id="android-btn-open-files">.apk Dosyası Seç</button>
+            </div>
+          </article>
+        </div>
+
+        <div class="eco-footer-bar">
+          <div id="android-log-output" class="eco-log-line">ISO boyutunu hafif tutmak için Android imajı yalnızca kullanıcı isteğiyle indirilir.</div>
+          <button type="button" class="btn-pkg installed" id="android-btn-remove">Waydroid Desteğini Kaldır</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================= -->
+    <!-- OYUN & WİNDOWS UYUMLULUK MERKEZİ                                       -->
+    <!-- ======================================================================= -->
+    <section class="window" id="win-gaming-hub" style="top: 56px; left: 165px; width: 780px; height: 550px;" aria-labelledby="gaming-hub-title">
+      <div class="window-header">
+        <div class="window-meta">
+          <img src="icons/linux/gaming-hub.svg" alt="" class="win-header-icon" width="16" height="16">
+          <span id="gaming-hub-title">Oyun &amp; Windows Uyumluluk Merkezi</span>
+        </div>
+        <div class="window-controls">
+          <button class="ctrl-btn min" title="Simge Durumuna Küçült" aria-label="Küçült">—</button>
+          <button class="ctrl-btn max" title="Tam Ekran Yap" aria-label="Ekranı Kapla">□</button>
+          <button class="ctrl-btn close" title="Kapat (Esc)" aria-label="Kapat">✕</button>
+        </div>
+      </div>
+      <div class="window-view eco-window-view">
+        <div class="eco-header-bar">
+          <div class="eco-header-text">
+            <h2 class="eco-title">Hazır Oyun ve Windows Uyumluluk Profilleri</h2>
+            <p class="eco-subtitle">Steam Proton, Heroic (Epic/GOG), Lutris, Bottles/Wine ve temel Windows yazı tiplerini tek ekrandan kurun.</p>
+          </div>
+          <div class="eco-header-actions">
+            <span class="eco-state-chip" id="gaming-vulkan-pill">Donanım Denetleniyor</span>
+            <button type="button" class="btn-pkg-sm" id="gaming-btn-refresh">Yenile</button>
+          </div>
+        </div>
+
+        <div class="eco-profile-strip">
+          <button type="button" class="eco-profile-btn" id="gaming-prof-gamer">
+            <strong>Standart Oyuncu Paketi</strong>
+            <span>Steam (Proton) + GameMode + Vulkan</span>
+          </button>
+          <button type="button" class="eco-profile-btn" id="gaming-prof-epic">
+            <strong>Epic / GOG &amp; Lutris</strong>
+            <span>Heroic + Lutris + GameMode</span>
+          </button>
+          <button type="button" class="eco-profile-btn" id="gaming-prof-windows">
+            <strong>Windows Program Paketi</strong>
+            <span>Bottles + Wine + Winetricks + Fontlar</span>
+          </button>
+        </div>
+
+        <div id="gaming-items-grid" class="eco-gaming-grid"></div>
+        <div id="gaming-status-log" class="eco-log-line">Tek tıkla profil seçin veya bileşenleri ayrı ayrı kurun.</div>
+      </div>
+    </section>
+
   </main>
 
   <!-- SİSTEM ONAY MODALI -->
@@ -3431,6 +3672,39 @@
               <div class="pinned-app-meta">
                 <span class="app-title">Kurulum</span>
                 <span class="app-desc">Disk Yükleyici</span>
+              </div>
+            </div>
+
+            <!-- 11b. Telefon Bağlantısı -->
+            <div class="pinned-app-card" data-open="win-phone-connect" data-cats="favorites internet system" tabindex="0" role="button">
+              <div class="pinned-icon-box">
+                <img class="real-app-icon" src="icons/linux/phone-connect.svg" width="22" height="22" alt="" draggable="false">
+              </div>
+              <div class="pinned-app-meta">
+                <span class="app-title">Telefon Bağlantısı</span>
+                <span class="app-desc">KDE Connect</span>
+              </div>
+            </div>
+
+            <!-- 11c. Android Desteği -->
+            <div class="pinned-app-card" data-open="win-android-support" data-cats="system" tabindex="0" role="button">
+              <div class="pinned-icon-box">
+                <img class="real-app-icon" src="icons/linux/android-support.svg" width="22" height="22" alt="" draggable="false">
+              </div>
+              <div class="pinned-app-meta">
+                <span class="app-title">Android Desteği</span>
+                <span class="app-desc">Waydroid &amp; APK</span>
+              </div>
+            </div>
+
+            <!-- 11d. Oyun & Windows Merkezi -->
+            <div class="pinned-app-card" data-open="win-gaming-hub" data-cats="favorites system" tabindex="0" role="button">
+              <div class="pinned-icon-box">
+                <img class="real-app-icon" src="icons/linux/gaming-hub.svg" width="22" height="22" alt="" draggable="false">
+              </div>
+              <div class="pinned-app-meta">
+                <span class="app-title">Oyun Merkezi</span>
+                <span class="app-desc">Proton &amp; Wine</span>
               </div>
             </div>
 
@@ -3978,6 +4252,7 @@
   <script src="js/shell-ui.js?v=5.0.0"></script>
   <script src="js/apps.js?v=5.0.0"></script>
   <script src="js/system.js?v=5.0.0"></script>
+  <script src="js/ecosystem.js?v=5.0.0"></script>
   <script src="app.js?v=5.0.0"></script>
   <script src="faces.js?v=5.0.0"></script>
   <!-- ======================================================================= -->

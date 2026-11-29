@@ -1093,8 +1093,8 @@
         return;
       }
 
-      // 1. Paket Dosyaları (.deb ve .AppImage): Görsel Paket Yükleyici penceresini aç
-      if (item.ext === 'deb' || item.ext === 'appimage') {
+      // 1. Paket Dosyaları (.deb, .AppImage ve .apk): Görsel Paket Yükleyici penceresini aç
+      if (item.ext === 'deb' || item.ext === 'appimage' || item.ext === 'apk') {
         if (typeof PackageInstallerManager !== 'undefined') {
           PackageInstallerManager.open(item.path);
           return;
@@ -2320,6 +2320,8 @@
           btnAction.disabled = false;
           if (meta.pkg_type === 'appimage') {
             btnAction.textContent = 'Kur ve Menüye Ekle';
+          } else if (meta.pkg_type === 'apk') {
+            btnAction.textContent = 'APK Kur (Waydroid)';
           } else {
             btnAction.textContent = 'Paketi Kur';
           }
@@ -2410,6 +2412,52 @@
           this.showError(err);
           if (typeof ReportManager !== 'undefined' && ReportManager.showToast) {
             ReportManager.showToast('AppImage kurulumu başarısız.', 'error');
+          }
+        }
+        return;
+      }
+
+      if (this.currentMeta.pkg_type === 'apk') {
+        if (errBox) errBox.hidden = true;
+        if (btnAction) {
+          btnAction.disabled = true;
+          btnAction.textContent = 'Kuruluyor...';
+        }
+        if (btnCancel) btnCancel.disabled = true;
+        if (progWrap) progWrap.style.display = 'flex';
+        if (progLabel) progLabel.textContent = 'Waydroid içine .apk yükleniyor...';
+        if (progPct) progPct.textContent = 'Android konteyneri';
+
+        try {
+          const msg = await TauriBridge.invoke('install_apk_package', { filePath: this.currentPath });
+          if (progLabel) progLabel.textContent = 'Android uygulaması kuruldu!';
+          if (progPct) progPct.textContent = 'Hazır';
+          if (typeof ReportManager !== 'undefined' && ReportManager.showToast) {
+            ReportManager.showToast(msg || 'APK kuruldu.', 'success');
+          }
+          if (typeof XdgDesktopEngine !== 'undefined' && XdgDesktopEngine.rescanXdgApps) {
+            XdgDesktopEngine.rescanXdgApps(false);
+          }
+          setTimeout(() => {
+            WindowManager.close('win-pkg-installer');
+            if (btnCancel) btnCancel.disabled = false;
+            if (btnAction) btnAction.disabled = false;
+          }, 1200);
+        } catch (err) {
+          if (progLabel) progLabel.textContent = 'APK kurulumu tamamlanamadı.';
+          if (progPct) progPct.textContent = 'Hata';
+          if (btnAction) {
+            btnAction.disabled = false;
+            btnAction.textContent = 'Tekrar Dene';
+          }
+          if (btnCancel) btnCancel.disabled = false;
+          this.showError(err);
+          const msgStr = String((err && err.message) || err || '');
+          if (msgStr.toLowerCase().includes('kurulu değil') && typeof WindowManager !== 'undefined') {
+            WindowManager.open('win-android-support');
+          }
+          if (typeof ReportManager !== 'undefined' && ReportManager.showToast) {
+            ReportManager.showToast('APK kurulumu başarısız.', 'error');
           }
         }
         return;

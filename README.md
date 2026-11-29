@@ -37,7 +37,7 @@ Depoda yer alan temel bileşenler:
 - **Ankora Yapay Zekâ Asistanı**: yerel Ollama ve bulut sağlayıcılarla
   çalışan, beyaz liste denetimli sistem ajanı
 - **Yazılım Mağazası ve İç Güncelleme Kanalı**: Flathub/APT kaynakları
-  birleştiren 559 paketlik mağaza (505 `.deb`, 52 Flatpak, 1 sistem eylemi,
+  birleştiren 561 paketlik mağaza (506 `.deb`, 52 Flatpak, 2 sistem eylemi,
   1 harici bağlantı) ve yayımlanan `.deb` paketi üzerinden sürüm içi yükseltme
 - **Devuan 6 Excalibur tabanlı sistem yapılandırmaları**: debootstrap düşük
   seviye hattı, GRUB/plymouth temaları, MEB okul sertifikasyon araçları,
@@ -115,10 +115,15 @@ Boyut ve tepki hedefleri:
 
 ### Yazılım Mağazası ve Güncelleme
 
-* **559 doğrulanmış paket**: okul/eğitim, bilim, geliştirme, medya, grafik,
-  ağ, ofis ve sistem kategorilerinde (505 `.deb`, 52 Flatpak, 1 sistem eylemi,
+* **561 doğrulanmış paket**: okul/eğitim, bilim, geliştirme, medya, grafik,
+  ağ, ofis ve sistem kategorilerinde (506 `.deb`, 52 Flatpak, 2 sistem eylemi,
   1 harici bağlantı); kaynak rozetleri (Flathub / Devuan APT / Sistem deposu),
   uygulama detay görünümü, mimari uyum tespiti.
+* **Ekosistem & Uyumluluk Araçları**: 4 adımlı İlk Açılış Sihirbazı (OOBE +
+  Windows geçiş başlangıç paketi), Telefon Bağlantısı (KDE Connect), isteğe
+  bağlı Android Uygulama Desteği (Waydroid + Weston + F-Droid / Aurora Store +
+  çift tık `.apk` kurucu) ve Oyun & Windows Uyumluluk Merkezi (Steam Proton,
+  Heroic, Lutris, Bottles, Wine, temel Windows fontları).
 * **Ayaz Güncelleyici**: GitHub Releases tabanlı: sürümü kontrol et,
   indir ve kur; `ayaz-update-helper --fetch-and-install` paketi doğrudan
   root izole dizininde indirir, SHA-256 ve isteğe bağlı `gpgv` imzasını
@@ -315,7 +320,7 @@ Ankora/
 │   ├── plymouth-theme-ankora/   # Açılış splash teması
 │   └── xinitrc                  # X oturum başlangıç betiği (/usr/bin/ayaz-de + bwrap denemesi)
 ├── src/                         # Arayüz
-│   ├── js/                      # 10 modüler alt sistem (core, wm, store [559 paket], apps, files, desktop, settings, shell-ui, system, ai)
+│   ├── js/                      # 11 modüler alt sistem (core, wm, store [561 paket], apps, files, desktop, settings, shell-ui, system, ai, ecosystem)
 │   ├── app.js                   # Ayaz DE ana başlatıcısı (orchestrator)
 │   ├── faces.js                 # Arayüz yüzleri (Bostan, Arduvaz, Bakır, Cıvata, Klasik) ve dock senkronu
 │   ├── faces.css                # Yüzlere özel tasarım kuralları ve açık yüzey kontrastı
@@ -329,7 +334,7 @@ Ankora/
 ├── my-linux-orchestrator/       # Yapılandırma orkestratörü ve beceri tanımları
 ├── scratch/
 │   ├── test_bridge_logic.py     # Tek kaynak arka uç, sudoers ve güvenlik sözleşme testleri
-│   ├── test_store_data.js       # Mağaza veri doğrulama testi (559 paket)
+│   ├── test_store_data.js       # Mağaza veri doğrulama testi (561 paket)
 │   ├── test_ui_comprehensive.py # Headless tarayıcıda 24 tema, 4 yüz, dock ve mağaza testi
 │   └── verify_all.py            # ISO/GRUB/plymouth/kurulum betik yapısı denetimi
 ├── third_party/                 # Devuan keyring, Fatih Kalem 2, üçüncü parti paketler
@@ -372,7 +377,7 @@ for f in src/js/*.js; do node --check "$f"; done
 for f in scripts/*.sh scripts/ayaz-session scripts/xinitrc scripts/ayaz-ctl scripts/eta-touchdrv; do bash -n "$f"; done
 python3 scratch/verify_all.py       # ISO/GRUB/plymouth/kurulum betik denetimi
 python3 scratch/test_bridge_logic.py # Tek kaynak Tauri 2 ve güvenlik sözleşme testleri
-node scratch/test_store_data.js     # Mağaza veri doğrulaması (559 paket)
+node scratch/test_store_data.js     # Mağaza veri doğrulaması (561 paket)
 ```
 
 ### Üretim derlemesi (Canlı ISO)
@@ -431,7 +436,7 @@ betikleri, dokunmatik tahta sürücü kancaları, CUPS/SANE yazıcı-tarayıcı
 paketleri, GRUB tema kalabalığı ve font kapıları, ISO hibrit satırları.
 
 `node scratch/test_store_data.js` mağaza veri bütünlüğünü doğrular:
-559 benzersiz kayıt, zorunlu alanlar (isim, kategori, kaynak, kurulum yolu,
+561 benzersiz kayıt, zorunlu alanlar (isim, kategori, kaynak, kurulum yolu,
 boyut), kategori geçerliliği ve öne çıkan eşleşmeleri.
 
 ## Web sitesi ve topluluk
