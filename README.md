@@ -37,7 +37,8 @@ Depoda yer alan temel bileşenler:
 - **Ankora Yapay Zekâ Asistanı**: yerel Ollama ve bulut sağlayıcılarla
   çalışan, beyaz liste denetimli sistem ajanı
 - **Yazılım Mağazası ve İç Güncelleme Kanalı**: Flathub/APT kaynakları
-  birleştiren 378 paketlik mağaza ve yayımlanan `.deb` paketi üzerinden sürüm içi yükseltme
+  birleştiren 559 paketlik mağaza (505 `.deb`, 52 Flatpak, 1 sistem eylemi,
+  1 harici bağlantı) ve yayımlanan `.deb` paketi üzerinden sürüm içi yükseltme
 - **Devuan 6 Excalibur tabanlı sistem yapılandırmaları**: debootstrap düşük
   seviye hattı, GRUB/plymouth temaları, MEB okul sertifikasyon araçları,
   CUPS/SANE yazıcı ve tarayıcı altyapısı
@@ -47,9 +48,9 @@ Ayaz DE yalnız **Ankora Linux** ile dağıtılır. Tek kaynaklı ikili dosya
 `/usr/bin/ayaz-de` (`/usr/bin/ayaz` bunun sembolik bağıdır) hem canlı ISO
 içine yerleştirilir hem de yardımcı betikler ve sudoers tanımıyla birlikte
 `ayaz-de-latest-amd64.deb` paketine derlenip GitHub Releases sayfasına yüklenir.
-Kurulu `4.7.x` sistemler **Ayaz Güncelleyici** üzerinden sürüm içi güncelleme
-alır; `4.6.x` (Daedalus) tabanından `4.7.0` (Excalibur) sürümüne geçiş için
-temiz ISO kurulumu gerekir.
+Kurulu `4.7.x` / `5.0.x` sistemler **Ayaz Güncelleyici** üzerinden sürüm içi
+güncelleme alır; `4.6.x` (Daedalus) tabanından `5.0.0` (Excalibur) sürümüne geçiş
+için temiz ISO kurulumu gerekir.
 
 ## Ayaz DE nedir?
 
@@ -114,15 +115,16 @@ Boyut ve tepki hedefleri:
 
 ### Yazılım Mağazası ve Güncelleme
 
-* **378 doğrulanmış paket**: okul/eğitim, bilim, geliştirme, medya, grafik,
-  ağ, ofis ve sistem kategorilerinde; kaynak rozetleri (Flathub / Devuan APT /
-  Sistem deposu), uygulama detay görünümü, mimari uyum tespiti.
+* **559 doğrulanmış paket**: okul/eğitim, bilim, geliştirme, medya, grafik,
+  ağ, ofis ve sistem kategorilerinde (505 `.deb`, 52 Flatpak, 1 sistem eylemi,
+  1 harici bağlantı); kaynak rozetleri (Flathub / Devuan APT / Sistem deposu),
+  uygulama detay görünümü, mimari uyum tespiti.
 * **Ayaz Güncelleyici**: GitHub Releases tabanlı: sürümü kontrol et,
   indir ve kur; `ayaz-update-helper --fetch-and-install` paketi doğrudan
   root izole dizininde indirir, SHA-256 ve isteğe bağlı `gpgv` imzasını
   doğrular, hata halinde önceki sürüme otomatik geri döner (rollback).
   Kurulu sistemin Ankora olduğu doğrulanmadan ağ sorgusu yapılmaz; `4.6.x`
-  (Daedalus) tabanından `4.7.0` (Excalibur) sürümüne geçiş temiz ISO
+  (Daedalus) tabanından `5.0.0` (Excalibur) sürümüne geçiş temiz ISO
   kurulumu gerektirir.
 
 ### Yapay Zekâ Ajanı
@@ -197,7 +199,7 @@ En son sürüm [GitHub Releases sayfasında](https://github.com/Ankora-Linux/Ank
 |---|---|
 | `ankora-linux-<sürüm>-ayaz-amd64.iso` | Canlı ISO: USB'ye yazdırıp başlatılır |
 | `ankora-linux-<sürüm>-ayaz-amd64.iso.sha256` | ISO SHA-256 bütünlük özeti |
-| `ayaz-de-latest-amd64.deb` | 4.7.x serisi içi masaüstü ve yardımcı güncelleme paketi |
+| `ayaz-de-latest-amd64.deb` | Excalibur tabanlı (`4.7.x` / `5.0.x`) sürüm içi masaüstü ve yardımcı güncelleme paketi |
 | `ayaz-de-latest-amd64.deb.sha256` | `.deb` SHA-256 bütünlük özeti |
 | `SHA256SUMS` (+ isteğe bağlı `.asc` imzalar) | Birleşik sağlama toplamı ve GPG imza dosyaları |
 
@@ -209,7 +211,7 @@ sha256sum -c SHA256SUMS
 gpg --verify SHA256SUMS.asc SHA256SUMS
 ```
 
-Not: `4.6.x` (Devuan 5 Daedalus / Tauri 1.5) kurulu sistemlerden `4.7.0`
+Not: `4.6.x` (Devuan 5 Daedalus / Tauri 1.5) kurulu sistemlerden `5.0.0`
 (Devuan 6 Excalibur / Tauri 2.0) sürümüne yerinde `.deb` yükseltmesi
 yapılmaz; lütfen canlı ISO ile temiz kurulum yapın.
 
@@ -223,7 +225,7 @@ ve yazdırma hedefinin başında bölüm numarası **olmayan** cihaz
 ```bash
 # Uyarı: /dev/sdX yerine kendi cihazınızı yazın. Yanlış hedef diskteki
 # tüm verileri siler.
-sudo dd if=ankora-linux-4.7.0-ayaz-amd64.iso of=/dev/sdX bs=4M oflag=direct status=progress
+sudo dd if=ankora-linux-5.0.0-ayaz-amd64.iso of=/dev/sdX bs=4M oflag=direct status=progress
 sync
 ```
 
@@ -259,8 +261,8 @@ belleğini yükseltin ya da GRUB menüsünden **Güvenli Mod (Failsafe)**
 ## Sürüm dağıtımı ve güncellenme akışı
 
 ```text
-git tag v4.7.0
-git push origin v4.7.0
+git tag v5.0.0
+git push origin v5.0.0
 ```
 
 `build-iso.yml` iş akışı tetiklenir ve sırasıyla:
@@ -278,12 +280,12 @@ git push origin v4.7.0
 5. ISO ve `.deb` için `.sha256`, birleşik `SHA256SUMS` ve (tanımlıysa GPG
    `.asc`) imza dosyalarını oluşturur, ISO'yu QEMU BIOS/UEFI önyükleme
    duman testinden geçirir ve GitHub Releases'a yükler. `releases/latest`
-   güncellenir; kurulu `4.7.x` sistemlerindeki Ayaz Güncelleyici bu sürümü görür.
+   güncellenir; kurulu `4.7.x` / `5.0.x` sistemlerindeki Ayaz Güncelleyici bu sürümü görür.
 
-Kurulu `4.7.x` sistemler için uygun **sürüm içi yükseltme yolu**:
+Kurulu `4.7.x` / `5.0.x` sistemler için uygun **sürüm içi yükseltme yolu**:
 masaüstündeki Ayaz Güncelleyici -> Kontrol Et -> İndir -> Kur; `ayaz-update-helper --fetch-and-install`
 paketi root yetkisiyle doğrudan GitHub Releases'tan çeker, SHA-256 ve
-(etkinse `gpgv`) imzasını doğrulayıp kurar. `4.6.x` (Daedalus) -> `4.7.0`
+(etkinse `gpgv`) imzasını doğrulayıp kurar. `4.6.x` (Daedalus) -> `5.0.0`
 (Excalibur) geçişi için temiz ISO kurulumu gerekir.
 
 ## Dizin yapısı
@@ -313,12 +315,13 @@ Ankora/
 │   ├── plymouth-theme-ankora/   # Açılış splash teması
 │   └── xinitrc                  # X oturum başlangıç betiği (/usr/bin/ayaz-de + bwrap denemesi)
 ├── src/                         # Arayüz
-│   ├── app.js                   # Pencere yöneticisi, 378 paketlik mağaza, AI ajanı, Ada
-│   ├── faces.js                 # 4 arayüz yüzü (Klasik, Bakır, Bostan, Cıvata) ve dock senkronu
+│   ├── js/                      # 10 modüler alt sistem (core, wm, store [559 paket], apps, files, desktop, settings, shell-ui, system, ai)
+│   ├── app.js                   # Ayaz DE ana başlatıcısı (orchestrator)
+│   ├── faces.js                 # Arayüz yüzleri (Bostan, Arduvaz, Bakır, Cıvata, Klasik) ve dock senkronu
 │   ├── faces.css                # Yüzlere özel tasarım kuralları ve açık yüzey kontrastı
 │   ├── index.html               # Masaüstü, pencereler, başlat menüsü, mağaza
-│   ├── style.css                # Tasarım sistemi ve 24 tema
-│   └── wallpaper-*.{svg,jpg}    # 15 vektörel SVG ve 4 varsayılan fotoğraf duvar kağıdı
+│   ├── style.css                # Tasarım sistemi ve temalar
+│   └── wallpaper-*.{svg,jpg}    # Vektörel SVG ve fotoğraf duvar kağıtları
 ├── src-tauri/                   # Rust arka ucu (Tauri 2.0)
 │   ├── Cargo.toml
 │   ├── tauri.conf.json          # Kiosk pencere kuralları, CSP, sürüm damgası
@@ -326,7 +329,7 @@ Ankora/
 ├── my-linux-orchestrator/       # Yapılandırma orkestratörü ve beceri tanımları
 ├── scratch/
 │   ├── test_bridge_logic.py     # Tek kaynak arka uç, sudoers ve güvenlik sözleşme testleri
-│   ├── test_store_data.js       # Mağaza veri doğrulama testi (378 paket)
+│   ├── test_store_data.js       # Mağaza veri doğrulama testi (559 paket)
 │   ├── test_ui_comprehensive.py # Headless tarayıcıda 24 tema, 4 yüz, dock ve mağaza testi
 │   └── verify_all.py            # ISO/GRUB/plymouth/kurulum betik yapısı denetimi
 ├── third_party/                 # Devuan keyring, Fatih Kalem 2, üçüncü parti paketler
@@ -365,10 +368,11 @@ Yapı değişimlerinde hızlı sözdizimi ve sözleşme kapısı:
 ```bash
 node --check src/app.js
 node --check src/faces.js
+for f in src/js/*.js; do node --check "$f"; done
 for f in scripts/*.sh scripts/ayaz-session scripts/xinitrc scripts/ayaz-ctl scripts/eta-touchdrv; do bash -n "$f"; done
 python3 scratch/verify_all.py       # ISO/GRUB/plymouth/kurulum betik denetimi
 python3 scratch/test_bridge_logic.py # Tek kaynak Tauri 2 ve güvenlik sözleşme testleri
-node scratch/test_store_data.js     # Mağaza veri doğrulaması (378 paket)
+node scratch/test_store_data.js     # Mağaza veri doğrulaması (559 paket)
 ```
 
 ### Üretim derlemesi (Canlı ISO)
@@ -405,7 +409,7 @@ sudo bash scripts/package-deb.sh
 Derleme ortamından `/usr/bin/ayaz-de` ikilisini, `/usr/bin/ayaz` sembolik
 bağını, oturum/sürücü betiklerini ve güncelleyici sudoers yapılandırmasını
 paketler; `dist/ayaz-de-latest-amd64.deb`, `.sha256`, `SHA256SUMS` ve
-(anahtar verilmişse) `.asc` imzalarını yazar. Bu asset `4.7.x` kurulu
+(anahtar verilmişse) `.asc` imzalarını yazar. Bu asset `4.7.x` / `5.0.x` kurulu
 sistemlerde Ayaz Güncelleyici için sürüm içi güncelleme kanalıdır.
 
 ### ISO derlemesini CI'dan tetikleme
@@ -427,7 +431,7 @@ betikleri, dokunmatik tahta sürücü kancaları, CUPS/SANE yazıcı-tarayıcı
 paketleri, GRUB tema kalabalığı ve font kapıları, ISO hibrit satırları.
 
 `node scratch/test_store_data.js` mağaza veri bütünlüğünü doğrular:
-378 benzersiz kayıt, zorunlu alanlar (isim, kategori, kaynak, kurulum yolu,
+559 benzersiz kayıt, zorunlu alanlar (isim, kategori, kaynak, kurulum yolu,
 boyut), kategori geçerliliği ve öne çıkan eşleşmeleri.
 
 ## Web sitesi ve topluluk

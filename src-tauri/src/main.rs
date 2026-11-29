@@ -3449,7 +3449,14 @@ fn generate_agent_action_token(cmd: &str) -> String {
     let mut hasher = Sha256::new();
     hasher.update(entropy);
     hasher.update(cmd.as_bytes());
-    let token = format!("{:x}", hasher.finalize());
+    let digest = hasher.finalize();
+    let digest_bytes: &[u8] = &digest;
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut token = String::with_capacity(digest_bytes.len() * 2);
+    for &b in digest_bytes {
+        token.push(HEX[(b >> 4) as usize] as char);
+        token.push(HEX[(b & 0x0f) as usize] as char);
+    }
 
     if let Ok(mut pending) = PENDING_AGENT_ACTION.lock() {
         *pending = Some((token.clone(), cmd.to_string(), Instant::now()));
@@ -6145,7 +6152,6 @@ fn process_github_release(release: GitHubRelease, current_ver: &str) -> UpdateRe
     let mut deb_digest = None;
     let mut deb_sha256_url = None;
     let mut generic_sha256_url = None;
-    let mut expected_sha256 = None;
 
     if let Some(assets) = release.assets {
         for asset in assets {
@@ -6171,7 +6177,7 @@ fn process_github_release(release: GitHubRelease, current_ver: &str) -> UpdateRe
     }
 
     let sha256_url = deb_sha256_url.or(generic_sha256_url);
-    expected_sha256 = deb_digest;
+    let mut expected_sha256 = deb_digest;
 
     if expected_sha256.is_none() {
         if let Some(ref body) = release.body {
