@@ -512,7 +512,6 @@ apt-get install -y --no-install-recommends \
     mesa-utils \
     zram-tools \
     lxpolkit \
-    policykit-1-gnome \
     xsettingsd \
     trayer \
     playerctl \
@@ -1076,11 +1075,6 @@ echo "[OK] Final APT 3.0 depo güvenlik ve OpenPGP imza denetimi hatasız geçti
 # Son temizlik
 apt-get clean
 rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
-
-# Ubuntu runner'daki systemd-resolved (127.0.0.53) stub bağının SysVinit chroot'a sızmasını engelle
-rm -f /etc/resolv.conf
-printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' > /etc/resolv.conf
-chmod 0644 /etc/resolv.conf
 
 # Gereksiz doc, man, locale dosyalarını temizle
 rm -rf /usr/share/doc/* /usr/share/man/* /usr/share/info/* 2>/dev/null || true
