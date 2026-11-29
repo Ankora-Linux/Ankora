@@ -598,16 +598,19 @@
         InstallerWizard.loadDisks();
       }
 
-      if (winId === 'win-updater' && typeof UpdaterManager !== 'undefined' && !UpdaterManager.latestRelease) {
+      if (targetId === 'win-updater' && typeof UpdaterManager !== 'undefined' && !UpdaterManager.latestRelease) {
         UpdaterManager.checkForUpdates();
       }
-      if (winId === 'win-phone-connect' && typeof PhoneConnectManager !== 'undefined') {
+      if (targetId === 'win-browser' && typeof BrowserManager !== 'undefined' && typeof BrowserManager.ensureLoaded === 'function') {
+        BrowserManager.ensureLoaded();
+      }
+      if (targetId === 'win-phone-connect' && typeof PhoneConnectManager !== 'undefined') {
         PhoneConnectManager.refresh();
       }
-      if (winId === 'win-android-support' && typeof AndroidSupportManager !== 'undefined') {
+      if (targetId === 'win-android-support' && typeof AndroidSupportManager !== 'undefined') {
         AndroidSupportManager.refresh();
       }
-      if (winId === 'win-gaming-hub' && typeof GamingHubManager !== 'undefined') {
+      if (targetId === 'win-gaming-hub' && typeof GamingHubManager !== 'undefined') {
         GamingHubManager.refresh();
       }
       SessionManager.touch();

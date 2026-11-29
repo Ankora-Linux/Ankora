@@ -245,7 +245,10 @@
         res = await fetch(url, {
           method: 'POST',
           headers,
-          body: JSON.stringify({ cmd, args: args || {} })
+          body: JSON.stringify({ cmd, args: args || {} }),
+          signal: (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function' && !window.location.origin.includes('49152'))
+            ? AbortSignal.timeout(500)
+            : undefined
         });
       } catch (netErr) {
         console.warn(`[IPC] '${cmd}' için yerel köprüye ulaşılamadı, simülasyona düşülüyor.`, netErr);
@@ -653,7 +656,8 @@
       'tuxtype', 'viewnior', 'vlc', 'wine', 'wireshark', 'xournalpp', 'zathura',
       'linux/files', 'linux/ankora-store.png', 'linux/terminal', 'linux/settings',
       'linux/installer', 'linux/brave', 'linux/trash', 'linux/notes',
-      'linux/taskmgr', 'linux/screenshot', 'linux/updater', 'linux/browser', 'linux/apps'
+      'linux/taskmgr', 'linux/screenshot', 'linux/updater', 'linux/browser', 'linux/apps',
+      'linux/phone-connect', 'linux/android-support', 'linux/gaming-hub'
     ]),
 
     ALIAS_MAP: {
@@ -675,6 +679,12 @@
       'ayaz-notepad': 'linux/notes',
       'ayaz-taskmgr': 'linux/taskmgr',
       'ankora-screenshot': 'linux/screenshot',
+      'ankora-phone-connect': 'linux/phone-connect',
+      'ankora-android-support': 'linux/android-support',
+      'ankora-android': 'linux/android-support',
+      'android-support': 'linux/android-support',
+      'ankora-gaming-hub': 'linux/gaming-hub',
+      'kdeconnect': 'linux/phone-connect',
       'files': 'linux/files',
       'terminal': 'linux/terminal',
       'store': 'linux/ankora-store.png',

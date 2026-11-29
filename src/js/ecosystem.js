@@ -644,6 +644,7 @@
       bind('gaming-prof-gamer', () => this.installProfile('gamer'));
       bind('gaming-prof-epic', () => this.installProfile('epic'));
       bind('gaming-prof-windows', () => this.installProfile('windows'));
+      this.renderCatalog({});
     },
 
     async installEntry(item) {
@@ -693,11 +694,86 @@
       await this.refresh();
     },
 
+    renderCatalog(itemsState = {}) {
+      const grid = document.getElementById('gaming-items-grid');
+      const statusEl = document.getElementById('gaming-status-log');
+      if (!grid) return;
+
+      grid.textContent = '';
+      this.catalog.forEach((item) => {
+        const isInstalled = Boolean(itemsState[item.key]);
+        const card = makeEl('article', 'eco-gaming-card');
+
+        const top = makeEl('div', 'eco-gaming-top');
+        const titles = makeEl('div', 'eco-gaming-titles');
+        titles.appendChild(makeEl('strong', 'eco-gaming-name', item.name));
+        titles.appendChild(makeEl('span', 'eco-gaming-cat', item.cat));
+        const pill = makeEl('span', `eco-state-chip${isInstalled ? ' is-ready' : ''}`, isInstalled ? 'Kurulu' : 'Kurulabilir');
+        top.appendChild(titles);
+        top.appendChild(pill);
+
+        const desc = makeEl('p', 'eco-gaming-desc', item.desc);
+        const footer = makeEl('div', 'eco-gaming-footer');
+
+        if (isInstalled && (item.flatpak || item.exec)) {
+          const btnOpen = makeEl('button', 'btn-pkg btn-pkg-open', 'Aç');
+          btnOpen.type = 'button';
+          btnOpen.addEventListener('click', () => {
+            const execCmd = item.flatpak ? `flatpak run ${item.flatpak}` : item.exec;
+            TauriBridge.invoke('launch_application', { exec: execCmd }).catch((err) => {
+              toast(String((err && err.message) || err), 'error');
+            });
+          });
+          footer.appendChild(btnOpen);
+        }
+
+        if (!isInstalled) {
+          const btnInstall = makeEl('button', 'btn-pkg', 'Tek Tıkla Kur');
+          btnInstall.type = 'button';
+          btnInstall.disabled = this._busy;
+          btnInstall.addEventListener('click', async () => {
+            if (this._busy) return;
+            this._busy = true;
+            btnInstall.disabled = true;
+            btnInstall.textContent = 'Kuruluyor...';
+            if (statusEl) statusEl.textContent = `${item.name} kuruluyor...`;
+            try {
+              await this.installEntry(item);
+              toast(`${item.name} kuruldu.`, 'success');
+              if (statusEl) statusEl.textContent = `${item.name} başarıyla kuruldu.`;
+              if (typeof XdgDesktopEngine !== 'undefined' && XdgDesktopEngine.rescanXdgApps) {
+                XdgDesktopEngine.rescanXdgApps(false);
+              }
+            } catch (err) {
+              const msg = String((err && err.message) || err || 'Kurulum başarısız.');
+              if (statusEl) statusEl.textContent = msg;
+              toast(msg, 'error');
+            } finally {
+              this._busy = false;
+              await this.refresh();
+            }
+          });
+          footer.appendChild(btnInstall);
+        } else {
+          footer.appendChild(makeEl('span', 'eco-ready-note', 'Kullanıma hazır'));
+        }
+
+        card.appendChild(top);
+        card.appendChild(desc);
+        card.appendChild(footer);
+        grid.appendChild(card);
+      });
+    },
+
     async refresh() {
       const grid = document.getElementById('gaming-items-grid');
       const vulkanBadge = document.getElementById('gaming-vulkan-pill');
       const statusEl = document.getElementById('gaming-status-log');
       if (!grid) return;
+
+      if (grid.childElementCount === 0) {
+        this.renderCatalog({});
+      }
 
       try {
         const st = await TauriBridge.invoke('gaming_hub_status', {});
@@ -710,71 +786,7 @@
             vulkanBadge.textContent = (st && st.vulkan_ready) ? 'Vulkan ICD Hazır' : 'Vulkan Kontrol Edilmedi';
           }
         }
-
-        grid.textContent = '';
-        this.catalog.forEach((item) => {
-          const isInstalled = Boolean(itemsState[item.key]);
-          const card = makeEl('article', 'eco-gaming-card');
-
-          const top = makeEl('div', 'eco-gaming-top');
-          const titles = makeEl('div', 'eco-gaming-titles');
-          titles.appendChild(makeEl('strong', 'eco-gaming-name', item.name));
-          titles.appendChild(makeEl('span', 'eco-gaming-cat', item.cat));
-          const pill = makeEl('span', `eco-state-chip${isInstalled ? ' is-ready' : ''}`, isInstalled ? 'Kurulu' : 'Kurulabilir');
-          top.appendChild(titles);
-          top.appendChild(pill);
-
-          const desc = makeEl('p', 'eco-gaming-desc', item.desc);
-          const footer = makeEl('div', 'eco-gaming-footer');
-
-          if (isInstalled && (item.flatpak || item.exec)) {
-            const btnOpen = makeEl('button', 'btn-pkg btn-pkg-open', 'Aç');
-            btnOpen.type = 'button';
-            btnOpen.addEventListener('click', () => {
-              const execCmd = item.flatpak ? `flatpak run ${item.flatpak}` : item.exec;
-              TauriBridge.invoke('launch_application', { exec: execCmd }).catch((err) => {
-                toast(String((err && err.message) || err), 'error');
-              });
-            });
-            footer.appendChild(btnOpen);
-          }
-
-          if (!isInstalled) {
-            const btnInstall = makeEl('button', 'btn-pkg', 'Tek Tıkla Kur');
-            btnInstall.type = 'button';
-            btnInstall.disabled = this._busy;
-            btnInstall.addEventListener('click', async () => {
-              if (this._busy) return;
-              this._busy = true;
-              btnInstall.disabled = true;
-              btnInstall.textContent = 'Kuruluyor...';
-              if (statusEl) statusEl.textContent = `${item.name} kuruluyor...`;
-              try {
-                await this.installEntry(item);
-                toast(`${item.name} kuruldu.`, 'success');
-                if (statusEl) statusEl.textContent = `${item.name} başarıyla kuruldu.`;
-                if (typeof XdgDesktopEngine !== 'undefined' && XdgDesktopEngine.rescanXdgApps) {
-                  XdgDesktopEngine.rescanXdgApps(false);
-                }
-              } catch (err) {
-                const msg = String((err && err.message) || err || 'Kurulum başarısız.');
-                if (statusEl) statusEl.textContent = msg;
-                toast(msg, 'error');
-              } finally {
-                this._busy = false;
-                await this.refresh();
-              }
-            });
-            footer.appendChild(btnInstall);
-          } else {
-            footer.appendChild(makeEl('span', 'eco-ready-note', 'Kullanıma hazır'));
-          }
-
-          card.appendChild(top);
-          card.appendChild(desc);
-          card.appendChild(footer);
-          grid.appendChild(card);
-        });
+        this.renderCatalog(itemsState);
       } catch (err) {
         if (statusEl) statusEl.textContent = String((err && err.message) || err);
       }

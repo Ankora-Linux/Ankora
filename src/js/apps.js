@@ -797,15 +797,9 @@
       this.loadingBar = document.getElementById('browser-loading-bar');
       this.fallbackCard = document.getElementById('browser-fallback-card');
       this.loadMask = document.getElementById('browser-load-mask');
-      // Sayfa doğrudan siteye açılsaydı X-Frame-Options çerçeveyi kapatır;
-      // ilk yükleme de köprü üzerinden yapılır.
-      // Host, köprü dışına çıkan geçişleri iptal edip hedefi buraya bildirir;
-      // böylece bağlantı, form ve JavaScript geçişleri tek yoldan ilerler.
+      // Yalnızca tarayıcı penceresi açıldığında yüklenir; masaüstü açılışında arka
+      // planda harici sayfa yükleyip katman veya RAM yükü oluşturmaz.
       window.__ayazProxyNav = (uri) => { if (uri) this.navigate(uri); };
-      if (this.iframe) {
-        this.startLoading();
-        this.iframe.src = this.toProxy(this.history[this.historyIndex]);
-      }
 
       const btnGo = document.getElementById('btn-browser-go');
       const btnBack = document.getElementById('btn-browser-back');
@@ -900,6 +894,16 @@
           }
           this.finishLoading();
         });
+      }
+    },
+
+    ensureLoaded() {
+      if (!this.iframe) return;
+      const cur = this.iframe.getAttribute('src') || '';
+      if (!cur || cur === 'about:blank') {
+        const target = this.history[this.historyIndex] || 'https://duckduckgo.com';
+        this.startLoading();
+        this.iframe.src = this.toProxy(target);
       }
     },
 

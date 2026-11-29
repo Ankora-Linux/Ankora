@@ -877,6 +877,7 @@
         extraInternalWins.filter(w => !matchedWinIds.has(w.id)).forEach(win => {
           const titleSpan = win.querySelector('.window-meta span');
           const title = titleSpan ? titleSpan.textContent.split(/ [—–-] /)[0].trim() : (win.id || 'Pencere');
+          const headerImg = win.querySelector('.window-meta img.win-header-icon');
           const svg = win.querySelector('.window-meta svg');
           const isActive = win.classList.contains('active') && !win.classList.contains('minimized');
 
@@ -890,6 +891,9 @@
             btn.innerHTML = `<span class="civata-strip-label">${title.substring(0, 14).replace(/[<>&"']/g, '').toLocaleUpperCase('tr')}</span>`;
           } else if (win.id === 'win-welcome' || win.id === 'win-ai') {
             btn.innerHTML = `<img src="logo.svg" class="dock-os-logo" width="26" height="26" alt="">`;
+          } else if (headerImg && headerImg.getAttribute('src')) {
+            const safeSrc = headerImg.getAttribute('src').replace(/["'<>]/g, '');
+            btn.innerHTML = `<img src="${safeSrc}" class="dock-colloid-icon" width="24" height="24" alt="" draggable="false">`;
           } else {
             btn.innerHTML = svg
               ? svg.outerHTML
