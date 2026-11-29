@@ -453,10 +453,10 @@
                 </div>
                 <div class="welcome-native-row">
                   <div class="welcome-row-text">
-                    <span class="feature-name">Android Desteği (İsteğe Bağlı)</span>
-                    <span class="feature-desc">Waydroid + Aurora Store / F-Droid ve .apk kurucu</span>
+                    <span class="feature-name">Ankora Web Mağazası (WebApp)</span>
+                    <span class="feature-desc">Instagram ve tüm web sitelerini masaüstü uygulamasına dönüştürün</span>
                   </div>
-                  <button type="button" class="preview-action-btn" data-oobe-open="win-android-support">Aç</button>
+                  <button type="button" class="preview-action-btn" data-oobe-open="win-webapp-store">Aç</button>
                 </div>
                 <div class="welcome-native-row">
                   <div class="welcome-row-text">
@@ -3314,13 +3314,13 @@
     </section>
 
     <!-- ======================================================================= -->
-    <!-- ANKORA ANDROİD UYGULAMA DESTEĞİ (WAYDROİD + WESTON + SYSVİNİT)         -->
+    <!-- ANKORA WEB MAĞAZASI (WEBAPP KURULUM VE YÖNETİM MERKEZİ)                -->
     <!-- ======================================================================= -->
-    <section class="window" id="win-android-support" style="top: 64px; left: 180px; width: 730px; height: 520px;" aria-labelledby="android-support-title">
+    <section class="window" id="win-webapp-store" style="top: 56px; left: 170px; width: 780px; height: 560px;" aria-labelledby="webapp-store-title">
       <div class="window-header">
         <div class="window-meta">
-          <img src="icons/linux/android-support.svg" alt="" class="win-header-icon" width="16" height="16">
-          <span id="android-support-title">Ankora Android Uygulama Desteği</span>
+          <img src="icons/linux/webapp-store.svg" alt="" class="win-header-icon" width="16" height="16">
+          <span id="webapp-store-title">Ankora Web Mağazası (WebApp)</span>
         </div>
         <div class="window-controls">
           <button class="ctrl-btn min" title="Simge Durumuna Küçült" aria-label="Küçült">—</button>
@@ -3331,46 +3331,59 @@
       <div class="window-view eco-window-view">
         <div class="eco-header-bar">
           <div class="eco-header-text">
-            <h2 class="eco-title">Waydroid Android Katmanı (İsteğe Bağlı)</h2>
-            <p class="eco-subtitle">X11 ortamında Weston köprüsü ve SysVinit konteyner servisi ile çalışır; F-Droid, Aurora Store ve çift tıklamayla .apk kurulumunu destekler.</p>
+            <h2 class="eco-title">Web Sitelerini Masaüstü Uygulaması Olarak Kurun</h2>
+            <p class="eco-subtitle">Instagram, WhatsApp, YouTube, EBA veya dilediğiniz web sitesini adres çubuğu olmadan ayrı pencere, Başlat Menüsü kaydı ve masaüstü kısayolu olarak sisteme ekleyin.</p>
           </div>
-          <button type="button" class="btn-pkg-sm" id="android-btn-refresh">Durumu Yenile</button>
+          <div class="eco-header-actions">
+            <span class="eco-state-chip" id="webapp-engine-pill">Brave / Chromium</span>
+            <button type="button" class="btn-pkg-sm" id="webapp-btn-refresh">Yenile</button>
+          </div>
         </div>
 
-        <div class="eco-status-grid">
-          <div class="eco-stat-cell"><span>Waydroid Motoru</span><strong class="eco-state-chip" id="android-st-waydroid">--</strong></div>
-          <div class="eco-stat-cell"><span>Weston X11 Köprüsü</span><strong class="eco-state-chip" id="android-st-weston">--</strong></div>
-          <div class="eco-stat-cell"><span>Binder Çekirdek</span><strong class="eco-state-chip" id="android-st-binder">--</strong></div>
-          <div class="eco-stat-cell"><span>SysVinit Konteyner</span><strong class="eco-state-chip" id="android-st-container">--</strong></div>
-          <div class="eco-stat-cell"><span>Aurora / F-Droid</span><strong class="eco-state-chip" id="android-st-stores">--</strong></div>
+        <form id="webapp-custom-form" class="webapp-form-box">
+          <div class="webapp-form-grid">
+            <input type="text" id="webapp-custom-name" class="eco-input" placeholder="Uygulama Adı (ör. Instagram, Trendyol)" maxlength="64" required>
+            <input type="text" id="webapp-custom-url" class="eco-input" placeholder="https://www.instagram.com" maxlength="512" required>
+            <select id="webapp-custom-cat" class="eco-input" aria-label="Kategori">
+              <option value="Sosyal">Sosyal</option>
+              <option value="Medya">Medya</option>
+              <option value="Yapay Zekâ">Yapay Zekâ</option>
+              <option value="Okul &amp; MEB">Okul &amp; MEB</option>
+              <option value="Ofis &amp; Tasarım">Ofis &amp; Tasarım</option>
+            </select>
+            <button type="submit" class="btn-pkg" id="webapp-btn-custom-install">WebApp Kur</button>
+          </div>
+          <div class="webapp-form-opts">
+            <label class="webapp-chk-label">
+              <input type="checkbox" id="webapp-opt-isolated" checked>
+              <span>İzole uygulama profili (oturum ayrı saklanır)</span>
+            </label>
+            <label class="webapp-chk-label">
+              <input type="checkbox" id="webapp-opt-desktop" checked>
+              <span>Masaüstüne simge ekle</span>
+            </label>
+            <label class="webapp-engine-select-wrap">
+              <span>Motor:</span>
+              <select id="webapp-engine-select" class="eco-input eco-select-sm"></select>
+            </label>
+          </div>
+        </form>
+
+        <div class="webapp-filter-bar">
+          <input type="search" id="webapp-search-input" class="eco-input webapp-search" placeholder="WebApp ara (Instagram, YouTube, EBA, ChatGPT...)">
+          <div class="webapp-cat-pills" id="webapp-cat-pills" role="tablist" aria-label="WebApp Kategorileri">
+            <button type="button" class="oobe-theme-pill active" data-webapp-cat="all">Tümü</button>
+            <button type="button" class="oobe-theme-pill" data-webapp-cat="Sosyal">Sosyal</button>
+            <button type="button" class="oobe-theme-pill" data-webapp-cat="Medya">Medya</button>
+            <button type="button" class="oobe-theme-pill" data-webapp-cat="Yapay Zekâ">Yapay Zekâ</button>
+            <button type="button" class="oobe-theme-pill" data-webapp-cat="Okul &amp; MEB">Okul &amp; MEB</button>
+            <button type="button" class="oobe-theme-pill" data-webapp-cat="Ofis &amp; Tasarım">Ofis &amp; Tasarım</button>
+            <button type="button" class="oobe-theme-pill" data-webapp-cat="installed">Kurulu</button>
+          </div>
         </div>
 
-        <div class="eco-action-grid">
-          <article class="eco-action-card">
-            <h3>1. Altyapıyı Kur</h3>
-            <p>Resmî Waydroid, Weston köprüsü ve SysVinit servisini kurar, Android sistem imajını indirir.</p>
-            <button type="button" class="btn-pkg" id="android-btn-install">Waydroid Kur ve Başlat</button>
-          </article>
-          <article class="eco-action-card">
-            <h3>2. Aurora Store &amp; F-Droid</h3>
-            <p>Açık kaynak uygulama mağazası F-Droid ve Play kataloğu istemcisi Aurora Store'u tek tıkla ekler.</p>
-            <button type="button" class="btn-pkg" id="android-btn-stores">Mağazaları Ekle</button>
-          </article>
-          <article class="eco-action-card">
-            <h3>3. Android Penceresi &amp; .apk</h3>
-            <p>Tam Android arayüzünü pencerede açar; indirdiğiniz .apk dosyalarını Dosyalar üzerinden çift tıklayarak kurabilirsiniz.</p>
-            <div class="eco-btn-row">
-              <button type="button" class="btn-pkg btn-pkg-open" id="android-btn-start">Android Penceresini Aç</button>
-              <button type="button" class="btn-pkg-sm" id="android-btn-stop">Oturumu Durdur</button>
-              <button type="button" class="btn-pkg-sm" id="android-btn-open-files">.apk Dosyası Seç</button>
-            </div>
-          </article>
-        </div>
-
-        <div class="eco-footer-bar">
-          <div id="android-log-output" class="eco-log-line">ISO boyutunu hafif tutmak için Android imajı yalnızca kullanıcı isteğiyle indirilir.</div>
-          <button type="button" class="btn-pkg installed" id="android-btn-remove">Waydroid Desteğini Kaldır</button>
-        </div>
+        <div id="webapp-catalog-grid" class="eco-gaming-grid"></div>
+        <div id="webapp-status-log" class="eco-log-line">Instagram veya kendi sitenizi tek tıkla masaüstünüze kurabilirsiniz.</div>
       </div>
     </section>
 
@@ -3686,14 +3699,14 @@
               </div>
             </div>
 
-            <!-- 11c. Android Desteği -->
-            <div class="pinned-app-card" data-open="win-android-support" data-cats="favorites system" tabindex="0" role="button">
+            <!-- 11c. Web Mağazası (WebApp) -->
+            <div class="pinned-app-card" data-open="win-webapp-store" data-cats="favorites internet system" tabindex="0" role="button">
               <div class="pinned-icon-box">
-                <img class="real-app-icon" src="icons/linux/android-support.svg" width="22" height="22" alt="" draggable="false">
+                <img class="real-app-icon" src="icons/linux/webapp-store.svg" width="22" height="22" alt="" draggable="false">
               </div>
               <div class="pinned-app-meta">
-                <span class="app-title">Android Desteği</span>
-                <span class="app-desc">Waydroid &amp; APK</span>
+                <span class="app-title">Web Mağazası</span>
+                <span class="app-desc">WebApp &amp; Siteler</span>
               </div>
             </div>
 

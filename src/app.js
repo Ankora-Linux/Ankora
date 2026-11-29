@@ -41,7 +41,7 @@
     safeInit('WelcomeManager', () => WelcomeManager.init());
     safeInit('OobeWizard', () => typeof OobeWizard !== 'undefined' && OobeWizard.init());
     safeInit('PhoneConnectManager', () => typeof PhoneConnectManager !== 'undefined' && PhoneConnectManager.init());
-    safeInit('AndroidSupportManager', () => typeof AndroidSupportManager !== 'undefined' && AndroidSupportManager.init());
+    safeInit('WebAppStoreManager', () => typeof WebAppStoreManager !== 'undefined' && WebAppStoreManager.init());
     safeInit('GamingHubManager', () => typeof GamingHubManager !== 'undefined' && GamingHubManager.init());
     safeInit('InstallerWizard', () => InstallerWizard.init());
     safeInit('SettingsManager', () => SettingsManager.init());

@@ -514,100 +514,344 @@
   };
 
   // ============================================================================
-  // 3. ANKORA ANDROİD DESTEĞİ (WAYDROİD + WESTON + SYSVİNİT)
+  // 3. ANKORA WEB MAĞAZASI (WEBAPP KURULUM VE YÖNETİMİ)
   // ============================================================================
-  const AndroidSupportManager = {
+  const WebAppStoreManager = {
     _busy: false,
-    _removeArmed: false,
+    _activeCat: 'all',
+    _searchQuery: '',
+    _installedApps: [],
+    _defaultEngine: 'brave-browser',
+
+    presets: [
+      { slug: 'instagram', name: 'Instagram', url: 'https://www.instagram.com', category: 'Sosyal', desc: 'Fotoğraf, Reels ve mesajlaşma için ayrı pencereli Instagram WebApp' },
+      { slug: 'whatsapp-web', name: 'WhatsApp Web', url: 'https://web.whatsapp.com', category: 'Sosyal', desc: 'QR kodla masaüstünden kesintisiz WhatsApp sohbet penceresi' },
+      { slug: 'x-twitter', name: 'X (Twitter)', url: 'https://x.com', category: 'Sosyal', desc: 'Canlı akış ve gündem takibi için özel X masaüstü uygulaması' },
+      { slug: 'telegram-web', name: 'Telegram Web', url: 'https://web.telegram.org', category: 'Sosyal', desc: 'Kurulum gerektirmeden tarayıcı tabanlı hızlı Telegram istemcisi' },
+      { slug: 'discord-web', name: 'Discord Web', url: 'https://discord.com/app', category: 'Sosyal', desc: 'Tarayıcı tabanlı Discord ses ve topluluk kanalları penceresi' },
+      { slug: 'youtube', name: 'YouTube', url: 'https://www.youtube.com', category: 'Medya', desc: 'Reklamsız tam ekran hissiyatlı ayrı YouTube video uygulaması' },
+      { slug: 'youtube-music', name: 'YouTube Music', url: 'https://music.youtube.com', category: 'Medya', desc: 'Çalma listeleri ve albümler için hafif masaüstü müzik çalar' },
+      { slug: 'spotify-web', name: 'Spotify Web Player', url: 'https://open.spotify.com', category: 'Medya', desc: 'Flatpak kurmadan Spotify müzik ve podcast masaüstü penceresi' },
+      { slug: 'netflix', name: 'Netflix', url: 'https://www.netflix.com', category: 'Medya', desc: 'Dizi ve filmler için izole masaüstü izleme penceresi' },
+      { slug: 'twitch', name: 'Twitch', url: 'https://www.twitch.tv', category: 'Medya', desc: 'Canlı yayınlar ve sohbet takibi için masaüstü uygulaması' },
+      { slug: 'chatgpt', name: 'ChatGPT', url: 'https://chatgpt.com', category: 'Yapay Zekâ', desc: 'OpenAI ChatGPT sohbet ve kod asistanına tek tıkla erişim' },
+      { slug: 'gemini', name: 'Google Gemini', url: 'https://gemini.google.com', category: 'Yapay Zekâ', desc: 'Google Gemini masaüstü WebApp çalışma alanı' },
+      { slug: 'claude', name: 'Claude AI', url: 'https://claude.ai', category: 'Yapay Zekâ', desc: 'Anthropic Claude yapay zekâ sohbet ve analiz penceresi' },
+      { slug: 'eba', name: 'EBA (Eğitim Bilişim Ağı)', url: 'https://www.eba.gov.tr', category: 'Okul & MEB', desc: 'Öğretmen ve öğrenciler için ders içeriklerine doğrudan masaüstü kısayolu' },
+      { slug: 'e-okul-vbs', name: 'e-Okul VBS', url: 'https://eokulyd.meb.gov.tr', category: 'Okul & MEB', desc: 'MEB e-Okul veli ve öğrenci bilgilendirme sistemi uygulaması' },
+      { slug: 'canva', name: 'Canva Tasarım', url: 'https://www.canva.com', category: 'Ofis & Tasarım', desc: 'Sunum, afiş ve sosyal medya tasarımı için masaüstü uygulaması' },
+      { slug: 'figma', name: 'Figma', url: 'https://www.figma.com', category: 'Ofis & Tasarım', desc: 'Arayüz ve ortak tasarım çalışmaları için izole Figma penceresi' },
+      { slug: 'notion', name: 'Notion', url: 'https://www.notion.so', category: 'Ofis & Tasarım', desc: 'Notlar, proje takibi ve dokümanlar için Notion masaüstü penceresi' },
+      { slug: 'google-docs', name: 'Google Dokümanlar', url: 'https://docs.google.com', category: 'Ofis & Tasarım', desc: 'Bulut tabanlı belge düzenleyici için doğrudan masaüstü kısayolu' },
+      { slug: 'gmail', name: 'Gmail', url: 'https://mail.google.com', category: 'Ofis & Tasarım', desc: 'E-posta kutunuzu tarayıcı sekmelerinden ayrı pencerede tutun' }
+    ],
 
     init() {
-      const bind = (id, fn) => {
-        const el = document.getElementById(id);
-        if (el) el.addEventListener('click', fn);
-      };
-      bind('android-btn-install', () => this.runAction('install', 'Waydroid + Weston (SysVinit) kuruluyor ve Android imajı hazırlanıyor...'));
-      bind('android-btn-stores', () => this.runAction('install-stores', 'F-Droid ve Aurora Store kuruluyor...'));
-      bind('android-btn-start', () => this.runAction('start-session', 'Android penceresi (Weston) başlatılıyor...'));
-      bind('android-btn-stop', () => this.runAction('stop-session', 'Android oturumu durduruluyor...'));
-      bind('android-btn-refresh', () => this.refresh());
-      bind('android-btn-open-files', () => {
-        if (typeof WindowManager !== 'undefined') WindowManager.open('win-files');
-      });
-      bind('android-btn-remove', () => this.handleRemove());
+      const form = document.getElementById('webapp-custom-form');
+      if (form) {
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          this.handleCustomInstall();
+        });
+      }
+
+      const searchEl = document.getElementById('webapp-search-input');
+      if (searchEl) {
+        searchEl.addEventListener('input', () => {
+          this._searchQuery = searchEl.value.trim().toLowerCase();
+          this.renderGrid();
+        });
+      }
+
+      const pillsWrap = document.getElementById('webapp-cat-pills');
+      if (pillsWrap) {
+        pillsWrap.querySelectorAll('[data-webapp-cat]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            this._activeCat = btn.getAttribute('data-webapp-cat') || 'all';
+            pillsWrap.querySelectorAll('[data-webapp-cat]').forEach((b) => {
+              b.classList.toggle('active', b === btn);
+            });
+            this.renderGrid();
+          });
+        });
+      }
+
+      const btnRefresh = document.getElementById('webapp-btn-refresh');
+      if (btnRefresh) btnRefresh.addEventListener('click', () => this.refresh());
+
+      this.syncEngineSelect(['brave-browser', 'chromium', 'firefox-esr'], 'brave-browser');
+      this.renderGrid();
     },
 
-    async handleRemove() {
-      const btn = document.getElementById('android-btn-remove');
-      if (!this._removeArmed) {
-        this._removeArmed = true;
-        if (btn) btn.textContent = 'Kaldırmayı Onayla';
-        setTimeout(() => {
-          this._removeArmed = false;
-          if (btn && !this._busy) btn.textContent = 'Waydroid Desteğini Kaldır';
-        }, 5000);
+    syncEngineSelect(engines, defaultEngine) {
+      this._defaultEngine = defaultEngine || 'brave-browser';
+      const sel = document.getElementById('webapp-engine-select');
+      const pill = document.getElementById('webapp-engine-pill');
+      const labels = {
+        'brave-browser': 'Brave (App Modu)',
+        'chromium': 'Chromium (App Modu)',
+        'google-chrome': 'Google Chrome',
+        'firefox-esr': 'Firefox ESR',
+        'firefox': 'Firefox',
+        'xdg-open': 'Sistem Tarayıcısı'
+      };
+      if (sel && Array.isArray(engines) && engines.length > 0) {
+        const prev = sel.value;
+        sel.textContent = '';
+        engines.forEach((eng) => {
+          const opt = document.createElement('option');
+          opt.value = eng;
+          opt.textContent = labels[eng] || eng;
+          sel.appendChild(opt);
+        });
+        if (prev && engines.includes(prev)) {
+          sel.value = prev;
+        } else if (engines.includes(this._defaultEngine)) {
+          sel.value = this._defaultEngine;
+        }
+      }
+      if (pill) {
+        pill.textContent = labels[this._defaultEngine] || this._defaultEngine;
+      }
+    },
+
+    normalizeUrl(raw) {
+      let val = String(raw || '').trim();
+      if (!val) return '';
+      if (!/^https?:\/\//i.test(val)) {
+        val = `https://${val}`;
+      }
+      try {
+        const u = new URL(val);
+        if (!['http:', 'https:'].includes(u.protocol) || !u.hostname) return '';
+        return u.toString();
+      } catch (e) {
+        return '';
+      }
+    },
+
+    async handleCustomInstall() {
+      const nameEl = document.getElementById('webapp-custom-name');
+      const urlEl = document.getElementById('webapp-custom-url');
+      const catEl = document.getElementById('webapp-custom-cat');
+      if (!nameEl || !urlEl) return;
+
+      const name = nameEl.value.trim();
+      const normalizedUrl = this.normalizeUrl(urlEl.value);
+      const category = (catEl && catEl.value) ? catEl.value : 'Web';
+
+      if (!name) {
+        toast('Lütfen WebApp için bir uygulama adı girin.', 'error');
+        nameEl.focus();
         return;
       }
-      this._removeArmed = false;
-      if (btn) btn.textContent = 'Waydroid Desteğini Kaldır';
-      await this.runAction('remove', 'Waydroid Android desteği sistemden kaldırılıyor...');
+      if (!normalizedUrl) {
+        toast('Lütfen geçerli bir http:// veya https:// adresi girin.', 'error');
+        urlEl.focus();
+        return;
+      }
+
+      const ok = await this.installApp({ name, url: normalizedUrl, category });
+      if (ok) {
+        nameEl.value = '';
+        urlEl.value = '';
+      }
     },
 
-    setButtonsDisabled(disabled) {
-      ['android-btn-install', 'android-btn-stores', 'android-btn-start', 'android-btn-stop', 'android-btn-remove']
-        .forEach((id) => {
-          const el = document.getElementById(id);
-          if (el) el.disabled = disabled;
+    async installApp(item) {
+      if (this._busy) return false;
+      this._busy = true;
+      const logEl = document.getElementById('webapp-status-log');
+      const isoEl = document.getElementById('webapp-opt-isolated');
+      const deskEl = document.getElementById('webapp-opt-desktop');
+      const engEl = document.getElementById('webapp-engine-select');
+
+      const isolated = isoEl ? isoEl.checked : true;
+      const addDesktop = deskEl ? deskEl.checked : true;
+      const engine = (engEl && engEl.value) ? engEl.value : this._defaultEngine;
+
+      if (logEl) logEl.textContent = `${item.name} masaüstü WebApp olarak kuruluyor...`;
+      try {
+        await TauriBridge.invoke('webapp_install', {
+          name: item.name,
+          url: item.url,
+          category: item.category || 'Web',
+          engine,
+          isolated,
+          addDesktop
         });
+        toast(`${item.name} WebApp olarak kuruldu ve menüye eklendi.`, 'success');
+        if (logEl) logEl.textContent = `${item.name} hazır (${item.url}).`;
+        if (typeof XdgDesktopEngine !== 'undefined' && typeof XdgDesktopEngine.rescanXdgApps === 'function') {
+          XdgDesktopEngine.rescanXdgApps(false);
+        }
+        await this.refresh();
+        return true;
+      } catch (err) {
+        const msg = String((err && err.message) || err || 'WebApp kurulumu başarısız.');
+        if (logEl) logEl.textContent = msg;
+        toast(msg, 'error');
+        return false;
+      } finally {
+        this._busy = false;
+      }
     },
 
-    async runAction(action, logMsg) {
+    async removeApp(slug, name) {
       if (this._busy) return;
       this._busy = true;
-      this.setButtonsDisabled(true);
-      const logEl = document.getElementById('android-log-output');
-      if (logEl) logEl.textContent = logMsg;
+      const logEl = document.getElementById('webapp-status-log');
+      if (logEl) logEl.textContent = `${name} kaldırılıyor...`;
       try {
-        const out = await TauriBridge.invoke('android_support_action', { action });
-        if (logEl) logEl.textContent = out || 'İşlem tamamlandı.';
-        toast(out || 'Android işlemi tamamlandı.', 'success');
+        const msg = await TauriBridge.invoke('webapp_remove', { slug });
+        toast(msg || `${name} kaldırıldı.`, 'success');
+        if (logEl) logEl.textContent = msg || `${name} kaldırıldı.`;
+        if (typeof XdgDesktopEngine !== 'undefined' && typeof XdgDesktopEngine.rescanXdgApps === 'function') {
+          XdgDesktopEngine.rescanXdgApps(true);
+        }
         await this.refresh();
       } catch (err) {
-        const msg = String((err && err.message) || err || 'Android işlemi başarısız.');
+        const msg = String((err && err.message) || err || 'Kaldırılamadı.');
         if (logEl) logEl.textContent = msg;
         toast(msg, 'error');
       } finally {
         this._busy = false;
-        this.setButtonsDisabled(false);
-        await this.refresh();
       }
     },
 
-    async refresh() {
-      const setChip = (id, ready, yesText = 'Hazır', noText = 'Kurulu Değil') => {
-        const el = document.getElementById(id);
-        if (!el) return;
-        el.className = `eco-state-chip${ready ? ' is-ready' : ''}`;
-        el.textContent = ready ? yesText : noText;
-      };
-
+    async launchApp(slug, name) {
+      const logEl = document.getElementById('webapp-status-log');
       try {
-        const st = await TauriBridge.invoke('android_support_status', {});
-        setChip('android-st-waydroid', Boolean(st && st.waydroid_installed), 'Kurulu', 'Kurulu Değil');
-        setChip('android-st-weston', Boolean(st && st.weston_installed), 'Kurulu', 'Kurulu Değil');
-        setChip('android-st-binder', Boolean(st && st.binderfs_ready), 'Etkin', 'Bekleniyor');
-        setChip('android-st-container', Boolean(st && st.container_running), 'Çalışıyor', 'Durdurulmuş');
-        setChip('android-st-stores', Boolean(st && (st.fdroid_installed || st.aurora_installed)), 'Kurulu', 'Henüz Yok');
+        const msg = await TauriBridge.invoke('webapp_launch', { slug });
+        toast(`${name} başlatıldı.`, 'success');
+        if (logEl) logEl.textContent = msg || `${name} açıldı.`;
+      } catch (err) {
+        const msg = String((err && err.message) || err || 'Başlatılamadı.');
+        if (logEl) logEl.textContent = msg;
+        toast(msg, 'error');
+      }
+    },
 
-        const installed = Boolean(st && st.waydroid_installed);
-        const btnStart = document.getElementById('android-btn-start');
-        const btnStop = document.getElementById('android-btn-stop');
-        const btnStores = document.getElementById('android-btn-stores');
-        const btnRemove = document.getElementById('android-btn-remove');
-        if (btnStart && !this._busy) btnStart.disabled = !installed && !(st && st.demo);
-        if (btnStop && !this._busy) btnStop.disabled = !installed && !(st && st.demo);
-        if (btnStores && !this._busy) btnStores.disabled = !installed && !(st && st.demo);
-        if (btnRemove && !this._busy) btnRemove.disabled = !installed && !(st && st.demo);
-      } catch (err) {}
+    mergedCatalog() {
+      const installedBySlug = new Map();
+      const installedByUrl = new Map();
+      this._installedApps.forEach((app) => {
+        if (!app) return;
+        if (app.slug) installedBySlug.set(app.slug, app);
+        if (app.url) installedByUrl.set(app.url.replace(/\/+$/, '').toLowerCase(), app);
+      });
+
+      const list = [];
+      const seenSlugs = new Set();
+      this.presets.forEach((p) => {
+        const normUrl = p.url.replace(/\/+$/, '').toLowerCase();
+        const match = installedBySlug.get(p.slug) || installedByUrl.get(normUrl);
+        if (match) seenSlugs.add(match.slug);
+        list.push({
+          slug: match ? match.slug : p.slug,
+          name: p.name,
+          url: p.url,
+          category: p.category,
+          desc: p.desc,
+          installed: Boolean(match),
+          engine: match ? match.engine : this._defaultEngine
+        });
+      });
+
+      this._installedApps.forEach((app) => {
+        if (!app || !app.slug || seenSlugs.has(app.slug)) return;
+        list.unshift({
+          slug: app.slug,
+          name: app.name || app.slug,
+          url: app.url,
+          category: app.category || 'Özel Site',
+          desc: app.url,
+          installed: true,
+          custom: true,
+          engine: app.engine || this._defaultEngine
+        });
+      });
+      return list;
+    },
+
+    renderGrid() {
+      const grid = document.getElementById('webapp-catalog-grid');
+      if (!grid) return;
+      grid.textContent = '';
+
+      const items = this.mergedCatalog().filter((item) => {
+        if (this._activeCat === 'installed' && !item.installed) return false;
+        if (this._activeCat !== 'all' && this._activeCat !== 'installed' && item.category !== this._activeCat) return false;
+        if (this._searchQuery) {
+          const hay = `${item.name} ${item.url} ${item.category} ${item.desc}`.toLowerCase();
+          if (!hay.includes(this._searchQuery)) return false;
+        }
+        return true;
+      });
+
+      if (items.length === 0) {
+        grid.appendChild(makeEl('div', 'eco-empty-card', 'Bu filtreyle eşleşen WebApp bulunamadı. Yukarıdaki formdan dilediğiniz web adresini doğrudan ekleyebilirsiniz.'));
+        return;
+      }
+
+      items.forEach((item) => {
+        const card = makeEl('article', 'eco-gaming-card webapp-card');
+        const top = makeEl('div', 'eco-gaming-top');
+        const titles = makeEl('div', 'eco-gaming-titles');
+        titles.appendChild(makeEl('strong', 'eco-gaming-name', item.name));
+        titles.appendChild(makeEl('span', 'eco-gaming-cat', item.category));
+        const pill = makeEl('span', `eco-state-chip${item.installed ? ' is-ready' : ''}`, item.installed ? 'Kurulu' : 'WebApp');
+        top.appendChild(titles);
+        top.appendChild(pill);
+
+        const desc = makeEl('p', 'eco-gaming-desc', item.desc);
+        const hostEl = makeEl('div', 'webapp-url-tag', item.url);
+        const footer = makeEl('div', 'eco-gaming-footer');
+
+        if (item.installed) {
+          const btnOpen = makeEl('button', 'btn-pkg btn-pkg-open', 'Aç');
+          btnOpen.type = 'button';
+          btnOpen.addEventListener('click', () => this.launchApp(item.slug, item.name));
+
+          const btnDel = makeEl('button', 'btn-pkg installed', 'Kaldır');
+          btnDel.type = 'button';
+          btnDel.disabled = this._busy;
+          btnDel.addEventListener('click', () => this.removeApp(item.slug, item.name));
+
+          footer.appendChild(btnOpen);
+          footer.appendChild(btnDel);
+        } else {
+          const btnInst = makeEl('button', 'btn-pkg', 'Uygulama Kur');
+          btnInst.type = 'button';
+          btnInst.disabled = this._busy;
+          btnInst.addEventListener('click', () => this.installApp(item));
+          footer.appendChild(btnInst);
+        }
+
+        card.appendChild(top);
+        card.appendChild(desc);
+        card.appendChild(hostEl);
+        card.appendChild(footer);
+        grid.appendChild(card);
+      });
+    },
+
+    async refresh() {
+      const logEl = document.getElementById('webapp-status-log');
+      try {
+        const st = await TauriBridge.invoke('webapp_list', {});
+        this._installedApps = (st && Array.isArray(st.apps)) ? st.apps : [];
+        if (st && Array.isArray(st.available_engines)) {
+          this.syncEngineSelect(st.available_engines, st.default_engine || 'brave-browser');
+        }
+        const pill = document.getElementById('webapp-engine-pill');
+        if (pill && st && st.demo) {
+          pill.textContent = 'Önizleme Modu';
+        }
+        this.renderGrid();
+      } catch (err) {
+        if (logEl) logEl.textContent = String((err && err.message) || err);
+      }
     }
   };
 
@@ -793,5 +1037,5 @@
     }
   };
 
-  Object.assign(window, { OobeWizard, PhoneConnectManager, AndroidSupportManager, GamingHubManager });
+  Object.assign(window, { OobeWizard, PhoneConnectManager, WebAppStoreManager, GamingHubManager });
 })();

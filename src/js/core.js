@@ -87,9 +87,7 @@
       download_and_apply_de_update: 30 * 60 * 1000,
       apt_update_clean: 10 * 60 * 1000,
       system_update_apt: 15 * 60 * 1000,
-      android_support_action: 20 * 60 * 1000,
       phone_connect_setup: 10 * 60 * 1000,
-      install_apk_package: 5 * 60 * 1000,
       execute_desktop_program: 60 * 1000
     },
 
@@ -509,44 +507,64 @@
 
         case 'inspect_package_file': {
           const fn = (args.filePath || '').split('/').pop() || 'paket.deb';
-          const lowerFn = fn.toLowerCase();
-          const isDeb = lowerFn.endsWith('.deb');
-          const isApk = lowerFn.endsWith('.apk');
+          const isDeb = fn.toLowerCase().endsWith('.deb');
           return {
             file_name: fn,
             file_path: args.filePath || '',
-            pkg_type: isApk ? 'apk' : (isDeb ? 'deb' : 'appimage'),
-            name: fn.replace(/\.(deb|AppImage|appimage|apk)$/i, ''),
-            version: isApk ? 'Android APK' : '1.0.0',
-            arch: isApk ? 'Waydroid' : 'amd64',
+            pkg_type: isDeb ? 'deb' : 'appimage',
+            name: fn.replace(/\.(deb|AppImage|appimage)$/i, ''),
+            version: '1.0.0',
+            arch: 'amd64',
             size_human: '14.2 MB',
-            depends: isApk ? 'Ankora Android Desteği (Waydroid)' : '',
-            description: isApk
-              ? 'Android uygulama paketi (.apk). Waydroid + Weston köprüsü ile kurulur.'
-              : (isDeb ? 'Debian sistemi ikili kurulum paketi.' : 'Taşınabilir Linux uygulaması (AppImage).')
+            description: isDeb ? 'Debian sistemi ikili kurulum paketi.' : 'Taşınabilir Linux uygulaması (AppImage).'
           };
         }
 
         case 'install_local_deb_package':
           return `${args.filePath || 'Paket'} başarıyla kuruldu.`;
 
-        case 'install_apk_package':
-          return `${args.filePath || 'APK'} önizleme modunda doğrulandı.`;
-
-        case 'android_support_status':
+        case 'webapp_list': {
+          let apps = [];
+          try { apps = JSON.parse(SafeStorage.getItem('ankora_preview_webapps') || '[]') || []; } catch (e) {}
           return {
-            waydroid_installed: false,
-            weston_installed: false,
-            binderfs_ready: false,
-            container_running: false,
-            initialized: false,
-            fdroid_installed: false,
-            aurora_installed: false,
+            available_engines: ['brave-browser', 'chromium', 'firefox-esr'],
+            default_engine: 'brave-browser',
+            apps: Array.isArray(apps) ? apps : [],
             demo: true
           };
+        }
 
-        case 'android_support_action':
-          return `Android işlemi (${args.action || 'status'}) önizleme modunda tamamlandı.`;
+        case 'webapp_install': {
+          let apps = [];
+          try { apps = JSON.parse(SafeStorage.getItem('ankora_preview_webapps') || '[]') || []; } catch (e) {}
+          const rawName = String(args.name || 'WebApp').trim();
+          const slug = rawName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'webapp';
+          const rec = {
+            slug,
+            name: rawName,
+            url: String(args.url || 'https://example.com'),
+            category: String(args.category || 'Web'),
+            engine: String(args.engine || 'brave-browser'),
+            desktop_shortcut: Boolean(args.addDesktop),
+            icon_path: '',
+            demo: true
+          };
+          const next = Array.isArray(apps) ? apps.filter((a) => a && a.slug !== slug) : [];
+          next.push(rec);
+          SafeStorage.setItem('ankora_preview_webapps', JSON.stringify(next));
+          return rec;
+        }
+
+        case 'webapp_remove': {
+          let apps = [];
+          try { apps = JSON.parse(SafeStorage.getItem('ankora_preview_webapps') || '[]') || []; } catch (e) {}
+          const next = Array.isArray(apps) ? apps.filter((a) => a && a.slug !== args.slug) : [];
+          SafeStorage.setItem('ankora_preview_webapps', JSON.stringify(next));
+          return `${args.slug || 'WebApp'} kaldırıldı (önizleme).`;
+        }
+
+        case 'webapp_launch':
+          return `${args.slug || 'WebApp'} önizleme modunda açıldı.`;
 
         case 'phone_connect_status':
           return {
@@ -657,7 +675,7 @@
       'linux/files', 'linux/ankora-store.png', 'linux/terminal', 'linux/settings',
       'linux/installer', 'linux/brave', 'linux/trash', 'linux/notes',
       'linux/taskmgr', 'linux/screenshot', 'linux/updater', 'linux/browser', 'linux/apps',
-      'linux/phone-connect', 'linux/android-support', 'linux/gaming-hub'
+      'linux/phone-connect', 'linux/webapp-store', 'linux/gaming-hub'
     ]),
 
     ALIAS_MAP: {
@@ -680,9 +698,8 @@
       'ayaz-taskmgr': 'linux/taskmgr',
       'ankora-screenshot': 'linux/screenshot',
       'ankora-phone-connect': 'linux/phone-connect',
-      'ankora-android-support': 'linux/android-support',
-      'ankora-android': 'linux/android-support',
-      'android-support': 'linux/android-support',
+      'ankora-webapp-store': 'linux/webapp-store',
+      'webapp-store': 'linux/webapp-store',
       'ankora-gaming-hub': 'linux/gaming-hub',
       'kdeconnect': 'linux/phone-connect',
       'files': 'linux/files',

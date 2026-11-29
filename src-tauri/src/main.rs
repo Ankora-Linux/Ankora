@@ -1772,49 +1772,9 @@ async fn inspect_package_file(file_path: String) -> Result<PackageMeta, String> 
             description: "Taşınabilir, bağımsız ve sandbox uyumlu Linux uygulama paketi (AppImage).".to_string(),
             depends: String::new(),
         });
-    } else if lower.ends_with(".apk") {
-        let mut name = file_name.replace(".apk", "").replace(".APK", "");
-        let mut version = "Android APK".to_string();
-        #[cfg(target_os = "linux")]
-        {
-            if let Ok(out) = Command::new("aapt").args(["dump", "badging", &clean]).output() {
-                if out.status.success() {
-                    let info = String::from_utf8_lossy(&out.stdout);
-                    for line in info.lines() {
-                        if let Some(rest) = line.strip_prefix("application-label:") {
-                            let lbl = rest.trim().trim_matches('\'');
-                            if !lbl.is_empty() {
-                                name = lbl.to_string();
-                            }
-                        } else if line.starts_with("package:") {
-                            if let Some(v) = line
-                                .split("versionName='")
-                                .nth(1)
-                                .and_then(|s| s.split('\'').next())
-                            {
-                                if !v.is_empty() {
-                                    version = v.to_string();
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        return Ok(PackageMeta {
-            file_name,
-            file_path: clean,
-            pkg_type: "apk".to_string(),
-            name,
-            version,
-            arch: "Waydroid".to_string(),
-            size_human,
-            description: "Android uygulama paketi (.apk). Ankora Android Desteği (Waydroid + Weston) üzerinden kurulur ve başlatılır.".to_string(),
-            depends: "Ankora Android Desteği (Waydroid)".to_string(),
-        });
     }
 
-    Err("Desteklenmeyen paket formatı (Yalnızca .deb, .AppImage ve .apk kabul edilir).".to_string())
+    Err("Desteklenmeyen paket formatı (Yalnızca .deb ve .AppImage kabul edilir).".to_string())
 }
 
 #[tauri::command]
@@ -12233,14 +12193,72 @@ fn configure_render_environment() {
 }
 
 // ============================================================================
-// EKOSİSTEM VE UYUMLULUK YARDIMCILARI (APK/WAYDROID, KDE CONNECT, OYUN MERKEZİ)
+// EKOSİSTEM VE UYUMLULUK YARDIMCILARI (WEB MAĞAZASI, KDE CONNECT, OYUN MERKEZİ)
 // ============================================================================
 
-fn is_allowed_android_action(action: &str) -> bool {
-    matches!(
-        action.trim(),
-        "install" | "install-stores" | "start-session" | "stop-session" | "remove"
-    )
+fn is_valid_webapp_slug(slug: &str) -> bool {
+    let t = slug.trim();
+    (1..=48).contains(&t.len())
+        && t.bytes()
+            .next()
+            .map(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+            .unwrap_or(false)
+        && t.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+fn sanitize_webapp_slug(name: &str, url: &str) -> String {
+    let mut out = String::new();
+    let mut prev_dash = false;
+    let source = if name.trim().is_empty() { url } else { name };
+    for ch in source.chars() {
+        let mapped = match ch {
+            'ç' | 'Ç' => 'c',
+            'ğ' | 'Ğ' => 'g',
+            'ı' | 'İ' => 'i',
+            'ö' | 'Ö' => 'o',
+            'ş' | 'Ş' => 's',
+            'ü' | 'Ü' => 'u',
+            c if c.is_ascii_alphanumeric() => c.to_ascii_lowercase(),
+            _ => {
+                if !out.is_empty() && !prev_dash {
+                    out.push('-');
+                    prev_dash = true;
+                }
+                continue;
+            }
+        };
+        out.push(mapped);
+        prev_dash = false;
+        if out.len() >= 40 {
+            break;
+        }
+    }
+    let trimmed = out.trim_matches('-').to_string();
+    if is_valid_webapp_slug(&trimmed) {
+        trimmed
+    } else {
+        let hash = Sha256::digest(url.as_bytes());
+        format!("webapp-{:02x}{:02x}{:02x}", hash[0], hash[1], hash[2])
+    }
+}
+
+fn validate_webapp_url(raw: &str) -> Result<String, String> {
+    let clean = raw.trim();
+    if clean.is_empty() || clean.len() > 1024 {
+        return Err("Web adresi geçersiz uzunlukta.".to_string());
+    }
+    if clean
+        .chars()
+        .any(|c| c.is_whitespace() || c.is_control() || matches!(c, '"' | '\'' | '\\'))
+    {
+        return Err("Web adresi geçersiz karakterler içeriyor.".to_string());
+    }
+    let parsed = Url::parse(clean).map_err(|_| "Geçerli bir http/https web adresi girin.".to_string())?;
+    if !matches!(parsed.scheme(), "http" | "https") || !parsed.has_host() {
+        return Err("Yalnızca http:// veya https:// adresleri kurulabilir.".to_string());
+    }
+    Ok(parsed.to_string())
 }
 
 fn is_valid_kdeconnect_id(id: &str) -> bool {
@@ -12261,155 +12279,396 @@ fn which_exists(bin: &str) -> bool {
         .unwrap_or(false)
 }
 
-#[tauri::command]
-async fn install_apk_package(file_path: String) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let clean = file_path.trim().to_string();
-        if clean.is_empty()
-            || clean
-                .chars()
-                .any(|c| matches!(c, '\n' | '\r' | '"' | '\''))
-        {
-            return Err("Geçersiz APK dosya yolu.".to_string());
-        }
-        let p = Path::new(&clean);
-        if !p.exists() || !p.is_file() {
-            return Err("Kurulacak .apk dosyası bulunamadı.".to_string());
-        }
-        if !clean.to_lowercase().ends_with(".apk") {
-            return Err("Yalnızca .apk uzantılı Android paketleri kurulabilir.".to_string());
-        }
+#[cfg(target_os = "linux")]
+fn webapp_paths() -> Result<(PathBuf, PathBuf, PathBuf, PathBuf), String> {
+    let home = dirs::home_dir().ok_or_else(|| "Kullanıcı ev dizini bulunamadı.".to_string())?;
+    let data = dirs::data_dir().unwrap_or_else(|| home.join(".local/share"));
+    let apps_dir = data.join("applications");
+    let base_dir = data.join("ankora-webapps");
+    let icons_dir = base_dir.join("icons");
+    let desktop_dir = resolve_user_desktop_dir(&home);
+    let _ = base_dir;
+    Ok((apps_dir, icons_dir, data.join("ankora-webapps"), desktop_dir))
+}
 
-        #[cfg(target_os = "linux")]
-        {
-            if !which_exists("waydroid") {
-                return Err(
-                    "Ankora Android Desteği (Waydroid) kurulu değil. Android Desteği penceresinden tek tıkla kurabilirsiniz."
-                        .to_string(),
-                );
-            }
-            let out = Command::new("waydroid")
-                .args(["app", "install", clean.as_str()])
-                .output()
-                .map_err(|e| format!("Waydroid çalıştırılamadı: {}", e))?;
-            if out.status.success() {
-                Ok(format!("{} Android uygulaması başarıyla kuruldu.", clean))
-            } else {
-                let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
-                let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
-                let detail = if err.is_empty() { stdout } else { err };
-                Err(format!(
-                    "APK kurulumu başarısız (Waydroid oturumunun açık olduğundan emin olun):\n{}",
-                    detail
-                ))
-            }
+#[cfg(target_os = "linux")]
+fn available_webapp_engines() -> Vec<&'static str> {
+    let candidates = [
+        "brave-browser",
+        "chromium",
+        "google-chrome",
+        "firefox-esr",
+        "firefox",
+        "xdg-open",
+    ];
+    candidates
+        .iter()
+        .copied()
+        .filter(|b| which_exists(b))
+        .collect()
+}
+
+#[cfg(target_os = "linux")]
+fn resolve_webapp_engine(preferred: Option<&str>) -> &'static str {
+    let engines = available_webapp_engines();
+    if let Some(req) = preferred.map(str::trim) {
+        if let Some(&found) = engines.iter().find(|&&e| e == req) {
+            return found;
         }
-        #[cfg(not(target_os = "linux"))]
-        {
-            Ok(format!("{} (APK) önizleme modunda doğrulandı.", clean))
-        }
-    })
-    .await
-    .map_err(|e| format!("APK kurulum işlemi hatası: {}", e))?
+    }
+    engines.first().copied().unwrap_or("xdg-open")
+}
+
+#[cfg(target_os = "linux")]
+fn xml_escape_short(s: &str) -> String {
+    s.chars()
+        .map(|c| match c {
+            '&' => "&amp;".to_string(),
+            '<' => "&lt;".to_string(),
+            '>' => "&gt;".to_string(),
+            '"' => "&quot;".to_string(),
+            '\'' => "&#39;".to_string(),
+            other => other.to_string(),
+        })
+        .collect()
+}
+
+#[cfg(target_os = "linux")]
+fn write_webapp_svg_icon(icons_dir: &Path, slug: &str, name: &str) -> PathBuf {
+    let _ = fs::create_dir_all(icons_dir);
+    let icon_path = icons_dir.join(format!("{}.svg", slug));
+    let palette = [
+        "#e1306c", "#2563eb", "#059669", "#d97706", "#7c3aed", "#0284c7", "#dc2626", "#0f766e",
+    ];
+    let hash = Sha256::digest(slug.as_bytes());
+    let bg = palette[(hash[0] as usize) % palette.len()];
+    let mut letters: String = name
+        .split_whitespace()
+        .filter_map(|w| w.chars().find(|c| c.is_alphanumeric()))
+        .take(2)
+        .collect::<String>()
+        .to_uppercase();
+    if letters.is_empty() {
+        letters = "WA".to_string();
+    }
+    let font_size = if letters.chars().count() >= 2 { 24 } else { 28 };
+    let svg = format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"64\" height=\"64\" viewBox=\"0 0 64 64\">\n  <rect x=\"4\" y=\"4\" width=\"56\" height=\"56\" rx=\"14\" fill=\"{}\"/>\n  <text x=\"32\" y=\"39\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"{}\" font-weight=\"700\" fill=\"#ffffff\">{}</text>\n</svg>\n",
+        bg,
+        font_size,
+        xml_escape_short(&letters)
+    );
+    let _ = fs::write(&icon_path, svg);
+    icon_path
 }
 
 #[tauri::command]
-async fn android_support_status() -> Result<serde_json::Value, String> {
+async fn webapp_list() -> Result<serde_json::Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
         #[cfg(target_os = "linux")]
         {
-            let helper = Path::new("/usr/local/bin/ankora-android-setup");
-            if helper.exists() {
-                if let Ok(out) = Command::new(helper).arg("status").output() {
-                    if out.status.success() {
-                        if let Ok(val) = serde_json::from_slice::<serde_json::Value>(&out.stdout) {
-                            return Ok(val);
+            let engines = available_webapp_engines();
+            let default_engine = resolve_webapp_engine(None);
+            let (apps_dir, _, _, desktop_dir) = webapp_paths()?;
+            let mut apps: Vec<serde_json::Value> = Vec::new();
+            if let Ok(entries) = fs::read_dir(&apps_dir) {
+                for entry in entries.flatten() {
+                    let path = entry.path();
+                    let fname = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+                    if !fname.starts_with("ankora-webapp-") || !fname.ends_with(".desktop") {
+                        continue;
+                    }
+                    let Ok(content) = fs::read_to_string(&path) else {
+                        continue;
+                    };
+                    let mut name = String::new();
+                    let mut slug = fname
+                        .trim_start_matches("ankora-webapp-")
+                        .trim_end_matches(".desktop")
+                        .to_string();
+                    let mut url = String::new();
+                    let mut category = "Diğer".to_string();
+                    let mut engine = default_engine.to_string();
+                    let mut icon_path = String::new();
+                    for line in content.lines() {
+                        let l = line.trim();
+                        if let Some(v) = l.strip_prefix("Name=") {
+                            name = v.trim().to_string();
+                        } else if let Some(v) = l.strip_prefix("Icon=") {
+                            icon_path = v.trim().to_string();
+                        } else if let Some(v) = l.strip_prefix("X-Ankora-WebApp-Slug=") {
+                            if is_valid_webapp_slug(v.trim()) {
+                                slug = v.trim().to_string();
+                            }
+                        } else if let Some(v) = l.strip_prefix("X-Ankora-WebApp-Url=") {
+                            url = v.trim().to_string();
+                        } else if let Some(v) = l.strip_prefix("X-Ankora-WebApp-Category=") {
+                            category = v.trim().to_string();
+                        } else if let Some(v) = l.strip_prefix("X-Ankora-WebApp-Engine=") {
+                            engine = v.trim().to_string();
                         }
+                    }
+                    if is_valid_webapp_slug(&slug) && !url.is_empty() {
+                        let desktop_shortcut =
+                            desktop_dir.join(format!("ankora-webapp-{}.desktop", slug)).exists();
+                        apps.push(serde_json::json!({
+                            "slug": slug,
+                            "name": if name.is_empty() { slug.clone() } else { name },
+                            "url": url,
+                            "category": category,
+                            "engine": engine,
+                            "icon_path": icon_path,
+                            "desktop_shortcut": desktop_shortcut
+                        }));
                     }
                 }
             }
-            let waydroid_installed = which_exists("waydroid");
-            let weston_installed = which_exists("weston");
-            let binderfs_ready =
-                Path::new("/dev/binderfs").exists() || Path::new("/dev/binder").exists();
-            let container_running = Command::new("pgrep")
-                .args(["-f", "waydroid.*container"])
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status()
-                .map(|s| s.success())
-                .unwrap_or(false);
-            let initialized = Path::new("/var/lib/waydroid/waydroid.cfg").exists();
+            apps.sort_by(|a, b| {
+                a.get("name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .cmp(b.get("name").and_then(|v| v.as_str()).unwrap_or(""))
+            });
             Ok(serde_json::json!({
-                "waydroid_installed": waydroid_installed,
-                "weston_installed": weston_installed,
-                "binderfs_ready": binderfs_ready,
-                "container_running": container_running,
-                "initialized": initialized,
-                "fdroid_installed": false,
-                "aurora_installed": false,
+                "available_engines": engines,
+                "default_engine": default_engine,
+                "apps": apps,
                 "demo": false
             }))
         }
         #[cfg(not(target_os = "linux"))]
         {
             Ok(serde_json::json!({
-                "waydroid_installed": false,
-                "weston_installed": false,
-                "binderfs_ready": false,
-                "container_running": false,
-                "initialized": false,
-                "fdroid_installed": false,
-                "aurora_installed": false,
+                "available_engines": ["brave-browser", "chromium", "firefox-esr"],
+                "default_engine": "brave-browser",
+                "apps": [],
                 "demo": true
             }))
         }
     })
     .await
-    .map_err(|e| format!("Android durum sorgusu hatası: {}", e))?
+    .map_err(|e| format!("WebApp listesi okunamadı: {}", e))?
 }
 
 #[tauri::command]
-async fn android_support_action(action: String) -> Result<String, String> {
+async fn webapp_install(
+    name: String,
+    url: String,
+    category: String,
+    engine: Option<String>,
+    isolated: Option<bool>,
+    add_desktop: Option<bool>,
+) -> Result<serde_json::Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let act = action.trim().to_string();
-        if !is_allowed_android_action(&act) {
-            return Err("Geçersiz Android destek eylemi.".to_string());
+        let clean_name = name.trim().to_string();
+        if clean_name.is_empty()
+            || clean_name.chars().count() > 64
+            || clean_name.chars().any(|c| c.is_control())
+        {
+            return Err("Uygulama adı 1-64 karakter arasında olmalıdır.".to_string());
         }
+        let valid_url = validate_webapp_url(&url)?;
+        let slug = sanitize_webapp_slug(&clean_name, &valid_url);
+        let clean_cat = category.trim();
+        let safe_cat = if clean_cat.is_empty() || clean_cat.chars().any(|c| c.is_control()) {
+            "Web".to_string()
+        } else {
+            clean_cat.chars().take(32).collect()
+        };
+
         #[cfg(target_os = "linux")]
         {
-            let helper = "/usr/local/bin/ankora-android-setup";
-            if !Path::new(helper).exists() {
-                return Err("ankora-android-setup yardımcısı sistemde bulunamadı.".to_string());
+            let (apps_dir, icons_dir, base_dir, desktop_dir) = webapp_paths()?;
+            let _ = fs::create_dir_all(&apps_dir);
+            let _ = fs::create_dir_all(&icons_dir);
+            let selected_engine = resolve_webapp_engine(engine.as_deref());
+            let use_isolated = isolated.unwrap_or(true);
+            let profile_dir = base_dir.join(&slug);
+            if use_isolated {
+                let _ = fs::create_dir_all(&profile_dir);
             }
-            let needs_root = matches!(act.as_str(), "install" | "remove");
-            let out = if needs_root {
-                root_command(helper, &[act.as_str()])
-            } else {
-                Command::new(helper).arg(act.as_str()).output()
-            }
-            .map_err(|e| format!("Android yardımcısı çalıştırılamadı: {}", e))?;
-
-            let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
-            let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
-            if out.status.success() {
-                Ok(if stdout.is_empty() {
-                    format!("Android işlemi ({}) tamamlandı.", act)
+            let icon_path = write_webapp_svg_icon(&icons_dir, &slug, &clean_name);
+            let desktop_escaped_url = valid_url.replace('%', "%%");
+            let is_chromium_like = matches!(
+                selected_engine,
+                "brave-browser" | "chromium" | "google-chrome"
+            );
+            let exec_line = if is_chromium_like {
+                if use_isolated {
+                    format!(
+                        "{} --app={} --class=AnkoraWebApp-{} --user-data-dir=\"{}\"",
+                        selected_engine,
+                        desktop_escaped_url,
+                        slug,
+                        profile_dir.to_string_lossy().replace('"', "")
+                    )
                 } else {
-                    stdout
-                })
+                    format!(
+                        "{} --app={} --class=AnkoraWebApp-{}",
+                        selected_engine, desktop_escaped_url, slug
+                    )
+                }
+            } else if matches!(selected_engine, "firefox-esr" | "firefox") {
+                format!("{} --new-window {}", selected_engine, desktop_escaped_url)
             } else {
-                let detail = if stderr.is_empty() { stdout } else { stderr };
-                Err(format!("Android işlemi başarısız:\n{}", detail))
+                format!("{} {}", selected_engine, desktop_escaped_url)
+            };
+
+            let desktop_contents = format!(
+                "[Desktop Entry]\nType=Application\nVersion=1.0\nName={}\nComment=Ankora Web Mağazası WebApp ({})\nExec={}\nIcon={}\nTerminal=false\nCategories=Network;WebBrowser;\nStartupNotify=true\nStartupWMClass=AnkoraWebApp-{}\nX-Ankora-WebApp-Slug={}\nX-Ankora-WebApp-Url={}\nX-Ankora-WebApp-Category={}\nX-Ankora-WebApp-Engine={}\nX-Ankora-WebApp-Isolated={}\n",
+                clean_name,
+                safe_cat,
+                exec_line,
+                icon_path.to_string_lossy(),
+                slug,
+                slug,
+                valid_url,
+                safe_cat,
+                selected_engine,
+                use_isolated
+            );
+
+            let desktop_file = apps_dir.join(format!("ankora-webapp-{}.desktop", slug));
+            fs::write(&desktop_file, &desktop_contents)
+                .map_err(|e| format!("WebApp kaydı yazılamadı: {}", e))?;
+
+            let mut desktop_shortcut = false;
+            if add_desktop.unwrap_or(false) {
+                let _ = fs::create_dir_all(&desktop_dir);
+                let desk_target = desktop_dir.join(format!("ankora-webapp-{}.desktop", slug));
+                if fs::write(&desk_target, &desktop_contents).is_ok() {
+                    #[cfg(unix)]
+                    {
+                        use std::os::unix::fs::PermissionsExt;
+                        let _ = fs::set_permissions(&desk_target, fs::Permissions::from_mode(0o755));
+                    }
+                    desktop_shortcut = true;
+                }
             }
+            let _ = Command::new("update-desktop-database")
+                .arg(&apps_dir)
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
+
+            Ok(serde_json::json!({
+                "slug": slug,
+                "name": clean_name,
+                "url": valid_url,
+                "category": safe_cat,
+                "engine": selected_engine,
+                "icon_path": icon_path.to_string_lossy().to_string(),
+                "desktop_shortcut": desktop_shortcut
+            }))
         }
         #[cfg(not(target_os = "linux"))]
         {
-            Ok(format!("Android işlemi ({}) önizleme modunda tetiklendi.", act))
+            let eng = engine.unwrap_or_else(|| "brave-browser".to_string());
+            let _ = isolated;
+            Ok(serde_json::json!({
+                "slug": slug,
+                "name": clean_name,
+                "url": valid_url,
+                "category": safe_cat,
+                "engine": eng,
+                "icon_path": "",
+                "desktop_shortcut": add_desktop.unwrap_or(false),
+                "demo": true
+            }))
         }
     })
     .await
-    .map_err(|e| format!("Android eylem yürütme hatası: {}", e))?
+    .map_err(|e| format!("WebApp kurulumu başarısız: {}", e))?
+}
+
+#[tauri::command]
+async fn webapp_remove(slug: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let clean_slug = slug.trim().to_string();
+        if !is_valid_webapp_slug(&clean_slug) {
+            return Err("Geçersiz WebApp kimliği.".to_string());
+        }
+        #[cfg(target_os = "linux")]
+        {
+            let (apps_dir, icons_dir, base_dir, desktop_dir) = webapp_paths()?;
+            let _ = fs::remove_file(apps_dir.join(format!("ankora-webapp-{}.desktop", clean_slug)));
+            let _ = fs::remove_file(desktop_dir.join(format!("ankora-webapp-{}.desktop", clean_slug)));
+            let _ = fs::remove_file(icons_dir.join(format!("{}.svg", clean_slug)));
+            let profile_dir = base_dir.join(&clean_slug);
+            if profile_dir.exists() {
+                let _ = fs::remove_dir_all(&profile_dir);
+            }
+            let _ = Command::new("update-desktop-database")
+                .arg(&apps_dir)
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
+            Ok(format!("{} WebApp sistemden kaldırıldı.", clean_slug))
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            Ok(format!("{} WebApp kaldırıldı (önizleme).", clean_slug))
+        }
+    })
+    .await
+    .map_err(|e| format!("WebApp kaldırma hatası: {}", e))?
+}
+
+#[tauri::command]
+async fn webapp_launch(slug: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let clean_slug = slug.trim().to_string();
+        if !is_valid_webapp_slug(&clean_slug) {
+            return Err("Geçersiz WebApp kimliği.".to_string());
+        }
+        #[cfg(target_os = "linux")]
+        {
+            let (apps_dir, _, base_dir, _) = webapp_paths()?;
+            let desktop_file = apps_dir.join(format!("ankora-webapp-{}.desktop", clean_slug));
+            let content = fs::read_to_string(&desktop_file)
+                .map_err(|_| "Bu WebApp henüz kurulmamış veya .desktop dosyası eksik.".to_string())?;
+            let mut target_url = String::new();
+            let mut engine_pref: Option<String> = None;
+            let mut use_isolated = true;
+            for line in content.lines() {
+                let l = line.trim();
+                if let Some(v) = l.strip_prefix("X-Ankora-WebApp-Url=") {
+                    target_url = v.trim().to_string();
+                } else if let Some(v) = l.strip_prefix("X-Ankora-WebApp-Engine=") {
+                    engine_pref = Some(v.trim().to_string());
+                } else if let Some(v) = l.strip_prefix("X-Ankora-WebApp-Isolated=") {
+                    use_isolated = v.trim() != "false";
+                }
+            }
+            let valid_url = validate_webapp_url(&target_url)?;
+            let engine = resolve_webapp_engine(engine_pref.as_deref());
+            let mut cmd = Command::new(engine);
+            if matches!(engine, "brave-browser" | "chromium" | "google-chrome") {
+                cmd.arg(format!("--app={}", valid_url));
+                cmd.arg(format!("--class=AnkoraWebApp-{}", clean_slug));
+                if use_isolated {
+                    let profile_dir = base_dir.join(&clean_slug);
+                    let _ = fs::create_dir_all(&profile_dir);
+                    cmd.arg(format!("--user-data-dir={}", profile_dir.to_string_lossy()));
+                }
+            } else if matches!(engine, "firefox-esr" | "firefox") {
+                cmd.args(["--new-window", valid_url.as_str()]);
+            } else {
+                cmd.arg(valid_url.as_str());
+            }
+            cmd.stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null());
+            spawn_reaped(&mut cmd).map_err(|e| format!("WebApp başlatılamadı: {}", e))?;
+            Ok(format!("{} başlatıldı.", clean_slug))
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            Ok(format!("{} önizleme modunda açıldı.", clean_slug))
+        }
+    })
+    .await
+    .map_err(|e| format!("WebApp başlatma hatası: {}", e))?
 }
 
 #[tauri::command]
@@ -12883,9 +13142,10 @@ fn main() {
             system_user_add,
             system_user_remove,
             system_update_apt,
-            install_apk_package,
-            android_support_status,
-            android_support_action,
+            webapp_list,
+            webapp_install,
+            webapp_remove,
+            webapp_launch,
             phone_connect_status,
             phone_connect_setup,
             phone_connect_action,
@@ -13268,13 +13528,19 @@ mod tests {
 
     #[test]
     fn test_ecosystem_validators() {
-        assert!(is_allowed_android_action("install"));
-        assert!(is_allowed_android_action("install-stores"));
-        assert!(is_allowed_android_action("start-session"));
-        assert!(is_allowed_android_action("stop-session"));
-        assert!(is_allowed_android_action("remove"));
-        assert!(!is_allowed_android_action("shell"));
-        assert!(!is_allowed_android_action("install; rm -rf /"));
+        assert!(is_valid_webapp_slug("instagram"));
+        assert!(is_valid_webapp_slug("e-okul-vbs"));
+        assert!(!is_valid_webapp_slug("-bad"));
+        assert!(!is_valid_webapp_slug("bad/slug"));
+
+        assert_eq!(sanitize_webapp_slug("Instagram Web", "https://instagram.com"), "instagram-web");
+        assert_eq!(sanitize_webapp_slug("Şebeke Önizleme", "https://example.com"), "sebeke-onizleme");
+
+        assert!(validate_webapp_url("https://www.instagram.com/").is_ok());
+        assert!(validate_webapp_url("http://127.0.0.1:8080").is_ok());
+        assert!(validate_webapp_url("javascript:alert(1)").is_err());
+        assert!(validate_webapp_url("file:///etc/passwd").is_err());
+        assert!(validate_webapp_url("https://bad url.com").is_err());
 
         assert!(is_valid_kdeconnect_id("a1b2c3d4_e5f6"));
         assert!(is_valid_kdeconnect_id("pixel-9-pro:01"));

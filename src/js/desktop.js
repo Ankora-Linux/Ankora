@@ -315,12 +315,12 @@
           on_desktop: false
         },
         {
-          id: 'ankora-android-support',
-          name: 'Android Desteği',
-          exec: 'internal:win-android-support',
-          targetWindow: 'win-android-support',
-          cat: 'util',
-          comment: 'Waydroid, Aurora Store, F-Droid ve .apk uygulama çalıştırma',
+          id: 'ankora-webapp-store',
+          name: 'Web Mağazası',
+          exec: 'internal:win-webapp-store',
+          targetWindow: 'win-webapp-store',
+          cat: 'net',
+          comment: 'Instagram ve tüm web sitelerini masaüstü WebApp olarak kurun',
           isBuiltin: true,
           is_installed_by_user: true,
           on_desktop: false
@@ -378,13 +378,22 @@
 
       if (SafeStorage.getItem('ankora_builtin_ecosystem_v1_added') !== 'true') {
         const defaults = this.getDefaultApps();
-        ['ankora-phone-connect', 'ankora-android-support', 'ankora-gaming-hub'].forEach((bid) => {
+        ['ankora-phone-connect', 'ankora-webapp-store', 'ankora-gaming-hub'].forEach((bid) => {
           if (!this.installedApps.some(a => a.id === bid)) {
             const match = defaults.find(a => a.id === bid);
             if (match) this.installedApps.push(match);
           }
         });
         SafeStorage.setItem('ankora_builtin_ecosystem_v1_added', 'true');
+      }
+
+      if (SafeStorage.getItem('ankora_builtin_webapp_store_v1') !== 'true') {
+        this.installedApps = this.installedApps.filter(a => a && a.id !== 'ankora-android-support');
+        if (!this.installedApps.some(a => a.id === 'ankora-webapp-store')) {
+          const wa = this.getDefaultApps().find(a => a.id === 'ankora-webapp-store');
+          if (wa) this.installedApps.push(wa);
+        }
+        SafeStorage.setItem('ankora_builtin_webapp_store_v1', 'true');
       }
 
       // Masaüstü simge ve klasör kalabalığını temizleme:

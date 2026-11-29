@@ -18,7 +18,7 @@
 ### Son Kullanıcı Ekosistem ve Uyumluluk Özellikleri
 - **İlk Açılış Hoş Geldin Sihirbazı (OOBE):** `win-welcome` penceresine 4 adımlı kurulum akışı eklendi (Yüz/Tema seçimi, Wi-Fi tarama ve bağlantı, Windows'tan geçenler için tek tıkla başlangıç paketi kurulumu, Ekosistem özeti).
 - **Telefon Bağlantısı (KDE Connect):** `win-phone-connect` penceresiyle bildirim eşitleme, ortak pano, metin/dosya gönderme, telefonu çaldırma ve sunum kumandası desteği eklendi.
-- **İsteğe Bağlı Android Uygulama Desteği (Waydroid + Weston + SysVinit):** `win-android-support` penceresi, `ankora-android-setup` yardımcısı, F-Droid / Aurora Store kurulumu ve Dosya Yöneticisi üzerinden `.apk` çift tık kurucu eklendi.
+- **Ankora Web Mağazası (WebApp):** `win-webapp-store` penceresiyle Instagram, WhatsApp Web, YouTube, EBA veya herhangi bir `http/https` web sitesini izole tarayıcı profili, `.desktop` menü kaydı ve masaüstü kısayoluyla tek tıkta kurup yönetme desteği eklendi (`webapp_list`, `webapp_install`, `webapp_remove`, `webapp_launch`).
 - **Oyun & Windows Uyumluluk Merkezi:** `win-gaming-hub` ile Steam (Proton), Heroic, Lutris, Bottles, Wine, Winetricks, GameMode, Vulkan araçları ve temel Windows yazı tipleri tek ekranda profil tabanlı kuruluma bağlandı.
 
 

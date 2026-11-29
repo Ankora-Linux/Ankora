@@ -607,8 +607,8 @@
       if (targetId === 'win-phone-connect' && typeof PhoneConnectManager !== 'undefined') {
         PhoneConnectManager.refresh();
       }
-      if (targetId === 'win-android-support' && typeof AndroidSupportManager !== 'undefined') {
-        AndroidSupportManager.refresh();
+      if (targetId === 'win-webapp-store' && typeof WebAppStoreManager !== 'undefined') {
+        WebAppStoreManager.refresh();
       }
       if (targetId === 'win-gaming-hub' && typeof GamingHubManager !== 'undefined') {
         GamingHubManager.refresh();

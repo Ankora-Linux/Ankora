@@ -17,16 +17,4 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/local/bin/ayaz-pkg-helper</annotate>
     <annotate key="org.freedesktop.policykit.exec.allow_gui">true</annotate>
   </action>
-
-  <action id="org.ankora.ayaz.android-setup">
-    <description>Ankora Android Desteği (Waydroid) Kurulum ve Kaldırma Yardımcısı</description>
-    <message>Ankora Android desteğini (Waydroid + Weston) kurmak veya kaldırmak için yönetici yetkisi gerekiyor</message>
-    <defaults>
-      <allow_any>auth_admin_keep</allow_any>
-      <allow_inactive>auth_admin_keep</allow_inactive>
-      <allow_active>auth_admin_keep</allow_active>
-    </defaults>
-    <annotate key="org.freedesktop.policykit.exec.path">/usr/local/bin/ankora-android-setup</annotate>
-    <annotate key="org.freedesktop.policykit.exec.allow_gui">true</annotate>
-  </action>
 </policyconfig>

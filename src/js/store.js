@@ -50,7 +50,7 @@
       { id: 'fastfetch', name: 'Fastfetch Sistem Bilgi Kartı', deb: 'fastfetch', desc: 'Terminal açılışında dağıtım logosu ve donanım özetini gösteren modern hızlı araç', cat: 'sys', size: '2 MB', installed: false },
       { id: 'antigravity', name: 'Antigravity Yapay Zekâ IDE', deb: 'antigravity', vendor: 'antigravity', desc: 'Google’ın ajan öncesi dönem için tasarladığı ajan destekli kod editörü', cat: 'dev', size: '420 MB', installed: false },
       { id: 'opencode-desktop', name: 'OpenCode Masaüstü (AI Kod Ajanı)', deb: '', extUrl: 'https://opencode.ai', desc: 'Terminal, masaüstü ve IDE eklentisi olarak çalışan açık kaynak yapay zekâ kod ajanı', cat: 'dev', size: 'Site', installed: false },
-      { id: 'ankora-android', name: 'Ankora Android Desteği (Waydroid)', action: 'android-support', desc: 'İsteğe bağlı Waydroid + Weston + SysVinit katmanı, Aurora Store, F-Droid ve .apk çift tık kurulum desteği', cat: 'util', size: 'İsteğe bağlı', featured: true, installed: false },
+      { id: 'ankora-webapp-store', name: 'Ankora Web Mağazası (WebApp)', action: 'webapp-store', desc: 'Instagram, WhatsApp, YouTube, EBA veya herhangi bir web sitesini ayrı pencere uygulaması olarak kurun', cat: 'net', size: 'Yerleşik', featured: true, installed: false },
       { id: 'kdeconnect', name: 'KDE Connect (Telefon Bağlantısı)', deb: 'kdeconnect', desc: 'Android ve iOS telefonlarla bildirim, ortak pano, kablosuz dosya gönderme ve sunum kumandası', cat: 'net', size: '18 MB', featured: true, installed: false },
 
       // 1b. OKUL & EĞİTİM (sınıfta doğrudan işe yarar)
@@ -978,8 +978,8 @@
           <div class="store-card-actions">
             ${pkg.extUrl ? `
               <button class="btn-pkg btn-pkg-site" id="btn-site-${pkg.id}">Resmî Site</button>
-            ` : pkg.action === 'android-support' ? `
-              <button class="btn-pkg" id="btn-pkg-${pkg.id}">Yönet / Kur</button>
+            ` : pkg.action === 'webapp-store' ? `
+              <button class="btn-pkg" id="btn-pkg-${pkg.id}">Web Mağazasını Aç</button>
             ` : pkg.installed ? `
               ${pkg.action === 'meb-cert' ? '' : `<button class="btn-pkg btn-pkg-open" id="btn-open-${pkg.id}">Aç</button>`}
               <button class="btn-pkg installed" id="btn-pkg-${pkg.id}">Kaldır</button>
@@ -1066,14 +1066,14 @@
       if (sizeEl) sizeEl.textContent = pkg.size || 'Hafif';
       if (pkgSpec) pkgSpec.textContent = pkgSub || pkg.id;
       if (sourceSpec) sourceSpec.textContent = sourceLabel;
-      if (sandboxSpec) sandboxSpec.textContent = isFlatpak ? 'Bubblewrap Sandbox (İzole)' : (pkg.action === 'android-support' ? 'Waydroid + Weston (SysVinit)' : (pkg.action === 'meb-cert' ? 'Sistem Güven Deposu' : 'Yerel Sistem / APT'));
+      if (sandboxSpec) sandboxSpec.textContent = isFlatpak ? 'Bubblewrap Sandbox (İzole)' : (pkg.action === 'webapp-store' ? 'İzole Tarayıcı WebApp (.desktop)' : (pkg.action === 'meb-cert' ? 'Sistem Güven Deposu' : 'Yerel Sistem / APT'));
 
       if (actionWrap) {
         actionWrap.innerHTML = `
           ${pkg.extUrl ? `
             <button class="btn-pkg btn-pkg-site" id="dtl-site-${pkg.id}">Resmî Web Sitesi</button>
-          ` : pkg.action === 'android-support' ? `
-            <button class="btn-pkg" id="dtl-btn-${pkg.id}">Yönet / Kur</button>
+          ` : pkg.action === 'webapp-store' ? `
+            <button class="btn-pkg" id="dtl-btn-${pkg.id}">Web Mağazasını Aç</button>
           ` : pkg.installed ? `
             ${pkg.action === 'meb-cert' ? '' : `<button class="btn-pkg btn-pkg-open" id="dtl-open-${pkg.id}">Uygulamayı Aç</button>`}
             <button class="btn-pkg installed" id="dtl-btn-${pkg.id}">Kaldır</button>
@@ -1124,8 +1124,8 @@
           Terminal.log(`[BAŞARILI] ${pkg.name} yenilendi.`, 'success');
           return;
         }
-        if (pkg.action === 'android-support') {
-          if (typeof WindowManager !== 'undefined') WindowManager.open('win-android-support');
+        if (pkg.action === 'webapp-store') {
+          if (typeof WindowManager !== 'undefined') WindowManager.open('win-webapp-store');
           return;
         }
         if (pkg.flatpak) {
@@ -1244,9 +1244,9 @@
         return;
       }
 
-      if (pkg.action === 'android-support') {
+      if (pkg.action === 'webapp-store') {
         if (typeof WindowManager !== 'undefined') {
-          WindowManager.open('win-android-support');
+          WindowManager.open('win-webapp-store');
         }
         return;
       }

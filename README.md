@@ -120,10 +120,11 @@ Boyut ve tepki hedefleri:
   1 harici bağlantı); kaynak rozetleri (Flathub / Devuan APT / Sistem deposu),
   uygulama detay görünümü, mimari uyum tespiti.
 * **Ekosistem & Uyumluluk Araçları**: 4 adımlı İlk Açılış Sihirbazı (OOBE +
-  Windows geçiş başlangıç paketi), Telefon Bağlantısı (KDE Connect), isteğe
-  bağlı Android Uygulama Desteği (Waydroid + Weston + F-Droid / Aurora Store +
-  çift tık `.apk` kurucu) ve Oyun & Windows Uyumluluk Merkezi (Steam Proton,
-  Heroic, Lutris, Bottles, Wine, temel Windows fontları).
+  Windows geçiş başlangıç paketi), Telefon Bağlantısı (KDE Connect), **Ankora Web
+  Mağazası (WebApp)** (Instagram, YouTube, EBA veya herhangi bir web sitesini ayrı
+  pencere, `.desktop` kaydı ve izole profille masaüstü uygulaması olarak kurma) ve
+  Oyun & Windows Uyumluluk Merkezi (Steam Proton, Heroic, Lutris, Bottles, Wine,
+  temel Windows fontları).
 * **Ayaz Güncelleyici**: GitHub Releases tabanlı: sürümü kontrol et,
   indir ve kur; `ayaz-update-helper --fetch-and-install` paketi doğrudan
   root izole dizininde indirir, SHA-256 ve isteğe bağlı `gpgv` imzasını
