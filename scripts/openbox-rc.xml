@@ -384,6 +384,72 @@
         <action name="Iconify"/>
       </mousebind>
     </context>
+
+    <!-- AyazDE masaüstü kabuğunun kenar/köşe sürüklemeleriyle yeniden boyutlandırılmasını engelle -->
+    <context name="Top">
+      <mousebind button="Left" action="Press">
+        <action name="If"><query target="default"><title>*Ayaz*</title></query><then/><else><action name="Focus"/><action name="Raise"/></else></action>
+      </mousebind>
+      <mousebind button="Left" action="Drag">
+        <action name="If"><query target="default"><title>*Ayaz*</title></query><then/><else><action name="Resize"/></else></action>
+      </mousebind>
+    </context>
+    <context name="Bottom">
+      <mousebind button="Left" action="Press">
+        <action name="If"><query target="default"><title>*Ayaz*</title></query><then/><else><action name="Focus"/><action name="Raise"/></else></action>
+      </mousebind>
+      <mousebind button="Left" action="Drag">
+        <action name="If"><query target="default"><title>*Ayaz*</title></query><then/><else><action name="Resize"/></else></action>
+      </mousebind>
+    </context>
+    <context name="Left">
+      <mousebind button="Left" action="Press">
+        <action name="If"><query target="default"><title>*Ayaz*</title></query><then/><else><action name="Focus"/><action name="Raise"/></else></action>
+      </mousebind>
+      <mousebind button="Left" action="Drag">
+        <action name="If"><query target="default"><title>*Ayaz*</title></query><then/><else><action name="Resize"/></else></action>
+      </mousebind>
+    </context>
+    <context name="Right">
+      <mousebind button="Left" action="Press">
+        <action name="If"><query target="default"><title>*Ayaz*</title></query><then/><else><action name="Focus"/><action name="Raise"/></else></action>
+      </mousebind>
+      <mousebind button="Left" action="Drag">
+        <action name="If"><query target="default"><title>*Ayaz*</title></query><then/><else><action name="Resize"/></else></action>
+      </mousebind>
+    </context>
+    <context name="TLCorner">
+      <mousebind button="Left" action="Press">
+        <action name="If"><query target="default"><title>*Ayaz*</title></query><then/><else><action name="Focus"/><action name="Raise"/></else></action>
+      </mousebind>
+      <mousebind button="Left" action="Drag">
+        <action name="If"><query target="default"><title>*Ayaz*</title></query><then/><else><action name="Resize"/></else></action>
+      </mousebind>
+    </context>
+    <context name="TRCorner">
+      <mousebind button="Left" action="Press">
+        <action name="If"><query target="default"><title>*Ayaz*</title></query><then/><else><action name="Focus"/><action name="Raise"/></else></action>
+      </mousebind>
+      <mousebind button="Left" action="Drag">
+        <action name="If"><query target="default"><title>*Ayaz*</title></query><then/><else><action name="Resize"/></else></action>
+      </mousebind>
+    </context>
+    <context name="BLCorner">
+      <mousebind button="Left" action="Press">
+        <action name="If"><query target="default"><title>*Ayaz*</title></query><then/><else><action name="Focus"/><action name="Raise"/></else></action>
+      </mousebind>
+      <mousebind button="Left" action="Drag">
+        <action name="If"><query target="default"><title>*Ayaz*</title></query><then/><else><action name="Resize"/></else></action>
+      </mousebind>
+    </context>
+    <context name="BRCorner">
+      <mousebind button="Left" action="Press">
+        <action name="If"><query target="default"><title>*Ayaz*</title></query><then/><else><action name="Focus"/><action name="Raise"/></else></action>
+      </mousebind>
+      <mousebind button="Left" action="Drag">
+        <action name="If"><query target="default"><title>*Ayaz*</title></query><then/><else><action name="Resize"/></else></action>
+      </mousebind>
+    </context>
   </mouse>
 
   <!-- ====================================================================== -->

@@ -165,6 +165,8 @@
     },
 
     renderFaceShell() {
+      this._lastDockSig = '';
+      this._lastClockText = '';
       const topPanel = document.getElementById('face-top-panel');
       const dock = document.getElementById('face-bottom-dock');
       const hero = document.getElementById('face-desk-hero');
@@ -714,12 +716,37 @@
 
       const staticWinIds = new Set();
       if (dock) {
+        dock.querySelectorAll('.face-dock-app:not(.face-dock-dynamic)').forEach(btn => {
+          const wid = btn.getAttribute('data-win-id');
+          if (wid) staticWinIds.add(wid);
+        });
+      }
+      const extraInternalWins = openWins.filter(w => !staticWinIds.has(w.id));
+      const pins = (window.AppPinManager && typeof window.AppPinManager.read === 'function')
+        ? window.AppPinManager.read(window.AppPinManager.TASKBAR_KEY)
+        : [];
+      const extraPins = pins.filter(pin => {
+        const id = String(pin.id || '').toLowerCase();
+        const exec = String(pin.exec || '').toLowerCase();
+        if (id.includes('brave') || exec.includes('brave')) return false;
+        if (exec.startsWith('internal:') && staticWinIds.has(exec.replace('internal:', ''))) return false;
+        return true;
+      });
+      const dockSig = [
+        this.currentFace,
+        openWins.map(w => `${w.id}:${w.classList.contains('active') ? 1 : 0}:${w.classList.contains('minimized') ? 1 : 0}`).join(','),
+        nativeWins.map(n => `${n.id}:${n.is_active ? 1 : 0}:${n.title || ''}`).join(','),
+        extraPins.map(p => `${p.id}:${p.exec || ''}`).join(',')
+      ].join('|');
+      if (dockSig === this._lastDockSig) return;
+      this._lastDockSig = dockSig;
+
+      if (dock) {
         dock.querySelectorAll('.face-dock-dynamic, .face-dock-sep').forEach(el => el.remove());
 
         dock.querySelectorAll('.face-dock-app:not(.face-dock-dynamic)').forEach(btn => {
           const appId = btn.getAttribute('data-app-id');
           const winId = btn.getAttribute('data-win-id');
-          if (winId) staticWinIds.add(winId);
 
           if (appId === 'brave') {
             const win = winId ? document.getElementById(winId) : null;
@@ -746,17 +773,6 @@
         });
 
         // Statik dock dışında kalan sabitlenmiş görev çubuğu uygulamaları, açık iç pencereler ve tüm harici X11 pencereleri
-        const extraInternalWins = openWins.filter(w => !staticWinIds.has(w.id));
-        const pins = (window.AppPinManager && typeof window.AppPinManager.read === 'function')
-          ? window.AppPinManager.read(window.AppPinManager.TASKBAR_KEY)
-          : [];
-        const extraPins = pins.filter(pin => {
-          const id = String(pin.id || '').toLowerCase();
-          const exec = String(pin.exec || '').toLowerCase();
-          if (id.includes('brave') || exec.includes('brave')) return false;
-          if (exec.startsWith('internal:') && staticWinIds.has(exec.replace('internal:', ''))) return false;
-          return true;
-        });
 
         if (extraPins.length > 0 || extraInternalWins.length > 0 || nativeWins.length > 0) {
           const sep = document.createElement('span');
@@ -1063,10 +1079,10 @@
 
     startClock() {
       const tick = () => {
-        this.updateClockDisplay();
+        if (!document.hidden) this.updateClockDisplay();
       };
       tick();
-      setInterval(tick, 1000);
+      setInterval(tick, 10000);
     },
 
     updateClockDisplay() {
@@ -1082,6 +1098,8 @@
       const monthName = months[now.getMonth()];
 
       const compactDateTime = `${dayNum} ${monthName}  ${timeStr}`;
+      if (this._lastClockText === compactDateTime) return;
+      this._lastClockText = compactDateTime;
 
       // Yüz 2 (GNOME 47 / COSMIC — ortalanmış tarih ve saat)
       const bakirTrayTime = document.querySelector('.bakir-tray-time');

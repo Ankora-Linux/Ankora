@@ -165,6 +165,8 @@ cat > "$STAGE_ROOT/DEBIAN/postinst" <<'POSTINST'
 #!/bin/sh
 set -e
 chmod 0440 /etc/sudoers.d/ankora-updater 2>/dev/null || true
+chmod 0755 /etc/polkit-1 /etc/polkit-1/rules.d 2>/dev/null || true
+chmod 0644 /etc/polkit-1/rules.d/49-ankora-admin.rules /usr/share/polkit-1/actions/org.ankora.ayaz.pkg-helper.policy 2>/dev/null || true
 chmod 0755 /usr/bin/ayaz-de /usr/bin/ayaz-session /usr/bin/ayaz-ctl /usr/bin/eta-touchdrv \
     /usr/local/bin/ayaz-update-helper /usr/local/bin/ayaz-pkg-helper \
     /usr/local/bin/ankora-doctor /usr/local/bin/ankora-ollama-install 2>/dev/null || true

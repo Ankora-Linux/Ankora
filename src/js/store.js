@@ -727,7 +727,7 @@
         });
         if (xdgChanged) {
           this.saveInstalledState();
-          this.render(document.getElementById('store-search') ? document.getElementById('store-search').value : '');
+          this.scheduleRenderIfOpen();
         }
       }
 
@@ -749,7 +749,7 @@
         });
         if (changed) {
           this.saveInstalledState();
-          this.render(document.getElementById('store-search') ? document.getElementById('store-search').value : '');
+          this.scheduleRenderIfOpen();
         }
       }).catch(() => {});
 
@@ -766,9 +766,38 @@
         });
         if (changed) {
           this.saveInstalledState();
-          this.render(document.getElementById('store-search') ? document.getElementById('store-search').value : '');
+          this.scheduleRenderIfOpen();
         }
       }).catch(() => {});
+    },
+
+    scheduleRenderIfOpen() {
+      const storeWin = document.getElementById('win-store');
+      if (!storeWin || !storeWin.classList.contains('open')) {
+        this._needsRender = true;
+        return;
+      }
+      if (this._renderScheduled) return;
+      this._renderScheduled = true;
+      const run = () => {
+        this._renderScheduled = false;
+        this._needsRender = false;
+        const q = document.getElementById('store-search') ? document.getElementById('store-search').value : '';
+        this.render(q);
+      };
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(run);
+      } else {
+        setTimeout(run, 16);
+      }
+    },
+
+    ensureRendered() {
+      if (this._needsRender) {
+        this._needsRender = false;
+        const q = document.getElementById('store-search') ? document.getElementById('store-search').value : '';
+        this.render(q);
+      }
     },
 
     saveInstalledState() {
@@ -792,7 +821,7 @@
       });
       if (changed) {
         this.saveInstalledState();
-        this.render(document.getElementById('store-search') ? document.getElementById('store-search').value : '');
+        this.scheduleRenderIfOpen();
       }
     },
 

@@ -1423,7 +1423,9 @@
         DesktopWidgets.paintClock();
       }
     };
-    setInterval(updateTime, 1000);
+    setInterval(() => {
+      if (!document.hidden) updateTime();
+    }, 5000);
     updateTime();
 
     // 8. Masaüstü Sağ Tık Bağlam Menüsü (Desktop Context Menu)

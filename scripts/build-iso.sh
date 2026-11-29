@@ -512,6 +512,7 @@ apt-get install -y --no-install-recommends \
     mesa-utils \
     zram-tools \
     lxpolkit \
+    policykit-1-gnome \
     xsettingsd \
     trayer \
     playerctl \
@@ -718,14 +719,11 @@ needs_root_rights=yes
 XWRAP
 chmod 0644 /etc/X11/Xwrapper.config
 
-# Ağ Yapılandırması: Loopback arabirimi
+# Ağ Yapılandırması: Loopback arabirimi (fiziksel arayüzleri NetworkManager yönetir)
 mkdir -p /etc/network
 cat << 'NETIF' > /etc/network/interfaces
 auto lo
 iface lo inet loopback
-
-allow-hotplug eth0
-iface eth0 inet dhcp
 NETIF
 
 # ----------------------------------------------------------------------
@@ -781,13 +779,21 @@ start_iface() {
 
 do_start() {
     mkdir -p "$RUNDIR" "$LEASEDIR"
+    nm_managed=0
+    if [ -x /usr/sbin/NetworkManager ] && ls /etc/rc2.d/S*network-manager >/dev/null 2>&1; then
+        nm_managed=1
+    fi
     for path in /sys/class/net/*; do
         [ -e "$path" ] || continue
         name="${path##*/}"
         skip_iface "$name" && continue
         # Yalnız fiziksel arayüzlerin altında device kökü vardır
         [ -d "$path/device" ] || continue
-        start_iface "$name"
+        if [ "$nm_managed" -eq 1 ]; then
+            ip link set "$name" up 2>/dev/null || ifconfig "$name" up 2>/dev/null || true
+        else
+            start_iface "$name"
+        fi
     done
     return 0
 }
@@ -1071,6 +1077,11 @@ echo "[OK] Final APT 3.0 depo güvenlik ve OpenPGP imza denetimi hatasız geçti
 apt-get clean
 rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
 
+# Ubuntu runner'daki systemd-resolved (127.0.0.53) stub bağının SysVinit chroot'a sızmasını engelle
+rm -f /etc/resolv.conf
+printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' > /etc/resolv.conf
+chmod 0644 /etc/resolv.conf
+
 # Gereksiz doc, man, locale dosyalarını temizle
 rm -rf /usr/share/doc/* /usr/share/man/* /usr/share/info/* 2>/dev/null || true
 rm -rf /usr/share/lintian/* /usr/share/linda/* 2>/dev/null || true
@@ -1342,6 +1353,7 @@ chmod 0440 "$CHROOT_DIR/etc/sudoers.d/ankora-updater" || true
 chown root:root "$CHROOT_DIR/etc/sudoers.d/ankora-updater" 2>/dev/null || true
 
 mkdir -p "$CHROOT_DIR/etc/polkit-1/rules.d" "$CHROOT_DIR/usr/share/polkit-1/actions"
+chmod 0755 "$CHROOT_DIR/etc/polkit-1" "$CHROOT_DIR/etc/polkit-1/rules.d" 2>/dev/null || true
 cp "$ROOT_DIR/scripts/49-ankora-admin.rules" "$CHROOT_DIR/etc/polkit-1/rules.d/49-ankora-admin.rules" || true
 cp "$ROOT_DIR/scripts/org.ankora.ayaz.pkg-helper.policy" "$CHROOT_DIR/usr/share/polkit-1/actions/org.ankora.ayaz.pkg-helper.policy" || true
 chmod 0644 "$CHROOT_DIR/etc/polkit-1/rules.d/49-ankora-admin.rules" "$CHROOT_DIR/usr/share/polkit-1/actions/org.ankora.ayaz.pkg-helper.policy" || true
@@ -1512,7 +1524,10 @@ umount -lf "$CHROOT_DIR/dev" 2>/dev/null || true
 umount -lf "$CHROOT_DIR/proc" 2>/dev/null || true
 umount -lf "$CHROOT_DIR/sys" 2>/dev/null || true
 
-# Squashfs öncesi güvenli boyut temizliği (dil paketleri / önbellekler / loglar)
+# Squashfs öncesi güvenli boyut temizliği ve DNS sağlığı
+rm -f "$CHROOT_DIR/etc/resolv.conf"
+printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' > "$CHROOT_DIR/etc/resolv.conf"
+chmod 0644 "$CHROOT_DIR/etc/resolv.conf"
 rm -rf "$CHROOT_DIR/var/lib/apt/lists/"* \
        "$CHROOT_DIR/var/cache/apt/archives/"*.deb \
        "$CHROOT_DIR/var/cache/apt/archives/partial/"* \
@@ -1635,7 +1650,7 @@ fi
 export theme
 
 menuentry "Ankora Linux 3.5  —  Canlı Masaüstü" {
-    linux /live/vmlinuz boot=live live-media-path=/live union=overlay components username=ankora hostname=ankora-live locales=tr_TR.UTF-8 keyboard-layouts=tr timezone=Europe/Istanbul utc=yes noeject splash quiet loglevel=3
+    linux /live/vmlinuz boot=live live-media-path=/live union=overlay overlay-size=75% components username=ankora hostname=ankora-live locales=tr_TR.UTF-8 keyboard-layouts=tr timezone=Europe/Istanbul utc=yes noeject splash quiet loglevel=3
     initrd /live/initrd
 }
 
@@ -1645,7 +1660,7 @@ menuentry "Ankora Linux 3.5  —  Canlı Masaüstü (RAM'den Açılış / Ventoy
     # sınıfı sorunlar bypass edilir. RAM ihtiyacı ≈ squashfs + ~1 GB
     # (8 GB önerilir). toram + noeject birlikte: açılıştan sonra stick
     # sökülebilir, canlı oturum etkilenmez.
-    linux /live/vmlinuz boot=live live-media-path=/live union=overlay components username=ankora hostname=ankora-live locales=tr_TR.UTF-8 keyboard-layouts=tr timezone=Europe/Istanbul utc=yes noeject toram splash quiet loglevel=3
+    linux /live/vmlinuz boot=live live-media-path=/live union=overlay overlay-size=75% components username=ankora hostname=ankora-live locales=tr_TR.UTF-8 keyboard-layouts=tr timezone=Europe/Istanbul utc=yes noeject toram splash quiet loglevel=3
     initrd /live/initrd
 }
 

@@ -121,7 +121,7 @@
         if (!document.hidden && !document.body.classList.contains('is-dragging') && !(window.LockManager && window.LockManager.isLocked)) {
           this.refreshNativeWindows();
         }
-      }, 2500);
+      }, 3500);
       this.refreshNativeWindows();
 
       const wp = document.getElementById('desktop-wallpaper');
@@ -604,6 +604,9 @@
       if (targetId === 'win-browser' && typeof BrowserManager !== 'undefined' && typeof BrowserManager.ensureLoaded === 'function') {
         BrowserManager.ensureLoaded();
       }
+      if (targetId === 'win-store' && typeof StoreManager !== 'undefined' && typeof StoreManager.ensureRendered === 'function') {
+        StoreManager.ensureRendered();
+      }
       if (targetId === 'win-phone-connect' && typeof PhoneConnectManager !== 'undefined') {
         PhoneConnectManager.refresh();
       }
@@ -1005,6 +1008,8 @@
 
     async refreshNativeWindows(force) {
       if (document.hidden || (window.LockManager && window.LockManager.isLocked)) return;
+      if (this._nativePollBusy && !force) return;
+      this._nativePollBusy = true;
       try {
         const wins = await TauriBridge.invoke('get_native_windows');
         if (Array.isArray(wins)) {
@@ -1015,7 +1020,9 @@
             this.syncTabs();
           }
         }
-      } catch (e) {}
+      } catch (e) {} finally {
+        this._nativePollBusy = false;
+      }
     },
 
     toggleShowDesktop() {

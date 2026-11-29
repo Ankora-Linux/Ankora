@@ -1073,23 +1073,27 @@
     init() {
 
       // 1. Eco RAM Modu Tercihini Yükle
-      // Kayıtlı tercih yoksa ve sistem belleği 4 GB altındaysa Eco varsayılan açık:
-      // blur ve gölge katmanları düşük RAM'de en pahalı bileşenlerdır.
+      // Kayıtlı tercih yoksa ve sistem belleği 4.5 GB ve altındaysa Eco varsayılan açık:
+      // blur ve gölge katmanları düşük RAM'de en pahalı bileşenlerdir.
       const savedEcoRaw = SafeStorage.getItem('ankora_eco_ram_mode');
       this.setEcoMode(savedEcoRaw === 'true', false);
       if (savedEcoRaw === null) {
         TauriBridge.invoke('get_system_telemetry').then((tele) => {
-          if (tele && typeof tele.memory_total_mb === 'number' && tele.memory_total_mb > 0 && tele.memory_total_mb < 4096) {
+          if (tele && typeof tele.memory_total_mb === 'number' && tele.memory_total_mb > 0 && tele.memory_total_mb <= 4600) {
             this.setEcoMode(true, true);
           }
         }).catch(() => {});
       }
 
-      // Render modu: 3D hızlandırmasız VM / yazılım ekran kartı tespit edilirse
-      // ağır backdrop-filter blur ve geniş gölgeler devre dışı bırakılır (60 FPS).
+      // Render modu: 3D hızlandırmasız VM veya sanal GPU (gpu-vm / software) tespit
+      // edilirse ağır backdrop-filter blur ve geniş gölgeler devre dışı bırakılır (60 FPS + düşük RAM).
       TauriBridge.invoke('get_render_mode').then((mode) => {
-        const isSw = String(mode || '').trim().toLowerCase() === 'software';
+        const m = String(mode || '').trim().toLowerCase();
+        const isSw = m === 'software' || m === 'gpu-vm';
         document.body.classList.toggle('render-software', isSw);
+        if (savedEcoRaw === null && isSw) {
+          this.setEcoMode(true, false);
+        }
       }).catch(() => {});
 
       const chkEco = document.getElementById('chk-eco-ram-mode');
@@ -1108,20 +1112,20 @@
         });
       }
 
-      // 3. Periyodik Hafif Telemetre Sorgusu (5 saniyede bir, sayfa odakta iken)
+      // 3. Periyodik Hafif Telemetre Sorgusu (8 saniyede bir, sayfa odakta iken)
       this.updateTelemetry();
       this.pollTimer = setInterval(() => {
-        if (!document.hidden && !document.body.classList.contains('is-dragging')) {
+        if (!document.hidden && !document.body.classList.contains('is-dragging') && !this._teleBusy) {
           this.updateTelemetry();
         }
-      }, 5000);
+      }, 8000);
 
       // 4. Otomatik Akıllı Bellek Budayıcı (Background Auto Memory Reaper)
       // Sistem uzun süre açık kaldığında WebKitGTK bellek birikmesini önlemek için
-      // 5 dakikada bir veya sayfa gizlendiğinde/boşta iken sessizce optimize eder.
+      // 10 dakikada bir yalnız hafif heap budama uygular (disk önbelleğini silmez).
       setInterval(() => {
         this.autoReapMemory();
-      }, 5 * 60 * 1000);
+      }, 10 * 60 * 1000);
 
       document.addEventListener('visibilitychange', () => {
         if (document.hidden) {
@@ -1144,6 +1148,8 @@
     },
 
     async updateTelemetry() {
+      if (this._teleBusy) return;
+      this._teleBusy = true;
       try {
         const tele = await TauriBridge.invoke('get_system_telemetry');
         if (!tele) return;
@@ -1195,9 +1201,14 @@
           fillSettings.style.background = pct >= 80 ? '#ef4444' : (pct >= 50 ? '#f59e0b' : 'var(--accent-active)');
         }
 
-        // Masaüstü widget katmanı da bu sorguyu kullanır; ayrı bir sayaç açılmaz.
+        // Masaüstü widget katmanı ve Dinamik Ada da bu sorguyu kullanır; ayrı bir sayaç açılmaz.
         WidgetManager.onTelemetry(tele, pct);
-      } catch (err) {}
+        if (typeof DynamicIsland !== 'undefined' && typeof DynamicIsland.applyTelemetry === 'function') {
+          DynamicIsland.applyTelemetry(tele);
+        }
+      } catch (err) {} finally {
+        this._teleBusy = false;
+      }
     },
 
     async optimizeRam() {
@@ -1235,7 +1246,7 @@
 
       let freedMb = 48;
       try {
-        const res = await TauriBridge.invoke('optimize_system_memory');
+        const res = await TauriBridge.invoke('optimize_system_memory', { dropCaches: true });
         if (res && res.freed_mb) freedMb = res.freed_mb;
       } catch (e) {}
 
@@ -1280,9 +1291,9 @@
         }
       }
 
-      // 4. Rust tarafındaki malloc_trim ve çekirdek bellek havuzunu tetikle
+      // 4. Rust tarafındaki hafif malloc_trim çağrısı (disk önbelleği silinmez)
       try {
-        await TauriBridge.invoke('optimize_system_memory');
+        await TauriBridge.invoke('optimize_system_memory', { dropCaches: false });
       } catch (e) {}
     }
   };
@@ -2121,15 +2132,6 @@
         e.stopPropagation();
         if (typeof MprisManager !== 'undefined') MprisManager.sendCommand('next');
       });
-
-
-      // Canlı sistem telemetrisi (düşük RAM/CPU için gizliyken duraklar, 6 saniyede bir)
-      setInterval(() => {
-        if (!document.hidden && !(window.LockManager && window.LockManager.isLocked)) {
-          this.updateTelemetry();
-        }
-      }, 6000);
-      this.updateTelemetry();
     },
 
     isEnabled() {
@@ -2304,32 +2306,38 @@
       }, 3500);
     },
 
+    applyTelemetry(data) {
+      if (!data || !this.isEnabled()) return;
+      const idleCpu = document.getElementById('di-idle-cpu');
+      const idleRam = document.getElementById('di-idle-ram');
+      const cardCpu = document.getElementById('di-footer-cpu');
+      const cardRam = document.getElementById('di-footer-ram');
+      const weatherBtn = document.getElementById('di-btn-weather-text');
+
+      const rawCpu = data.cpu_percent !== undefined && data.cpu_percent !== null ? data.cpu_percent : data.cpu_usage;
+      const rawRam = data.memory_used_mb !== undefined && data.memory_used_mb !== null ? data.memory_used_mb : data.ram_used_mb;
+      const cpuText = rawCpu !== undefined && rawCpu !== null ? `CPU %${Math.round(rawCpu)}` : 'CPU %--';
+      const ramText = rawRam ? (rawRam >= 1024 ? `RAM ${(rawRam / 1024).toFixed(1)} GB` : `RAM ${Math.round(rawRam)} MB`) : 'RAM --';
+
+      if (idleCpu) idleCpu.textContent = cpuText;
+      if (idleRam) idleRam.textContent = ramText;
+      if (cardCpu) cardCpu.textContent = cpuText;
+      if (cardRam) cardRam.textContent = ramText;
+
+      const idleWeather = document.getElementById('di-idle-weather');
+      const tempEl = document.getElementById('dw-weather-temp');
+      if (idleWeather && tempEl && tempEl.textContent && tempEl.textContent !== '--') {
+        idleWeather.textContent = `${tempEl.textContent}°C`;
+      }
+      if (weatherBtn && tempEl && tempEl.textContent !== '--') {
+        weatherBtn.textContent = `${tempEl.textContent}°C`;
+      }
+    },
+
     updateTelemetry() {
       if (!this.isEnabled()) return;
       TauriBridge.invoke('get_system_telemetry').then((data) => {
-        if (!data) return;
-        const idleCpu = document.getElementById('di-idle-cpu');
-        const idleRam = document.getElementById('di-idle-ram');
-        const cardCpu = document.getElementById('di-footer-cpu');
-        const cardRam = document.getElementById('di-footer-ram');
-        const weatherBtn = document.getElementById('di-btn-weather-text');
-
-        const cpuText = data.cpu_usage !== undefined ? `CPU %${Math.round(data.cpu_usage)}` : 'CPU %--';
-        const ramText = data.ram_used_mb ? (data.ram_used_mb >= 1024 ? `RAM ${(data.ram_used_mb / 1024).toFixed(1)} GB` : `RAM ${Math.round(data.ram_used_mb)} MB`) : 'RAM --';
-
-        if (idleCpu) idleCpu.textContent = cpuText;
-        if (idleRam) idleRam.textContent = ramText;
-        if (cardCpu) cardCpu.textContent = cpuText;
-        if (cardRam) cardRam.textContent = ramText;
-
-        const idleWeather = document.getElementById('di-idle-weather');
-        const tempEl = document.getElementById('dw-weather-temp');
-        if (idleWeather && tempEl && tempEl.textContent && tempEl.textContent !== '--') {
-          idleWeather.textContent = `${tempEl.textContent}°C`;
-        }
-        if (weatherBtn && tempEl && tempEl.textContent !== '--') {
-          weatherBtn.textContent = `${tempEl.textContent}°C`;
-        }
+        this.applyTelemetry(data);
       }).catch(() => {});
     },
 

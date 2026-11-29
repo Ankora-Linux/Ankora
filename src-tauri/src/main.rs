@@ -1164,8 +1164,9 @@ fn unlock_x11_session() -> Result<String, String> {
 // 1. GERÇEK TAURI NATIVE WINDOW DRAG
 // ============================================================================
 #[tauri::command]
-fn drag_window(window: tauri::Window) -> Result<(), String> {
-    window.start_dragging().map_err(|e| e.to_string())
+fn drag_window(_window: tauri::Window) -> Result<(), String> {
+    // AyazDE ana kabuk penceresi kök masaüstüdür; OS düzeyinde sürüklenemez.
+    Ok(())
 }
 
 // ============================================================================
@@ -2208,20 +2209,24 @@ fn find_icon_file(candidates: &[String]) -> Option<(PathBuf, &'static str)> {
 /// Kurulmuş uygulamanın gerçek simgesini veri URL'si olarak döndürür.
 /// Aday adlar sırayla denenir; dosya 512 KB'ı aşarsa reddedilir.
 #[tauri::command]
-fn get_app_icon(names: Vec<String>) -> Result<Option<String>, String> {
-    let found = find_icon_file(&names);
-    if let Some((path, mime)) = found {
-        let bytes = fs::read(&path).map_err(|e| e.to_string())?;
-        if bytes.len() > 512 * 1024 {
-            return Ok(None);
+async fn get_app_icon(names: Vec<String>) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let found = find_icon_file(&names);
+        if let Some((path, mime)) = found {
+            let bytes = fs::read(&path).map_err(|e| e.to_string())?;
+            if bytes.len() > 512 * 1024 {
+                return Ok(None);
+            }
+            return Ok(Some(format!(
+                "data:{};base64,{}",
+                mime,
+                base64::engine::general_purpose::STANDARD.encode(&bytes)
+            )));
         }
-        return Ok(Some(format!(
-            "data:{};base64,{}",
-            mime,
-            base64::engine::general_purpose::STANDARD.encode(&bytes)
-        )));
-    }
-    Ok(None)
+        Ok(None)
+    })
+    .await
+    .map_err(|e| format!("İkon okunamadı: {}", e))?
 }
 
 #[tauri::command]
@@ -2407,15 +2412,10 @@ fn run_pkexec(prog: &str, args: &[&str]) -> Option<std::process::Output> {
     }
     ensure_polkit_agent_running();
     // Parola penceresi (openbox-rc.xml'de layer=above) Ayaz'ın arkasında kalmasın;
-    // Ayaz yalnızca `above` katmanından `normal` katmana alınır (add,below yapılmaz,
-    // böylece mağaza harici pencerelerin arkasına düşmez ve bitince odak çalınmaz).
+    // Ayaz geçici olarak `below` katmanına alınır ki Polkit ajanı üstte çıksın.
     #[cfg(target_os = "linux")]
     {
-        if let Some(win_id) = find_ayaz_window_id() {
-            let _ = Command::new("wmctrl")
-                .args(["-i", "-r", &win_id, "-b", "remove,above"])
-                .output();
-        }
+        lower_ayaz_window();
     }
     Command::new("pkexec")
         .arg(prog)
@@ -5543,8 +5543,16 @@ fn sample_cpu_percent() -> f64 {
     pct.clamp(0.0, 100.0)
 }
 
-// Kök bölünümün kullanımı: (kullanılan GB, toplam GB, %).
+// Kök bölünümün kullanımı: (kullanılan GB, toplam GB, %) — 60 sn önbellekli.
 fn read_disk_usage() -> Option<(f64, f64, u8)> {
+    static DISK_CACHE: Mutex<Option<(Instant, (f64, f64, u8))>> = Mutex::new(None);
+    if let Ok(guard) = DISK_CACHE.lock() {
+        if let Some((ts, val)) = *guard {
+            if ts.elapsed() < Duration::from_secs(60) {
+                return Some(val);
+            }
+        }
+    }
     let out = run_capture("df", &["-Pk", "/"])?;
     for line in out.lines().skip(1) {
         let f: Vec<&str> = line.split_whitespace().collect();
@@ -5555,7 +5563,11 @@ fn read_disk_usage() -> Option<(f64, f64, u8)> {
         let used_kb = f[2].parse::<u64>().ok()?;
         let pct = f[4].trim_end_matches('%').parse::<u8>().unwrap_or(0);
         let g = 1024.0 * 1024.0;
-        return Some((used_kb as f64 / g, total_kb as f64 / g, pct.min(100)));
+        let val = (used_kb as f64 / g, total_kb as f64 / g, pct.min(100));
+        if let Ok(mut guard) = DISK_CACHE.lock() {
+            *guard = Some((Instant::now(), val));
+        }
+        return Some(val);
     }
     None
 }
@@ -5571,6 +5583,45 @@ async fn get_system_telemetry() -> Result<SystemTelemetry, String> {
 fn collect_system_telemetry() -> Result<SystemTelemetry, String> {
     #[cfg(target_os = "linux")]
     {
+        static STATIC_SYS_INFO: std::sync::OnceLock<(String, String, String, usize)> =
+            std::sync::OnceLock::new();
+        let (os_name, kernel, init_system, cpu_cores) = STATIC_SYS_INFO.get_or_init(|| {
+            let mut os_name = "Devuan GNU/Linux 6 (excalibur)".to_string();
+            if let Ok(os_rel) = fs::read_to_string("/etc/os-release") {
+                for line in os_rel.lines() {
+                    if line.starts_with("PRETTY_NAME=") {
+                        os_name = line
+                            .trim_start_matches("PRETTY_NAME=")
+                            .trim_matches('"')
+                            .to_string();
+                        break;
+                    }
+                }
+            }
+            let kernel = if let Ok(proc_ver) = fs::read_to_string("/proc/version") {
+                proc_ver
+                    .split_whitespace()
+                    .take(3)
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            } else {
+                "Linux 6.1.0-22-amd64".to_string()
+            };
+            let init_comm = fs::read_to_string("/proc/1/comm")
+                .unwrap_or_default()
+                .trim()
+                .to_string();
+            let init_system = if init_comm == "systemd" {
+                "systemd".to_string()
+            } else {
+                "SysVinit (systemd-free)".to_string()
+            };
+            let cpu_cores = std::thread::available_parallelism()
+                .map(|p| p.get())
+                .unwrap_or(4);
+            (os_name, kernel, init_system, cpu_cores)
+        });
+
         // 1. Gerçek Bellek Tespiti (/proc/meminfo)
         let mut mem_total_mb: u64 = 8192;
         let mut mem_available_mb: u64 = 4096;
@@ -5598,43 +5649,7 @@ fn collect_system_telemetry() -> Result<SystemTelemetry, String> {
             }
         }
 
-        // 3. Dağıtım / İşletim Sistemi (/etc/os-release)
-        let mut os_name = "Devuan GNU/Linux 6 (excalibur)".to_string();
-        if let Ok(os_rel) = fs::read_to_string("/etc/os-release") {
-            for line in os_rel.lines() {
-                if line.starts_with("PRETTY_NAME=") {
-                    os_name = line
-                        .trim_start_matches("PRETTY_NAME=")
-                        .trim_matches('"')
-                        .to_string();
-                    break;
-                }
-            }
-        }
-
-        // 4. Çekirdek Sürümü (/proc/version)
-        let kernel = if let Ok(proc_ver) = fs::read_to_string("/proc/version") {
-            proc_ver
-                .split_whitespace()
-                .take(3)
-                .collect::<Vec<_>>()
-                .join(" ")
-        } else {
-            "Linux 6.1.0-22-amd64".to_string()
-        };
-
-        // 5. İnit Sistemi (/proc/1/comm)
-        let init_comm = fs::read_to_string("/proc/1/comm")
-            .unwrap_or_default()
-            .trim()
-            .to_string();
-        let init_system = if init_comm == "systemd" {
-            "systemd".to_string()
-        } else {
-            "SysVinit (systemd-free)".to_string()
-        };
-
-        // 6. Pil (/sys/class/power_supply) — pil yoksa (masaüstü) None kalır.
+        // 3. Pil (/sys/class/power_supply) — pil yoksa (masaüstü) None kalır.
         let mut battery_percent: Option<u8> = None;
         let mut battery_status: Option<String> = None;
         if let Ok(entries) = fs::read_dir("/sys/class/power_supply") {
@@ -5653,21 +5668,19 @@ fn collect_system_telemetry() -> Result<SystemTelemetry, String> {
             }
         }
 
-        // 7. Disk kullanımı (df -Pk /) — tek örnek, üç alana dağıtılır.
+        // 4. Disk kullanımı (df -Pk /) — 60 sn önbellekli
         let (disk_used_gb, disk_total_gb, disk_percent) = match read_disk_usage() {
             Some(d) => (d.0, d.1, Some(d.2)),
             None => (0.0, 0.0, None),
         };
 
         Ok(SystemTelemetry {
-            os_name,
-            kernel,
-            init_system,
+            os_name: os_name.clone(),
+            kernel: kernel.clone(),
+            init_system: init_system.clone(),
             memory_used_mb,
             memory_total_mb: mem_total_mb,
-            cpu_cores: std::thread::available_parallelism()
-                .map(|p| p.get())
-                .unwrap_or(4),
+            cpu_cores: *cpu_cores,
             uptime_seconds,
             battery_percent,
             battery_status,
@@ -5791,73 +5804,81 @@ async fn set_volume(level: u32) -> Result<u32, String> {
 }
 
 #[tauri::command]
-fn optimize_system_memory() -> Result<MemoryTrimResult, String> {
-    #[cfg(target_os = "linux")]
-    {
-        let before_used = if let Ok(tele) = collect_system_telemetry() {
-            tele.memory_used_mb
-        } else {
-            0
-        };
-
-        let _ = Command::new("sync").output();
-
-        // 1. glibc malloc_trim çağrısı (işlem heap'ini anında çekirdeğe iade eder)
-        #[cfg(target_env = "gnu")]
-        unsafe {
-            extern "C" {
-                fn malloc_trim(pad: usize) -> i32;
-            }
-            malloc_trim(0);
-        }
-
-        // 2. Çekirdek önbellekleri (varsa ayaz-pkg-helper veya root yetkisi ile)
-        if Path::new(SNAP_HELPER).exists() {
-            let _ = root_command(SNAP_HELPER, &["drop-caches"]);
-        } else {
-            let _ = fs::write("/proc/sys/vm/drop_caches", "3");
-            let _ = fs::write("/proc/sys/vm/compact_memory", "1");
-        }
-
-        let after = collect_system_telemetry().ok();
-        let after_used = after
-            .as_ref()
-            .map(|t| t.memory_used_mb)
-            .unwrap_or(before_used);
-        let after_total = after.as_ref().map(|t| t.memory_total_mb).unwrap_or(8192);
-        let freed = if before_used > after_used {
-            before_used - after_used
-        } else {
-            0
-        };
-
-        Ok(MemoryTrimResult {
-            success: true,
-            freed_mb: freed,
-            current_used_mb: after_used,
-            current_total_mb: after_total,
-            message: if freed > 0 {
-                format!(
-                    "Çekirdek ve işlemci bellek havuzlarından {} MB bellek serbest bırakıldı.",
-                    freed
-                )
+async fn optimize_system_memory(drop_caches: Option<bool>) -> Result<MemoryTrimResult, String> {
+    let flush_kernel_caches = drop_caches.unwrap_or(true);
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "linux")]
+        {
+            let before_used = if let Ok(tele) = collect_system_telemetry() {
+                tele.memory_used_mb
             } else {
-                "Bellek önbellekleri senkronize edildi. Sistem zaten optimum düzeyde çalışıyor."
-                    .to_string()
-            },
-        })
-    }
+                0
+            };
 
-    #[cfg(not(target_os = "linux"))]
-    {
-        Ok(MemoryTrimResult {
-            success: true,
-            freed_mb: 52,
-            current_used_mb: 110,
-            current_total_mb: 8192,
-            message: "Sistem ve uygulama bellek önbellekleri boşaltıldı (Simüle).".to_string(),
-        })
-    }
+            // 1. glibc malloc_trim çağrısı (işlem heap'ini anında çekirdeğe iade eder; takılma yapmaz)
+            #[cfg(target_env = "gnu")]
+            unsafe {
+                extern "C" {
+                    fn malloc_trim(pad: usize) -> i32;
+                }
+                malloc_trim(0);
+            }
+
+            // 2. Çekirdek disk önbellekleri YALNIZCA kullanıcı elle istediğinde boşaltılır;
+            // arka plan temizliğinde page-cache silmek takılmaya yol açar.
+            if flush_kernel_caches {
+                let _ = Command::new("sync").output();
+                if Path::new(SNAP_HELPER).exists() {
+                    let _ = root_command(SNAP_HELPER, &["drop-caches"]);
+                } else {
+                    let _ = fs::write("/proc/sys/vm/drop_caches", "3");
+                    let _ = fs::write("/proc/sys/vm/compact_memory", "1");
+                }
+            }
+
+            let after = collect_system_telemetry().ok();
+            let after_used = after
+                .as_ref()
+                .map(|t| t.memory_used_mb)
+                .unwrap_or(before_used);
+            let after_total = after.as_ref().map(|t| t.memory_total_mb).unwrap_or(8192);
+            let freed = if before_used > after_used {
+                before_used - after_used
+            } else {
+                0
+            };
+
+            Ok(MemoryTrimResult {
+                success: true,
+                freed_mb: freed,
+                current_used_mb: after_used,
+                current_total_mb: after_total,
+                message: if freed > 0 {
+                    format!(
+                        "Çekirdek ve işlemci bellek havuzlarından {} MB bellek serbest bırakıldı.",
+                        freed
+                    )
+                } else {
+                    "Bellek önbellekleri senkronize edildi. Sistem zaten optimum düzeyde çalışıyor."
+                        .to_string()
+                },
+            })
+        }
+
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = flush_kernel_caches;
+            Ok(MemoryTrimResult {
+                success: true,
+                freed_mb: 52,
+                current_used_mb: 110,
+                current_total_mb: 8192,
+                message: "Sistem ve uygulama bellek önbellekleri boşaltıldı (Simüle).".to_string(),
+            })
+        }
+    })
+    .await
+    .map_err(|e| format!("Bellek optimizasyonu yürütülemedi: {}", e))?
 }
 
 #[tauri::command]
@@ -7696,24 +7717,25 @@ async fn get_native_windows() -> Result<Vec<NativeWindowInfo>, String> {
                 _ => return Ok(vec![]),
             };
 
-            let active_num: Option<u64> = Command::new("xdotool")
-                .arg("getactivewindow")
+            let active_num: Option<u64> = Command::new("xprop")
+                .args(["-root", "_NET_ACTIVE_WINDOW"])
                 .output()
                 .ok()
                 .and_then(|o| {
-                    let s = String::from_utf8_lossy(&o.stdout).trim().to_string();
-                    s.parse::<u64>().ok()
+                    let s = String::from_utf8_lossy(&o.stdout).to_string();
+                    let hex_str = s.split('#').nth(1)?.trim();
+                    let clean = hex_str.split(',').next()?.trim().trim_start_matches("0x");
+                    u64::from_str_radix(clean, 16).ok()
                 })
+                .filter(|&v| v > 0)
                 .or_else(|| {
-                    Command::new("xprop")
-                        .args(["-root", "_NET_ACTIVE_WINDOW"])
+                    Command::new("xdotool")
+                        .arg("getactivewindow")
                         .output()
                         .ok()
                         .and_then(|o| {
-                            let s = String::from_utf8_lossy(&o.stdout).to_string();
-                            let hex_str = s.split('#').nth(1)?.trim();
-                            let clean = hex_str.split(',').next()?.trim().trim_start_matches("0x");
-                            u64::from_str_radix(clean, 16).ok()
+                            let s = String::from_utf8_lossy(&o.stdout).trim().to_string();
+                            s.parse::<u64>().ok()
                         })
                 });
 
@@ -7951,6 +7973,34 @@ fn pin_ayaz_window_geometry() {
             .args(["-r", "Ayaz · Ankora", "-b", "add,skip_taskbar,skip_pager"])
             .output();
     }
+}
+
+#[cfg(target_os = "linux")]
+fn pin_ayaz_window_with_app(app: &tauri::AppHandle) {
+    use tauri::Manager;
+    if let Some(win) = app.get_webview_window("main") {
+        let dims = detect_primary_screen_dimensions();
+        let size = dims
+            .map(|(w, h)| tauri::PhysicalSize::new(w, h))
+            .or_else(|| {
+                win.current_monitor()
+                    .or_else(|_| win.primary_monitor())
+                    .ok()
+                    .flatten()
+                    .map(|m| *m.size())
+            });
+        let _ = win.set_decorations(false);
+        let _ = win.set_resizable(false);
+        let _ = win.set_position(tauri::Position::Physical(
+            tauri::PhysicalPosition::new(0, 0),
+        ));
+        if let Some(s) = size {
+            let _ = win.set_min_size(Some(tauri::Size::Physical(s)));
+            let _ = win.set_max_size(Some(tauri::Size::Physical(s)));
+            let _ = win.set_size(tauri::Size::Physical(s));
+        }
+    }
+    pin_ayaz_window_geometry();
 }
 
 #[cfg(target_os = "linux")]
@@ -8195,6 +8245,7 @@ fn get_display_modes() -> Result<DisplayModesInfo, String> {
 
 #[tauri::command]
 fn set_display_mode(
+    app: tauri::AppHandle,
     mode: String,
     rate: String,
     output: String,
@@ -8240,7 +8291,7 @@ fn set_display_mode(
                 .output();
         }
 
-        pin_ayaz_window_geometry();
+        pin_ayaz_window_with_app(&app);
 
         Ok(DisplayApplyResponse {
             success: true,
@@ -8250,6 +8301,7 @@ fn set_display_mode(
     }
     #[cfg(not(target_os = "linux"))]
     {
+        let _ = (&app, &rate, &output);
         Ok(DisplayApplyResponse {
             success: true,
             revert_after: 0,
@@ -8395,6 +8447,7 @@ fn get_all_monitors() -> Result<MultiDisplayStatus, String> {
 
 #[tauri::command]
 fn set_multi_monitor_layout(
+    app: tauri::AppHandle,
     layout: String,
     primary: Option<String>,
     secondary: Option<String>,
@@ -8421,7 +8474,7 @@ fn set_multi_monitor_layout(
             }
         });
 
-        match layout.as_str() {
+        let msg = match layout.as_str() {
             "extend-right" => {
                 let _ = Command::new("xrandr")
                     .args([
@@ -8436,7 +8489,7 @@ fn set_multi_monitor_layout(
                         &pri,
                     ])
                     .output();
-                Ok(format!("Ekran sağa genişletildi: {} -> {}", pri, sec))
+                format!("Ekran sağa genişletildi: {} -> {}", pri, sec)
             }
             "extend-left" => {
                 let _ = Command::new("xrandr")
@@ -8452,7 +8505,7 @@ fn set_multi_monitor_layout(
                         &pri,
                     ])
                     .output();
-                Ok(format!("Ekran sola genişletildi: {} <- {}", sec, pri))
+                format!("Ekran sola genişletildi: {} <- {}", sec, pri)
             }
             "mirror" => {
                 let _ = Command::new("xrandr")
@@ -8468,10 +8521,10 @@ fn set_multi_monitor_layout(
                         &pri,
                     ])
                     .output();
-                Ok(format!(
+                format!(
                     "Ekranlar klonlandı (Ayna modu): {} == {}",
                     pri, sec
-                ))
+                )
             }
             "single-primary" => {
                 let _ = Command::new("xrandr")
@@ -8485,16 +8538,19 @@ fn set_multi_monitor_layout(
                         "--off",
                     ])
                     .output();
-                Ok(format!("Yalnızca birincil ekran etkinleştirildi: {}", pri))
+                format!("Yalnızca birincil ekran etkinleştirildi: {}", pri)
             }
             "auto" | _ => {
                 let _ = Command::new("xrandr").arg("--auto").output();
-                Ok("Monitörler otomatik yapılandırıldı.".to_string())
+                "Monitörler otomatik yapılandırıldı.".to_string()
             }
-        }
+        };
+        pin_ayaz_window_with_app(&app);
+        Ok(msg)
     }
     #[cfg(not(target_os = "linux"))]
     {
+        let _ = (&app, &primary, &secondary);
         Ok(format!("Simüle çoklu ekran düzeni uygulandı: {}", layout))
     }
 }
@@ -8517,117 +8573,121 @@ fn default_removable_flag() -> bool {
 }
 
 #[tauri::command]
-fn get_removable_drives() -> Result<Vec<RemovableDriveEntry>, String> {
-    #[cfg(target_os = "linux")]
-    {
-        let out = match Command::new("lsblk")
-            .args(["-J", "-o", "NAME,SIZE,LABEL,MOUNTPOINT,RM,TYPE,FSTYPE"])
-            .output()
+async fn get_removable_drives() -> Result<Vec<RemovableDriveEntry>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "linux")]
         {
-            Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).to_string(),
-            _ => return Ok(vec![]),
-        };
+            let out = match Command::new("lsblk")
+                .args(["-J", "-o", "NAME,SIZE,LABEL,MOUNTPOINT,RM,TYPE,FSTYPE"])
+                .output()
+            {
+                Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).to_string(),
+                _ => return Ok(vec![]),
+            };
 
-        let parsed: serde_json::Value = match serde_json::from_str(&out) {
-            Ok(v) => v,
-            _ => return Ok(vec![]),
-        };
+            let parsed: serde_json::Value = match serde_json::from_str(&out) {
+                Ok(v) => v,
+                _ => return Ok(vec![]),
+            };
 
-        let mut drives = Vec::new();
-        if let Some(blockdevices) = parsed.get("blockdevices").and_then(|v| v.as_array()) {
-            for dev in blockdevices {
-                let is_rm = dev.get("rm").and_then(|r| r.as_bool()).unwrap_or(false)
-                    || dev
-                        .get("rm")
-                        .and_then(|r| r.as_str())
-                        .map(|s| s == "1" || s == "true")
-                        .unwrap_or(false);
-                let dev_name = dev.get("name").and_then(|n| n.as_str()).unwrap_or("");
-                if dev_name.starts_with("loop")
-                    || dev_name.starts_with("zram")
-                    || dev_name.starts_with("sr")
-                {
-                    continue;
-                }
-
-                let mut targets = Vec::new();
-                if let Some(children) = dev.get("children").and_then(|c| c.as_array()) {
-                    for child in children {
-                        targets.push(child);
-                    }
-                } else if is_rm {
-                    targets.push(dev);
-                }
-
-                for item in targets {
-                    let name = item.get("name").and_then(|n| n.as_str()).unwrap_or("");
-                    if name.is_empty() {
+            let mut drives = Vec::new();
+            if let Some(blockdevices) = parsed.get("blockdevices").and_then(|v| v.as_array()) {
+                for dev in blockdevices {
+                    let is_rm = dev.get("rm").and_then(|r| r.as_bool()).unwrap_or(false)
+                        || dev
+                            .get("rm")
+                            .and_then(|r| r.as_str())
+                            .map(|s| s == "1" || s == "true")
+                            .unwrap_or(false);
+                    let dev_name = dev.get("name").and_then(|n| n.as_str()).unwrap_or("");
+                    if dev_name.starts_with("loop")
+                        || dev_name.starts_with("zram")
+                        || dev_name.starts_with("sr")
+                    {
                         continue;
                     }
-                    let size = item
-                        .get("size")
-                        .and_then(|s| s.as_str())
-                        .unwrap_or("")
-                        .to_string();
-                    let label = item
-                        .get("label")
-                        .and_then(|l| l.as_str())
-                        .unwrap_or("")
-                        .to_string();
-                    let fstype = item
-                        .get("fstype")
-                        .and_then(|f| f.as_str())
-                        .unwrap_or("")
-                        .to_string();
-                    let mountpoint = item
-                        .get("mountpoint")
-                        .and_then(|m| m.as_str())
-                        .filter(|s| !s.is_empty())
-                        .map(|s| s.to_string());
 
-                    // Canlı sistem/takılı olmayan gerçek veri bölümleri (NTFS/exFAT Windows diskleri, USB)
-                    // EFI/boot/swap/LUKS/LVM bölümleri kenar çubuğunu kirletmesin.
-                    let is_system_boot_mount = mountpoint
-                        .as_deref()
-                        .map(|p| p == "/" || p.starts_with("/boot"))
-                        .unwrap_or(false);
-                    let is_real_data_fs = !fstype.is_empty()
-                        && !matches!(
+                    let mut targets = Vec::new();
+                    if let Some(children) = dev.get("children").and_then(|c| c.as_array()) {
+                        for child in children {
+                            targets.push(child);
+                        }
+                    } else if is_rm {
+                        targets.push(dev);
+                    }
+
+                    for item in targets {
+                        let name = item.get("name").and_then(|n| n.as_str()).unwrap_or("");
+                        if name.is_empty() {
+                            continue;
+                        }
+                        let size = item
+                            .get("size")
+                            .and_then(|s| s.as_str())
+                            .unwrap_or("")
+                            .to_string();
+                        let label = item
+                            .get("label")
+                            .and_then(|l| l.as_str())
+                            .unwrap_or("")
+                            .to_string();
+                        let fstype = item
+                            .get("fstype")
+                            .and_then(|f| f.as_str())
+                            .unwrap_or("")
+                            .to_string();
+                        let mountpoint = item
+                            .get("mountpoint")
+                            .and_then(|m| m.as_str())
+                            .filter(|s| !s.is_empty())
+                            .map(|s| s.to_string());
+
+                        // Canlı sistem/takılı olmayan gerçek veri bölümleri (NTFS/exFAT Windows diskleri, USB)
+                        // EFI/boot/swap/LUKS/LVM bölümleri kenar çubuğunu kirletmesin.
+                        let is_system_boot_mount = mountpoint
+                            .as_deref()
+                            .map(|p| p == "/" || p.starts_with("/boot"))
+                            .unwrap_or(false);
+                        let is_real_data_fs = !fstype.is_empty()
+                            && !matches!(
+                                fstype.as_str(),
+                                "swap" | "linux-swap" | "LVM2_member" | "crypto_LUKS" | "squashfs"
+                            );
+                        let is_win_or_data_fs = matches!(
                             fstype.as_str(),
-                            "swap" | "linux-swap" | "LVM2_member" | "crypto_LUKS" | "squashfs"
+                            "ntfs" | "ntfs3" | "exfat" | "vfat" | "ext4" | "ext3" | "ext2" | "btrfs" | "xfs"
                         );
-                    let is_win_or_data_fs = matches!(
-                        fstype.as_str(),
-                        "ntfs" | "ntfs3" | "exfat" | "vfat" | "ext4" | "ext3" | "ext2" | "btrfs" | "xfs"
-                    );
-                    if !is_system_boot_mount
-                        && (is_rm
-                            || (is_real_data_fs && mountpoint.is_some())
-                            || (is_win_or_data_fs && !label.is_empty())
-                            || matches!(fstype.as_str(), "ntfs" | "ntfs3" | "exfat"))
-                    {
-                        drives.push(RemovableDriveEntry {
-                            name: name.to_string(),
-                            label: if label.is_empty() {
-                                name.to_string()
-                            } else {
-                                label
-                            },
-                            mountpoint,
-                            size,
-                            fstype,
-                            removable: is_rm,
-                        });
+                        if !is_system_boot_mount
+                            && (is_rm
+                                || (is_real_data_fs && mountpoint.is_some())
+                                || (is_win_or_data_fs && !label.is_empty())
+                                || matches!(fstype.as_str(), "ntfs" | "ntfs3" | "exfat"))
+                        {
+                            drives.push(RemovableDriveEntry {
+                                name: name.to_string(),
+                                label: if label.is_empty() {
+                                    name.to_string()
+                                } else {
+                                    label
+                                },
+                                mountpoint,
+                                size,
+                                fstype,
+                                removable: is_rm,
+                            });
+                        }
                     }
                 }
             }
+            Ok(drives)
         }
-        Ok(drives)
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        Ok(vec![])
-    }
+        #[cfg(not(target_os = "linux"))]
+        {
+            Ok(vec![])
+        }
+    })
+    .await
+    .map_err(|e| format!("Çıkarılabilir sürücüler okunamadı: {}", e))?
 }
 
 #[tauri::command]
@@ -8723,26 +8783,20 @@ fn unmount_drive(device: String) -> Result<String, String> {
 }
 
 #[tauri::command]
-fn get_clipboard_text() -> Result<String, String> {
-    #[cfg(target_os = "linux")]
-    {
-        // H4: Oturum kilitliyken veya kilit ekranı devredeyken pano içeriği sızdırılamaz
-        if get_lock_hash_path().exists() {
-            let is_auth = SESSION_UNLOCK_PERMITTED_UNTIL
-                .lock()
-                .ok()
-                .and_then(|guard| *guard)
-                .map(|t| Instant::now() <= t)
-                .unwrap_or(false);
-            if !is_auth {
-                let xtrlock_running = Command::new("pgrep")
-                    .args(["-x", "xtrlock"])
-                    .output()
-                    .map(|o| o.status.success())
+async fn get_clipboard_text() -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "linux")]
+        {
+            // H4: Oturum kilitliyken veya kilit ekranı devredeyken pano içeriği sızdırılamaz
+            if is_session_locked_internal() {
+                let is_auth = SESSION_UNLOCK_PERMITTED_UNTIL
+                    .lock()
+                    .ok()
+                    .and_then(|guard| *guard)
+                    .map(|t| Instant::now() <= t)
                     .unwrap_or(false);
-                if xtrlock_running {
-                    return Ok("".to_string());
-                }
+            if !is_auth {
+                return Ok("".to_string());
             }
         }
         if let Ok(out) = Command::new("xclip")
@@ -8753,8 +8807,11 @@ fn get_clipboard_text() -> Result<String, String> {
                 return Ok(String::from_utf8_lossy(&out.stdout).to_string());
             }
         }
-    }
-    Ok("".to_string())
+        }
+        Ok("".to_string())
+    })
+    .await
+    .map_err(|e| format!("Pano okunamadı: {}", e))?
 }
 
 #[tauri::command]
@@ -8762,7 +8819,7 @@ fn set_clipboard_text(text: String) -> Result<(), String> {
     #[cfg(target_os = "linux")]
     {
         // H4: Oturum kilitliyken pano değiştirilemez
-        if get_lock_hash_path().exists() {
+        if is_session_locked_internal() {
             let is_auth = SESSION_UNLOCK_PERMITTED_UNTIL
                 .lock()
                 .ok()
@@ -8770,14 +8827,7 @@ fn set_clipboard_text(text: String) -> Result<(), String> {
                 .map(|t| Instant::now() <= t)
                 .unwrap_or(false);
             if !is_auth {
-                let xtrlock_running = Command::new("pgrep")
-                    .args(["-x", "xtrlock"])
-                    .output()
-                    .map(|o| o.status.success())
-                    .unwrap_or(false);
-                if xtrlock_running {
-                    return Ok(());
-                }
+                return Ok(());
             }
         }
         use std::io::Write;
@@ -9037,6 +9087,7 @@ fn confirm_display_mode() -> Result<bool, String> {
 
 #[tauri::command]
 fn revert_display_mode(
+    app: tauri::AppHandle,
     output: Option<String>,
     mode: Option<String>,
     rate: Option<String>,
@@ -9061,6 +9112,11 @@ fn revert_display_mode(
                     .output();
             }
         }
+        pin_ayaz_window_with_app(&app);
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (&app, &output, &mode, &rate);
     }
     Ok(true)
 }
@@ -9118,7 +9174,8 @@ async fn install_flatpak_app(app_id: String) -> Result<String, String> {
                     }
                 }
             }
-            let remote_out = Command::new("flatpak")
+            let helper = Path::new("/usr/local/bin/ayaz-pkg-helper");
+            let mut remote_out = Command::new("flatpak")
                 .args([
                     "remote-add",
                     "--user",
@@ -9127,6 +9184,20 @@ async fn install_flatpak_app(app_id: String) -> Result<String, String> {
                     "https://dl.flathub.org/repo/flathub.flatpakrepo",
                 ])
                 .output();
+            if let Ok(ref ro) = remote_out {
+                if !ro.status.success() && helper.exists() {
+                    let _ = root_command("/usr/local/bin/ayaz-pkg-helper", &["sync-ntp"]);
+                    remote_out = Command::new("flatpak")
+                        .args([
+                            "remote-add",
+                            "--user",
+                            "--if-not-exists",
+                            "flathub",
+                            "https://dl.flathub.org/repo/flathub.flatpakrepo",
+                        ])
+                        .output();
+                }
+            }
             let remote_err = match &remote_out {
                 Ok(o) if !o.status.success() => {
                     let e = String::from_utf8_lossy(&o.stderr).trim().to_string();
@@ -9144,9 +9215,81 @@ async fn install_flatpak_app(app_id: String) -> Result<String, String> {
                 }
                 _ => String::new(),
             };
-            let out = Command::new("flatpak")
-                .args(["install", "--user", "-y", "--noninteractive", "flathub", &id])
-                .output();
+
+            // Canlı ISO overlay root dosya sisteminde OSTree boş alan denetimi
+            // geçici tmpfs sınırında takılmasın diye kullanıcı deposunda gevşetilir.
+            let is_overlay_root = fs::read_to_string("/proc/mounts")
+                .map(|m| {
+                    m.lines().any(|l| {
+                        let mut cols = l.split_whitespace();
+                        let _src = cols.next();
+                        matches!((cols.next(), cols.next()), (Some("/"), Some("overlay")))
+                    })
+                })
+                .unwrap_or(false);
+            if is_overlay_root {
+                if let Some(home_dir) = dirs::home_dir() {
+                    let user_repo_dir = home_dir.join(".local/share/flatpak/repo");
+                    let _ = Command::new("ostree")
+                        .args([
+                            &format!("--repo={}", user_repo_dir.display()),
+                            "config",
+                            "set",
+                            "core.min-free-space-percent",
+                            "0",
+                        ])
+                        .output();
+                    let cfg_path = user_repo_dir.join("config");
+                    if cfg_path.is_file() {
+                        if let Ok(cfg) = fs::read_to_string(&cfg_path) {
+                            if !cfg.contains("min-free-space-percent") {
+                                let updated = if cfg.contains("[core]") {
+                                    cfg.replacen("[core]", "[core]\nmin-free-space-percent=0", 1)
+                                } else {
+                                    format!("{}\n[core]\nmin-free-space-percent=0\n", cfg.trim_end())
+                                };
+                                let _ = fs::write(&cfg_path, updated);
+                            }
+                        }
+                    }
+                }
+            }
+
+            let run_fp_install = || {
+                Command::new("flatpak")
+                    .args([
+                        "install",
+                        "--user",
+                        "-y",
+                        "--noninteractive",
+                        "--or-update",
+                        "flathub",
+                        &id,
+                    ])
+                    .env("OSTREE_REPO_TMPDIR", "/var/tmp")
+                    .output()
+            };
+            let mut out = run_fp_install();
+            if let Ok(ref o) = out {
+                if !o.status.success() && helper.exists() {
+                    let combined_l = format!(
+                        "{}{}",
+                        String::from_utf8_lossy(&o.stdout),
+                        String::from_utf8_lossy(&o.stderr)
+                    )
+                    .to_lowercase();
+                    if combined_l.contains("certificate")
+                        || combined_l.contains("not yet valid")
+                        || combined_l.contains("expired")
+                        || combined_l.contains("tls")
+                        || combined_l.contains("signature")
+                        || combined_l.contains("unacceptable tls")
+                    {
+                        let _ = root_command("/usr/local/bin/ayaz-pkg-helper", &["sync-ntp"]);
+                        out = run_fp_install();
+                    }
+                }
+            }
             match out {
                 Ok(o) if o.status.success() => {
                     if let Some(home_dir) = dirs::home_dir() {
@@ -12090,9 +12233,13 @@ fn get_render_mode() -> String {
 fn configure_render_environment() {
     // DİKKAT: WebKitGTK 2.42+ sürümlerinde WEBKIT_DISABLE_COMPOSITING_MODE siyah ekrana yol açar.
     std::env::set_var("GDK_BACKEND", "x11");
+    // JavaScriptCore ağır 4. kademe FTL JIT iş parçacığı havuzunu kapatarak ~80-120 MB RAM azaltır.
+    if std::env::var("JSC_useFTLJIT").is_err() {
+        std::env::set_var("JSC_useFTLJIT", "0");
+    }
 
     let mode = match std::env::var("ANKORA_RENDER_MODE") {
-        Ok(val) if matches!(val.as_str(), "gpu" | "gpu-nvidia" | "software") => val,
+        Ok(val) if matches!(val.as_str(), "gpu" | "gpu-vm" | "gpu-nvidia" | "software") => val,
         _ => {
             if Path::new("/proc/driver/nvidia/version").exists() {
                 "gpu-nvidia".to_string()
@@ -12116,13 +12263,15 @@ fn configure_render_environment() {
                                 || info.contains("softpipe")
                                 || info.contains("swrast");
                             if accel && !sw_renderer {
-                                detected = "gpu".to_string();
                                 if info.contains("svga3d")
                                     || info.contains("vmwgfx")
                                     || info.contains("vbox")
+                                    || info.contains("virgl")
                                 {
+                                    detected = "gpu-vm".to_string();
                                     std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
                                 } else {
+                                    detected = "gpu".to_string();
                                     std::env::remove_var("WEBKIT_DISABLE_DMABUF_RENDERER");
                                 }
                             }
@@ -12176,6 +12325,12 @@ fn configure_render_environment() {
                 std::env::set_var("WEBKIT_SKIA_CPU_PAINTING_THREADS", threads.to_string());
             }
             std::env::set_var("ANKORA_RENDER_MODE", "software");
+        }
+        "gpu-vm" => {
+            std::env::remove_var("LIBGL_ALWAYS_SOFTWARE");
+            std::env::remove_var("WEBKIT_SKIA_ENABLE_CPU_RENDERING");
+            std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+            std::env::set_var("ANKORA_RENDER_MODE", "gpu-vm");
         }
         "gpu-nvidia" => {
             std::env::remove_var("LIBGL_ALWAYS_SOFTWARE");
@@ -13161,13 +13316,22 @@ fn main() {
                 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
                 if let Some(win) = app.get_webview_window("main") {
                     let _ = win.set_decorations(false);
+                    let _ = win.set_resizable(false);
                     let _ = win.set_position(tauri::Position::Physical(
                         tauri::PhysicalPosition::new(0, 0),
                     ));
-                    if let Ok(Some(monitor)) =
-                        win.current_monitor().or_else(|_| win.primary_monitor())
-                    {
-                        let size = *monitor.size();
+                    let size = detect_primary_screen_dimensions()
+                        .map(|(w, h)| tauri::PhysicalSize::new(w, h))
+                        .or_else(|| {
+                            win.current_monitor()
+                                .or_else(|_| win.primary_monitor())
+                                .ok()
+                                .flatten()
+                                .map(|m| *m.size())
+                        });
+                    if let Some(size) = size {
+                        let _ = win.set_min_size(Some(tauri::Size::Physical(size)));
+                        let _ = win.set_max_size(Some(tauri::Size::Physical(size)));
                         let _ = win.set_size(tauri::Size::Physical(size));
                     }
                     std::thread::spawn(|| {

@@ -20,7 +20,7 @@
         "fullscreen": false,
         "maximized": false,
         "decorations": false,
-        "resizable": true,
+        "resizable": false,
         "transparent": false,
         "alwaysOnTop": false,
         "skipTaskbar": true,

@@ -735,6 +735,14 @@
       return out.slice(0, 8);
     },
 
+    _setCache(key, val) {
+      if (this._cache.size >= 250 && !this._cache.has(key)) {
+        const firstKey = this._cache.keys().next().value;
+        if (firstKey !== undefined) this._cache.delete(firstKey);
+      }
+      this._cache.set(key, val);
+    },
+
     async resolve(names) {
       const key = names.join('|');
       if (this._cache.has(key)) return this._cache.get(key);
@@ -747,7 +755,7 @@
         const target = this.ALIAS_MAP[norm] || norm;
         if (this.LOCAL_ICONS.has(target)) {
           const localUrl = /\.(png|svg|webp)$/i.test(target) ? `icons/${target}` : `icons/${target}.svg`;
-          this._cache.set(key, localUrl);
+          this._setCache(key, localUrl);
           return localUrl;
         }
       }
@@ -756,12 +764,12 @@
       const p = TauriBridge.invoke('get_app_icon', { names })
         .then(url => {
           const ok = (typeof url === 'string' && url.startsWith('data:image/')) ? url : null;
-          this._cache.set(key, ok);
+          this._setCache(key, ok);
           this._pending.delete(key);
           return ok;
         })
         .catch(() => {
-          this._cache.set(key, null);
+          this._setCache(key, null);
           this._pending.delete(key);
           return null;
         });
@@ -782,26 +790,48 @@
       } catch (e) {}
     },
 
-    upgradeScope(root) {
-      if (!root || !root.querySelectorAll) return;
-      root.querySelectorAll('[data-icon-names]').forEach(el => {
-        if (el.dataset.iconDone) return;
-        el.dataset.iconDone = '1';
-        let names = [];
-        try { names = JSON.parse(el.dataset.iconNames) || []; } catch (e) { return; }
-        if (!names.length) return;
-        this.resolve(names).then(url => {
-          if (url && el.isConnected) {
-            el.replaceChildren();
-            const img = document.createElement('img');
-            img.src = url;
-            img.alt = '';
-            img.draggable = false;
-            img.className = 'real-app-icon';
-            el.appendChild(img);
+    _resolveElement(el) {
+      if (!el || el.dataset.iconDone) return;
+      el.dataset.iconDone = '1';
+      let names = [];
+      try { names = JSON.parse(el.dataset.iconNames) || []; } catch (e) { return; }
+      if (!names.length) return;
+      this.resolve(names).then(url => {
+        if (url && el.isConnected) {
+          el.replaceChildren();
+          const img = document.createElement('img');
+          img.src = url;
+          img.alt = '';
+          img.draggable = false;
+          img.className = 'real-app-icon';
+          el.appendChild(img);
+        }
+      });
+    },
+
+    _getObserver() {
+      if (this._observer || typeof IntersectionObserver === 'undefined') return this._observer || null;
+      this._observer = new IntersectionObserver((entries, obs) => {
+        entries.forEach(entry => {
+          if (entry.isIntersecting) {
+            obs.unobserve(entry.target);
+            this._resolveElement(entry.target);
           }
         });
-      });
+      }, { rootMargin: '160px' });
+      return this._observer;
+    },
+
+    upgradeScope(root) {
+      if (!root || !root.querySelectorAll) return;
+      const targets = Array.from(root.querySelectorAll('[data-icon-names]')).filter(el => !el.dataset.iconDone);
+      if (targets.length === 0) return;
+      const obs = targets.length > 24 ? this._getObserver() : null;
+      if (obs) {
+        targets.forEach(el => obs.observe(el));
+      } else {
+        targets.forEach(el => this._resolveElement(el));
+      }
     }
   };
 

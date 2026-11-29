@@ -52,12 +52,30 @@ ensure_apt_keyrings_readable() {
           /etc/apt/trusted.gpg.d/devuan-archive-keyring.* 2>/dev/null || true
 }
 
+ensure_dns_working() {
+    local has_real=0
+    if [[ -f /etc/resolv.conf && ! -L /etc/resolv.conf ]]; then
+        if grep -vE '^[[:space:]]*(#|$)' /etc/resolv.conf 2>/dev/null \
+           | grep -E '^[[:space:]]*nameserver[[:space:]]+' \
+           | grep -qvE '127\.0\.0\.53|127\.0\.0\.1'; then
+            has_real=1
+        fi
+    fi
+    if [[ $has_real -eq 0 ]]; then
+        rm -f /etc/resolv.conf 2>/dev/null || true
+        printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' > /etc/resolv.conf 2>/dev/null || true
+        chmod 0644 /etc/resolv.conf 2>/dev/null || true
+    fi
+}
+
 safe_apt_get() {
+    ensure_dns_working
     local -a opts=(
         -o "DPkg::Lock::Timeout=30"
         -o "Acquire::Retries=3"
         -o "Acquire::http::Timeout=20"
         -o "Acquire::https::Timeout=20"
+        -o "APT::Keep-Downloaded-Packages=false"
     )
     local out rc=0
     out=$(LC_ALL=C LANG=C /usr/bin/apt-get "${opts[@]}" "$@" 2>&1) || rc=$?
@@ -80,6 +98,7 @@ safe_apt_get() {
 }
 
 safe_apt_update() {
+    ensure_dns_working
     rm -rf /var/lib/apt/lists/partial/* 2>/dev/null || true
     mkdir -p /var/lib/apt/lists/partial 2>/dev/null || true
     ensure_apt_keyrings_readable
@@ -155,6 +174,7 @@ need_net_tools() {
 # aksine gpg'ye ihtiyaç duymaz; okul ağında TLS denetimi henüz kurulmamışken
 # apt-get update başarısız olsa bile mevcut curl ile devam edebilmelidir.
 need_curl() {
+    ensure_dns_working
     if ! command -v curl >/dev/null 2>&1; then
         safe_apt_update >/dev/null 2>&1 || true
         safe_apt_get install -y --no-install-recommends curl >/dev/null 2>&1 || true
@@ -826,24 +846,26 @@ fi
 case "$ACTION" in
     install)
         # Sadece resmi depolardan güvenli kurulum (asla --allow-unauthenticated kabul edilmez).
-        # Canlı ISO'da imaj küçültme için paket listeleri silinir; paket görünmüyorsa
-        # veya indeks eskidiyse apt-get update ile tazelenip yeniden denenir.
+        # Canlı ISO'da imaj küçültme için paket listeleri silinir; liste dosyaları yoksa
+        # veya paket görünmüyorsa apt-get update ile tazelenip yeniden denenir.
         export DEBIAN_FRONTEND=noninteractive
+        ensure_dns_working
         /usr/bin/dpkg --configure -a >/dev/null 2>&1 || true
         rm -rf /var/lib/apt/lists/partial/* 2>/dev/null || true
         UPDATED_NOW=0
-        if ! /usr/bin/apt-cache show "$PKG" >/dev/null 2>&1; then
+        if ! compgen -G "/var/lib/apt/lists/*Packages*" >/dev/null || ! /usr/bin/apt-cache show "$PKG" >/dev/null 2>&1; then
             safe_apt_update || true
             UPDATED_NOW=1
         fi
         if ! safe_apt_get -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" install -y --no-install-recommends -- "$PKG"; then
+            /usr/bin/dpkg --configure -a >/dev/null 2>&1 || true
+            safe_apt_get -f install -y --no-install-recommends >/dev/null 2>&1 || true
             if [[ "$UPDATED_NOW" == "0" ]]; then
                 safe_apt_update || true
-                safe_apt_get -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" install -y --no-install-recommends -- "$PKG"
-            else
-                exit 1
             fi
+            safe_apt_get -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" install -y --no-install-recommends -- "$PKG"
         fi
+        /usr/bin/apt-get clean >/dev/null 2>&1 || true
         ;;
     install-deb-file)
         if [[ -n "${SUDO_USER:-}" && -z "${PKEXEC_UID:-}" && ! -f /etc/sudoers.d/ankora ]]; then

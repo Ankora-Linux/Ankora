@@ -43,6 +43,8 @@ fi
 export MALLOC_ARENA_MAX=2
 # WebKitGTK önbellek modelini masaüstü/kiosk için hafif tutar
 export WEBKIT_CACHE_MODEL=DOCUMENT_VIEWER
+# JavaScriptCore 4. kademe ağır FTL derleyici havuzunu kapatarak ~80-120 MB RAM tasarrufu sağlar
+export JSC_useFTLJIT=0
 # Glib dilim ayırıcısının boşa çıkan belleği OS'a hemen iade etmesini sağlar
 export G_SLICE=always-malloc
 export MALLOC_TRIM_THRESHOLD_=65536
@@ -82,7 +84,7 @@ elif [ "$HAS_DRI" = "1" ]; then
            && ! printf '%s\n' "$GL_INFO" | grep -qiE 'llvmpipe|softpipe|swrast'; then
             HW_ACCEL=1
         fi
-        if printf '%s\n' "$GL_INFO" | grep -qiE 'SVGA3D|vmwgfx|vbox'; then
+        if printf '%s\n' "$GL_INFO" | grep -qiE 'SVGA3D|vmwgfx|vbox|virgl'; then
             IS_SVGA_OR_VBOX=1
         fi
     elif [ "$IS_VM" = "0" ]; then
@@ -101,10 +103,11 @@ elif [ "$HW_ACCEL" = "1" ]; then
     unset WEBKIT_SKIA_ENABLE_CPU_RENDERING
     if [ "$IS_SVGA_OR_VBOX" = "1" ]; then
         export WEBKIT_DISABLE_DMABUF_RENDERER=1
+        export ANKORA_RENDER_MODE=gpu-vm
     else
         unset WEBKIT_DISABLE_DMABUF_RENDERER
+        export ANKORA_RENDER_MODE=gpu
     fi
-    export ANKORA_RENDER_MODE=gpu
 else
     _NCPU=$(nproc 2>/dev/null || echo 2)
     [ "$_NCPU" -gt 4 ] 2>/dev/null && _NCPU=4
@@ -117,10 +120,10 @@ else
     unset _NCPU
 fi
 
-# Eco RAM+ (ZRAM): 4 GB altı belleğe sahip cihazlarda (eski MEB / düşük RAM PC)
+# Eco RAM+ (ZRAM): 8 GB ve altı belleğe sahip cihazlarda
 # açılışta ZRAM zstd/lz4 sıkıştırmalı takas alanını (RAM'in %50'si) otomatik devreye al
 MEM_KB=$(grep -m1 MemTotal /proc/meminfo 2>/dev/null | awk '{print $2}')
-if [ -n "$MEM_KB" ] && [ "$MEM_KB" -lt 4194304 ]; then
+if [ -n "$MEM_KB" ] && [ "$MEM_KB" -lt 8388608 ]; then
     if ! swapon -s 2>/dev/null | grep -q zram; then
         if [ -x /etc/init.d/zram-swap ]; then
             /etc/init.d/zram-swap start 2>/dev/null || true
@@ -222,12 +225,8 @@ if command -v xsettingsd >/dev/null 2>&1; then
     xsettingsd &
 fi
 
-# Sistem Tepsisi (Systray)
-if command -v trayer >/dev/null 2>&1; then
-    trayer --edge bottom --align right --widthtype request --height 32 --transparent true --alpha 0 --tint 0x0f172a --distance 6 --expand false &
-elif command -v stalonetray >/dev/null 2>&1; then
-    stalonetray --geometry 1x1-10+10 --grow-gravity NE --icon-gravity NE --kludges force_icons_size --transparent --tint-color "#0f172a" &
-fi
+# NOT: AyazDE yerleşik üst/alt bar ve SystrayManager içerdiğinden ayrı trayer
+# başlatılmaz (gereksiz GTK2 bellek tüketimini önler).
 
 # Ayaz DE Masaüstü Ortamını çalıştır
 # Sessiz siyah ekran yasağı: masaüstü düşerse günlük görünür bir pencerede

@@ -1927,10 +1927,10 @@
 
       this.pollClipboard();
       setInterval(() => {
-        if (!document.hidden && !(window.LockManager && window.LockManager.isLocked)) {
+        if (!document.hidden && !(window.LockManager && window.LockManager.isLocked) && !this._pollBusy) {
           this.pollClipboard();
         }
-      }, 5000);
+      }, 8000);
     },
 
     save() {
@@ -1940,14 +1940,17 @@
     },
 
     async pollClipboard() {
-      if (document.hidden || (window.LockManager && window.LockManager.isLocked)) return;
+      if (this._pollBusy || document.hidden || (window.LockManager && window.LockManager.isLocked)) return;
+      this._pollBusy = true;
       try {
         const text = await TauriBridge.invoke('get_clipboard_text');
         if (text && typeof text === 'string' && text.trim().length > 0 && text !== this._lastText) {
           this._lastText = text;
           this.add(text);
         }
-      } catch (e) {}
+      } catch (e) {} finally {
+        this._pollBusy = false;
+      }
     },
 
     add(text) {
@@ -2026,11 +2029,12 @@
 
     init() {
       this.pollDrives(true);
-      this._timer = setInterval(() => this.pollDrives(false), 7000);
+      this._timer = setInterval(() => this.pollDrives(false), 12000);
     },
 
     async pollDrives(isFirst) {
-      if (document.hidden && !isFirst) return;
+      if ((document.hidden && !isFirst) || this._pollBusy) return;
+      this._pollBusy = true;
       try {
         const drives = await TauriBridge.invoke('get_removable_drives');
         if (!Array.isArray(drives)) return;
@@ -2053,8 +2057,14 @@
         }
 
         this.knownDrives = currentNames;
-        this.updateFilesSidebar(drives);
-      } catch (e) {}
+        const drivesSig = JSON.stringify(drives);
+        if (drivesSig !== this._lastDrivesSig) {
+          this._lastDrivesSig = drivesSig;
+          this.updateFilesSidebar(drives);
+        }
+      } catch (e) {} finally {
+        this._pollBusy = false;
+      }
     },
 
     updateFilesSidebar(drives) {
@@ -2164,22 +2174,18 @@
         }
       });
 
-      // İlk bildirim çekme ve düzenli yoklama (6 sn, sekme gizliyken atlanır)
+      // İlk bildirim çekme ve düzenli yoklama (10 sn, sekme gizliyken atlanır)
       this.poll();
       this.pollInterval = setInterval(() => {
-        if (!document.hidden && !(window.LockManager && window.LockManager.isLocked)) this.poll();
-      }, 6000);
+        if (!document.hidden && !(window.LockManager && window.LockManager.isLocked) && !this._pollBusy) this.poll();
+      }, 10000);
 
-      // Oturum başlangıcı bildirimi: çekmecede hiç kayıt yoksa kullanıcı
-      // merkezin çalıştığını göremez; her oturumda kısa bir bilgi düşürülür.
-      // (hata #5: bildirimler merkeze yansıyıp görünür hale gelir)
-      try {
-        TauriBridge.invoke('send_desktop_notification', {
-          appName: 'Ayaz DE',
-          summary: 'Bildirim Merkezi hazır',
-          body: 'Sistem bildirimleri bu oturum boyunca burada toplanacak.',
-        }).catch(() => {});
-      } catch (e) { /* sessiz */ }
+      // Oturum başlangıcı bildirimi doğrudan yerel merkeze yazılır; gereksiz notify-send/dunst süreci başlatılmaz.
+      this.pushLocalRaw(
+        'Bildirim Merkezi hazır',
+        'Sistem bildirimleri bu oturum boyunca burada toplanacak.',
+        'Ayaz DE'
+      );
     },
 
     toggleDrawer() {
@@ -2214,6 +2220,8 @@
     },
 
     async poll() {
+      if (this._pollBusy) return;
+      this._pollBusy = true;
       try {
           let list = await TauriBridge.invoke('get_system_notifications');
           if (Array.isArray(list)) {
@@ -2243,12 +2251,17 @@
               }
             });
           }
+          const sig = JSON.stringify(list);
+          if (sig === this._lastNotifSig) return;
+          this._lastNotifSig = sig;
           this.notifications = list;
           this.updateBadge();
           this.renderList();
         }
       } catch (e) {
         // Fallback
+      } finally {
+        this._pollBusy = false;
       }
     },
 
@@ -2300,6 +2313,7 @@
       this.localExtras.push(item);
       if (this.localExtras.length > 20) this.localExtras.shift();
       this.seenIds.add(id);
+      this._lastNotifSig = '';
       this.updateBadge();
       this.renderList();
     },
@@ -2318,6 +2332,7 @@
 
     markAllAsRead() {
       this.notifications.forEach(n => { n.read = true; });
+      this._lastNotifSig = '';
       this.updateBadge();
       this.renderList();
       // Okundu durumu Rust tarafında kalıcılaştırılır; yoklama geri getirmez.
@@ -2337,6 +2352,7 @@
       this.clearedAllTimestamp = Date.now();
       this.localExtras = [];
       this.notifications = [];
+      this._lastNotifSig = '';
       this.updateBadge();
       this.renderList();
       if (typeof ReportManager !== 'undefined' && ReportManager.showToast) {
@@ -2347,6 +2363,7 @@
     removeNotification(id) {
       this.notifications = this.notifications.filter(n => n.id !== id);
       if (this.dismissedIds) this.dismissedIds.add(id);
+      this._lastNotifSig = '';
       this.updateBadge();
       this.renderList();
     },
@@ -3153,8 +3170,8 @@
       this.update();
       if (this.pollTimer) clearInterval(this.pollTimer);
       this.pollTimer = setInterval(() => {
-        if (!document.hidden && !document.body.classList.contains('is-dragging') && !(window.LockManager && window.LockManager.isLocked)) this.update();
-      }, 5000);
+        if (!document.hidden && !document.body.classList.contains('is-dragging') && !(window.LockManager && window.LockManager.isLocked) && !this._mprisBusy) this.update();
+      }, 8000);
       if (this.tickTimer) clearInterval(this.tickTimer);
       this.tickTimer = setInterval(() => {
         if (!document.hidden && !document.body.classList.contains('is-dragging') && this.isPlaying()) this.paintProgress();
@@ -3193,6 +3210,9 @@
       const box = document.getElementById('mpris-players');
       if (!box) return;
       const list = Array.isArray(players) ? players : [];
+      const sig = JSON.stringify(list) + '|' + (this.selectedPlayer || '') + '|' + (this.currentStatus ? this.currentStatus.player_name : '');
+      if (sig === this._playersSig) return;
+      this._playersSig = sig;
       if (list.length < 2) {
         box.replaceChildren();
         box.hidden = true;
@@ -3231,6 +3251,8 @@
     },
 
     async update() {
+      if (this._mprisBusy) return;
+      this._mprisBusy = true;
       try {
         const params = this.selectedPlayer ? { player: this.selectedPlayer } : {};
         const res = await TauriBridge.invoke('get_mpris_status', params);
@@ -3302,6 +3324,8 @@
         }
         const card = document.getElementById('mpris-widget-card');
         if (card) card.style.display = 'none';
+      } finally {
+        this._mprisBusy = false;
       }
     },
 
@@ -3328,19 +3352,24 @@
       this.refresh();
       if (this.pollTimer) clearInterval(this.pollTimer);
       this.pollTimer = setInterval(() => {
-        if (!document.hidden && !(window.LockManager && window.LockManager.isLocked)) {
+        if (!document.hidden && !(window.LockManager && window.LockManager.isLocked) && !this._pollBusy) {
           this.refresh();
         }
-      }, 4000);
+      }, 10000);
     },
 
     async refresh() {
       const container = document.getElementById('taskbar-systray-container');
-      if (!container) return;
+      if (!container || this._pollBusy) return;
+      this._pollBusy = true;
 
       try {
         const items = await TauriBridge.invoke('get_tray_items');
         if (!Array.isArray(items)) return;
+
+        const sig = JSON.stringify(items);
+        if (sig === this._lastSig) return;
+        this._lastSig = sig;
 
         this.items = items;
         container.replaceChildren();
@@ -3380,6 +3409,8 @@
         });
       } catch (err) {
         // Hata durumunda sessiz kal
+      } finally {
+        this._pollBusy = false;
       }
     }
   };
