@@ -175,7 +175,7 @@ OPENBOX_DIR="$HOME/.config/openbox"
 mkdir -p "$OPENBOX_DIR"
 
 if [ -f "/usr/share/ayaz/openbox-rc.xml" ]; then
-    cp -u "/usr/share/ayaz/openbox-rc.xml" "$OPENBOX_DIR/rc.xml"
+    cp -f "/usr/share/ayaz/openbox-rc.xml" "$OPENBOX_DIR/rc.xml"
 elif [ -f "/etc/xdg/openbox/rc.xml" ] && [ ! -f "$OPENBOX_DIR/rc.xml" ]; then
     cp "/etc/xdg/openbox/rc.xml" "$OPENBOX_DIR/rc.xml"
 fi

@@ -54,7 +54,7 @@ ensure_apt_keyrings_readable() {
 
 ensure_dns_working() {
     local has_real=0
-    if [[ -f /etc/resolv.conf && ! -L /etc/resolv.conf ]]; then
+    if [[ -r /etc/resolv.conf ]]; then
         if grep -vE '^[[:space:]]*(#|$)' /etc/resolv.conf 2>/dev/null \
            | grep -E '^[[:space:]]*nameserver[[:space:]]+' \
            | grep -qvE '127\.0\.0\.53|127\.0\.0\.1'; then
@@ -853,17 +853,23 @@ case "$ACTION" in
         /usr/bin/dpkg --configure -a >/dev/null 2>&1 || true
         rm -rf /var/lib/apt/lists/partial/* 2>/dev/null || true
         UPDATED_NOW=0
+        UPD_ERR=""
         if ! compgen -G "/var/lib/apt/lists/*Packages*" >/dev/null || ! /usr/bin/apt-cache show "$PKG" >/dev/null 2>&1; then
-            safe_apt_update || true
+            UPD_ERR=$(safe_apt_update 2>&1) || true
             UPDATED_NOW=1
         fi
         if ! safe_apt_get -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" install -y --no-install-recommends -- "$PKG"; then
             /usr/bin/dpkg --configure -a >/dev/null 2>&1 || true
             safe_apt_get -f install -y --no-install-recommends >/dev/null 2>&1 || true
             if [[ "$UPDATED_NOW" == "0" ]]; then
-                safe_apt_update || true
+                UPD_ERR=$(safe_apt_update 2>&1) || true
             fi
-            safe_apt_get -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" install -y --no-install-recommends -- "$PKG"
+            if ! safe_apt_get -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" install -y --no-install-recommends -- "$PKG"; then
+                if ! compgen -G "/var/lib/apt/lists/*Packages*" >/dev/null && [[ -n "$UPD_ERR" ]]; then
+                    echo "[HATA] Paket listeleri indirilemedi (ağ bağlantısını veya DNS ayarlarını kontrol edin): $(printf '%s' "$UPD_ERR" | tail -n 3 | tr '\n' ' ')" >&2
+                fi
+                exit 100
+            fi
         fi
         /usr/bin/apt-get clean >/dev/null 2>&1 || true
         ;;

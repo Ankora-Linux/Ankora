@@ -197,7 +197,7 @@ fi
 # Ankora Openbox Yapılandırmasını Hazırla ve Başlat
 mkdir -p "$HOME/.config/openbox"
 if [ -f /usr/share/ayaz/openbox-rc.xml ]; then
-    cp -u /usr/share/ayaz/openbox-rc.xml "$HOME/.config/openbox/rc.xml"
+    cp -f /usr/share/ayaz/openbox-rc.xml "$HOME/.config/openbox/rc.xml"
 fi
 
 if command -v openbox >/dev/null 2>&1; then

@@ -464,10 +464,6 @@
         <x>0</x>
         <y>0</y>
       </position>
-      <size>
-        <width>100%</width>
-        <height>100%</height>
-      </size>
       <maximized>no</maximized>
       <focus>yes</focus>
       <layer>below</layer>
@@ -481,10 +477,6 @@
         <x>0</x>
         <y>0</y>
       </position>
-      <size>
-        <width>100%</width>
-        <height>100%</height>
-      </size>
       <maximized>no</maximized>
       <focus>yes</focus>
       <layer>below</layer>
@@ -498,10 +490,6 @@
         <x>0</x>
         <y>0</y>
       </position>
-      <size>
-        <width>100%</width>
-        <height>100%</height>
-      </size>
       <maximized>no</maximized>
       <focus>yes</focus>
       <layer>below</layer>
@@ -515,10 +503,6 @@
         <x>0</x>
         <y>0</y>
       </position>
-      <size>
-        <width>100%</width>
-        <height>100%</height>
-      </size>
       <maximized>no</maximized>
       <focus>yes</focus>
       <layer>below</layer>

@@ -13,13 +13,18 @@ polkit.addRule(function(action, subject) {
         return;
     }
     if (action.id === "org.ankora.ayaz.pkg-helper") {
-        var cmd = String(action.lookup("command_line") || "");
-        if (/\/usr\/local\/bin\/ayaz-pkg-helper\s+(install|remove|vendor|apt-update|apt-upgrade|mebcert|mebcert-remove|set-timezone|set-keyboard|set-language|sync-ntp|drop-caches|suspend|snapshot-create)(\s|$)/.test(cmd)) {
+        var prog = String(action.lookup("program") || "");
+        var cmd = String(action.lookup("command_line") || "").replace(/^\s+|\s+$/g, "");
+        if ((prog === "/usr/local/bin/ayaz-pkg-helper" || prog === "") &&
+            /(?:^|\/)ayaz-pkg-helper\s+(install|remove|vendor|apt-update|apt-upgrade|mebcert|mebcert-remove|set-timezone|set-keyboard|set-language|sync-ntp|drop-caches|suspend|snapshot-create)(\s|$)/.test(cmd)) {
             return polkit.Result.YES;
         }
         return polkit.Result.AUTH_ADMIN_KEEP;
     }
-    if (action.id && action.id.indexOf("org.freedesktop.Flatpak.") === 0) {
+    if (action.id && (
+        action.id.indexOf("org.freedesktop.Flatpak.") === 0 ||
+        action.id.indexOf("org.freedesktop.NetworkManager.") === 0
+    )) {
         return polkit.Result.YES;
     }
 });

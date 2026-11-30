@@ -80,6 +80,7 @@ mkdir -p \
     "$STAGE_ROOT/usr/local/bin" \
     "$STAGE_ROOT/etc/sudoers.d" \
     "$STAGE_ROOT/etc/polkit-1/rules.d" \
+    "$STAGE_ROOT/usr/share/polkit-1/rules.d" \
     "$STAGE_ROOT/usr/share/polkit-1/actions" \
     "$STAGE_ROOT/etc/skel/.config/openbox" \
     "$STAGE_ROOT/etc/ankora" \
@@ -103,6 +104,7 @@ install -m 0755 "$ROOT_DIR/scripts/ankora-ollama-install.sh" "$STAGE_ROOT/usr/lo
 
 install -m 0440 "$ROOT_DIR/scripts/ankora-updater-sudoers" "$STAGE_ROOT/etc/sudoers.d/ankora-updater"
 install -m 0644 "$ROOT_DIR/scripts/49-ankora-admin.rules" "$STAGE_ROOT/etc/polkit-1/rules.d/49-ankora-admin.rules"
+install -m 0644 "$ROOT_DIR/scripts/49-ankora-admin.rules" "$STAGE_ROOT/usr/share/polkit-1/rules.d/49-ankora-admin.rules"
 install -m 0644 "$ROOT_DIR/scripts/org.ankora.ayaz.pkg-helper.policy" "$STAGE_ROOT/usr/share/polkit-1/actions/org.ankora.ayaz.pkg-helper.policy"
 install -m 0755 "$ROOT_DIR/scripts/xinitrc" "$STAGE_ROOT/etc/skel/.xinitrc"
 
@@ -134,6 +136,7 @@ for txtf in \
     "$STAGE_ROOT/usr/local/bin/ankora-ollama-install" \
     "$STAGE_ROOT/etc/sudoers.d/ankora-updater" \
     "$STAGE_ROOT/etc/polkit-1/rules.d/49-ankora-admin.rules" \
+    "$STAGE_ROOT/usr/share/polkit-1/rules.d/49-ankora-admin.rules" \
     "$STAGE_ROOT/usr/share/polkit-1/actions/org.ankora.ayaz.pkg-helper.policy" \
     "$STAGE_ROOT/etc/skel/.xinitrc" \
     "$STAGE_ROOT/usr/share/applications/ayaz.desktop" \
@@ -165,8 +168,8 @@ cat > "$STAGE_ROOT/DEBIAN/postinst" <<'POSTINST'
 #!/bin/sh
 set -e
 chmod 0440 /etc/sudoers.d/ankora-updater 2>/dev/null || true
-chmod 0755 /etc/polkit-1 /etc/polkit-1/rules.d 2>/dev/null || true
-chmod 0644 /etc/polkit-1/rules.d/49-ankora-admin.rules /usr/share/polkit-1/actions/org.ankora.ayaz.pkg-helper.policy 2>/dev/null || true
+chmod 0755 /etc/polkit-1 /etc/polkit-1/rules.d /usr/share/polkit-1 /usr/share/polkit-1/rules.d 2>/dev/null || true
+chmod 0644 /etc/polkit-1/rules.d/49-ankora-admin.rules /usr/share/polkit-1/rules.d/49-ankora-admin.rules /usr/share/polkit-1/actions/org.ankora.ayaz.pkg-helper.policy 2>/dev/null || true
 chmod 0755 /usr/bin/ayaz-de /usr/bin/ayaz-session /usr/bin/ayaz-ctl /usr/bin/eta-touchdrv \
     /usr/local/bin/ayaz-update-helper /usr/local/bin/ayaz-pkg-helper \
     /usr/local/bin/ankora-doctor /usr/local/bin/ankora-ollama-install 2>/dev/null || true

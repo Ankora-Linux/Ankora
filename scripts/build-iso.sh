@@ -719,11 +719,19 @@ XWRAP
 chmod 0644 /etc/X11/Xwrapper.config
 
 # Ağ Yapılandırması: Loopback arabirimi (fiziksel arayüzleri NetworkManager yönetir)
-mkdir -p /etc/network
+mkdir -p /etc/network /etc/NetworkManager/conf.d
 cat << 'NETIF' > /etc/network/interfaces
 auto lo
 iface lo inet loopback
 NETIF
+cat << 'NMCONF' > /etc/NetworkManager/conf.d/10-ankora-autoconnect.conf
+[main]
+no-auto-default=
+
+[ifupdown]
+managed=true
+NMCONF
+chmod 0644 /etc/NetworkManager/conf.d/10-ankora-autoconnect.conf
 
 # ----------------------------------------------------------------------
 # Ağ: Fiziksel arayüzler için DHCP istemcisi (SysVinit)
@@ -1346,12 +1354,13 @@ sed -i 's/\r$//' "$CHROOT_DIR/etc/sudoers.d/ankora-updater" 2>/dev/null || true
 chmod 0440 "$CHROOT_DIR/etc/sudoers.d/ankora-updater" || true
 chown root:root "$CHROOT_DIR/etc/sudoers.d/ankora-updater" 2>/dev/null || true
 
-mkdir -p "$CHROOT_DIR/etc/polkit-1/rules.d" "$CHROOT_DIR/usr/share/polkit-1/actions"
-chmod 0755 "$CHROOT_DIR/etc/polkit-1" "$CHROOT_DIR/etc/polkit-1/rules.d" 2>/dev/null || true
+mkdir -p "$CHROOT_DIR/etc/polkit-1/rules.d" "$CHROOT_DIR/usr/share/polkit-1/rules.d" "$CHROOT_DIR/usr/share/polkit-1/actions"
+chmod 0755 "$CHROOT_DIR/etc/polkit-1" "$CHROOT_DIR/etc/polkit-1/rules.d" "$CHROOT_DIR/usr/share/polkit-1" "$CHROOT_DIR/usr/share/polkit-1/rules.d" 2>/dev/null || true
 cp "$ROOT_DIR/scripts/49-ankora-admin.rules" "$CHROOT_DIR/etc/polkit-1/rules.d/49-ankora-admin.rules" || true
+cp "$ROOT_DIR/scripts/49-ankora-admin.rules" "$CHROOT_DIR/usr/share/polkit-1/rules.d/49-ankora-admin.rules" || true
 cp "$ROOT_DIR/scripts/org.ankora.ayaz.pkg-helper.policy" "$CHROOT_DIR/usr/share/polkit-1/actions/org.ankora.ayaz.pkg-helper.policy" || true
-chmod 0644 "$CHROOT_DIR/etc/polkit-1/rules.d/49-ankora-admin.rules" "$CHROOT_DIR/usr/share/polkit-1/actions/org.ankora.ayaz.pkg-helper.policy" || true
-chown root:root "$CHROOT_DIR/etc/polkit-1/rules.d/49-ankora-admin.rules" "$CHROOT_DIR/usr/share/polkit-1/actions/org.ankora.ayaz.pkg-helper.policy" 2>/dev/null || true
+chmod 0644 "$CHROOT_DIR/etc/polkit-1/rules.d/49-ankora-admin.rules" "$CHROOT_DIR/usr/share/polkit-1/rules.d/49-ankora-admin.rules" "$CHROOT_DIR/usr/share/polkit-1/actions/org.ankora.ayaz.pkg-helper.policy" || true
+chown root:root "$CHROOT_DIR/etc/polkit-1/rules.d/49-ankora-admin.rules" "$CHROOT_DIR/usr/share/polkit-1/rules.d/49-ankora-admin.rules" "$CHROOT_DIR/usr/share/polkit-1/actions/org.ankora.ayaz.pkg-helper.policy" 2>/dev/null || true
 
 if command -v visudo >/dev/null 2>&1; then
     visudo -cf "$CHROOT_DIR/etc/sudoers.d/ankora-updater" || {
@@ -1373,7 +1382,9 @@ for f in \
     "$CHROOT_DIR/etc/sudoers.d/ankora-updater" \
     "$CHROOT_DIR/etc/sudoers.d/ankora" \
     "$CHROOT_DIR/etc/polkit-1/rules.d/49-ankora-admin.rules" \
+    "$CHROOT_DIR/usr/share/polkit-1/rules.d/49-ankora-admin.rules" \
     "$CHROOT_DIR/usr/share/polkit-1/actions/org.ankora.ayaz.pkg-helper.policy" \
+    "$CHROOT_DIR/etc/NetworkManager/conf.d/10-ankora-autoconnect.conf" \
     "$CHROOT_DIR/etc/inittab" \
     "$CHROOT_DIR/etc/X11/Xwrapper.config" \
     "$CHROOT_DIR/usr/local/bin/ayaz-update-helper" \

@@ -2406,16 +2406,44 @@ fn ensure_polkit_agent_running() {
     }
 }
 
+fn is_passwordless_polkit_helper(prog: &str, args: &[&str]) -> bool {
+    prog == "/usr/local/bin/ayaz-pkg-helper"
+        && matches!(
+            args.first().copied(),
+            Some(
+                "install"
+                    | "remove"
+                    | "vendor"
+                    | "apt-update"
+                    | "apt-upgrade"
+                    | "mebcert"
+                    | "mebcert-remove"
+                    | "set-timezone"
+                    | "set-keyboard"
+                    | "set-language"
+                    | "sync-ntp"
+                    | "drop-caches"
+                    | "suspend"
+                    | "snapshot-create"
+            )
+        )
+}
+
 fn run_pkexec(prog: &str, args: &[&str]) -> Option<std::process::Output> {
-    if !pkexec_available() || (!polkit_agent_running() && std::env::var("DISPLAY").is_err()) {
+    if !pkexec_available() {
         return None;
     }
-    ensure_polkit_agent_running();
-    // Parola penceresi (openbox-rc.xml'de layer=above) Ayaz'ın arkasında kalmasın;
-    // Ayaz geçici olarak `below` katmanına alınır ki Polkit ajanı üstte çıksın.
-    #[cfg(target_os = "linux")]
-    {
-        lower_ayaz_window();
+    if !is_passwordless_polkit_helper(prog, args) {
+        if !polkit_agent_running() && std::env::var("DISPLAY").is_err() {
+            return None;
+        }
+        ensure_polkit_agent_running();
+        // Parola penceresi (openbox-rc.xml'de layer=above) Ayaz'ın arkasında kalmasın;
+        // yalnızca etkileşimli parola gerektiren işlemlerde Ayaz geçici alta alınır.
+        #[cfg(target_os = "linux")]
+        {
+            lower_ayaz_window();
+        }
     }
     Command::new("pkexec")
         .arg(prog)
@@ -4885,6 +4913,24 @@ fn execute_system_installation_blocking(
             );
             let _ = root_write("/target/etc/sudoers.d/ankora-updater", &upd_entry);
             let _ = root_command("chmod", &["0440", "/target/etc/sudoers.d/ankora-updater"]);
+            let _ = root_command(
+                "chmod",
+                &[
+                    "0755",
+                    "/target/etc/polkit-1",
+                    "/target/etc/polkit-1/rules.d",
+                    "/target/usr/share/polkit-1",
+                    "/target/usr/share/polkit-1/rules.d",
+                ],
+            );
+            let _ = root_command(
+                "chmod",
+                &[
+                    "0644",
+                    "/target/etc/polkit-1/rules.d/49-ankora-admin.rules",
+                    "/target/usr/share/polkit-1/rules.d/49-ankora-admin.rules",
+                ],
+            );
             if inittab_yazildi {
                 let _ = chroot_cmd(&["usermod", "-L", "ankora"]);
             }
@@ -7912,11 +7958,28 @@ fn minimize_all_windows() -> Result<(), String> {
 }
 
 #[cfg(target_os = "linux")]
+static LAST_AYAZ_SCREEN_DIMS: Mutex<Option<(u32, u32)>> = Mutex::new(None);
+#[cfg(target_os = "linux")]
+static AYAZ_GEOMETRY_PIN_LOCK: Mutex<()> = Mutex::new(());
+
+#[cfg(target_os = "linux")]
 fn parse_screen_wxh(token: &str) -> Option<(u32, u32)> {
     let (w_s, h_s) = token.split_once('x')?;
     let w = w_s.trim().parse::<u32>().ok()?;
     let h = h_s.trim().parse::<u32>().ok()?;
     (w >= 640 && h >= 480).then_some((w, h))
+}
+
+#[cfg(target_os = "linux")]
+fn parse_xrandr_output_mode(line: &str) -> Option<(u32, u32)> {
+    for tok in line.split_whitespace() {
+        if let Some((res, _)) = tok.split_once('+') {
+            if let Some(dims) = parse_screen_wxh(res) {
+                return Some(dims);
+            }
+        }
+    }
+    None
 }
 
 #[cfg(target_os = "linux")]
@@ -7927,6 +7990,20 @@ fn detect_primary_screen_dimensions() -> Option<(u32, u32)> {
     }
     let stdout = String::from_utf8_lossy(&out.stdout);
     for line in stdout.lines() {
+        if line.contains(" connected") && line.contains(" primary") {
+            if let Some(dims) = parse_xrandr_output_mode(line) {
+                return Some(dims);
+            }
+        }
+    }
+    for line in stdout.lines() {
+        if line.contains(" connected") && !line.contains(" disconnected") {
+            if let Some(dims) = parse_xrandr_output_mode(line) {
+                return Some(dims);
+            }
+        }
+    }
+    for line in stdout.lines() {
         if (line.starts_with(' ') || line.starts_with('\t')) && line.contains('*') {
             if let Some(dims) = line.split_whitespace().next().and_then(parse_screen_wxh) {
                 return Some(dims);
@@ -7934,27 +8011,34 @@ fn detect_primary_screen_dimensions() -> Option<(u32, u32)> {
         }
     }
     for line in stdout.lines() {
-        if let Some(dims) = line
-            .split("current ")
-            .nth(1)
-            .and_then(|rest| rest.split(',').next())
-            .and_then(parse_screen_wxh)
-        {
-            return Some(dims);
+        if let Some(rest) = line.split("current ").nth(1) {
+            if let Some(seg) = rest.split(',').next() {
+                let compact: String = seg.chars().filter(|c| !c.is_whitespace()).collect();
+                if let Some(dims) = parse_screen_wxh(&compact) {
+                    return Some(dims);
+                }
+            }
         }
     }
     None
 }
 
 #[cfg(target_os = "linux")]
-fn pin_ayaz_window_geometry() {
-    let geom_arg = match detect_primary_screen_dimensions() {
+fn pin_ayaz_window_geometry(dims: Option<(u32, u32)>) {
+    let target = dims.or_else(detect_primary_screen_dimensions);
+    let geom_arg = match target {
         Some((w, h)) => format!("0,0,0,{},{}", w, h),
         None => "0,0,0,-1,-1".to_string(),
     };
     if let Some(win_id) = find_ayaz_window_id() {
         let _ = Command::new("wmctrl")
-            .args(["-i", "-r", &win_id, "-b", "remove,maximized_vert,maximized_horz"])
+            .args([
+                "-i",
+                "-r",
+                &win_id,
+                "-b",
+                "remove,maximized_vert,maximized_horz,fullscreen",
+            ])
             .output();
         let _ = Command::new("wmctrl")
             .args(["-i", "-r", &win_id, "-e", &geom_arg])
@@ -7964,7 +8048,12 @@ fn pin_ayaz_window_geometry() {
             .output();
     } else {
         let _ = Command::new("wmctrl")
-            .args(["-r", "Ayaz · Ankora", "-b", "remove,maximized_vert,maximized_horz"])
+            .args([
+                "-r",
+                "Ayaz · Ankora",
+                "-b",
+                "remove,maximized_vert,maximized_horz,fullscreen",
+            ])
             .output();
         let _ = Command::new("wmctrl")
             .args(["-r", "Ayaz · Ankora", "-e", &geom_arg])
@@ -7978,29 +8067,120 @@ fn pin_ayaz_window_geometry() {
 #[cfg(target_os = "linux")]
 fn pin_ayaz_window_with_app(app: &tauri::AppHandle) {
     use tauri::Manager;
-    if let Some(win) = app.get_webview_window("main") {
-        let dims = detect_primary_screen_dimensions();
-        let size = dims
-            .map(|(w, h)| tauri::PhysicalSize::new(w, h))
-            .or_else(|| {
-                win.current_monitor()
-                    .or_else(|_| win.primary_monitor())
-                    .ok()
-                    .flatten()
-                    .map(|m| *m.size())
-            });
+    let _guard = AYAZ_GEOMETRY_PIN_LOCK.lock().ok();
+    let Some(win) = app.get_webview_window("main") else {
+        pin_ayaz_window_geometry(None);
+        return;
+    };
+    let dims = detect_primary_screen_dimensions().or_else(|| {
+        win.current_monitor()
+            .or_else(|_| win.primary_monitor())
+            .ok()
+            .flatten()
+            .map(|m| {
+                let s = m.size();
+                (s.width, s.height)
+            })
+            .filter(|(w, h)| *w >= 640 && *h >= 480)
+    });
+
+    if let Some((w, h)) = dims {
+        let phys_size = tauri::PhysicalSize::new(w, h);
+        // Faz A: Kısıtları açıp GTK3 ve Openbox penceresini gerçek ekran boyutuna oturt.
         let _ = win.set_decorations(false);
-        let _ = win.set_resizable(false);
+        let _ = win.set_min_size(Option::<tauri::Size>::None);
+        let _ = win.set_max_size(Option::<tauri::Size>::None);
+        let _ = win.set_resizable(true);
         let _ = win.set_position(tauri::Position::Physical(
             tauri::PhysicalPosition::new(0, 0),
         ));
-        if let Some(s) = size {
-            let _ = win.set_min_size(Some(tauri::Size::Physical(s)));
-            let _ = win.set_max_size(Some(tauri::Size::Physical(s)));
-            let _ = win.set_size(tauri::Size::Physical(s));
+        let _ = win.set_size(tauri::Size::Physical(phys_size));
+        std::thread::sleep(Duration::from_millis(45));
+
+        pin_ayaz_window_geometry(Some((w, h)));
+        std::thread::sleep(Duration::from_millis(35));
+
+        // Faz B: Pencere tam ekrana oturduktan sonra 5px kenar boyutlandırma imlecini kilitle.
+        let exact = tauri::Size::Physical(phys_size);
+        let _ = win.set_min_size(Some(exact));
+        let _ = win.set_max_size(Some(exact));
+        let _ = win.set_resizable(false);
+
+        if let Ok(mut last) = LAST_AYAZ_SCREEN_DIMS.lock() {
+            *last = Some((w, h));
         }
+    } else {
+        let _ = win.set_decorations(false);
+        pin_ayaz_window_geometry(None);
     }
-    pin_ayaz_window_geometry();
+}
+
+#[cfg(target_os = "linux")]
+fn ayaz_window_needs_repin(win: &tauri::WebviewWindow, check_xrandr: bool) -> bool {
+    let mon_dims = win
+        .current_monitor()
+        .or_else(|_| win.primary_monitor())
+        .ok()
+        .flatten()
+        .map(|m| {
+            let s = m.size();
+            (s.width, s.height)
+        })
+        .filter(|(w, h)| *w >= 640 && *h >= 480);
+
+    let xrandr_dims = if check_xrandr {
+        detect_primary_screen_dimensions()
+    } else {
+        None
+    };
+
+    let last_dims = LAST_AYAZ_SCREEN_DIMS.lock().ok().and_then(|g| *g);
+    let cur_size = win.inner_size().ok().map(|s| (s.width, s.height));
+    let cur_pos = win.outer_position().ok().map(|p| (p.x, p.y));
+    let is_locked = win.is_resizable().map(|r| !r).unwrap_or(true);
+
+    let target = xrandr_dims.or(mon_dims).or(last_dims);
+    let size_mismatch = match (target, cur_size) {
+        (Some((tw, th)), Some((cw, ch))) => tw.abs_diff(cw) > 2 || th.abs_diff(ch) > 2,
+        _ => false,
+    };
+    let screen_changed = match (xrandr_dims.or(mon_dims), last_dims) {
+        (Some(cur), Some(last)) => cur != last,
+        (Some(_), None) => true,
+        _ => false,
+    };
+    let pos_drifted = match cur_pos {
+        Some((x, y)) => x.unsigned_abs() > 2 || y.unsigned_abs() > 2,
+        None => false,
+    };
+
+    screen_changed || size_mismatch || pos_drifted || !is_locked
+}
+
+#[cfg(target_os = "linux")]
+fn spawn_ayaz_geometry_guardian(app: tauri::AppHandle) {
+    use tauri::Manager;
+    std::thread::spawn(move || {
+        for (idx, delay_ms) in [250u64, 650, 1300, 2300].into_iter().enumerate() {
+            std::thread::sleep(Duration::from_millis(delay_ms));
+            if idx == 0 {
+                pin_ayaz_window_with_app(&app);
+            } else if let Some(win) = app.get_webview_window("main") {
+                if ayaz_window_needs_repin(&win, true) {
+                    pin_ayaz_window_with_app(&app);
+                }
+            }
+        }
+        loop {
+            std::thread::sleep(Duration::from_millis(2000));
+            let Some(win) = app.get_webview_window("main") else {
+                break;
+            };
+            if ayaz_window_needs_repin(&win, false) {
+                pin_ayaz_window_with_app(&app);
+            }
+        }
+    });
 }
 
 #[cfg(target_os = "linux")]
@@ -8291,7 +8471,10 @@ fn set_display_mode(
                 .output();
         }
 
-        pin_ayaz_window_with_app(&app);
+        {
+            let h = app.clone();
+            std::thread::spawn(move || pin_ayaz_window_with_app(&h));
+        }
 
         Ok(DisplayApplyResponse {
             success: true,
@@ -8545,7 +8728,10 @@ fn set_multi_monitor_layout(
                 "Monitörler otomatik yapılandırıldı.".to_string()
             }
         };
-        pin_ayaz_window_with_app(&app);
+        {
+            let h = app.clone();
+            std::thread::spawn(move || pin_ayaz_window_with_app(&h));
+        }
         Ok(msg)
     }
     #[cfg(not(target_os = "linux"))]
@@ -9112,7 +9298,10 @@ fn revert_display_mode(
                     .output();
             }
         }
-        pin_ayaz_window_with_app(&app);
+        {
+            let h = app.clone();
+            std::thread::spawn(move || pin_ayaz_window_with_app(&h));
+        }
     }
     #[cfg(not(target_os = "linux"))]
     {
@@ -13316,7 +13505,6 @@ fn main() {
                 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
                 if let Some(win) = app.get_webview_window("main") {
                     let _ = win.set_decorations(false);
-                    let _ = win.set_resizable(false);
                     let _ = win.set_position(tauri::Position::Physical(
                         tauri::PhysicalPosition::new(0, 0),
                     ));
@@ -13330,16 +13518,9 @@ fn main() {
                                 .map(|m| *m.size())
                         });
                     if let Some(size) = size {
-                        let _ = win.set_min_size(Some(tauri::Size::Physical(size)));
-                        let _ = win.set_max_size(Some(tauri::Size::Physical(size)));
                         let _ = win.set_size(tauri::Size::Physical(size));
                     }
-                    std::thread::spawn(|| {
-                        std::thread::sleep(Duration::from_millis(300));
-                        pin_ayaz_window_geometry();
-                        std::thread::sleep(Duration::from_millis(700));
-                        pin_ayaz_window_geometry();
-                    });
+                    spawn_ayaz_geometry_guardian(app.handle().clone());
                 }
                 if let Ok(shortcut) = "PrintScreen".parse::<Shortcut>() {
                     let _ = app.global_shortcut().on_shortcut(
@@ -13711,5 +13892,45 @@ mod tests {
         assert!(!is_valid_kdeconnect_id("ab"));
         assert!(!is_valid_kdeconnect_id("bad;id"));
         assert!(!is_valid_kdeconnect_id("../etc/passwd"));
+    }
+
+    #[test]
+    fn test_passwordless_polkit_helper_classification() {
+        assert!(is_passwordless_polkit_helper(
+            "/usr/local/bin/ayaz-pkg-helper",
+            &["install", "vlc"]
+        ));
+        assert!(is_passwordless_polkit_helper(
+            "/usr/local/bin/ayaz-pkg-helper",
+            &["vendor", "brave"]
+        ));
+        assert!(is_passwordless_polkit_helper(
+            "/usr/local/bin/ayaz-pkg-helper",
+            &["mebcert"]
+        ));
+        assert!(!is_passwordless_polkit_helper(
+            "/usr/local/bin/ayaz-pkg-helper",
+            &["usb-flash", "/tmp/a.iso", "/dev/sdb"]
+        ));
+        assert!(!is_passwordless_polkit_helper(
+            "/usr/local/bin/ayaz-pkg-helper",
+            &["install-deb-file", "/tmp/a.deb"]
+        ));
+        assert!(!is_passwordless_polkit_helper("apt-get", &["install", "vlc"]));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn test_xrandr_output_parsing() {
+        assert_eq!(parse_screen_wxh("1920x1080"), Some((1920, 1080)));
+        assert_eq!(parse_screen_wxh("320x240"), None);
+        assert_eq!(
+            parse_xrandr_output_mode("Virtual-1 connected primary 1920x1080+0+0 (normal)"),
+            Some((1920, 1080))
+        );
+        assert_eq!(
+            parse_xrandr_output_mode("eDP-1 connected 1366x768+1920+0 (normal)"),
+            Some((1366, 768))
+        );
     }
 }
