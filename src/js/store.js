@@ -707,6 +707,8 @@
 
       const btnBack = document.getElementById('store-detail-back-btn');
       if (btnBack) btnBack.addEventListener('click', () => this.closeDetail());
+      const btnBannerClose = document.getElementById('store-status-banner-close');
+      if (btnBannerClose) btnBannerClose.addEventListener('click', () => this.clearStoreStatus());
       document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') this.closeDetail();
       });
@@ -1261,6 +1263,18 @@
       });
     },
 
+    showStoreStatus(message) {
+      const box = document.getElementById('store-status-banner');
+      const txt = document.getElementById('store-status-banner-text');
+      if (txt) txt.textContent = String(message || 'İşlem başarısız oldu.');
+      if (box) box.hidden = false;
+    },
+
+    clearStoreStatus() {
+      const box = document.getElementById('store-status-banner');
+      if (box) box.hidden = true;
+    },
+
     async togglePackage(pkg, row = null) {
       if (!pkg || !pkg.id) return;
       if (this._busyIds && this._busyIds.has(pkg.id)) {
@@ -1282,6 +1296,7 @@
 
       if (this._busyIds) this._busyIds.add(pkg.id);
       if (usesApt) this._aptBusy = true;
+      this.clearStoreStatus();
 
       const btn = row ? row.querySelector('.btn-pkg:not(.btn-pkg-open)')
                       : document.getElementById(`btn-pkg-${pkg.id}`);
@@ -1320,8 +1335,10 @@
             this.render(document.getElementById('store-search')?.value || '');
           } catch (err) {
             if (btn) { btn.disabled = false; btn.textContent = 'Kur'; }
-            Terminal.log(`[ERR] MEB sertifika hatası: ${err}`, 'error');
-            ReportManager.showToast(`Kurulum hatası: ${err.message || err}`, 'error');
+            const errMsg = err && err.message ? err.message : String(err);
+            Terminal.log(`[ERR] MEB sertifika hatası: ${errMsg}`, 'error');
+            this.showStoreStatus(`${pkg.name} kurulamadı: ${errMsg}`);
+            ReportManager.showToast(`Kurulum hatası: ${errMsg}`, 'error');
           }
           return;
         }
@@ -1380,8 +1397,10 @@
               clearInterval(fpInterval);
               if (prog) prog.style.width = '0%';
               if (btn) { btn.disabled = false; btn.textContent = 'Kur'; }
-              Terminal.log(`[ERR] Flatpak kurulum hatası: ${err}`, 'error');
-              ReportManager.showToast(`Kurulum hatası: ${err.message || err}`, 'error');
+              const errMsg = err && err.message ? err.message : String(err);
+              Terminal.log(`[ERR] Flatpak kurulum hatası: ${errMsg}`, 'error');
+              this.showStoreStatus(`${pkg.name} (Flathub) kurulamadı: ${errMsg}`);
+              ReportManager.showToast(`Kurulum hatası: ${errMsg.slice(0, 220)}`, 'error');
             }
           }
           return;
@@ -1477,6 +1496,7 @@
           if (prog) prog.style.width = '0%';
           const errMsg = err && err.message ? err.message : String(err);
           Terminal.log(`[ERR] Kurulum başarısız: ${errMsg}`, 'error');
+          this.showStoreStatus(`${pkg.name} (APT) kurulamadı: ${errMsg}`);
           ReportManager.showToast(`Kurulum başarısız: ${errMsg.slice(0, 220)}`, 'error');
           setTimeout(() => this.render(document.getElementById('store-search')?.value || ''), 1600);
         }

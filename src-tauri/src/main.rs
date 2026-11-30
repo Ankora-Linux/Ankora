@@ -2470,6 +2470,8 @@ fn root_command(prog: &str, args: &[&str]) -> std::io::Result<std::process::Outp
         let sudo_denied = err_lower.contains("a password is required")
             || err_lower.contains("a terminal is required")
             || err_lower.contains("not allowed to execute")
+            || err_lower.contains("bir parola gerekli")
+            || err_lower.contains("parola gerekiyor")
             || err_lower.contains("sudo:");
         if !sudo_denied {
             return Ok(out);
@@ -8026,9 +8028,10 @@ fn detect_primary_screen_dimensions() -> Option<(u32, u32)> {
 #[cfg(target_os = "linux")]
 fn pin_ayaz_window_geometry(dims: Option<(u32, u32)>) {
     let target = dims.or_else(detect_primary_screen_dimensions);
+    // NorthWestGravity (1) ile pencere üst-solu her zaman (0, 0) koordinatına oturur.
     let geom_arg = match target {
-        Some((w, h)) => format!("0,0,0,{},{}", w, h),
-        None => "0,0,0,-1,-1".to_string(),
+        Some((w, h)) => format!("1,0,0,{},{}", w, h),
+        None => "1,0,0,-1,-1".to_string(),
     };
     if let Some(win_id) = find_ayaz_window_id() {
         let _ = Command::new("wmctrl")
@@ -8084,33 +8087,28 @@ fn pin_ayaz_window_with_app(app: &tauri::AppHandle) {
             .filter(|(w, h)| *w >= 640 && *h >= 480)
     });
 
+    // DİKKAT: set_resizable(false) / set_min_size / set_max_size GTK3'te
+    // gtk_window_update_fixed_size + Gravity::Center tetikleyerek pencereyi
+    // varsayılan boyutta kilitleyip alta kaydırıyordu. decorations=true +
+    // Openbox <decor>no</decor> ile Tauri 5px kenar oku zaten devre dışıdır.
+    let _ = win.set_decorations(true);
+    let _ = win.set_min_size(Option::<tauri::Size>::None);
+    let _ = win.set_max_size(Option::<tauri::Size>::None);
+    let _ = win.set_resizable(true);
+    let _ = win.set_position(tauri::Position::Physical(
+        tauri::PhysicalPosition::new(0, 0),
+    ));
+
     if let Some((w, h)) = dims {
         let phys_size = tauri::PhysicalSize::new(w, h);
-        // Faz A: Kısıtları açıp GTK3 ve Openbox penceresini gerçek ekran boyutuna oturt.
-        let _ = win.set_decorations(false);
-        let _ = win.set_min_size(Option::<tauri::Size>::None);
-        let _ = win.set_max_size(Option::<tauri::Size>::None);
-        let _ = win.set_resizable(true);
-        let _ = win.set_position(tauri::Position::Physical(
-            tauri::PhysicalPosition::new(0, 0),
-        ));
         let _ = win.set_size(tauri::Size::Physical(phys_size));
-        std::thread::sleep(Duration::from_millis(45));
-
+        std::thread::sleep(Duration::from_millis(60));
         pin_ayaz_window_geometry(Some((w, h)));
-        std::thread::sleep(Duration::from_millis(35));
-
-        // Faz B: Pencere tam ekrana oturduktan sonra 5px kenar boyutlandırma imlecini kilitle.
-        let exact = tauri::Size::Physical(phys_size);
-        let _ = win.set_min_size(Some(exact));
-        let _ = win.set_max_size(Some(exact));
-        let _ = win.set_resizable(false);
 
         if let Ok(mut last) = LAST_AYAZ_SCREEN_DIMS.lock() {
             *last = Some((w, h));
         }
     } else {
-        let _ = win.set_decorations(false);
         pin_ayaz_window_geometry(None);
     }
 }
@@ -8137,7 +8135,6 @@ fn ayaz_window_needs_repin(win: &tauri::WebviewWindow, check_xrandr: bool) -> bo
     let last_dims = LAST_AYAZ_SCREEN_DIMS.lock().ok().and_then(|g| *g);
     let cur_size = win.inner_size().ok().map(|s| (s.width, s.height));
     let cur_pos = win.outer_position().ok().map(|p| (p.x, p.y));
-    let is_locked = win.is_resizable().map(|r| !r).unwrap_or(true);
 
     let target = xrandr_dims.or(mon_dims).or(last_dims);
     let size_mismatch = match (target, cur_size) {
@@ -8154,14 +8151,14 @@ fn ayaz_window_needs_repin(win: &tauri::WebviewWindow, check_xrandr: bool) -> bo
         None => false,
     };
 
-    screen_changed || size_mismatch || pos_drifted || !is_locked
+    screen_changed || size_mismatch || pos_drifted
 }
 
 #[cfg(target_os = "linux")]
 fn spawn_ayaz_geometry_guardian(app: tauri::AppHandle) {
     use tauri::Manager;
     std::thread::spawn(move || {
-        for (idx, delay_ms) in [250u64, 650, 1300, 2300].into_iter().enumerate() {
+        for (idx, delay_ms) in [250u64, 700, 1500, 2600].into_iter().enumerate() {
             std::thread::sleep(Duration::from_millis(delay_ms));
             if idx == 0 {
                 pin_ayaz_window_with_app(&app);
@@ -8172,11 +8169,14 @@ fn spawn_ayaz_geometry_guardian(app: tauri::AppHandle) {
             }
         }
         loop {
-            std::thread::sleep(Duration::from_millis(2000));
+            std::thread::sleep(Duration::from_millis(4000));
             let Some(win) = app.get_webview_window("main") else {
                 break;
             };
-            if ayaz_window_needs_repin(&win, false) {
+            if win.is_minimized().unwrap_or(false) {
+                continue;
+            }
+            if ayaz_window_needs_repin(&win, true) {
                 pin_ayaz_window_with_app(&app);
             }
         }
@@ -8272,14 +8272,20 @@ async fn set_openbox_margins(top: u32, bottom: u32) -> Result<bool, String> {
                 }
             }
             if clamped_top > 0 {
-                if let Ok(out) = Command::new("wmctrl").args(["-lG"]).output() {
+                let ayaz_wid = find_ayaz_window_id().map(|s| s.to_lowercase());
+                if let Ok(out) = Command::new("wmctrl").args(["-lGx"]).output() {
                     let stdout = String::from_utf8_lossy(&out.stdout);
                     for line in stdout.lines() {
                         let cols: Vec<&str> = line.split_whitespace().collect();
-                        if cols.len() >= 8 {
+                        if cols.len() >= 9 {
                             let wid = cols[0];
-                            let title = cols[7..].join(" ");
-                            if title.contains("Ayaz") {
+                            let wm_class = cols[6].to_lowercase();
+                            let title = cols[8..].join(" ").to_lowercase();
+                            if ayaz_wid
+                                .as_ref()
+                                .is_some_and(|aw| wid.eq_ignore_ascii_case(aw))
+                                || is_ayaz_wmctrl_entry(&wm_class, &title)
+                            {
                                 continue;
                             }
                             if let Ok(y) = cols[3].parse::<i32>() {
@@ -9364,49 +9370,6 @@ async fn install_flatpak_app(app_id: String) -> Result<String, String> {
                 }
             }
             let helper = Path::new("/usr/local/bin/ayaz-pkg-helper");
-            let mut remote_out = Command::new("flatpak")
-                .args([
-                    "remote-add",
-                    "--user",
-                    "--if-not-exists",
-                    "flathub",
-                    "https://dl.flathub.org/repo/flathub.flatpakrepo",
-                ])
-                .output();
-            if let Ok(ref ro) = remote_out {
-                if !ro.status.success() && helper.exists() {
-                    let _ = root_command("/usr/local/bin/ayaz-pkg-helper", &["sync-ntp"]);
-                    remote_out = Command::new("flatpak")
-                        .args([
-                            "remote-add",
-                            "--user",
-                            "--if-not-exists",
-                            "flathub",
-                            "https://dl.flathub.org/repo/flathub.flatpakrepo",
-                        ])
-                        .output();
-                }
-            }
-            let remote_err = match &remote_out {
-                Ok(o) if !o.status.success() => {
-                    let e = String::from_utf8_lossy(&o.stderr).trim().to_string();
-                    if e.is_empty() {
-                        String::from_utf8_lossy(&o.stdout).trim().to_string()
-                    } else {
-                        e
-                    }
-                }
-                Err(e) => {
-                    return Err(format!(
-                        "Flatpak bulunamadı veya çalıştırılamadı: {}",
-                        e
-                    ));
-                }
-                _ => String::new(),
-            };
-
-            // Canlı ISO overlay root dosya sisteminde OSTree boş alan denetimi
-            // geçici tmpfs sınırında takılmasın diye kullanıcı deposunda gevşetilir.
             let is_overlay_root = fs::read_to_string("/proc/mounts")
                 .map(|m| {
                     m.lines().any(|l| {
@@ -9416,7 +9379,11 @@ async fn install_flatpak_app(app_id: String) -> Result<String, String> {
                     })
                 })
                 .unwrap_or(false);
-            if is_overlay_root {
+
+            let relax_overlay_ostree = || {
+                if !is_overlay_root {
+                    return;
+                }
                 if let Some(home_dir) = dirs::home_dir() {
                     let user_repo_dir = home_dir.join(".local/share/flatpak/repo");
                     let _ = Command::new("ostree")
@@ -9442,7 +9409,60 @@ async fn install_flatpak_app(app_id: String) -> Result<String, String> {
                         }
                     }
                 }
+            };
+
+            relax_overlay_ostree();
+
+            let local_repo = "/usr/share/ayaz/flathub.flatpakrepo";
+            let repo_arg = if Path::new(local_repo).is_file()
+                && fs::metadata(local_repo).map(|m| m.len() > 64).unwrap_or(false)
+            {
+                local_repo
+            } else {
+                "https://dl.flathub.org/repo/flathub.flatpakrepo"
+            };
+
+            let add_flathub_remote = |source: &str| {
+                Command::new("flatpak")
+                    .args(["remote-add", "--user", "--if-not-exists", "flathub", source])
+                    .env("GIO_USE_VFS", "local")
+                    .output()
+            };
+
+            let mut remote_out = add_flathub_remote(repo_arg);
+            if let Ok(ref ro) = remote_out {
+                if !ro.status.success() {
+                    if helper.exists() {
+                        let _ = root_command("/usr/local/bin/ayaz-pkg-helper", &["sync-ntp"]);
+                    }
+                    remote_out = add_flathub_remote("https://dl.flathub.org/repo/flathub.flatpakrepo");
+                }
             }
+            let _ = Command::new("flatpak")
+                .args(["remote-modify", "--user", "--enable", "flathub"])
+                .env("GIO_USE_VFS", "local")
+                .output();
+            let remote_err = match &remote_out {
+                Ok(o) if !o.status.success() => {
+                    let e = String::from_utf8_lossy(&o.stderr).trim().to_string();
+                    if e.is_empty() {
+                        String::from_utf8_lossy(&o.stdout).trim().to_string()
+                    } else {
+                        e
+                    }
+                }
+                Err(e) => {
+                    return Err(format!(
+                        "Flatpak bulunamadı veya çalıştırılamadı: {}",
+                        e
+                    ));
+                }
+                _ => String::new(),
+            };
+
+            // Canlı ISO overlay root dosya sisteminde OSTree boş alan denetimi
+            // geçici tmpfs sınırında takılmasın diye kullanıcı deposunda gevşetilir.
+            relax_overlay_ostree();
 
             let run_fp_install = || {
                 Command::new("flatpak")
@@ -9455,6 +9475,7 @@ async fn install_flatpak_app(app_id: String) -> Result<String, String> {
                         "flathub",
                         &id,
                     ])
+                    .env("GIO_USE_VFS", "local")
                     .env("OSTREE_REPO_TMPDIR", "/var/tmp")
                     .output()
             };
@@ -9473,8 +9494,12 @@ async fn install_flatpak_app(app_id: String) -> Result<String, String> {
                         || combined_l.contains("tls")
                         || combined_l.contains("signature")
                         || combined_l.contains("unacceptable tls")
+                        || combined_l.contains("could not resolve")
+                        || combined_l.contains("temporary failure")
+                        || combined_l.contains("unable to connect")
                     {
                         let _ = root_command("/usr/local/bin/ayaz-pkg-helper", &["sync-ntp"]);
+                        relax_overlay_ostree();
                         out = run_fp_install();
                     }
                 }
@@ -9512,12 +9537,18 @@ async fn install_flatpak_app(app_id: String) -> Result<String, String> {
                 Ok(o) => {
                     let err = String::from_utf8_lossy(&o.stderr).trim().to_string();
                     let out_s = String::from_utf8_lossy(&o.stdout).trim().to_string();
-                    let raw = if !err.is_empty() {
-                        err
-                    } else if !out_s.is_empty() {
-                        out_s
-                    } else {
+                    let primary = match (err.is_empty(), out_s.is_empty()) {
+                        (false, false) => format!("{}\n{}", err, out_s),
+                        (false, true) => err,
+                        (true, false) => out_s,
+                        (true, true) => String::new(),
+                    };
+                    let raw = if primary.is_empty() {
                         remote_err.clone()
+                    } else if !remote_err.is_empty() && !primary.contains(&remote_err) {
+                        format!("{} ({})", primary, remote_err)
+                    } else {
+                        primary
                     };
                     let low = raw.to_lowercase();
                     let hint = if low.contains("could not resolve")
@@ -12422,6 +12453,7 @@ fn get_render_mode() -> String {
 fn configure_render_environment() {
     // DİKKAT: WebKitGTK 2.42+ sürümlerinde WEBKIT_DISABLE_COMPOSITING_MODE siyah ekrana yol açar.
     std::env::set_var("GDK_BACKEND", "x11");
+    std::env::set_var("GTK_CSD", "0");
     // JavaScriptCore ağır 4. kademe FTL JIT iş parçacığı havuzunu kapatarak ~80-120 MB RAM azaltır.
     if std::env::var("JSC_useFTLJIT").is_err() {
         std::env::set_var("JSC_useFTLJIT", "0");
@@ -13504,7 +13536,10 @@ fn main() {
                 use tauri::Manager;
                 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
                 if let Some(win) = app.get_webview_window("main") {
-                    let _ = win.set_decorations(false);
+                    let _ = win.set_decorations(true);
+                    let _ = win.set_min_size(Option::<tauri::Size>::None);
+                    let _ = win.set_max_size(Option::<tauri::Size>::None);
+                    let _ = win.set_resizable(true);
                     let _ = win.set_position(tauri::Position::Physical(
                         tauri::PhysicalPosition::new(0, 0),
                     ));

@@ -11,9 +11,22 @@ if command -v plymouth >/dev/null 2>&1 && plymouth --ping >/dev/null 2>&1; then
 fi
 
 # 1. X11 Temel Ayarları
+if [ -z "${XDG_RUNTIME_DIR:-}" ] || [ ! -d "${XDG_RUNTIME_DIR}" ]; then
+    if [ -d "/run/user/$(id -u)" ] && [ -w "/run/user/$(id -u)" ]; then
+        export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+    else
+        _XR_FALLBACK="/tmp/ankora-runtime-$(id -u)"
+        mkdir -p "$_XR_FALLBACK" 2>/dev/null || true
+        chmod 0700 "$_XR_FALLBACK" 2>/dev/null || true
+        export XDG_RUNTIME_DIR="$_XR_FALLBACK"
+        unset _XR_FALLBACK
+    fi
+fi
+
 if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && command -v dbus-launch >/dev/null 2>&1; then
     eval "$(dbus-launch --sh-syntax --exit-with-session)" 2>/dev/null || true
 fi
+export GTK_CSD=0
 _FP_USER="${HOME}/.local/share/flatpak/exports/share"
 _FP_SYS="/var/lib/flatpak/exports/share"
 export XDG_DATA_DIRS="${_FP_USER}:${_FP_SYS}:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
@@ -188,6 +201,18 @@ if command -v openbox >/dev/null 2>&1; then
         openbox &
     fi
     OPENBOX_PID=$!
+    # Openbox X11 seçicisini ve çerçevesiz pencere kurallarını devralana kadar bekle
+    if command -v wmctrl >/dev/null 2>&1; then
+        _ob_wait=0
+        while [ "$_ob_wait" -lt 30 ]; do
+            wmctrl -m >/dev/null 2>&1 && break
+            sleep 0.1
+            _ob_wait=$((_ob_wait + 1))
+        done
+        unset _ob_wait
+    else
+        sleep 0.4
+    fi
 fi
 
 # 4. Ses ve Polkit Ajanı

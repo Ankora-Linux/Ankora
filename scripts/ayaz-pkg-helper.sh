@@ -52,24 +52,62 @@ ensure_apt_keyrings_readable() {
           /etc/apt/trusted.gpg.d/devuan-archive-keyring.* 2>/dev/null || true
 }
 
+ensure_apt_dirs() {
+    mkdir -p /var/lib/apt/lists/partial /var/cache/apt/archives/partial /var/lib/dpkg/updates /tmp /var/tmp 2>/dev/null || true
+    chmod 1777 /tmp /var/tmp 2>/dev/null || true
+    if id _apt >/dev/null 2>&1; then
+        chown _apt:root /var/lib/apt/lists/partial /var/cache/apt/archives/partial 2>/dev/null || true
+        chmod 0700 /var/lib/apt/lists/partial /var/cache/apt/archives/partial 2>/dev/null || true
+    fi
+}
+
 ensure_dns_working() {
-    local has_real=0
-    if [[ -r /etc/resolv.conf ]]; then
-        if grep -vE '^[[:space:]]*(#|$)' /etc/resolv.conf 2>/dev/null \
-           | grep -E '^[[:space:]]*nameserver[[:space:]]+' \
-           | grep -qvE '127\.0\.0\.53|127\.0\.0\.1'; then
-            has_real=1
+    # Ağ geçidi (varsayılan rota) yoksa kablolu arabirimleri NetworkManager/dhclient ile ayağa kaldırmayı dene
+    if command -v ip >/dev/null 2>&1 && ! ip -4 route show default 2>/dev/null | grep -q .; then
+        if command -v nmcli >/dev/null 2>&1; then
+            local _dev
+            while IFS= read -r _dev; do
+                [[ -n "$_dev" ]] || continue
+                nmcli device set "$_dev" managed yes >/dev/null 2>&1 || true
+                nmcli -w 6 device connect "$_dev" >/dev/null 2>&1 || true
+            done < <(nmcli -t -f DEVICE,TYPE,STATE dev 2>/dev/null | awk -F: '$2=="ethernet" && $3!="connected" {print $1}')
+        fi
+        if ! ip -4 route show default 2>/dev/null | grep -q . && command -v dhclient >/dev/null 2>&1; then
+            local _p _iface
+            for _p in /sys/class/net/*; do
+                [[ -d "$_p/device" ]] || continue
+                _iface="${_p##*/}"
+                case "$_iface" in
+                    lo|wlan*|wlx*|docker*|veth*|tun*|tap*|wg*) continue ;;
+                esac
+                ip link set "$_iface" up 2>/dev/null || true
+                timeout 6 dhclient -1 -nw "$_iface" >/dev/null 2>&1 || true
+            done
         fi
     fi
-    if [[ $has_real -eq 0 ]]; then
-        rm -f /etc/resolv.conf 2>/dev/null || true
-        printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' > /etc/resolv.conf 2>/dev/null || true
-        chmod 0644 /etc/resolv.conf 2>/dev/null || true
+
+    # Yalnız /etc/resolv.conf içeriğine bakmak yerine gerçek DNS çözümlemesini sına
+    if getent ahostsv4 pkgmaster.devuan.org >/dev/null 2>&1 || getent ahosts deb.devuan.org >/dev/null 2>&1; then
+        return 0
     fi
+
+    local existing=""
+    if [[ -r /etc/resolv.conf ]]; then
+        existing=$(grep -E '^[[:space:]]*nameserver[[:space:]]+' /etc/resolv.conf 2>/dev/null \
+            | grep -vE '127\.0\.0\.53|127\.0\.0\.1|::1' \
+            | head -n 1 || true)
+    fi
+    rm -f /etc/resolv.conf 2>/dev/null || true
+    {
+        [[ -n "$existing" ]] && printf '%s\n' "$existing"
+        printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n'
+    } > /etc/resolv.conf 2>/dev/null || true
+    chmod 0644 /etc/resolv.conf 2>/dev/null || true
 }
 
 safe_apt_get() {
     ensure_dns_working
+    ensure_apt_dirs
     local -a opts=(
         -o "DPkg::Lock::Timeout=30"
         -o "Acquire::Retries=3"
@@ -77,6 +115,9 @@ safe_apt_get() {
         -o "Acquire::https::Timeout=20"
         -o "APT::Keep-Downloaded-Packages=false"
     )
+    if command -v ip >/dev/null 2>&1 && ! ip -6 route show default 2>/dev/null | grep -q .; then
+        opts+=(-o "Acquire::ForceIPv4=true")
+    fi
     local out rc=0
     out=$(LC_ALL=C LANG=C /usr/bin/apt-get "${opts[@]}" "$@" 2>&1) || rc=$?
     if [[ $rc -ne 0 ]] && printf '%s' "$out" | grep -qiE 'certificate|ssl|gnutls|handshake|not yet valid|expired'; then
@@ -99,6 +140,7 @@ safe_apt_get() {
 
 safe_apt_update() {
     ensure_dns_working
+    ensure_apt_dirs
     rm -rf /var/lib/apt/lists/partial/* 2>/dev/null || true
     mkdir -p /var/lib/apt/lists/partial 2>/dev/null || true
     ensure_apt_keyrings_readable
@@ -112,6 +154,9 @@ safe_apt_update() {
         -o "Acquire::http::Timeout=20"
         -o "Acquire::https::Timeout=20"
     )
+    if command -v ip >/dev/null 2>&1 && ! ip -6 route show default 2>/dev/null | grep -q .; then
+        opts+=(-o "Acquire::ForceIPv4=true")
+    fi
     local out rc=0
     out=$(LC_ALL=C LANG=C /usr/bin/apt-get "${opts[@]}" update 2>&1) || rc=$?
     if [[ $rc -ne 0 ]] && printf '%s' "$out" | grep -qiE 'not valid yet|invalid for another|expired|invalid since|certificate|ssl|gnutls|handshake'; then
@@ -617,8 +662,10 @@ EOF
 }
 
 helper_sync_ntp() {
-    command -v chronyc >/dev/null 2>&1 && chronyc -a makestep >/dev/null 2>&1 || true
-    command -v ntpdate >/dev/null 2>&1 && ntpdate -u pool.ntp.org >/dev/null 2>&1 || true
+    ensure_dns_working
+    sync_clock_if_needed
+    command -v chronyc >/dev/null 2>&1 && timeout 3 chronyc -a makestep >/dev/null 2>&1 || true
+    command -v ntpdate >/dev/null 2>&1 && timeout 4 ntpdate -u pool.ntp.org >/dev/null 2>&1 || true
     date '+%Y-%m-%d %H:%M:%S %Z'
 }
 
@@ -850,6 +897,7 @@ case "$ACTION" in
         # veya paket görünmüyorsa apt-get update ile tazelenip yeniden denenir.
         export DEBIAN_FRONTEND=noninteractive
         ensure_dns_working
+        ensure_apt_dirs
         /usr/bin/dpkg --configure -a >/dev/null 2>&1 || true
         rm -rf /var/lib/apt/lists/partial/* 2>/dev/null || true
         UPDATED_NOW=0
@@ -865,8 +913,8 @@ case "$ACTION" in
                 UPD_ERR=$(safe_apt_update 2>&1) || true
             fi
             if ! safe_apt_get -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" install -y --no-install-recommends -- "$PKG"; then
-                if ! compgen -G "/var/lib/apt/lists/*Packages*" >/dev/null && [[ -n "$UPD_ERR" ]]; then
-                    echo "[HATA] Paket listeleri indirilemedi (ağ bağlantısını veya DNS ayarlarını kontrol edin): $(printf '%s' "$UPD_ERR" | tail -n 3 | tr '\n' ' ')" >&2
+                if [[ -n "$UPD_ERR" ]]; then
+                    echo "[HATA] Paket listeleri yenilenemedi / ağ veya DNS hatası: $(printf '%s' "$UPD_ERR" | tail -n 4 | tr '\n' ' ')" >&2
                 fi
                 exit 100
             fi

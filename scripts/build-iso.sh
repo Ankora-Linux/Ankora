@@ -507,6 +507,11 @@ apt-get install -y --no-install-recommends \
     libnss3-tools \
     openssl \
     flatpak \
+    ostree \
+    p11-kit \
+    xdg-desktop-portal \
+    xdg-desktop-portal-gtk \
+    xdg-user-dirs \
     libvulkan1 \
     mesa-vulkan-drivers \
     mesa-utils \
@@ -540,7 +545,19 @@ unset _inst_bin
 echo "[OK] Kurulum aracı zorunlu ikilileri doğrulandı (unsquashfs, parted, mkfs, rsync, grub-install, update-grub, efibootmgr, blkid)."
 
 # Flathub Resmi Deposu Entegrasyonu (Spotify, Discord, Steam, VS Code 1-Tık)
-flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo 2>/dev/null || true
+mkdir -p /usr/share/ayaz
+for _fp_try in 1 2 3; do
+    curl -fsSL --retry 2 --max-time 20 -o /usr/share/ayaz/flathub.flatpakrepo \
+        https://dl.flathub.org/repo/flathub.flatpakrepo && [ -s /usr/share/ayaz/flathub.flatpakrepo ] && break
+    sleep 3
+done
+unset _fp_try
+chmod 0644 /usr/share/ayaz/flathub.flatpakrepo 2>/dev/null || true
+if [ -s /usr/share/ayaz/flathub.flatpakrepo ]; then
+    flatpak remote-add --if-not-exists flathub /usr/share/ayaz/flathub.flatpakrepo 2>/dev/null || true
+else
+    flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo 2>/dev/null || true
+fi
 
 # Brave Browser Resmi Deposu Kurulumu (Varsayılan Web Tarayıcı — APT 3.0 deb822)
 # Brave zorunludur: kurulamazsa derleme durur. Eskiden hata sessizce
@@ -726,10 +743,14 @@ iface lo inet loopback
 NETIF
 cat << 'NMCONF' > /etc/NetworkManager/conf.d/10-ankora-autoconnect.conf
 [main]
+dns=default
 no-auto-default=
 
 [ifupdown]
 managed=true
+
+[device]
+wifi.scan-rand-mac-address=no
 NMCONF
 chmod 0644 /etc/NetworkManager/conf.d/10-ankora-autoconnect.conf
 
@@ -784,6 +805,46 @@ start_iface() {
              -lf "$LEASEDIR/dhclient.$name.lease" "$name" >/dev/null 2>&1 || true
 }
 
+ensure_dns_fallback() {
+    has_real=0
+    if [ -r /etc/resolv.conf ]; then
+        if grep -vE '^[[:space:]]*(#|$)' /etc/resolv.conf 2>/dev/null \
+           | grep -E '^[[:space:]]*nameserver[[:space:]]+' \
+           | grep -qvE '127\.0\.0\.53|127\.0\.0\.1|::1'; then
+            has_real=1
+        fi
+    fi
+    if [ "$has_real" -eq 0 ]; then
+        rm -f /etc/resolv.conf 2>/dev/null || true
+        printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' > /etc/resolv.conf 2>/dev/null || true
+        chmod 0644 /etc/resolv.conf 2>/dev/null || true
+    fi
+}
+
+nm_and_dhcp_watchdog() {
+    sleep 4
+    if ip -4 route show default 2>/dev/null | grep -q .; then
+        ensure_dns_fallback
+        return 0
+    fi
+    for path in /sys/class/net/*; do
+        [ -e "$path" ] || continue
+        name="${path##*/}"
+        skip_iface "$name" && continue
+        [ -d "$path/device" ] || continue
+        ip link set "$name" up 2>/dev/null || true
+        if command -v nmcli >/dev/null 2>&1; then
+            nmcli device set "$name" managed yes >/dev/null 2>&1 || true
+            nmcli -w 6 device connect "$name" >/dev/null 2>&1 || true
+        fi
+        if ! ip -4 route show default 2>/dev/null | grep -q .; then
+            start_iface "$name"
+        fi
+    done
+    sleep 2
+    ensure_dns_fallback
+}
+
 do_start() {
     mkdir -p "$RUNDIR" "$LEASEDIR"
     nm_managed=0
@@ -802,6 +863,10 @@ do_start() {
             start_iface "$name"
         fi
     done
+    ensure_dns_fallback
+    if [ "$nm_managed" -eq 1 ]; then
+        ( nm_and_dhcp_watchdog ) >/dev/null 2>&1 &
+    fi
     return 0
 }
 
@@ -1060,6 +1125,22 @@ Acquire::Retries "3";
 Acquire::http::Timeout "20";
 Acquire::https::Timeout "20";
 APTNET
+
+# Çift yığınlı (dual-stack) ağlarda bozuk IPv6 yüzünden APT/Flatpak bağlantıları kilitlenmesin:
+# IPv4 varsa getaddrinfo öncelikle IPv4 adreslerini dener (saf IPv6 hâlâ çalışır).
+if [ -f /etc/gai.conf ]; then
+    sed -i -E 's/^#[[:space:]]*(precedence[[:space:]]+::ffff:0:0\/96[[:space:]]+100)/\1/' /etc/gai.conf 2>/dev/null || true
+    grep -qE '^[[:space:]]*precedence[[:space:]]+::ffff:0:0/96[[:space:]]+100' /etc/gai.conf 2>/dev/null \
+        || printf '\nprecedence ::ffff:0:0/96  100\n' >> /etc/gai.conf
+else
+    printf 'precedence ::ffff:0:0/96  100\n' > /etc/gai.conf
+fi
+
+# live-config 0140-xinit kancasının sessiz 'while true; do startx; done' döngüsü
+# yerine .profile içindeki kontrollü Xorg/plymouth başlatıcısı çalışsın.
+mkdir -p /var/lib/live/config
+touch /var/lib/live/config/xinit
+rm -f /etc/profile.d/zz-live-config_xinit.sh 2>/dev/null || true
 
 # ZORUNLU APT 3.0 GÜVENLİK KAPISI: dist-upgrade sonrası (apt 3.0.4devuan1 + sqv)
 # tüm depoların GPG/OpenPGP imza doğrulaması hatasız ve uyarısız geçmelidir.
@@ -1529,7 +1610,9 @@ umount -lf "$CHROOT_DIR/dev" 2>/dev/null || true
 umount -lf "$CHROOT_DIR/proc" 2>/dev/null || true
 umount -lf "$CHROOT_DIR/sys" 2>/dev/null || true
 
-# Squashfs öncesi güvenli boyut temizliği ve DNS sağlığı
+# Squashfs öncesi güvenli boyut temizliği, izinler ve DNS sağlığı
+mkdir -p "$CHROOT_DIR/tmp" "$CHROOT_DIR/var/tmp"
+chmod 1777 "$CHROOT_DIR/tmp" "$CHROOT_DIR/var/tmp" 2>/dev/null || true
 rm -f "$CHROOT_DIR/etc/resolv.conf"
 printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' > "$CHROOT_DIR/etc/resolv.conf"
 chmod 0644 "$CHROOT_DIR/etc/resolv.conf"
@@ -1655,7 +1738,7 @@ fi
 export theme
 
 menuentry "Ankora Linux 3.5  —  Canlı Masaüstü" {
-    linux /live/vmlinuz boot=live live-media-path=/live union=overlay overlay-size=75% components username=ankora hostname=ankora-live locales=tr_TR.UTF-8 keyboard-layouts=tr timezone=Europe/Istanbul utc=yes noeject splash quiet loglevel=3
+    linux /live/vmlinuz boot=live live-media-path=/live union=overlay overlay-size=75% components live-config.nox11autologin username=ankora hostname=ankora-live locales=tr_TR.UTF-8 keyboard-layouts=tr timezone=Europe/Istanbul utc=yes noeject splash quiet loglevel=3
     initrd /live/initrd
 }
 
@@ -1665,7 +1748,7 @@ menuentry "Ankora Linux 3.5  —  Canlı Masaüstü (RAM'den Açılış / Ventoy
     # sınıfı sorunlar bypass edilir. RAM ihtiyacı ≈ squashfs + ~1 GB
     # (8 GB önerilir). toram + noeject birlikte: açılıştan sonra stick
     # sökülebilir, canlı oturum etkilenmez.
-    linux /live/vmlinuz boot=live live-media-path=/live union=overlay overlay-size=75% components username=ankora hostname=ankora-live locales=tr_TR.UTF-8 keyboard-layouts=tr timezone=Europe/Istanbul utc=yes noeject toram splash quiet loglevel=3
+    linux /live/vmlinuz boot=live live-media-path=/live union=overlay overlay-size=75% components live-config.nox11autologin username=ankora hostname=ankora-live locales=tr_TR.UTF-8 keyboard-layouts=tr timezone=Europe/Istanbul utc=yes noeject toram splash quiet loglevel=3
     initrd /live/initrd
 }
 
