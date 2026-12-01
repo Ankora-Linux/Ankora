@@ -8026,6 +8026,228 @@ fn detect_primary_screen_dimensions() -> Option<(u32, u32)> {
 }
 
 #[cfg(target_os = "linux")]
+#[allow(non_camel_case_types)]
+mod x11_lock {
+    use std::ffi::{c_char, c_int, c_long, c_uchar, c_ulong, c_void};
+
+    #[link(name = "X11")]
+    extern "C" {
+        fn XOpenDisplay(display_name: *const c_char) -> *mut c_void;
+        fn XCloseDisplay(display: *mut c_void) -> c_int;
+        fn XInternAtom(
+            display: *mut c_void,
+            atom_name: *const c_char,
+            only_if_exists: c_int,
+        ) -> c_ulong;
+        fn XChangeProperty(
+            display: *mut c_void,
+            w: c_ulong,
+            property: c_ulong,
+            prop_type: c_ulong,
+            format: c_int,
+            mode: c_int,
+            data: *const c_uchar,
+            nelements: c_int,
+        ) -> c_int;
+        fn XGetWindowProperty(
+            display: *mut c_void,
+            w: c_ulong,
+            property: c_ulong,
+            long_offset: c_long,
+            long_length: c_long,
+            delete: c_int,
+            req_type: c_ulong,
+            actual_type_return: *mut c_ulong,
+            actual_format_return: *mut c_int,
+            nitems_return: *mut c_ulong,
+            bytes_after_return: *mut c_ulong,
+            prop_return: *mut *mut c_uchar,
+        ) -> c_int;
+        fn XFree(data: *mut c_void) -> c_int;
+        fn XFlush(display: *mut c_void) -> c_int;
+    }
+
+    const PROP_MODE_REPLACE: c_int = 0;
+    const XA_WM_NORMAL_HINTS: c_ulong = 40;
+    const XA_WM_SIZE_HINTS: c_ulong = 41;
+    const MWM_HINTS_FUNCTIONS: c_ulong = 1;
+    const MWM_HINTS_DECORATIONS: c_ulong = 2;
+    const MWM_FUNC_ALL: c_ulong = 1;
+    const MWM_FUNC_CLOSE: c_ulong = 1 << 5;
+    const MWM_DECOR_BORDER: c_ulong = 1 << 1;
+    const P_MIN_SIZE: c_long = 1 << 4;
+    const P_MAX_SIZE: c_long = 1 << 5;
+    const P_WIN_GRAVITY: c_long = 1 << 9;
+    const NORTH_WEST_GRAVITY: c_long = 1;
+
+    fn parse_xid(win_id_hex: &str) -> Option<c_ulong> {
+        let s = win_id_hex.trim();
+        let hex = s
+            .strip_prefix("0x")
+            .or_else(|| s.strip_prefix("0X"))
+            .unwrap_or(s);
+        c_ulong::from_str_radix(hex, 16).ok().filter(|&v| v != 0)
+    }
+
+    unsafe fn read_prop_ulongs(
+        dpy: *mut c_void,
+        xid: c_ulong,
+        prop: c_ulong,
+        req_type: c_ulong,
+        expected_len: usize,
+    ) -> Option<Vec<c_ulong>> {
+        let mut actual_type: c_ulong = 0;
+        let mut actual_format: c_int = 0;
+        let mut nitems: c_ulong = 0;
+        let mut bytes_after: c_ulong = 0;
+        let mut raw: *mut c_uchar = std::ptr::null_mut();
+
+        let status = XGetWindowProperty(
+            dpy,
+            xid,
+            prop,
+            0,
+            expected_len as c_long,
+            0,
+            req_type,
+            &mut actual_type,
+            &mut actual_format,
+            &mut nitems,
+            &mut bytes_after,
+            &mut raw,
+        );
+        if status != 0 || raw.is_null() {
+            if !raw.is_null() {
+                XFree(raw.cast::<c_void>());
+            }
+            return None;
+        }
+        let result = if actual_format == 32 && (nitems as usize) >= expected_len {
+            let ptr = raw.cast::<c_ulong>();
+            let mut out = Vec::with_capacity(nitems as usize);
+            for i in 0..(nitems as usize) {
+                out.push(std::ptr::read_unaligned(ptr.add(i)));
+            }
+            Some(out)
+        } else {
+            None
+        };
+        XFree(raw.cast::<c_void>());
+        result
+    }
+
+    /// Ayaz ana penceresine X11 özellik katmanında boyut/taşıma kilidi uygular:
+    /// - `_MOTIF_WM_HINTS`: yalnız `CLOSE` işlevi (RESIZE/MOVE/MAXIMIZE kapalı) ve `BORDER`
+    ///   (Openbox `client_is_oldfullscreen` devreye girip arka plandaki pencereleri gizlemesin).
+    /// - `WM_NORMAL_HINTS`: `min == max == (W, H)` + `NorthWestGravity`, fakat GTK'nın kendi
+    ///   `gtk_window_set_resizable(false)` / `800x600` fixed-size kancası ve Tao 5px resize
+    ///   oku tetiklenmez.
+    pub fn set_ayaz_x11_lock(
+        win_id_hex: &str,
+        dims: Option<(u32, u32)>,
+        lock: bool,
+        only_if_unlocked: bool,
+    ) {
+        let Some(xid) = parse_xid(win_id_hex) else {
+            return;
+        };
+        unsafe {
+            let dpy = XOpenDisplay(std::ptr::null());
+            if dpy.is_null() {
+                return;
+            }
+            let motif_atom =
+                XInternAtom(dpy, b"_MOTIF_WM_HINTS\0".as_ptr().cast::<c_char>(), 0);
+            let want_motif: [c_ulong; 5] = if lock {
+                [
+                    MWM_HINTS_FUNCTIONS | MWM_HINTS_DECORATIONS,
+                    MWM_FUNC_CLOSE,
+                    MWM_DECOR_BORDER,
+                    0,
+                    0,
+                ]
+            } else {
+                [
+                    MWM_HINTS_FUNCTIONS | MWM_HINTS_DECORATIONS,
+                    MWM_FUNC_ALL,
+                    MWM_DECOR_BORDER,
+                    0,
+                    0,
+                ]
+            };
+
+            let mut want_normal: [c_long; 18] = [0; 18];
+            if lock {
+                if let Some((w, h)) = dims.filter(|(w, h)| *w > 0 && *h > 0 && *w <= 4096 && *h <= 4096) {
+                    want_normal[0] = P_MIN_SIZE | P_MAX_SIZE | P_WIN_GRAVITY;
+                    want_normal[5] = w as c_long;
+                    want_normal[6] = h as c_long;
+                    want_normal[7] = w as c_long;
+                    want_normal[8] = h as c_long;
+                } else {
+                    want_normal[0] = P_WIN_GRAVITY;
+                }
+            } else {
+                want_normal[0] = P_WIN_GRAVITY;
+            }
+            want_normal[17] = NORTH_WEST_GRAVITY;
+
+            let need_motif = if only_if_unlocked && motif_atom != 0 {
+                read_prop_ulongs(dpy, xid, motif_atom, motif_atom, 5)
+                    .map(|cur| cur[..5] != want_motif)
+                    .unwrap_or(true)
+            } else {
+                motif_atom != 0
+            };
+
+            let need_normal = if only_if_unlocked {
+                read_prop_ulongs(dpy, xid, XA_WM_NORMAL_HINTS, XA_WM_SIZE_HINTS, 18)
+                    .map(|cur| {
+                        cur[0] != want_normal[0] as c_ulong
+                            || cur[5] != want_normal[5] as c_ulong
+                            || cur[6] != want_normal[6] as c_ulong
+                            || cur[7] != want_normal[7] as c_ulong
+                            || cur[8] != want_normal[8] as c_ulong
+                            || cur[17] != want_normal[17] as c_ulong
+                    })
+                    .unwrap_or(true)
+            } else {
+                true
+            };
+
+            if need_motif && motif_atom != 0 {
+                XChangeProperty(
+                    dpy,
+                    xid,
+                    motif_atom,
+                    motif_atom,
+                    32,
+                    PROP_MODE_REPLACE,
+                    want_motif.as_ptr().cast::<c_uchar>(),
+                    5,
+                );
+            }
+            if need_normal {
+                XChangeProperty(
+                    dpy,
+                    xid,
+                    XA_WM_NORMAL_HINTS,
+                    XA_WM_SIZE_HINTS,
+                    32,
+                    PROP_MODE_REPLACE,
+                    want_normal.as_ptr().cast::<c_uchar>(),
+                    18,
+                );
+            }
+            if need_motif || need_normal {
+                XFlush(dpy);
+            }
+            XCloseDisplay(dpy);
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
 fn pin_ayaz_window_geometry(dims: Option<(u32, u32)>) {
     let target = dims.or_else(detect_primary_screen_dimensions);
     // NorthWestGravity (1) ile pencere üst-solu her zaman (0, 0) koordinatına oturur.
@@ -8034,6 +8256,7 @@ fn pin_ayaz_window_geometry(dims: Option<(u32, u32)>) {
         None => "1,0,0,-1,-1".to_string(),
     };
     if let Some(win_id) = find_ayaz_window_id() {
+        x11_lock::set_ayaz_x11_lock(&win_id, target, false, false);
         let _ = Command::new("wmctrl")
             .args([
                 "-i",
@@ -8049,6 +8272,7 @@ fn pin_ayaz_window_geometry(dims: Option<(u32, u32)>) {
         let _ = Command::new("wmctrl")
             .args(["-i", "-r", &win_id, "-b", "add,skip_taskbar,skip_pager"])
             .output();
+        x11_lock::set_ayaz_x11_lock(&win_id, target, true, false);
     } else {
         let _ = Command::new("wmctrl")
             .args([
@@ -8064,6 +8288,17 @@ fn pin_ayaz_window_geometry(dims: Option<(u32, u32)>) {
         let _ = Command::new("wmctrl")
             .args(["-r", "Ayaz · Ankora", "-b", "add,skip_taskbar,skip_pager"])
             .output();
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn ensure_ayaz_window_locked(dims: Option<(u32, u32)>) {
+    let Ok(_guard) = AYAZ_GEOMETRY_PIN_LOCK.try_lock() else {
+        return;
+    };
+    let target = dims.or_else(detect_primary_screen_dimensions);
+    if let Some(win_id) = find_ayaz_window_id() {
+        x11_lock::set_ayaz_x11_lock(&win_id, target, true, true);
     }
 }
 
@@ -8088,21 +8323,23 @@ fn pin_ayaz_window_with_app(app: &tauri::AppHandle) {
     });
 
     // DİKKAT: set_resizable(false) / set_min_size / set_max_size GTK3'te
-    // gtk_window_update_fixed_size + Gravity::Center tetikleyerek pencereyi
-    // varsayılan boyutta kilitleyip alta kaydırıyordu. decorations=true +
-    // Openbox <decor>no</decor> ile Tauri 5px kenar oku zaten devre dışıdır.
-    let _ = win.set_decorations(true);
-    let _ = win.set_min_size(Option::<tauri::Size>::None);
-    let _ = win.set_max_size(Option::<tauri::Size>::None);
-    let _ = win.set_resizable(true);
-    let _ = win.set_position(tauri::Position::Physical(
-        tauri::PhysicalPosition::new(0, 0),
-    ));
-
+    // 800x600 fixed-size geri düşüşü yapar; set_position(0,0) ise her
+    // çağrıldığında Openbox ConfigureRequest (0,0)->(0,36) itmesi ve 60ms
+    // sonra wmctrl ile geri çekilme sıçraması üretir. Boyutu yalnız
+    // gerektiğinde güncelleyip kilidi doğrudan X11 özelliklerine yazarız.
     if let Some((w, h)) = dims {
-        let phys_size = tauri::PhysicalSize::new(w, h);
-        let _ = win.set_size(tauri::Size::Physical(phys_size));
-        std::thread::sleep(Duration::from_millis(60));
+        let cur_size = win.inner_size().ok().map(|s| (s.width, s.height));
+        let size_differs = cur_size
+            .map(|(cw, ch)| cw.abs_diff(w) > 2 || ch.abs_diff(h) > 2)
+            .unwrap_or(true);
+        if size_differs {
+            if let Some(win_id) = find_ayaz_window_id() {
+                x11_lock::set_ayaz_x11_lock(&win_id, Some((w, h)), false, false);
+            }
+            let phys_size = tauri::PhysicalSize::new(w, h);
+            let _ = win.set_size(tauri::Size::Physical(phys_size));
+            std::thread::sleep(Duration::from_millis(45));
+        }
         pin_ayaz_window_geometry(Some((w, h)));
 
         if let Ok(mut last) = LAST_AYAZ_SCREEN_DIMS.lock() {
@@ -8158,13 +8395,20 @@ fn ayaz_window_needs_repin(win: &tauri::WebviewWindow, check_xrandr: bool) -> bo
 fn spawn_ayaz_geometry_guardian(app: tauri::AppHandle) {
     use tauri::Manager;
     std::thread::spawn(move || {
-        for (idx, delay_ms) in [250u64, 700, 1500, 2600].into_iter().enumerate() {
+        for (idx, delay_ms) in [80u64, 300, 800, 1800].into_iter().enumerate() {
             std::thread::sleep(Duration::from_millis(delay_ms));
             if idx == 0 {
                 pin_ayaz_window_with_app(&app);
             } else if let Some(win) = app.get_webview_window("main") {
                 if ayaz_window_needs_repin(&win, true) {
                     pin_ayaz_window_with_app(&app);
+                } else {
+                    let dims = win
+                        .inner_size()
+                        .ok()
+                        .map(|s| (s.width, s.height))
+                        .filter(|(w, h)| *w >= 640 && *h >= 480);
+                    ensure_ayaz_window_locked(dims);
                 }
             }
         }
@@ -8178,6 +8422,13 @@ fn spawn_ayaz_geometry_guardian(app: tauri::AppHandle) {
             }
             if ayaz_window_needs_repin(&win, true) {
                 pin_ayaz_window_with_app(&app);
+            } else {
+                let dims = win
+                    .inner_size()
+                    .ok()
+                    .map(|s| (s.width, s.height))
+                    .filter(|(w, h)| *w >= 640 && *h >= 480);
+                ensure_ayaz_window_locked(dims);
             }
         }
     });
@@ -8185,18 +8436,15 @@ fn spawn_ayaz_geometry_guardian(app: tauri::AppHandle) {
 
 #[cfg(target_os = "linux")]
 fn raise_ayaz_window() {
+    // Openbox _NET_WM_STATE_ABOVE uygularken BELOW bayrağını tek atomik geçişte
+    // kendisi kaldırır; öncesinde remove,below çalıştırmak pencereyi geçici olarak
+    // NORMAL katmanının en altına düşürüp sıçrama yaratıyordu.
     if let Some(win_id) = find_ayaz_window_id() {
-        let _ = Command::new("wmctrl")
-            .args(["-i", "-r", &win_id, "-b", "remove,below"])
-            .output();
         let _ = Command::new("wmctrl")
             .args(["-i", "-r", &win_id, "-b", "add,above"])
             .output();
         let _ = Command::new("wmctrl").args(["-i", "-a", &win_id]).output();
     } else {
-        let _ = Command::new("wmctrl")
-            .args(["-r", "Ayaz · Ankora", "-b", "remove,below"])
-            .output();
         let _ = Command::new("wmctrl")
             .args(["-r", "Ayaz · Ankora", "-b", "add,above"])
             .output();
@@ -8208,15 +8456,9 @@ fn raise_ayaz_window() {
 fn lower_ayaz_window() {
     if let Some(win_id) = find_ayaz_window_id() {
         let _ = Command::new("wmctrl")
-            .args(["-i", "-r", &win_id, "-b", "remove,above"])
-            .output();
-        let _ = Command::new("wmctrl")
             .args(["-i", "-r", &win_id, "-b", "add,below"])
             .output();
     } else {
-        let _ = Command::new("wmctrl")
-            .args(["-r", "Ayaz · Ankora", "-b", "remove,above"])
-            .output();
         let _ = Command::new("wmctrl")
             .args(["-r", "Ayaz · Ankora", "-b", "add,below"])
             .output();
@@ -13540,9 +13782,6 @@ fn main() {
                     let _ = win.set_min_size(Option::<tauri::Size>::None);
                     let _ = win.set_max_size(Option::<tauri::Size>::None);
                     let _ = win.set_resizable(true);
-                    let _ = win.set_position(tauri::Position::Physical(
-                        tauri::PhysicalPosition::new(0, 0),
-                    ));
                     let size = detect_primary_screen_dimensions()
                         .map(|(w, h)| tauri::PhysicalSize::new(w, h))
                         .or_else(|| {

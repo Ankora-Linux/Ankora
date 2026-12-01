@@ -1528,7 +1528,15 @@
           } else {
             const startBtn = document.getElementById('start-btn');
             if (startBtn) startBtn.click();
-            setTimeout(() => document.getElementById('start-search')?.focus(), 60);
+            setTimeout(() => {
+              const s = document.getElementById('start-search');
+              if (s) {
+                try { s.focus({ preventScroll: true }); } catch (e) { try { s.focus(); } catch (e2) {} }
+              }
+              if (window.scrollX !== 0 || window.scrollY !== 0) window.scrollTo(0, 0);
+              if (document.documentElement) document.documentElement.scrollTop = 0;
+              if (document.body) document.body.scrollTop = 0;
+            }, 60);
           }
           break;
         case 'snap_left':

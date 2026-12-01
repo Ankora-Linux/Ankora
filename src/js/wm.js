@@ -113,6 +113,8 @@
       });
       window.addEventListener('scroll', () => {
         if (window.scrollX !== 0 || window.scrollY !== 0) window.scrollTo(0, 0);
+        if (document.documentElement && document.documentElement.scrollTop !== 0) document.documentElement.scrollTop = 0;
+        if (document.body && document.body.scrollTop !== 0) document.body.scrollTop = 0;
       }, { passive: true });
       window.addEventListener('resize', () => this.clampAllWindows(), { passive: true });
       this.windows = Array.from(document.querySelectorAll('.window'));
@@ -133,7 +135,7 @@
       const tb = document.getElementById('taskbar');
       if (tb) {
         tb.addEventListener('mousedown', (e) => {
-          if (!e.target.closest('.task-tab') && !e.target.closest('#start-btn')) {
+          if (!e.target.closest('.task-tab') && !e.target.closest('#start-btn') && !e.target.closest('.ayaz-start-trigger')) {
             this.checkAllMinimizedOrClosed();
           }
         });

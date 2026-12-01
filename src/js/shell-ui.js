@@ -387,7 +387,14 @@
       }
       if (isOpen && startSearch) {
         setTimeout(() => {
-          try { startSearch.focus(); } catch (err) {}
+          try {
+            startSearch.focus({ preventScroll: true });
+          } catch (err) {
+            try { startSearch.focus(); } catch (err2) {}
+          }
+          if (window.scrollX !== 0 || window.scrollY !== 0) window.scrollTo(0, 0);
+          if (document.documentElement) document.documentElement.scrollTop = 0;
+          if (document.body) document.body.scrollTop = 0;
         }, 50);
       }
     };

@@ -174,10 +174,9 @@ case "$CMD" in
         ;;
 
     lower-ayaz)
-        # 5. Ayaz penceresini masaüstü katmanına indir
+        # 5. Ayaz penceresini masaüstü katmanına indir (atomik Openbox katman geçişi)
         WID=$(get_ayaz_win_id)
         if [ -n "$WID" ] && command -v wmctrl >/dev/null 2>&1; then
-            wmctrl -i -r "$WID" -b remove,above 2>/dev/null || true
             wmctrl -i -r "$WID" -b add,below 2>/dev/null || true
         fi
         ;;
