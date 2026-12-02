@@ -101,6 +101,8 @@ install -m 0755 "$ROOT_DIR/scripts/ayaz-update-helper.sh" "$STAGE_ROOT/usr/local
 install -m 0755 "$ROOT_DIR/scripts/ayaz-pkg-helper.sh" "$STAGE_ROOT/usr/local/bin/ayaz-pkg-helper"
 install -m 0755 "$ROOT_DIR/scripts/ankora-doctor.sh" "$STAGE_ROOT/usr/local/bin/ankora-doctor"
 install -m 0755 "$ROOT_DIR/scripts/ankora-ollama-install.sh" "$STAGE_ROOT/usr/local/bin/ankora-ollama-install"
+install -m 0755 "$ROOT_DIR/scripts/ankora-export-xfce.sh" "$STAGE_ROOT/usr/local/bin/ankora-export-xfce"
+install -m 0755 "$ROOT_DIR/scripts/ankora-export-kde.sh" "$STAGE_ROOT/usr/local/bin/ankora-export-kde"
 
 install -m 0440 "$ROOT_DIR/scripts/ankora-updater-sudoers" "$STAGE_ROOT/etc/sudoers.d/ankora-updater"
 install -m 0644 "$ROOT_DIR/scripts/49-ankora-admin.rules" "$STAGE_ROOT/etc/polkit-1/rules.d/49-ankora-admin.rules"
@@ -121,6 +123,34 @@ install -m 0644 "$ROOT_DIR/scripts/ayaz-session.desktop" "$STAGE_ROOT/usr/share/
 if [ -f "$ROOT_DIR/assets/logo.png" ]; then
     install -m 0644 "$ROOT_DIR/assets/logo.png" "$STAGE_ROOT/usr/share/icons/hicolor/512x512/apps/ayaz-de.png"
 fi
+
+# Bağımsız Ankora uygulama kısayolları (Xfce & KDE menüleri için; Ayaz içinde gizli)
+write_app_desktop() {
+    local id="$1" name="$2" comment="$3" cats="$4" icon="$5"
+    cat > "$STAGE_ROOT/usr/share/applications/ankora-${id}.desktop" <<EOF
+[Desktop Entry]
+Name=${name}
+Comment=${comment}
+Exec=/usr/bin/ayaz-de --app=${id}
+TryExec=/usr/bin/ayaz-de
+Icon=${icon}
+Terminal=false
+Type=Application
+Categories=${cats}
+NotShowIn=Ayaz;
+StartupWMClass=ayaz-de
+EOF
+    chmod 0644 "$STAGE_ROOT/usr/share/applications/ankora-${id}.desktop"
+}
+write_app_desktop "store" "Ankora Yazılım Merkezi" "APT ve Flathub uygulama mağazası" "System;PackageManager;" "ayaz-de"
+write_app_desktop "webapp-store" "Ankora Web Mağazası" "Web sitelerini ayrı uygulama penceresine dönüştür" "Network;Utility;" "ayaz-de"
+write_app_desktop "gaming-hub" "Oyun & Windows Merkezi" "Steam Proton, Heroic, Lutris, Bottles ve Wine profilleri" "Game;Utility;" "ayaz-de"
+write_app_desktop "phone-connect" "Telefon Bağlantısı (KDE Connect)" "Android ve iOS ile kablosuz eşleştirme" "Network;Utility;" "ayaz-de"
+write_app_desktop "installer" "Ankora Kurulum Aracı" "Ankora Linux'u diske kur" "System;" "ayaz-de"
+write_app_desktop "updater" "Ankora Güncelleyici" "Sistem ve masaüstü güncellemeleri" "System;" "ayaz-de"
+write_app_desktop "welcome" "Ankora Karşılayıcı" "İlk kurulum ve ekosistem sihirbazı" "System;Utility;" "ayaz-de"
+write_app_desktop "flasher" "Ankora USB Yazdırıcı" "ISO kalıplarını USB belleğe yaz" "System;Utility;" "ayaz-de"
+write_app_desktop "settings" "Ankora Ayarlar" "Donanım, tahta kalibrasyonu ve sistem ayarları" "Settings;System;" "ayaz-de"
 
 printf '%s\n' "$VERSION" > "$STAGE_ROOT/etc/ankora/version"
 chmod 0644 "$STAGE_ROOT/etc/ankora/version"

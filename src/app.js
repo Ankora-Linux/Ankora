@@ -3,31 +3,56 @@
 (() => {
   'use strict';
 
-  function boot() {
+  async function boot() {
+    let standaloneWin = null;
+    try {
+      standaloneWin = await TauriBridge.invoke('get_standalone_app');
+    } catch (e) { /* web önizleme fallback */ }
+    if (!standaloneWin) {
+      const qApp = new URLSearchParams(window.location.search).get('app');
+      if (qApp && /^[a-z0-9-]+$/i.test(qApp)) {
+        standaloneWin = qApp.startsWith('win-') ? qApp : `win-${qApp}`;
+      }
+    }
+    const isStandalone = Boolean(standaloneWin);
+    if (isStandalone) {
+      document.body.classList.add('standalone-app');
+    }
+
     // Oturum işareti en başta okunur: çökme sayacı ve geri yükleme
     // kararı diğer modüllerden önce belirlenir.
-    safeInit('Session', () => SessionManager.begin());
+    if (!isStandalone) {
+      safeInit('Session', () => SessionManager.begin());
+    }
 
     // 1. Temel pencere yöneticisini ve masaüstü kontrollerini ÖNCELİKLİ ve GARANTİ olarak başlat
     safeInit('WindowManager', () => WindowManager.init());
-    safeInit('DesktopControls', () => initDesktopControls());
+    if (!isStandalone) {
+      safeInit('DesktopControls', () => initDesktopControls());
+    }
     safeInit('ThemeManager', () => ThemeManager.init());
     safeInit('Studio', () => Studio.init());
-    safeInit('PanelPrefs', () => PanelPrefs.load());
+    if (!isStandalone) {
+      safeInit('PanelPrefs', () => PanelPrefs.load());
+    }
 
     // 2. Diğer sistem uygulamalarını ve arka plan servislerini bağımsız olarak güvenle çalıştır
-    safeInit('XdgDesktopEngine', () => XdgDesktopEngine.init());
+    if (!isStandalone) {
+      safeInit('XdgDesktopEngine', () => XdgDesktopEngine.init());
+    }
     safeInit('StoreManager', () => StoreManager.init());
     safeInit('Terminal', () => Terminal.init());
     safeInit('OfficeManager', () => OfficeManager.init());
     safeInit('FileManager', () => FileManager.init());
-    safeInit('DesktopFiles', () => {
-      DesktopFiles.refresh();
-      // Masaüstü dosyaları (indirilenler dahil) en geç 30 sn içinde belirir.
-      setInterval(() => {
-        if (!document.hidden) DesktopFiles.refresh();
-      }, 30000);
-    });
+    if (!isStandalone) {
+      safeInit('DesktopFiles', () => {
+        DesktopFiles.refresh();
+        // Masaüstü dosyaları (indirilenler dahil) en geç 30 sn içinde belirir.
+        setInterval(() => {
+          if (!document.hidden) DesktopFiles.refresh();
+        }, 30000);
+      });
+    }
     // Faz tahta ve dokunmatik dizüstü: parmak hedefleri + uzun-basım sağ tık.
     safeInit('Touch', () => {
       TouchHelpers.markTouchCapable();
@@ -38,7 +63,9 @@
       LinksManager.init();
       LinksManager.cleanupSecrets();
     });
-    safeInit('WelcomeManager', () => WelcomeManager.init());
+    if (!isStandalone || standaloneWin === 'win-welcome') {
+      safeInit('WelcomeManager', () => WelcomeManager.init());
+    }
     safeInit('OobeWizard', () => typeof OobeWizard !== 'undefined' && OobeWizard.init());
     safeInit('PhoneConnectManager', () => typeof PhoneConnectManager !== 'undefined' && PhoneConnectManager.init());
     safeInit('WebAppStoreManager', () => typeof WebAppStoreManager !== 'undefined' && WebAppStoreManager.init());
@@ -50,48 +77,62 @@
     safeInit('NotepadManager', () => NotepadManager.init());
     safeInit('CalcManager', () => CalcManager.init());
     safeInit('BrowserManager', () => BrowserManager.init());
-    safeInit('WidgetManager', () => WidgetManager.init());
+    if (!isStandalone) {
+      safeInit('WidgetManager', () => WidgetManager.init());
+    }
     safeInit('MemoryManager', () => MemoryManager.init());
     safeInit('Radio', () => RadioManager.init());
     safeInit('ReportManager', () => ReportManager.init());
-    safeInit('LockManager', () => LockManager.init());
-    safeInit('ScreenshotManager', () => ScreenshotManager.init());
-    safeInit('PowerManager', () => PowerManager.init());
+    if (!isStandalone) {
+      safeInit('LockManager', () => LockManager.init());
+      safeInit('ScreenshotManager', () => ScreenshotManager.init());
+      safeInit('PowerManager', () => PowerManager.init());
+    }
     safeInit('ClipboardManager', () => ClipboardManager.init());
     safeInit('UsbDriveWatcher', () => UsbDriveWatcher.init());
-    safeInit('ShortcutManager', () => ShortcutManager.init());
-    safeInit('NotificationManager', () => NotificationManager.init());
-    safeInit('AudioDeviceManager', () => AudioDeviceManager.init());
-    safeInit('BluetoothManager', () => BluetoothManager.init());
-    safeInit('SpotlightManager', () => SpotlightManager.init());
-    safeInit('MprisManager', () => MprisManager.init());
-    safeInit('SystrayManager', () => SystrayManager.init());
+    if (!isStandalone) {
+      safeInit('ShortcutManager', () => ShortcutManager.init());
+      safeInit('NotificationManager', () => NotificationManager.init());
+      safeInit('AudioDeviceManager', () => AudioDeviceManager.init());
+      safeInit('BluetoothManager', () => BluetoothManager.init());
+      safeInit('SpotlightManager', () => SpotlightManager.init());
+      safeInit('MprisManager', () => MprisManager.init());
+      safeInit('SystrayManager', () => SystrayManager.init());
+    }
     safeInit('FlasherManager', () => FlasherManager.init());
     safeInit('SnapshotManager', () => SnapshotManager.init());
-    safeInit('MenuEditor', () => MenuEditor.init());
+    if (!isStandalone) {
+      safeInit('MenuEditor', () => MenuEditor.init());
+    }
     safeInit('UsersManager', () => UsersManager.init());
-    safeInit('DynamicIsland', () => DynamicIsland.init());
+    if (!isStandalone) {
+      safeInit('DynamicIsland', () => DynamicIsland.init());
+    }
 
-    // 3. Kayıtlı oturum geri yüklenir; çökme sayacı eşiği aşıldıysa
-    // SessionManager.restore bunu kendi içinde değerlendirir.
-    safeInit('SessionRestore', () => SessionManager.restore());
+    if (isStandalone) {
+      safeInit('StandaloneOpen', () => WindowManager.open(standaloneWin));
+    } else {
+      // 3. Kayıtlı oturum geri yüklenir; çökme sayacı eşiği aşıldıysa
+      // SessionManager.restore bunu kendi içinde değerlendirir.
+      safeInit('SessionRestore', () => SessionManager.restore());
 
-    // Açılışta kilit: yalnız PIN gerçekten ayarlıysa. İlk açılışta PIN yoksa
-    // kullanıcıyı kilitleyip Hoş Geldiniz penceresini zorla açmayız.
-    safeInit('StartupLock', () => {
-      if (SafeStorage.getItem('ankora_lock_on_startup') === '0') return;
-      setTimeout(async () => {
-        if (typeof LockManager === 'undefined' || !LockManager.overlay) return;
-        if (LockManager.isLocked || LockManager.overlay.classList.contains('show')) return;
-        let configured = false;
-        try {
-          configured = await TauriBridge.invoke('is_lock_configured');
-        } catch (e) {
-          return;
-        }
-        if (configured) LockManager.lock();
-      }, 1200);
-    });
+      // Açılışta kilit: yalnız PIN gerçekten ayarlıysa. İlk açılışta PIN yoksa
+      // kullanıcıyı kilitleyip Hoş Geldiniz penceresini zorla açmayız.
+      safeInit('StartupLock', () => {
+        if (SafeStorage.getItem('ankora_lock_on_startup') === '0') return;
+        setTimeout(async () => {
+          if (typeof LockManager === 'undefined' || !LockManager.overlay) return;
+          if (LockManager.isLocked || LockManager.overlay.classList.contains('show')) return;
+          let configured = false;
+          try {
+            configured = await TauriBridge.invoke('is_lock_configured');
+          } catch (e) {
+            return;
+          }
+          if (configured) LockManager.lock();
+        }, 1200);
+      });
+    }
 
     // Ayaz DE modüllerini pencere nesnesine bağla (test, otomasyon ve dış kontrol)
     window.AyazDE = {

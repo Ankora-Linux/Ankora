@@ -14,6 +14,8 @@ CHROOT_DIR="$WORK_DIR/chroot"
 IMAGE_DIR="$WORK_DIR/image"
 DEVUAN_MIRROR="${DEVUAN_SNAPSHOT_URL:-${DEVUAN_MIRROR:-https://pkgmaster.devuan.org/merged}}"
 DEVUAN_SUITE="excalibur"
+ANKORA_DE="${ANKORA_DE:-ayaz}"
+ANKORA_WORKSHOP="${ANKORA_WORKSHOP:-0}"
 
 # Tek sürüm kaynağı: src-tauri/tauri.conf.json (devrik: VERSION).
 # ISO adı ve GRUB menü başlıkları bu sürümden türetilir; sabit "3.5"
@@ -23,7 +25,13 @@ if [ -z "$AYAZ_VERSION" ] && [ -f "$ROOT_DIR/VERSION" ]; then
     AYAZ_VERSION=$(tr -d '[:space:]' < "$ROOT_DIR/VERSION")
 fi
 [ -z "$AYAZ_VERSION" ] && AYAZ_VERSION="5.0.0"
-ISO_NAME="ankora-linux-${AYAZ_VERSION}-ayaz-amd64.iso"
+if [ "$ANKORA_WORKSHOP" = "1" ]; then
+    ISO_NAME="ankora-linux-${AYAZ_VERSION}-${ANKORA_DE}-workshop-amd64.iso"
+elif [ "$ANKORA_DE" = "ayaz" ]; then
+    ISO_NAME="ankora-linux-${AYAZ_VERSION}-ayaz-amd64.iso"
+else
+    ISO_NAME="ankora-linux-${AYAZ_VERSION}-${ANKORA_DE}-amd64.iso"
+fi
 # ISO9660 etiketi sürümü yansıtır; grub.cfg'deki search --label ile birebir
 # aynı etikettir — ikisi tek değişkenden üretilir, elle düzeltmeyin.
 VOLID="ANKORA_$(printf '%s' "$AYAZ_VERSION" | sed 's/\./_/g')"
@@ -32,6 +40,7 @@ echo "======================================================================"
 echo "   ANKORA LINUX $AYAZ_VERSION (AYAZ DE) CANLI ISO DERLEME SİSTEMİ      "
 echo "======================================================================"
 echo "Sürüm: $AYAZ_VERSION (Excalibur / SysVinit Core)"
+echo "Masaüstü Profili: $ANKORA_DE (Workshop=$ANKORA_WORKSHOP)"
 echo "Çıktı Hedefi: $ROOT_DIR/dist/$ISO_NAME"
 echo "======================================================================"
 
@@ -40,6 +49,12 @@ if [ "$(id -u)" -ne 0 ]; then
     echo "[HATA] ISO derleme işlemi kök (root) yetkisi gerektirir." >&2
     echo "Lütfen 'sudo bash scripts/build-iso.sh' ile çalıştırın." >&2
     exit 1
+fi
+
+if [ "${GITHUB_ACTIONS:-}" = "true" ] && { [ "$ANKORA_DE" = "all" ] || [ "$ANKORA_DE" = "kde" ]; }; then
+    echo "[CI] Çoklu masaüstü / KDE derlemesi için runner disk alanı açılıyor..."
+    rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL 2>/dev/null || true
+    df -h / || true
 fi
 
 # 2. Gerekli Host Paketlerinin Denetimi
@@ -613,6 +628,70 @@ cp /etc/xdg/mimeapps.list /usr/share/applications/mimeapps.list
 echo "[BİLGİ] Brave kuruldu ve varsayılan tarayıcı yapıldı: $(dpkg-query -W -f='${Version}' brave-browser)"
 
 # -----------------------------------------------------------------------
+# FARZ 3B: İsteğe Bağlı Xfce / KDE Plasma 6 ve LightDM Oturum Seçici
+# -----------------------------------------------------------------------
+if [ "${ANKORA_DE:-ayaz}" = "xfce" ] || [ "${ANKORA_DE:-ayaz}" = "all" ]; then
+    echo "[DE] Xfce masaüstü ortamı kuruluyor..."
+    apt_update_retry
+    apt-get install -y --no-install-recommends \
+        xfce4 \
+        xfce4-goodies \
+        xfce4-whiskermenu-plugin \
+        xfce4-pulseaudio-plugin \
+        network-manager-gnome \
+        thunar-archive-plugin \
+        xfce4-terminal
+    apt-get clean
+    rm -rf /var/lib/apt/lists/*
+fi
+
+if [ "${ANKORA_DE:-ayaz}" = "kde" ] || [ "${ANKORA_DE:-ayaz}" = "all" ]; then
+    echo "[DE] KDE Plasma 6 (X11 / SysVinit) kuruluyor..."
+    apt_update_retry
+    apt-get install -y --no-install-recommends \
+        kde-plasma-desktop \
+        plasma-workspace \
+        kwin-x11 \
+        plasma-nm \
+        plasma-pa \
+        xdg-desktop-portal-kde \
+        dolphin \
+        konsole \
+        ark \
+        gwenview \
+        systemsettings \
+        breeze-gtk-theme
+    apt-get clean
+    rm -rf /var/lib/apt/lists/*
+fi
+
+if [ "${ANKORA_DE:-ayaz}" != "ayaz" ]; then
+    echo "[DE] LightDM oturum seçici kuruluyor..."
+    apt_update_retry
+    apt-get install -y --no-install-recommends \
+        lightdm \
+        lightdm-gtk-greeter \
+        desktop-base
+    if [ -f /etc/init.d/lightdm ]; then
+        update-rc.d lightdm defaults 2>/dev/null || true
+    fi
+    DEFAULT_XSESS="xfce"
+    [ "${ANKORA_DE:-ayaz}" = "kde" ] && DEFAULT_XSESS="plasma"
+    mkdir -p /etc/lightdm/lightdm.conf.d
+    cat << LIGHTDM_ANK > /etc/lightdm/lightdm.conf.d/50-ankora.conf
+[Seat:*]
+user-session=${DEFAULT_XSESS}
+autologin-user=ankora
+autologin-user-timeout=0
+autologin-session=${DEFAULT_XSESS}
+greeter-hide-users=false
+LIGHTDM_ANK
+    apt-get clean
+    rm -rf /var/lib/apt/lists/*
+    apt_update_retry
+fi
+
+# -----------------------------------------------------------------------
 # GÜVENLİK: DSA sınıfı çekirdek/paket yamaları — debootstrap tabanı
 # excalibur-security'deki son sürümlere çekilir; ISO bayat çekirdekle
 # çıkmaz (ör. güncel Linux 6.12 LTS güvenlik yamaları).
@@ -1031,39 +1110,32 @@ vm.dirty_ratio = 10
 SYSCTL_ZRAM
 
 # -----------------------------------------------------------------------
-# X11 Otomatik Kiosk Başlatıcı
+# X11 Otomatik Kiosk Başlatıcı (yalnız Ayaz-only modunda tty1->startx; LightDM varsa LightDM açar)
 # -----------------------------------------------------------------------
 install -m 0755 /.ankora-xinitrc /home/ankora/.xinitrc
 chmod +x /home/ankora/.xinitrc
 cp /home/ankora/.xinitrc /etc/skel/.xinitrc
 
-# SysVinit Otomatik Giriş (Getty inittab)
-mkdir -p /etc/inittab.d
-if [ ! -f /etc/inittab ] && [ -f /usr/share/sysvinit/inittab ]; then
-    cp /usr/share/sysvinit/inittab /etc/inittab
-fi
-if [ -f /etc/inittab ]; then
-    if grep -q "tty1" /etc/inittab; then
-        # --noclear kullanılmaz: plymouth sonrası konsolda kalan boot
-        # metinleri (servis hataları) otomatik girişte temizlenir.
-        sed -i -E 's|^[0-9a-zA-Z]+:([0-9]+):respawn:/sbin/getty.*tty1.*|1:\1:respawn:/sbin/getty --autologin ankora 38400 tty1 linux|' /etc/inittab
-    else
-        echo "1:2345:respawn:/sbin/getty --autologin ankora 38400 tty1 linux" >> /etc/inittab
+if [ "${ANKORA_DE:-ayaz}" = "ayaz" ]; then
+    # SysVinit Otomatik Giriş (Getty inittab)
+    mkdir -p /etc/inittab.d
+    if [ ! -f /etc/inittab ] && [ -f /usr/share/sysvinit/inittab ]; then
+        cp /usr/share/sysvinit/inittab /etc/inittab
     fi
-fi
+    if [ -f /etc/inittab ]; then
+        if grep -q "tty1" /etc/inittab; then
+            sed -i -E 's|^[0-9a-zA-Z]+:([0-9]+):respawn:/sbin/getty.*tty1.*|1:\1:respawn:/sbin/getty --autologin ankora 38400 tty1 linux|' /etc/inittab
+        else
+            echo "1:2345:respawn:/sbin/getty --autologin ankora 38400 tty1 linux" >> /etc/inittab
+        fi
+    fi
 
-# TTY1 Girişinde startx Başlatma
-# -keeptty kullanılmaz: VT değiştirmeyi engelliyordu, siyah ekranda kalan
-# kullanıcı Ctrl+Alt+F2 ile konsola geçemiyordu.
-cat << 'PROFILE' >> /home/ankora/.profile
+    cat << 'PROFILE' >> /home/ankora/.profile
 if [ -z "$DISPLAY" ] && [ "$(tty 2>/dev/null)" = "/dev/tty1" ]; then
     if [ -e /tmp/ankora-desktop-failed ]; then
         echo "Masaüstü önceki denemede başlatılamadı. Günlük: /tmp/ayaz.log"
         echo "Yeniden denemek için: rm /tmp/ankora-desktop-failed && startx"
     else
-        # Açılış ekranından X'e geçiş: startx öncesinde plymouth'un DRM/KMS
-        # ve konsol kilidini bırakması zorunludur. Aksi halde Xorg DRM master
-        # alamaz (EBUSY/EACCES) ve .xinitrc çalışmadan düşer.
         if command -v plymouth >/dev/null 2>&1 && plymouth --ping >/dev/null 2>&1; then
             plymouth quit 2>/dev/null || sudo plymouth quit 2>/dev/null || true
         fi
@@ -1071,6 +1143,7 @@ if [ -z "$DISPLAY" ] && [ "$(tty 2>/dev/null)" = "/dev/tty1" ]; then
     fi
 fi
 PROFILE
+fi
 chown -R ankora:ankora /home/ankora
 cp /home/ankora/.profile /etc/skel/.profile
 
@@ -1177,7 +1250,7 @@ EOF
 chmod +x "$CHROOT_DIR/chroot-setup.sh"
 # .xinitrc tek kaynaktan gelir: depodaki scripts/xinitrc chroot icine kopyalanir.
 cp -f "$ROOT_DIR/scripts/xinitrc" "$CHROOT_DIR/.ankora-xinitrc"
-chroot "$CHROOT_DIR" /chroot-setup.sh
+chroot "$CHROOT_DIR" env ANKORA_DE="$ANKORA_DE" ANKORA_WORKSHOP="$ANKORA_WORKSHOP" /chroot-setup.sh
 rm -f "$CHROOT_DIR/chroot-setup.sh" "$CHROOT_DIR/.ankora-xinitrc"
 
 # 6.b Örnek belgeler: canlı oturum ankora ile çalışır, /root/Belgeler'e
@@ -1429,6 +1502,44 @@ chown root:root "$CHROOT_DIR/usr/local/bin/ankora-doctor" 2>/dev/null || true
 cp "$ROOT_DIR/scripts/ankora-ollama-install.sh" "$CHROOT_DIR/usr/local/bin/ankora-ollama-install" || true
 chmod 0755 "$CHROOT_DIR/usr/local/bin/ankora-ollama-install" || true
 chown root:root "$CHROOT_DIR/usr/local/bin/ankora-ollama-install" 2>/dev/null || true
+
+cp "$ROOT_DIR/scripts/ankora-export-xfce.sh" "$CHROOT_DIR/usr/local/bin/ankora-export-xfce" || true
+chmod 0755 "$CHROOT_DIR/usr/local/bin/ankora-export-xfce" || true
+chown root:root "$CHROOT_DIR/usr/local/bin/ankora-export-xfce" 2>/dev/null || true
+
+cp "$ROOT_DIR/scripts/ankora-export-kde.sh" "$CHROOT_DIR/usr/local/bin/ankora-export-kde" || true
+chmod 0755 "$CHROOT_DIR/usr/local/bin/ankora-export-kde" || true
+chown root:root "$CHROOT_DIR/usr/local/bin/ankora-export-kde" 2>/dev/null || true
+
+mkdir -p "$CHROOT_DIR/usr/share/backgrounds/ankora"
+cp "$ROOT_DIR/assets/wallpaper-mountain.jpg" "$CHROOT_DIR/usr/share/backgrounds/ankora/wallpaper-mountain.jpg" 2>/dev/null || true
+
+if [ "$ANKORA_WORKSHOP" = "1" ]; then
+    mkdir -p "$CHROOT_DIR/home/ankora/Masaüstü" "$CHROOT_DIR/etc/skel/Masaüstü"
+    cat << 'WSXFCE' > "$CHROOT_DIR/home/ankora/Masaüstü/Xfce-Ayarlarini-Kaydet.desktop"
+[Desktop Entry]
+Name=Xfce Ayarlarını Kaydet
+Comment=Yaptığınız Xfce özelleştirmelerini ankora-xfce-ayarlar.tar.gz olarak kaydeder
+Exec=/usr/local/bin/ankora-export-xfce
+Icon=document-save
+Terminal=true
+Type=Application
+Categories=Utility;
+WSXFCE
+    cat << 'WSKDE' > "$CHROOT_DIR/home/ankora/Masaüstü/KDE-Ayarlarini-Kaydet.desktop"
+[Desktop Entry]
+Name=KDE Ayarlarını Kaydet
+Comment=Yaptığınız KDE Plasma özelleştirmelerini ankora-kde-ayarlar.tar.gz olarak kaydeder
+Exec=/usr/local/bin/ankora-export-kde
+Icon=document-save
+Terminal=true
+Type=Application
+Categories=Utility;
+WSKDE
+    chmod 0755 "$CHROOT_DIR/home/ankora/Masaüstü/"*.desktop
+    cp "$CHROOT_DIR/home/ankora/Masaüstü/"*.desktop "$CHROOT_DIR/etc/skel/Masaüstü/" 2>/dev/null || true
+    chown -R 1000:1000 "$CHROOT_DIR/home/ankora/Masaüstü" 2>/dev/null || true
+fi
 
 cp "$ROOT_DIR/scripts/ankora-updater-sudoers" "$CHROOT_DIR/etc/sudoers.d/ankora-updater" || true
 sed -i 's/\r$//' "$CHROOT_DIR/etc/sudoers.d/ankora-updater" 2>/dev/null || true

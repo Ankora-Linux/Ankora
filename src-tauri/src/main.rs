@@ -1180,6 +1180,8 @@ fn parse_desktop_entry(path: &Path) -> Option<XdgApplication> {
     let mut comment = String::new();
     let mut categories = Vec::new();
     let mut nodisplay = false;
+    let mut not_show_in = Vec::new();
+    let mut only_show_in = Vec::new();
 
     let mut in_desktop_entry = false;
     for line in content.lines() {
@@ -1207,6 +1209,20 @@ fn parse_desktop_entry(path: &Path) -> Option<XdgApplication> {
                 "Icon" if icon.is_empty() => icon = val.to_string(),
                 "Comment" if comment.is_empty() => comment = val.to_string(),
                 "NoDisplay" => nodisplay = val.eq_ignore_ascii_case("true"),
+                "NotShowIn" => {
+                    not_show_in = val
+                        .split(';')
+                        .filter(|s| !s.is_empty())
+                        .map(|s| s.trim().to_ascii_lowercase())
+                        .collect();
+                }
+                "OnlyShowIn" => {
+                    only_show_in = val
+                        .split(';')
+                        .filter(|s| !s.is_empty())
+                        .map(|s| s.trim().to_ascii_lowercase())
+                        .collect();
+                }
                 "Categories" => {
                     categories = val
                         .split(';')
@@ -1217,6 +1233,12 @@ fn parse_desktop_entry(path: &Path) -> Option<XdgApplication> {
                 _ => {}
             }
         }
+    }
+
+    if not_show_in.iter().any(|d| d == "ayaz")
+        || (!only_show_in.is_empty() && !only_show_in.iter().any(|d| d == "ayaz"))
+    {
+        return None;
     }
 
     if nodisplay || name.is_empty() || exec.is_empty() {
@@ -8465,8 +8487,132 @@ fn lower_ayaz_window() {
     }
 }
 
+static STANDALONE_APP_ID: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+
+struct StandaloneAppSpec {
+    win_id: &'static str,
+    title: &'static str,
+    width: u32,
+    height: u32,
+}
+
+fn standalone_app_spec(raw: &str) -> Option<StandaloneAppSpec> {
+    let clean = raw.trim().trim_start_matches("win-").to_ascii_lowercase();
+    match clean.as_str() {
+        "store" => Some(StandaloneAppSpec {
+            win_id: "win-store",
+            title: "Ankora Yazılım Merkezi",
+            width: 960,
+            height: 640,
+        }),
+        "webapp-store" | "webapp" => Some(StandaloneAppSpec {
+            win_id: "win-webapp-store",
+            title: "Ankora Web Mağazası",
+            width: 860,
+            height: 620,
+        }),
+        "gaming-hub" | "gaming" => Some(StandaloneAppSpec {
+            win_id: "win-gaming-hub",
+            title: "Oyun & Windows Uyumluluk Merkezi",
+            width: 860,
+            height: 620,
+        }),
+        "phone-connect" | "phone" => Some(StandaloneAppSpec {
+            win_id: "win-phone-connect",
+            title: "Telefon Bağlantısı (KDE Connect)",
+            width: 760,
+            height: 560,
+        }),
+        "installer" => Some(StandaloneAppSpec {
+            win_id: "win-installer",
+            title: "Ankora Linux Kurulum Aracı",
+            width: 820,
+            height: 580,
+        }),
+        "updater" => Some(StandaloneAppSpec {
+            win_id: "win-updater",
+            title: "Ankora Güncelleyici",
+            width: 720,
+            height: 560,
+        }),
+        "welcome" | "oobe" => Some(StandaloneAppSpec {
+            win_id: "win-welcome",
+            title: "Ankora Karşılayıcı",
+            width: 700,
+            height: 520,
+        }),
+        "flasher" => Some(StandaloneAppSpec {
+            win_id: "win-flasher",
+            title: "Ankora USB Yazdırıcı",
+            width: 680,
+            height: 560,
+        }),
+        "settings" => Some(StandaloneAppSpec {
+            win_id: "win-settings",
+            title: "Ankora Ayarlar",
+            width: 920,
+            height: 620,
+        }),
+        "files" => Some(StandaloneAppSpec {
+            win_id: "win-files",
+            title: "Ankora Dosyalar",
+            width: 900,
+            height: 600,
+        }),
+        "terminal" => Some(StandaloneAppSpec {
+            win_id: "win-terminal",
+            title: "Ankora Terminal",
+            width: 820,
+            height: 520,
+        }),
+        "ai" => Some(StandaloneAppSpec {
+            win_id: "win-ai",
+            title: "Ankora AI Asistan",
+            width: 940,
+            height: 660,
+        }),
+        _ => None,
+    }
+}
+
+fn init_standalone_app_from_args() -> Option<&'static str> {
+    let val = STANDALONE_APP_ID.get_or_init(|| {
+        let mut args = std::env::args().skip(1);
+        while let Some(arg) = args.next() {
+            if let Some(app_name) = arg.strip_prefix("--app=") {
+                if let Some(spec) = standalone_app_spec(app_name) {
+                    return Some(spec.win_id.to_string());
+                }
+            } else if arg == "--app" {
+                if let Some(app_name) = args.next() {
+                    if let Some(spec) = standalone_app_spec(&app_name) {
+                        return Some(spec.win_id.to_string());
+                    }
+                }
+            }
+        }
+        None
+    });
+    val.as_deref()
+}
+
+#[tauri::command]
+fn get_standalone_app() -> Option<String> {
+    STANDALONE_APP_ID.get().and_then(|v| v.clone())
+}
+
+#[tauri::command]
+fn exit_standalone_app(app: tauri::AppHandle) {
+    if STANDALONE_APP_ID.get().and_then(|v| v.as_ref()).is_some() {
+        app.exit(0);
+    }
+}
+
 #[tauri::command]
 async fn set_desktop_layer(above: bool) -> Result<bool, String> {
+    if STANDALONE_APP_ID.get().and_then(|v| v.as_ref()).is_some() {
+        return Ok(true);
+    }
     tauri::async_runtime::spawn_blocking(move || {
         #[cfg(target_os = "linux")]
         {
@@ -13586,6 +13732,7 @@ async fn gaming_hub_status() -> Result<serde_json::Value, String> {
 }
 
 fn main() {
+    let standalone_win = init_standalone_app_from_args();
     configure_render_environment();
     // WebKit Bubblewrap (bwrap) sandbox varsayılan olarak etkindir; yalnızca
     // kullanıcı ad alanı desteklemeyen kısıtlı ortamlarda devre dışı kalır.
@@ -13768,8 +13915,10 @@ fn main() {
             phone_connect_setup,
             phone_connect_action,
             gaming_hub_status,
+            get_standalone_app,
+            exit_standalone_app,
         ])
-        .setup(|app| {
+        .setup(move |app| {
             // OS seviyesi global PrintScreen: odak hangi pencerede olursa olsun
             // çalışır. Ayaz penceresi odaktaysa webview'ın kendi işleyicisi
             // devrede olduğu için çift yakalamayı önlemek amacıyla atlanır.
@@ -13777,6 +13926,27 @@ fn main() {
             {
                 use tauri::Manager;
                 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
+                if let Some(win_id) = standalone_win {
+                    if let (Some(win), Some(spec)) = (
+                        app.get_webview_window("main"),
+                        standalone_app_spec(win_id),
+                    ) {
+                        let _ = win.set_title(spec.title);
+                        let _ = win.set_decorations(true);
+                        let _ = win.set_resizable(true);
+                        let _ = win.set_skip_taskbar(false);
+                        let _ = win.set_min_size(Some(tauri::Size::Logical(
+                            tauri::LogicalSize::new(420.0, 340.0),
+                        )));
+                        let _ = win.set_max_size(Option::<tauri::Size>::None);
+                        let _ = win.set_size(tauri::Size::Logical(tauri::LogicalSize::new(
+                            spec.width as f64,
+                            spec.height as f64,
+                        )));
+                        let _ = win.center();
+                    }
+                    return Ok(());
+                }
                 if let Some(win) = app.get_webview_window("main") {
                     let _ = win.set_decorations(true);
                     let _ = win.set_min_size(Option::<tauri::Size>::None);

@@ -14610,3 +14610,47 @@ body.is-light-theme .webapp-form-box select.eco-input option {
   background: #ffffff;
   color: #0f172a;
 }
+
+/* Bağımsız pencere modu (--app=<id>): Xfce ve KDE Plasma içinde Ayaz uygulamaları */
+body.standalone-app #desktop-wallpaper,
+body.standalone-app #desktop-icons,
+body.standalone-app #taskbar,
+body.standalone-app #top-bar,
+body.standalone-app #face-top-panel,
+body.standalone-app #face-bottom-dock,
+body.standalone-app #start-flyout,
+body.standalone-app #qs-panel,
+body.standalone-app #dynamic-island,
+body.standalone-app #screen-lock,
+body.standalone-app .face-dock,
+body.standalone-app .face-topbar,
+body.standalone-app .desktop-widgets-layer {
+  display: none !important;
+}
+body.standalone-app .desktop-workspace {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+}
+body.standalone-app .window.open {
+  position: fixed !important;
+  inset: 0 !important;
+  top: 0 !important;
+  left: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  max-width: none !important;
+  max-height: none !important;
+  border-radius: 0 !important;
+  border: none !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+body.standalone-app .window > .window-header {
+  display: none !important;
+}
+body.standalone-app .window.open > .window-view {
+  height: 100% !important;
+  max-height: none !important;
+}

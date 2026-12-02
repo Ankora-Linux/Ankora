@@ -84,6 +84,7 @@
     },
 
     ensureDesktopLayer(above, force = false) {
+      if (document.body.classList.contains('standalone-app')) return;
       if (typeof LockManager !== 'undefined' && LockManager.isLocked) {
         above = true;
       }
@@ -624,6 +625,10 @@
     close(winInput) {
       const win = typeof winInput === 'string' ? document.getElementById(winInput) : winInput;
       if (!win) return;
+      if (document.body.classList.contains('standalone-app')) {
+        TauriBridge.invoke('exit_standalone_app').catch(() => {});
+        return;
+      }
       win.classList.remove('open');
       win.classList.remove('active');
       try {
