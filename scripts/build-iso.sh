@@ -641,6 +641,12 @@ if [ "${ANKORA_DE:-ayaz}" = "xfce" ] || [ "${ANKORA_DE:-ayaz}" = "all" ]; then
         network-manager-gnome \
         thunar-archive-plugin \
         xfce4-terminal
+    for _xf_opt in plank picom mugshot menulibre; do
+        if apt-cache show "$_xf_opt" >/dev/null 2>&1; then
+            apt-get install -y --no-install-recommends "$_xf_opt" || true
+        fi
+    done
+    unset _xf_opt
     apt-get clean
     rm -rf /var/lib/apt/lists/*
 fi
@@ -661,6 +667,12 @@ if [ "${ANKORA_DE:-ayaz}" = "kde" ] || [ "${ANKORA_DE:-ayaz}" = "all" ]; then
         gwenview \
         systemsettings \
         breeze-gtk-theme
+    for _kde_opt in breeze-icon-theme qt6-style-kvantum qt5-style-kvantum; do
+        if apt-cache show "$_kde_opt" >/dev/null 2>&1; then
+            apt-get install -y --no-install-recommends "$_kde_opt" || true
+        fi
+    done
+    unset _kde_opt
     apt-get clean
     rm -rf /var/lib/apt/lists/*
 fi
@@ -1516,6 +1528,8 @@ cp "$ROOT_DIR/assets/wallpaper-mountain.jpg" "$CHROOT_DIR/usr/share/backgrounds/
 
 if [ "$ANKORA_WORKSHOP" = "1" ]; then
     mkdir -p "$CHROOT_DIR/home/ankora/Masaüstü" "$CHROOT_DIR/etc/skel/Masaüstü"
+    mkdir -p "$CHROOT_DIR/var/lib/ankora"
+    chroot "$CHROOT_DIR" dpkg-query -W -f='${Package}\n' | sort -u > "$CHROOT_DIR/var/lib/ankora/base-packages.txt" || true
     cat << 'WSXFCE' > "$CHROOT_DIR/home/ankora/Masaüstü/Xfce-Ayarlarini-Kaydet.desktop"
 [Desktop Entry]
 Name=Xfce Ayarlarını Kaydet
