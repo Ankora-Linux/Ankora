@@ -1,9 +1,9 @@
 #!/bin/bash
 # ==============================================================================
 # Ankora Linux — Xfce Masaüstü Özelleştirmelerini Eksiksiz Dışa Aktarma Aracı
-# Panel, dock, pencere kenarlıkları, GTK/Kvantum/Qt temaları, ikon & imleç
-# setleri, fontlar, autostart, duvar kağıtları ve sonradan kurulan paket
-# farklarını tek ~/Masaüstü/ankora-xfce-ayarlar.tar.gz paketinde toplar.
+# Panel eklentileri, widget'lar, Plank dock (dconf dahil), GTK/Kvantum/Qt
+# temaları, ikon & imleç setleri, fontlar, autostart, duvar kağıtları,
+# masaüstü kısayolları ve ekstra kurulan paketleri tek .tar.gz olarak toplar.
 # ==============================================================================
 set -euo pipefail
 shopt -s dotglob nullglob
@@ -30,7 +30,7 @@ SYS_BG="$STAGE/system-backgrounds"
 SYS_ICONS="$STAGE/system-icons"
 SYS_THEMES="$STAGE/system-themes"
 SYS_FONTS="$STAGE/system-fonts"
-mkdir -p "$SKEL/.config" "$SKEL/.local/share" "$SYS_BG" "$SYS_ICONS" "$SYS_THEMES" "$SYS_FONTS"
+mkdir -p "$SKEL/.config" "$SKEL/.local/share" "$SKEL/Masaüstü" "$SYS_BG" "$SYS_ICONS" "$SYS_THEMES" "$SYS_FONTS"
 
 copy_dir_exact() {
     local src="$1" dst="$2"
@@ -48,17 +48,37 @@ copy_file_exact() {
     fi
 }
 
-# 1. Xfce çekirdek ve masaüstü yapılandırmaları
-for d in xfce4 gtk-3.0 gtk-4.0 Thunar plank Kvantum qt5ct qt6ct picom conky fontconfig autostart menus; do
+# 1. Xfce çekirdek, panel eklentileri, widget, dock ve masaüstü yapılandırmaları
+for d in xfce4 gtk-3.0 gtk-4.0 Thunar plank Kvantum qt5ct qt6ct picom conky fontconfig autostart menus dconf; do
     copy_dir_exact "$HOME/.config/$d" "$SKEL/.config/$d"
 done
-for f in .gtkrc-2.0 .config/picom.conf .config/compton.conf .config/Trolltech.conf; do
+for f in .gtkrc-2.0 .conkyrc .config/picom.conf .config/compton.conf .config/Trolltech.conf .config/mimeapps.list; do
     copy_file_exact "$HOME/$f" "$SKEL/$f"
 done
 
-# Kullanıcı kısayolları ve ek paylaşılan veriler (WebApp/özel menüler)
+# Kullanıcı kısayolları ve dock/widget verileri
 copy_dir_exact "$HOME/.local/share/applications" "$SKEL/.local/share/applications"
 copy_dir_exact "$HOME/.local/share/xfce4" "$SKEL/.local/share/xfce4"
+copy_dir_exact "$HOME/.local/share/plank" "$SKEL/.local/share/plank"
+copy_dir_exact "$HOME/.local/share/conky" "$SKEL/.local/share/conky"
+
+# Masaüstüne eklenen kullanıcı kısayollarını al (kaydet araçları ve tar.gz hariç)
+if [ -d "$DESK_DIR" ]; then
+    for df in "$DESK_DIR"/*; do
+        [ -e "$df" ] || continue
+        bn="$(basename "$df")"
+        case "$bn" in
+            Xfce-Ayarlarini-Kaydet.desktop|KDE-Ayarlarini-Kaydet.desktop|*.tar.gz) continue ;;
+        esac
+        cp -a "$df" "$SKEL/Masaüstü/" 2>/dev/null || true
+    done
+fi
+
+# dconf tam dökümü (Plank dock, tema ve XFCE dışı GTK/dock ayarları için)
+if command -v dconf >/dev/null 2>&1; then
+    dconf dump / > "$STAGE/dconf-dump.ini" 2>/dev/null || true
+    dconf dump /net/launchpad/plank/ > "$STAGE/plank-dconf.ini" 2>/dev/null || true
+fi
 
 # Ekran çözünürlüğü kilitlerini ve oturum önbelleğini temizle
 rm -f "$SKEL/.config/xfce4/desktop/icons.screen"*.rc 2>/dev/null || true
@@ -93,8 +113,14 @@ if [ -f "$SKEL/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml" ]; th
 fi
 
 # 3. /home/<user> sabit referanslarını $HOME ile değiştir
-find "$SKEL" -type f \( -name '*.xml' -o -name '*.desktop' -o -name '*.rc' -o -name '*.ini' -o -name '*.conf' -o -name '*.css' \) \
+find "$SKEL" -type f \( -name '*.xml' -o -name '*.desktop' -o -name '*.rc' -o -name '*.ini' -o -name '*.conf' -o -name '*.css' -o -name '*.dockitem' \) \
     -exec sed -i "s|$HOME|\$HOME|g" {} + 2>/dev/null || true
+if [ -f "$STAGE/dconf-dump.ini" ]; then
+    sed -i "s|$HOME|\$HOME|g" "$STAGE/dconf-dump.ini" 2>/dev/null || true
+fi
+if [ -f "$STAGE/plank-dconf.ini" ]; then
+    sed -i "s|$HOME|\$HOME|g" "$STAGE/plank-dconf.ini" 2>/dev/null || true
+fi
 
 # 4. Sonradan kurulan ekstra APT ve Flatpak paket farklarını kaydet
 if [ -f /var/lib/ankora/base-packages.txt ] && command -v dpkg-query >/dev/null 2>&1; then

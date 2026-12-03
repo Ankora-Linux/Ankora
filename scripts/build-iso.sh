@@ -678,26 +678,101 @@ if [ "${ANKORA_DE:-ayaz}" = "kde" ] || [ "${ANKORA_DE:-ayaz}" = "all" ]; then
 fi
 
 if [ "${ANKORA_DE:-ayaz}" != "ayaz" ]; then
-    echo "[DE] LightDM oturum seçici kuruluyor..."
+    echo "[DE] LightDM oturum seçici ve Xorg/AccountsService bağımlılıkları kuruluyor..."
     apt_update_retry
     apt-get install -y --no-install-recommends \
+        xserver-xorg \
+        x11-utils \
+        accountsservice \
+        dconf-cli \
         lightdm \
         lightdm-gtk-greeter \
         desktop-base
+    for _dm_opt in policykit-1-gnome xdg-desktop-portal-gtk; do
+        if apt-cache show "$_dm_opt" >/dev/null 2>&1; then
+            apt-get install -y --no-install-recommends "$_dm_opt" || true
+        fi
+    done
+    unset _dm_opt
+
+    # Varsayılan görüntü yöneticisi kesinlikle LightDM olmalı (SDDM/diğerleri çakışmasın)
+    mkdir -p /etc/X11
+    echo "/usr/sbin/lightdm" > /etc/X11/default-display-manager
+    chmod 0644 /etc/X11/default-display-manager
+    if [ -f /etc/init.d/sddm ]; then
+        update-rc.d -f sddm remove 2>/dev/null || true
+    fi
+
+    # SysVinit + Plymouth DRM/KMS kilidini LightDM Xorg'u başlatmadan önce temiz bırak
+    cat << 'LDM_PRE' > /usr/local/bin/ankora-lightdm-pre
+#!/bin/sh
+if command -v plymouth >/dev/null 2>&1 && plymouth --ping >/dev/null 2>&1; then
+    plymouth quit --wait 2>/dev/null || plymouth quit 2>/dev/null || true
+fi
+exit 0
+LDM_PRE
+    chmod 0755 /usr/local/bin/ankora-lightdm-pre
+
     if [ -f /etc/init.d/lightdm ]; then
+        if ! grep -q "ankora-lightdm-pre" /etc/init.d/lightdm 2>/dev/null; then
+            sed -i '/^[[:space:]]*start)/a \    /usr/local/bin/ankora-lightdm-pre 2>/dev/null || true' /etc/init.d/lightdm
+        fi
         update-rc.d lightdm defaults 2>/dev/null || true
     fi
+
+    # Gerçek .desktop oturum adını /usr/share/xsessions içinden doğrula
     DEFAULT_XSESS="xfce"
-    [ "${ANKORA_DE:-ayaz}" = "kde" ] && DEFAULT_XSESS="plasma"
+    if [ "${ANKORA_DE:-ayaz}" = "kde" ]; then
+        if [ -f /usr/share/xsessions/plasmax11.desktop ]; then
+            DEFAULT_XSESS="plasmax11"
+        else
+            DEFAULT_XSESS="plasma"
+        fi
+    fi
+
     mkdir -p /etc/lightdm/lightdm.conf.d
     cat << LIGHTDM_ANK > /etc/lightdm/lightdm.conf.d/50-ankora.conf
 [Seat:*]
+xserver-command=/usr/bin/Xorg
+greeter-session=lightdm-gtk-greeter
+display-setup-script=/usr/local/bin/ankora-lightdm-pre
 user-session=${DEFAULT_XSESS}
 autologin-user=ankora
 autologin-user-timeout=0
 autologin-session=${DEFAULT_XSESS}
 greeter-hide-users=false
 LIGHTDM_ANK
+    chmod 0644 /etc/lightdm/lightdm.conf.d/50-ankora.conf
+
+    # live-config'in LightDM ayarlarımızı ezmesini engelle
+    mkdir -p /var/lib/live/config
+    touch /var/lib/live/config/lightdm
+
+    # Derleme zamanı sert doğrulama kapısı (eksik X/LightDM/xsession/servis varsa ISO üretilmez)
+    if [ ! -x /usr/bin/X ] && [ ! -x /usr/bin/Xorg ]; then
+        echo "[HATA] /usr/bin/X ve /usr/bin/Xorg bulunamadı; LightDM siyah ekrana düşer!" >&2
+        exit 1
+    fi
+    if [ ! -x /usr/sbin/lightdm ] || [ ! -f /usr/share/xgreeters/lightdm-gtk-greeter.desktop ]; then
+        echo "[HATA] LightDM (/usr/sbin/lightdm) veya lightdm-gtk-greeter eksik!" >&2
+        exit 1
+    fi
+    if [ ! -f "/usr/share/xsessions/${DEFAULT_XSESS}.desktop" ]; then
+        echo "[HATA] /usr/share/xsessions/${DEFAULT_XSESS}.desktop bulunamadı!" >&2
+        ls -la /usr/share/xsessions/ 2>/dev/null || true
+        exit 1
+    fi
+    if [ "$(cat /etc/X11/default-display-manager 2>/dev/null || true)" != "/usr/sbin/lightdm" ]; then
+        echo "[HATA] /etc/X11/default-display-manager /usr/sbin/lightdm değil!" >&2
+        exit 1
+    fi
+    if ! ls /etc/rc2.d/S*lightdm >/dev/null 2>&1; then
+        echo "[HATA] SysVinit rc2.d altında LightDM başlatma bağı yok!" >&2
+        exit 1
+    fi
+    echo "[OK] LightDM doğrulandı: default-dm=$(cat /etc/X11/default-display-manager), session=${DEFAULT_XSESS}"
+    ls -la /usr/bin/X /usr/bin/Xorg /usr/share/xsessions/ /etc/rc2.d/*lightdm* 2>/dev/null || true
+
     apt-get clean
     rm -rf /var/lib/apt/lists/*
     apt_update_retry
@@ -780,14 +855,14 @@ CONSOLE
 # -----------------------------------------------------------------------
 # Canlı Oturum Kullanıcısı: ankora
 # -----------------------------------------------------------------------
-for grp in sudo audio video plugdev netdev lp scanner; do
+for grp in sudo audio video input render plugdev netdev lp scanner autologin; do
     getent group "$grp" >/dev/null || groupadd -r "$grp" 2>/dev/null || true
 done
 
 if ! id -u ankora &>/dev/null; then
-    useradd -m -s /bin/bash -u 1000 -G sudo,audio,video,plugdev,netdev,lp,scanner ankora
+    useradd -m -s /bin/bash -u 1000 -G sudo,audio,video,input,render,plugdev,netdev,lp,scanner,autologin ankora
 else
-    usermod -aG sudo,audio,video,plugdev,netdev,lp,scanner ankora 2>/dev/null || true
+    usermod -aG sudo,audio,video,input,render,plugdev,netdev,lp,scanner,autologin ankora 2>/dev/null || true
 fi
 
 # Root hesabı doğrudan girişlere kilitlenir
@@ -1597,6 +1672,10 @@ for f in \
     "$CHROOT_DIR/usr/local/bin/ayaz-pkg-helper" \
     "$CHROOT_DIR/usr/local/bin/ankora-doctor" \
     "$CHROOT_DIR/usr/local/bin/ankora-ollama-install" \
+    "$CHROOT_DIR/usr/local/bin/ankora-export-xfce" \
+    "$CHROOT_DIR/usr/local/bin/ankora-export-kde" \
+    "$CHROOT_DIR/usr/local/bin/ankora-lightdm-pre" \
+    "$CHROOT_DIR/etc/lightdm/lightdm.conf.d/50-ankora.conf" \
     "$CHROOT_DIR/usr/bin/ayaz-ctl" \
     "$CHROOT_DIR/usr/bin/ayaz-session" \
     "$CHROOT_DIR/usr/share/applications/ayaz.desktop" \
