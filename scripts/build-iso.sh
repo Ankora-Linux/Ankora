@@ -14,8 +14,8 @@ CHROOT_DIR="$WORK_DIR/chroot"
 IMAGE_DIR="$WORK_DIR/image"
 DEVUAN_MIRROR="${DEVUAN_SNAPSHOT_URL:-${DEVUAN_MIRROR:-https://pkgmaster.devuan.org/merged}}"
 DEVUAN_SUITE="excalibur"
-ANKORA_DE="${ANKORA_DE:-ayaz}"
-ANKORA_WORKSHOP="${ANKORA_WORKSHOP:-0}"
+ANKORA_DE="${ANKORA_DE:-all}"
+ANKORA_WORKSHOP="${ANKORA_WORKSHOP:-1}"
 
 # Tek sürüm kaynağı: src-tauri/tauri.conf.json (devrik: VERSION).
 # ISO adı ve GRUB menü başlıkları bu sürümden türetilir; sabit "3.5"
@@ -25,13 +25,7 @@ if [ -z "$AYAZ_VERSION" ] && [ -f "$ROOT_DIR/VERSION" ]; then
     AYAZ_VERSION=$(tr -d '[:space:]' < "$ROOT_DIR/VERSION")
 fi
 [ -z "$AYAZ_VERSION" ] && AYAZ_VERSION="5.0.0"
-if [ "$ANKORA_WORKSHOP" = "1" ]; then
-    ISO_NAME="ankora-linux-${AYAZ_VERSION}-${ANKORA_DE}-workshop-amd64.iso"
-elif [ "$ANKORA_DE" = "ayaz" ]; then
-    ISO_NAME="ankora-linux-${AYAZ_VERSION}-ayaz-amd64.iso"
-else
-    ISO_NAME="ankora-linux-${AYAZ_VERSION}-${ANKORA_DE}-amd64.iso"
-fi
+ISO_NAME="ankora-linux-${AYAZ_VERSION}-ayaz-amd64.iso"
 # ISO9660 etiketi sürümü yansıtır; grub.cfg'deki search --label ile birebir
 # aynı etikettir — ikisi tek değişkenden üretilir, elle düzeltmeyin.
 VOLID="ANKORA_$(printf '%s' "$AYAZ_VERSION" | sed 's/\./_/g')"
