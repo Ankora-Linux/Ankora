@@ -631,22 +631,57 @@ echo "[BİLGİ] Brave kuruldu ve varsayılan tarayıcı yapıldı: $(dpkg-query 
 # FARZ 3B: İsteğe Bağlı Xfce / KDE Plasma 6 ve LightDM Oturum Seçici
 # -----------------------------------------------------------------------
 if [ "${ANKORA_DE:-ayaz}" = "xfce" ] || [ "${ANKORA_DE:-ayaz}" = "all" ]; then
-    echo "[DE] Xfce masaüstü ortamı kuruluyor..."
+    echo "[DE] Xfce masaüstü ortamı (tam panel/menü bağımlılıklarıyla) kuruluyor..."
     apt_update_retry
-    apt-get install -y --no-install-recommends \
+    # KRİTİK: xfce4-panel ve menü eklentileri (--no-install-recommends ile kurulunca)
+    # librsvg2-common, libgarcon-common, desktop-file-utils ve ikon/menü yardımcılarını
+    # atlayıp açılışta "Başlat menüsü eklentisi yüklenemedi" hatasıyla çöküyordu.
+    # Temel Xfce + panel + whisker menü mutlaka --install-recommends ile kurulur.
+    apt-get install -y --install-recommends \
         xfce4 \
-        xfce4-goodies \
+        xfce4-panel \
         xfce4-whiskermenu-plugin \
         xfce4-pulseaudio-plugin \
+        xfce4-terminal \
+        libgarcon-common \
+        libgarcon-1-0 \
+        libgarcon-gtk3-1-0 \
+        librsvg2-common \
+        desktop-file-utils \
+        shared-mime-info \
+        adwaita-icon-theme \
+        hicolor-icon-theme
+    apt-get install -y --no-install-recommends \
+        xfce4-goodies \
         network-manager-gnome \
-        thunar-archive-plugin \
-        xfce4-terminal
-    for _xf_opt in plank picom mugshot menulibre; do
+        thunar-archive-plugin
+    for _xf_opt in elementary-xfce-icon-theme arc-theme greybird-gtk-theme gtk2-engines-murrine plank picom mugshot menulibre; do
         if apt-cache show "$_xf_opt" >/dev/null 2>&1; then
             apt-get install -y --no-install-recommends "$_xf_opt" || true
         fi
     done
     unset _xf_opt
+
+    # Menü, MIME, SVG yükleyici ve ikon önbelleklerini tazele
+    update-desktop-database -q /usr/share/applications 2>/dev/null || true
+    update-mime-database /usr/share/mime 2>/dev/null || true
+    if [ -x /usr/lib/x86_64-linux-gnu/gdk-pixbuf-2.0/gdk-pixbuf-query-loaders ]; then
+        /usr/lib/x86_64-linux-gnu/gdk-pixbuf-2.0/gdk-pixbuf-query-loaders --update-cache 2>/dev/null || true
+    fi
+    gtk-update-icon-cache -f /usr/share/icons/hicolor 2>/dev/null || true
+
+    # Derleme zamanı Xfce panel/menü doğrulama kapısı
+    if [ ! -f /etc/xdg/menus/xfce-applications.menu ]; then
+        echo "[HATA] /etc/xdg/menus/xfce-applications.menu eksik; Xfce başlat menüsü yüklenemez!" >&2
+        exit 1
+    fi
+    if ! find /usr/lib -name 'libwhiskermenu.so' 2>/dev/null | grep -q . \
+       || ! find /usr/lib -name 'libapplicationsmenu.so' 2>/dev/null | grep -q .; then
+        echo "[HATA] Xfce menü eklenti kütüphaneleri (libwhiskermenu.so / libapplicationsmenu.so) eksik!" >&2
+        exit 1
+    fi
+    echo "[OK] Xfce panel menü ve SVG/Garcon bağımlılıkları doğrulandı."
+
     apt-get clean
     rm -rf /var/lib/apt/lists/*
 fi
@@ -1656,6 +1691,304 @@ cp "$ROOT_DIR/assets/logo.png" "$CHROOT_DIR/usr/share/pixmaps/ayaz.png" 2>/dev/n
 cp "$ROOT_DIR/assets/logo.png" "$CHROOT_DIR/usr/share/pixmaps/ankora.png" 2>/dev/null || true
 cp "$ROOT_DIR/assets/logo.png" "$CHROOT_DIR/usr/share/icons/hicolor/512x512/apps/ayaz.png" 2>/dev/null || true
 cp "$ROOT_DIR/assets/logo.svg" "$CHROOT_DIR/usr/share/icons/hicolor/scalable/apps/ayaz.svg" 2>/dev/null || true
+for _wp in "$ROOT_DIR/assets/"wallpaper*; do
+    [ -f "$_wp" ] && cp "$_wp" "$CHROOT_DIR/usr/share/backgrounds/ankora/" 2>/dev/null || true
+done
+unset _wp
+
+# -----------------------------------------------------------------------
+# HAZIR MODERN ANKORA XFCE / KDE / LIGHTDM VARSAYILAN PROFİLLERİ
+# Kullanıcı Atölye ISO'sunu açtığında ham/gri masaüstü yerine modern koyu
+# Ankora teması, Papirus-Dark ikonlar, Whisker Menülü alt panel ve Ankora
+# duvar kağıdıyla başlar; istediği ek özelleştirmeleri bunun üstüne yapar.
+# -----------------------------------------------------------------------
+if [ "$ANKORA_DE" != "ayaz" ]; then
+    ANKORA_WP="/usr/share/backgrounds/ankora/wallpaper-mountain.jpg"
+    GTK_DARK_THEME="Adwaita-dark"
+    if [ -d "$CHROOT_DIR/usr/share/themes/Arc-Dark" ]; then
+        GTK_DARK_THEME="Arc-Dark"
+    elif [ -d "$CHROOT_DIR/usr/share/themes/Greybird-dark" ]; then
+        GTK_DARK_THEME="Greybird-dark"
+    fi
+    XFWM_THEME="Default-hdpi"
+    if [ -d "$CHROOT_DIR/usr/share/themes/Arc-Dark/xfwm4" ]; then
+        XFWM_THEME="Arc-Dark"
+    elif [ -d "$CHROOT_DIR/usr/share/themes/Greybird-dark/xfwm4" ]; then
+        XFWM_THEME="Greybird-dark"
+    fi
+    ICON_THEME="Papirus-Dark"
+    if [ ! -d "$CHROOT_DIR/usr/share/icons/Papirus-Dark" ]; then
+        ICON_THEME="hicolor"
+    fi
+
+    # Ortak GTK3/GTK4 koyu modern tema ayarları
+    for _cfg_root in "$CHROOT_DIR/etc/skel/.config" "$CHROOT_DIR/home/ankora/.config"; do
+        mkdir -p "$_cfg_root/gtk-3.0" "$_cfg_root/gtk-4.0"
+        cat << GTKINI > "$_cfg_root/gtk-3.0/settings.ini"
+[Settings]
+gtk-theme-name=${GTK_DARK_THEME}
+gtk-icon-theme-name=${ICON_THEME}
+gtk-font-name=Inter 10
+gtk-cursor-theme-name=Adwaita
+gtk-cursor-theme-size=24
+gtk-application-prefer-dark-theme=1
+gtk-xft-antialias=1
+gtk-xft-hinting=1
+gtk-xft-hintstyle=hintfull
+gtk-xft-rgba=rgb
+GTKINI
+        cp "$_cfg_root/gtk-3.0/settings.ini" "$_cfg_root/gtk-4.0/settings.ini"
+    done
+
+    # Modern koyu LightDM oturum seçici görünümü
+    mkdir -p "$CHROOT_DIR/etc/lightdm/lightdm-gtk-greeter.conf.d"
+    cat << LDMGREET > "$CHROOT_DIR/etc/lightdm/lightdm-gtk-greeter.conf.d/50-ankora.conf"
+[greeter]
+background=${ANKORA_WP}
+theme-name=${GTK_DARK_THEME}
+icon-theme-name=${ICON_THEME}
+font-name=Inter 10
+default-user-image=/usr/share/pixmaps/ankora.png
+indicators=~host;~spacer;~clock;~spacer;~session;~a11y;~power
+clock-format=%H:%M  |  %d %b %Y
+LDMGREET
+    chmod 0644 "$CHROOT_DIR/etc/lightdm/lightdm-gtk-greeter.conf.d/50-ankora.conf"
+
+    if [ "$ANKORA_DE" = "xfce" ] || [ "$ANKORA_DE" = "all" ]; then
+        echo "[DE] Modern Ankora Xfce varsayılan yapılandırması yerleştiriliyor (Tema: ${GTK_DARK_THEME}, İkon: ${ICON_THEME})..."
+        for _cfg_root in "$CHROOT_DIR/etc/skel/.config" "$CHROOT_DIR/home/ankora/.config"; do
+            mkdir -p "$_cfg_root/xfce4/xfconf/xfce-perchannel-xml" "$_cfg_root/xfce4/panel"
+
+            cat << 'XFPANEL' > "$_cfg_root/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml"
+<?xml version="1.0" encoding="UTF-8"?>
+<channel name="xfce4-panel" version="1.0">
+  <property name="configver" type="int" value="2"/>
+  <property name="panels" type="array">
+    <value type="int" value="1"/>
+    <property name="dark-mode" type="bool" value="true"/>
+    <property name="panel-1" type="empty">
+      <property name="position" type="string" value="p=8;x=0;y=0"/>
+      <property name="position-locked" type="bool" value="true"/>
+      <property name="length" type="uint" value="100"/>
+      <property name="size" type="uint" value="42"/>
+      <property name="icon-size" type="uint" value="22"/>
+      <property name="background-style" type="uint" value="1"/>
+      <property name="background-rgba" type="array">
+        <value type="double" value="0.08"/>
+        <value type="double" value="0.09"/>
+        <value type="double" value="0.12"/>
+        <value type="double" value="0.92"/>
+      </property>
+      <property name="plugin-ids" type="array">
+        <value type="int" value="1"/>
+        <value type="int" value="2"/>
+        <value type="int" value="3"/>
+        <value type="int" value="4"/>
+        <value type="int" value="5"/>
+        <value type="int" value="6"/>
+        <value type="int" value="7"/>
+      </property>
+    </property>
+  </property>
+  <property name="plugins" type="empty">
+    <property name="plugin-1" type="string" value="whiskermenu"/>
+    <property name="plugin-2" type="string" value="tasklist">
+      <property name="flat-buttons" type="bool" value="true"/>
+      <property name="show-labels" type="bool" value="false"/>
+      <property name="grouping" type="bool" value="true"/>
+      <property name="show-handle" type="bool" value="false"/>
+    </property>
+    <property name="plugin-3" type="string" value="separator">
+      <property name="expand" type="bool" value="true"/>
+      <property name="style" type="uint" value="0"/>
+    </property>
+    <property name="plugin-4" type="string" value="systray">
+      <property name="icon-size" type="int" value="20"/>
+      <property name="square-icons" type="bool" value="true"/>
+      <property name="symbolic-icons" type="bool" value="true"/>
+    </property>
+    <property name="plugin-5" type="string" value="pulseaudio">
+      <property name="enable-keyboard-shortcuts" type="bool" value="true"/>
+    </property>
+    <property name="plugin-6" type="string" value="clock">
+      <property name="digital-layout" type="uint" value="3"/>
+      <property name="digital-time-format" type="string" value="%H:%M"/>
+      <property name="digital-time-font" type="string" value="Inter Bold 10"/>
+      <property name="tooltip-format" type="string" value="%A, %d %B %Y"/>
+    </property>
+    <property name="plugin-7" type="string" value="actions">
+      <property name="appearance" type="uint" value="0"/>
+      <property name="items" type="array">
+        <value type="string" value="+logout-dialog"/>
+      </property>
+    </property>
+  </property>
+</channel>
+XFPANEL
+
+            cat << 'WHISKER' > "$_cfg_root/xfce4/panel/whiskermenu-1.rc"
+favorites=brave-browser.desktop,thunar.desktop,xfce4-terminal.desktop,ankora-store.desktop,ankora-settings.desktop,xfce-settings-manager.desktop
+recent=
+button-title=Ankora
+button-icon=/usr/share/pixmaps/ankora.png
+button-single-row=true
+show-button-title=false
+show-button-icon=true
+launcher-show-name=true
+launcher-show-description=false
+launcher-show-tooltip=true
+item-icon-size=2
+hover-switch-category=false
+category-show-name=true
+category-icon-size=1
+load-hierarchy=false
+view-mode=1
+default-category=0
+recent-items-max=8
+favorites-in-recent=true
+position-search-alternate=true
+position-commands-alternate=true
+position-categories-alternate=true
+menu-width=640
+menu-height=520
+menu-opacity=96
+WHISKER
+
+            cat << XSET > "$_cfg_root/xfce4/xfconf/xfce-perchannel-xml/xsettings.xml"
+<?xml version="1.0" encoding="UTF-8"?>
+<channel name="xsettings" version="1.0">
+  <property name="Net" type="empty">
+    <property name="ThemeName" type="string" value="${GTK_DARK_THEME}"/>
+    <property name="IconThemeName" type="string" value="${ICON_THEME}"/>
+  </property>
+  <property name="Gtk" type="empty">
+    <property name="FontName" type="string" value="Inter 10"/>
+    <property name="MonospaceFontName" type="string" value="DejaVu Sans Mono 10"/>
+    <property name="CursorThemeName" type="string" value="Adwaita"/>
+    <property name="CursorThemeSize" type="int" value="24"/>
+  </property>
+  <property name="Xft" type="empty">
+    <property name="Antialias" type="int" value="1"/>
+    <property name="Hinting" type="int" value="1"/>
+    <property name="HintStyle" type="string" value="hintfull"/>
+    <property name="RGBA" type="string" value="rgb"/>
+  </property>
+</channel>
+XSET
+
+            cat << XFWM > "$_cfg_root/xfce4/xfconf/xfce-perchannel-xml/xfwm4.xml"
+<?xml version="1.0" encoding="UTF-8"?>
+<channel name="xfwm4" version="1.0">
+  <property name="general" type="empty">
+    <property name="theme" type="string" value="${XFWM_THEME}"/>
+    <property name="title_font" type="string" value="Inter Bold 10"/>
+    <property name="button_layout" type="string" value="O|HMC"/>
+    <property name="use_compositing" type="bool" value="true"/>
+    <property name="show_frame_shadow" type="bool" value="true"/>
+    <property name="show_popup_shadow" type="bool" value="true"/>
+    <property name="frame_opacity" type="int" value="100"/>
+    <property name="placement_mode" type="string" value="center"/>
+  </property>
+</channel>
+XFWM
+        done
+
+        # İlk Xfce açılışında tek seferlik Ankora duvar kağıdını aktif monitöre uygula
+        cat << 'XFFB' > "$CHROOT_DIR/usr/local/bin/ankora-xfce-firstboot"
+#!/bin/sh
+STAMP="$HOME/.config/ankora-xfce-init.done"
+WP="/usr/share/backgrounds/ankora/wallpaper-mountain.jpg"
+[ -f "$STAMP" ] && exit 0
+[ -f "$WP" ] || exit 0
+sleep 2
+for prop in $(xfconf-query -c xfce4-desktop -l 2>/dev/null | grep -E '/last-image$'); do
+    xfconf-query -c xfce4-desktop -p "$prop" -s "$WP" 2>/dev/null || true
+done
+mkdir -p "$HOME/.config"
+touch "$STAMP"
+exit 0
+XFFB
+        chmod 0755 "$CHROOT_DIR/usr/local/bin/ankora-xfce-firstboot"
+        mkdir -p "$CHROOT_DIR/etc/xdg/autostart"
+        cat << 'XFFBD' > "$CHROOT_DIR/etc/xdg/autostart/ankora-xfce-firstboot.desktop"
+[Desktop Entry]
+Type=Application
+Name=Ankora Xfce İlk Kurulum
+Exec=/usr/local/bin/ankora-xfce-firstboot
+OnlyShowIn=XFCE;
+X-GNOME-Autostart-enabled=true
+XFFBD
+        chmod 0644 "$CHROOT_DIR/etc/xdg/autostart/ankora-xfce-firstboot.desktop"
+    fi
+
+    if [ "$ANKORA_DE" = "kde" ] || [ "$ANKORA_DE" = "all" ]; then
+        echo "[DE] Modern Ankora KDE Plasma 6 varsayılan yapılandırması yerleştiriliyor (Breeze Dark + ${ICON_THEME})..."
+        for _cfg_root in "$CHROOT_DIR/etc/skel/.config" "$CHROOT_DIR/home/ankora/.config"; do
+            mkdir -p "$_cfg_root"
+            cat << KDEGLOB > "$_cfg_root/kdeglobals"
+[General]
+ColorScheme=BreezeDark
+font=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+fixed=DejaVu Sans Mono,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+menuFont=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+toolBarFont=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+
+[Icons]
+Theme=${ICON_THEME}
+
+[KDE]
+LookAndFeelPackage=org.kde.breezedark.desktop
+SingleClick=false
+AnimationDurationFactor=0.75
+KDEGLOB
+
+            cat << 'PLASMARC' > "$_cfg_root/plasmarc"
+[Theme]
+name=breeze-dark
+PLASMARC
+
+            cat << 'KWINRC' > "$_cfg_root/kwinrc"
+[Plugins]
+blurEnabled=true
+contrastEnabled=true
+
+[org.kde.kdecoration2]
+library=org.kde.breeze
+theme=Breeze
+KWINRC
+        done
+
+        # İlk KDE açılışında tek seferlik Breeze Dark + Ankora duvar kağıdı uygula
+        cat << 'KDEFB' > "$CHROOT_DIR/usr/local/bin/ankora-kde-firstboot"
+#!/bin/sh
+STAMP="$HOME/.config/ankora-kde-init.done"
+WP="/usr/share/backgrounds/ankora/wallpaper-mountain.jpg"
+[ -f "$STAMP" ] && exit 0
+sleep 3
+command -v plasma-apply-lookandfeel >/dev/null 2>&1 && plasma-apply-lookandfeel -a org.kde.breezedark.desktop 2>/dev/null || true
+if [ -f "$WP" ] && command -v plasma-apply-wallpaperimage >/dev/null 2>&1; then
+    plasma-apply-wallpaperimage "$WP" 2>/dev/null || true
+fi
+mkdir -p "$HOME/.config"
+touch "$STAMP"
+exit 0
+KDEFB
+        chmod 0755 "$CHROOT_DIR/usr/local/bin/ankora-kde-firstboot"
+        mkdir -p "$CHROOT_DIR/etc/xdg/autostart"
+        cat << 'KDEFBD' > "$CHROOT_DIR/etc/xdg/autostart/ankora-kde-firstboot.desktop"
+[Desktop Entry]
+Type=Application
+Name=Ankora KDE İlk Kurulum
+Exec=/usr/local/bin/ankora-kde-firstboot
+OnlyShowIn=KDE;
+X-GNOME-Autostart-enabled=true
+KDEFBD
+        chmod 0644 "$CHROOT_DIR/etc/xdg/autostart/ankora-kde-firstboot.desktop"
+    fi
+
+    chown -R 1000:1000 "$CHROOT_DIR/home/ankora/.config" 2>/dev/null || true
+    unset ANKORA_WP GTK_DARK_THEME XFWM_THEME ICON_THEME _cfg_root
+fi
 
 # Windows CRLF → Unix LF dönüşümü (sudoers \r görürse syntax error verir)
 echo "[BİLGİ] Windows satır sonları (CRLF) temizleniyor..."
@@ -1675,7 +2008,10 @@ for f in \
     "$CHROOT_DIR/usr/local/bin/ankora-export-xfce" \
     "$CHROOT_DIR/usr/local/bin/ankora-export-kde" \
     "$CHROOT_DIR/usr/local/bin/ankora-lightdm-pre" \
+    "$CHROOT_DIR/usr/local/bin/ankora-xfce-firstboot" \
+    "$CHROOT_DIR/usr/local/bin/ankora-kde-firstboot" \
     "$CHROOT_DIR/etc/lightdm/lightdm.conf.d/50-ankora.conf" \
+    "$CHROOT_DIR/etc/lightdm/lightdm-gtk-greeter.conf.d/50-ankora.conf" \
     "$CHROOT_DIR/usr/bin/ayaz-ctl" \
     "$CHROOT_DIR/usr/bin/ayaz-session" \
     "$CHROOT_DIR/usr/share/applications/ayaz.desktop" \
