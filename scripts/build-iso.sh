@@ -631,12 +631,13 @@ echo "[BİLGİ] Brave kuruldu ve varsayılan tarayıcı yapıldı: $(dpkg-query 
 # FARZ 3B: İsteğe Bağlı Xfce / KDE Plasma 6 ve LightDM Oturum Seçici
 # -----------------------------------------------------------------------
 if [ "${ANKORA_DE:-ayaz}" = "xfce" ] || [ "${ANKORA_DE:-ayaz}" = "all" ]; then
-    echo "[DE] Xfce masaüstü ortamı (tam panel/menü bağımlılıklarıyla) kuruluyor..."
+    echo "[DE] Xfce masaüstü ortamı (hafif ve tam panel/menü bağımlılıklarıyla) kuruluyor..."
     apt_update_retry
     # KRİTİK: xfce4-panel ve menü eklentileri (--no-install-recommends ile kurulunca)
     # librsvg2-common, libgarcon-common, desktop-file-utils ve ikon/menü yardımcılarını
     # atlayıp açılışta "Başlat menüsü eklentisi yüklenemedi" hatasıyla çöküyordu.
     # Temel Xfce + panel + whisker menü mutlaka --install-recommends ile kurulur.
+    # Şişkin xfce4-goodies metapaketi yerine yalnızca hafif temel Xfce araçları seçilir.
     apt-get install -y --install-recommends \
         xfce4 \
         xfce4-panel \
@@ -652,10 +653,15 @@ if [ "${ANKORA_DE:-ayaz}" = "xfce" ] || [ "${ANKORA_DE:-ayaz}" = "all" ]; then
         adwaita-icon-theme \
         hicolor-icon-theme
     apt-get install -y --no-install-recommends \
-        xfce4-goodies \
+        xfce4-notifyd \
+        xfce4-power-manager \
+        xfce4-screenshooter \
+        mousepad \
+        ristretto \
+        xfce4-clipman-plugin \
         network-manager-gnome \
         thunar-archive-plugin
-    for _xf_opt in elementary-xfce-icon-theme arc-theme greybird-gtk-theme gtk2-engines-murrine plank picom mugshot menulibre; do
+    for _xf_opt in arc-theme greybird-gtk-theme gtk2-engines-murrine picom; do
         if apt-cache show "$_xf_opt" >/dev/null 2>&1; then
             apt-get install -y --no-install-recommends "$_xf_opt" || true
         fi
@@ -702,7 +708,7 @@ if [ "${ANKORA_DE:-ayaz}" = "kde" ] || [ "${ANKORA_DE:-ayaz}" = "all" ]; then
         gwenview \
         systemsettings \
         breeze-gtk-theme
-    for _kde_opt in breeze-icon-theme qt6-style-kvantum qt5-style-kvantum; do
+    for _kde_opt in breeze-icon-theme qt6-style-kvantum qt5-style-kvantum qdbus-qt6 libkf6config-bin libglib2.0-bin; do
         if apt-cache show "$_kde_opt" >/dev/null 2>&1; then
             apt-get install -y --no-install-recommends "$_kde_opt" || true
         fi
@@ -1578,14 +1584,26 @@ chmod +x "$CHROOT_DIR/usr/bin/eta-touchdrv" || true
 mkdir -p "$CHROOT_DIR/usr/share/applications" "$CHROOT_DIR/usr/share/ayaz"
 cp "$ROOT_DIR/scripts/eta-touchdrv.desktop" "$CHROOT_DIR/usr/share/applications/eta-touchdrv.desktop" || true
 cp "$ROOT_DIR/scripts/eta-touchdrv" "$CHROOT_DIR/usr/share/ayaz/eta-touchdrv" || true
-# FairyWren ikon setinin Ayaz seçkisi: tam set 54 MB olduğu için seçki
-# depoyla gelir, devralma zinciri Papirus'a bağlanır (paket yukarıda kurulur).
+# FairyWren-2617 tam ikon seti (FairyWren_Dark & FairyWren_Light) + Ayaz seçkisi
+if [ -f "$ROOT_DIR/third_party/fairywren/FairyWren-2617.tar.xz" ]; then
+    mkdir -p "$CHROOT_DIR/usr/share/icons"
+    tar -xJf "$ROOT_DIR/third_party/fairywren/FairyWren-2617.tar.xz" -C "$CHROOT_DIR/usr/share/icons"
+    rm -f "$CHROOT_DIR/usr/share/icons/FairyWren_Colour_change.sh"
+    for _fw_dir in "$CHROOT_DIR/usr/share/icons/FairyWren_Dark" "$CHROOT_DIR/usr/share/icons/FairyWren_Light"; do
+        if [ -d "$_fw_dir" ]; then
+            chmod -R a+rX "$_fw_dir" 2>/dev/null || true
+            chroot "$CHROOT_DIR" gtk-update-icon-cache -f "/usr/share/icons/$(basename "$_fw_dir")" 2>/dev/null || true
+        fi
+    done
+    unset _fw_dir
+    echo "[OK] İkon temaları kuruldu: FairyWren_Dark & FairyWren_Light"
+fi
 if [ -d "$ROOT_DIR/third_party/fairywren/FairyWren_Ayaz" ]; then
     mkdir -p "$CHROOT_DIR/usr/share/icons"
     cp -r "$ROOT_DIR/third_party/fairywren/FairyWren_Ayaz" "$CHROOT_DIR/usr/share/icons/" || true
     chroot "$CHROOT_DIR" gtk-update-icon-cache -f /usr/share/icons/FairyWren_Ayaz 2>/dev/null || true
     echo "[OK] İkon teması: FairyWren_Ayaz"
-else
+elif [ ! -d "$CHROOT_DIR/usr/share/icons/FairyWren_Dark" ]; then
     echo "[UYARI] third_party/fairywren yok; yedek ikon teması Papirus kalır" >&2
 fi
 if [ -d "$ROOT_DIR/third_party/fatih-kalem" ]; then
@@ -1632,6 +1650,10 @@ chown root:root "$CHROOT_DIR/usr/local/bin/ankora-export-xfce" 2>/dev/null || tr
 cp "$ROOT_DIR/scripts/ankora-export-kde.sh" "$CHROOT_DIR/usr/local/bin/ankora-export-kde" || true
 chmod 0755 "$CHROOT_DIR/usr/local/bin/ankora-export-kde" || true
 chown root:root "$CHROOT_DIR/usr/local/bin/ankora-export-kde" 2>/dev/null || true
+
+cp "$ROOT_DIR/scripts/ankora-ai-toggle" "$CHROOT_DIR/usr/local/bin/ankora-ai-toggle" || true
+chmod 0755 "$CHROOT_DIR/usr/local/bin/ankora-ai-toggle" || true
+chown root:root "$CHROOT_DIR/usr/local/bin/ankora-ai-toggle" 2>/dev/null || true
 
 mkdir -p "$CHROOT_DIR/usr/share/backgrounds/ankora"
 cp "$ROOT_DIR/assets/wallpaper-mountain.jpg" "$CHROOT_DIR/usr/share/backgrounds/ankora/wallpaper-mountain.jpg" 2>/dev/null || true
@@ -1685,22 +1707,103 @@ if command -v visudo >/dev/null 2>&1; then
     }
 fi
 
-# Masaüstü ve Sistem Marka İkonlarını Yerleştir
+# Masaüstü ve Sistem Marka İkonlarını + Ayaz Duvar Kağıtlarını Yerleştir
 mkdir -p "$CHROOT_DIR/usr/share/pixmaps" "$CHROOT_DIR/usr/share/icons/hicolor/512x512/apps" "$CHROOT_DIR/usr/share/icons/hicolor/scalable/apps"
 cp "$ROOT_DIR/assets/logo.png" "$CHROOT_DIR/usr/share/pixmaps/ayaz.png" 2>/dev/null || true
 cp "$ROOT_DIR/assets/logo.png" "$CHROOT_DIR/usr/share/pixmaps/ankora.png" 2>/dev/null || true
 cp "$ROOT_DIR/assets/logo.png" "$CHROOT_DIR/usr/share/icons/hicolor/512x512/apps/ayaz.png" 2>/dev/null || true
 cp "$ROOT_DIR/assets/logo.svg" "$CHROOT_DIR/usr/share/icons/hicolor/scalable/apps/ayaz.svg" 2>/dev/null || true
-for _wp in "$ROOT_DIR/assets/"wallpaper*; do
+if [ -f "$ROOT_DIR/assets/ankora-ai.svg" ]; then
+    cp "$ROOT_DIR/assets/ankora-ai.svg" "$CHROOT_DIR/usr/share/pixmaps/ankora-ai.svg" 2>/dev/null || true
+    cp "$ROOT_DIR/assets/ankora-ai.svg" "$CHROOT_DIR/usr/share/icons/hicolor/scalable/apps/ankora-ai.svg" 2>/dev/null || true
+fi
+if [ ! -f "$CHROOT_DIR/usr/share/applications/ankora-ai-bubble.desktop" ]; then
+    cat << 'AIBUBD' > "$CHROOT_DIR/usr/share/applications/ankora-ai-bubble.desktop"
+[Desktop Entry]
+Name=Ankora AI Konuşma Balonu
+Comment=Görev çubuğundan hızlı Ankora AI sohbet balonunu aç veya kapat
+Exec=/usr/local/bin/ankora-ai-toggle
+TryExec=/usr/bin/ayaz-de
+Icon=ankora-ai
+Terminal=false
+Type=Application
+Categories=Utility;Network;
+NotShowIn=Ayaz;
+StartupNotify=false
+StartupWMClass=ayaz-de
+AIBUBD
+    chmod 0644 "$CHROOT_DIR/usr/share/applications/ankora-ai-bubble.desktop"
+fi
+if [ ! -f "$CHROOT_DIR/usr/share/applications/ankora-ai.desktop" ]; then
+    cat << 'AIFULLD' > "$CHROOT_DIR/usr/share/applications/ankora-ai.desktop"
+[Desktop Entry]
+Name=Ankora AI Asistan
+Comment=Yapay zeka asistanı ve sistem yardımcısı
+Exec=/usr/bin/ayaz-de --app=ai
+TryExec=/usr/bin/ayaz-de
+Icon=ankora-ai
+Terminal=false
+Type=Application
+Categories=Utility;Network;
+NotShowIn=Ayaz;
+StartupWMClass=ayaz-de
+AIFULLD
+    chmod 0644 "$CHROOT_DIR/usr/share/applications/ankora-ai.desktop"
+fi
+for _wp in "$ROOT_DIR/assets/"wallpaper* "$ROOT_DIR/src/"wallpaper*.jpg "$ROOT_DIR/src/"wallpaper*.svg; do
     [ -f "$_wp" ] && cp "$_wp" "$CHROOT_DIR/usr/share/backgrounds/ankora/" 2>/dev/null || true
 done
 unset _wp
 
+# Tüm Ayaz duvar kağıtlarını Xfce (/usr/share/backgrounds/xfce) ve KDE Plasma 6 (/usr/share/wallpapers) içine paylaş
+if [ "$ANKORA_DE" != "ayaz" ]; then
+    mkdir -p "$CHROOT_DIR/usr/share/backgrounds/xfce" "$CHROOT_DIR/usr/share/wallpapers"
+    for _wp_file in "$CHROOT_DIR/usr/share/backgrounds/ankora/"*.jpg "$CHROOT_DIR/usr/share/backgrounds/ankora/"*.svg; do
+        [ -f "$_wp_file" ] || continue
+        _wp_base="$(basename "$_wp_file")"
+        ln -sf "/usr/share/backgrounds/ankora/${_wp_base}" "$CHROOT_DIR/usr/share/backgrounds/xfce/${_wp_base}" 2>/dev/null || true
+    done
+    for _wp_file in "$CHROOT_DIR/usr/share/backgrounds/ankora/"*.jpg; do
+        [ -f "$_wp_file" ] || continue
+        _wp_base="$(basename "$_wp_file")"
+        _wp_slug="${_wp_base%.jpg}"
+        _wp_slug="${_wp_slug#wallpaper-}"
+        case "$_wp_slug" in
+            mountain) _wp_name="Ankora Dag" ;;
+            arduvaz) _wp_name="Ankora Arduvaz" ;;
+            arduvaz-acik) _wp_name="Ankora Arduvaz Acik" ;;
+            bakir) _wp_name="Ankora Bakir" ;;
+            bostan) _wp_name="Ankora Bostan" ;;
+            civata) _wp_name="Ankora Civata" ;;
+            gece-yolu) _wp_name="Ankora Gece Yolu" ;;
+            karli-safak) _wp_name="Ankora Karli Safak" ;;
+            kobalt) _wp_name="Ankora Kobalt" ;;
+            kozmik) _wp_name="Ankora Kozmik" ;;
+            sonbahar-sisi) _wp_name="Ankora Sonbahar Sisi" ;;
+            *) _wp_name="Ankora ${_wp_slug}" ;;
+        esac
+        _pkg_dir="$CHROOT_DIR/usr/share/wallpapers/Ankora-${_wp_slug}"
+        mkdir -p "$_pkg_dir/contents/images"
+        ln -sf "/usr/share/backgrounds/ankora/${_wp_base}" "$_pkg_dir/contents/images/1920x1080.jpg"
+        cat << KDEMETA > "$_pkg_dir/metadata.json"
+{
+  "KPlugin": {
+    "Authors": [{"Name": "Ankora Linux"}],
+    "Id": "Ankora-${_wp_slug}",
+    "License": "CC-BY-SA-4.0",
+    "Name": "${_wp_name}"
+  }
+}
+KDEMETA
+    done
+    unset _wp_file _wp_base _wp_slug _wp_name _pkg_dir
+fi
+
 # -----------------------------------------------------------------------
 # HAZIR MODERN ANKORA XFCE / KDE / LIGHTDM VARSAYILAN PROFİLLERİ
 # Kullanıcı Atölye ISO'sunu açtığında ham/gri masaüstü yerine modern koyu
-# Ankora teması, Papirus-Dark ikonlar, Whisker Menülü alt panel ve Ankora
-# duvar kağıdıyla başlar; istediği ek özelleştirmeleri bunun üstüne yapar.
+# Ankora teması, FairyWren_Dark ikonlar, Whisker Menülü alt panel, Ankora
+# AI görev çubuğu konuşma balonu ve Ankora duvar kağıdıyla başlar.
 # -----------------------------------------------------------------------
 if [ "$ANKORA_DE" != "ayaz" ]; then
     ANKORA_WP="/usr/share/backgrounds/ankora/wallpaper-mountain.jpg"
@@ -1716,8 +1819,13 @@ if [ "$ANKORA_DE" != "ayaz" ]; then
     elif [ -d "$CHROOT_DIR/usr/share/themes/Greybird-dark/xfwm4" ]; then
         XFWM_THEME="Greybird-dark"
     fi
-    ICON_THEME="Papirus-Dark"
-    if [ ! -d "$CHROOT_DIR/usr/share/icons/Papirus-Dark" ]; then
+    if [ -d "$CHROOT_DIR/usr/share/icons/FairyWren_Dark" ]; then
+        ICON_THEME="FairyWren_Dark"
+    elif [ -d "$CHROOT_DIR/usr/share/icons/FairyWren_Ayaz" ]; then
+        ICON_THEME="FairyWren_Ayaz"
+    elif [ -d "$CHROOT_DIR/usr/share/icons/Papirus-Dark" ]; then
+        ICON_THEME="Papirus-Dark"
+    else
         ICON_THEME="hicolor"
     fi
 
@@ -1740,24 +1848,120 @@ GTKINI
         cp "$_cfg_root/gtk-3.0/settings.ini" "$_cfg_root/gtk-4.0/settings.ini"
     done
 
-    # Modern koyu LightDM oturum seçici görünümü
+    # Modern cam efektli koyu LightDM oturum seçici görünümü
     mkdir -p "$CHROOT_DIR/etc/lightdm/lightdm-gtk-greeter.conf.d"
     cat << LDMGREET > "$CHROOT_DIR/etc/lightdm/lightdm-gtk-greeter.conf.d/50-ankora.conf"
 [greeter]
 background=${ANKORA_WP}
+user-background=false
 theme-name=${GTK_DARK_THEME}
 icon-theme-name=${ICON_THEME}
 font-name=Inter 10
+xft-antialias=true
+xft-dpi=96
+xft-hintstyle=hintfull
+xft-rgba=rgb
 default-user-image=/usr/share/pixmaps/ankora.png
+round-user-image=true
+hide-user-image=false
+position=50%,center 50%,center
+panel-position=top
 indicators=~host;~spacer;~clock;~spacer;~session;~a11y;~power
-clock-format=%H:%M  |  %d %b %Y
+clock-format=%H:%M  •  %d %B %Y
 LDMGREET
     chmod 0644 "$CHROOT_DIR/etc/lightdm/lightdm-gtk-greeter.conf.d/50-ankora.conf"
 
+    LDM_HOME="$(chroot "$CHROOT_DIR" getent passwd lightdm 2>/dev/null | cut -d: -f6 || true)"
+    [ -n "$LDM_HOME" ] || LDM_HOME="/var/lib/lightdm"
+    mkdir -p "${CHROOT_DIR}${LDM_HOME}/.config/gtk-3.0"
+    cat << LDMSET > "${CHROOT_DIR}${LDM_HOME}/.config/gtk-3.0/settings.ini"
+[Settings]
+gtk-theme-name=${GTK_DARK_THEME}
+gtk-icon-theme-name=${ICON_THEME}
+gtk-font-name=Inter 10
+gtk-application-prefer-dark-theme=1
+LDMSET
+    cat << 'LDMCSS' > "${CHROOT_DIR}${LDM_HOME}/.config/gtk-3.0/gtk.css"
+#panel_window {
+  background-color: rgba(11, 15, 25, 0.72);
+  color: #f1f5f9;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 2px 10px;
+}
+
+#panel_window menubar > menuitem {
+  border-radius: 8px;
+  padding: 4px 10px;
+  color: #e2e8f0;
+}
+
+#panel_window menubar > menuitem:hover {
+  background-color: rgba(59, 130, 246, 0.22);
+  color: #ffffff;
+}
+
+#login_window {
+  background-color: rgba(15, 23, 42, 0.80);
+  color: #f8fafc;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 18px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.62);
+  padding: 24px 28px;
+}
+
+#user_image_border {
+  border-radius: 999px;
+  border: 2px solid rgba(96, 165, 250, 0.55);
+  background-color: rgba(15, 23, 42, 0.65);
+  padding: 4px;
+}
+
+#login_window entry,
+#login_window combobox button {
+  background-color: rgba(30, 41, 59, 0.85);
+  color: #f8fafc;
+  border: 1px solid rgba(148, 163, 184, 0.26);
+  border-radius: 10px;
+  padding: 8px 12px;
+  min-height: 36px;
+}
+
+#login_window entry:focus {
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25);
+}
+
+#login_button {
+  background-image: linear-gradient(135deg, #0ea5e9, #2563eb);
+  color: #ffffff;
+  border: none;
+  border-radius: 10px;
+  padding: 8px 18px;
+  font-weight: 600;
+}
+
+#login_button:hover {
+  background-image: linear-gradient(135deg, #38bdf8, #3b82f6);
+}
+
+#cancel_button {
+  background-color: rgba(51, 65, 85, 0.65);
+  color: #e2e8f0;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 10px;
+  padding: 8px 14px;
+}
+LDMCSS
+    chmod 0644 "${CHROOT_DIR}${LDM_HOME}/.config/gtk-3.0/settings.ini" "${CHROOT_DIR}${LDM_HOME}/.config/gtk-3.0/gtk.css"
+    if chroot "$CHROOT_DIR" id lightdm >/dev/null 2>&1; then
+        chroot "$CHROOT_DIR" chown -R lightdm:lightdm "${LDM_HOME}/.config" 2>/dev/null || true
+    fi
+
     if [ "$ANKORA_DE" = "xfce" ] || [ "$ANKORA_DE" = "all" ]; then
         echo "[DE] Modern Ankora Xfce varsayılan yapılandırması yerleştiriliyor (Tema: ${GTK_DARK_THEME}, İkon: ${ICON_THEME})..."
+        mkdir -p "$CHROOT_DIR/etc/xdg/xfce4/panel" "$CHROOT_DIR/etc/xdg/xfce4/xfconf/xfce-perchannel-xml"
         for _cfg_root in "$CHROOT_DIR/etc/skel/.config" "$CHROOT_DIR/home/ankora/.config"; do
-            mkdir -p "$_cfg_root/xfce4/xfconf/xfce-perchannel-xml" "$_cfg_root/xfce4/panel"
+            mkdir -p "$_cfg_root/xfce4/xfconf/xfce-perchannel-xml" "$_cfg_root/xfce4/panel" "$_cfg_root/xfce4/panel/launcher-8"
 
             cat << 'XFPANEL' > "$_cfg_root/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml"
 <?xml version="1.0" encoding="UTF-8"?>
@@ -1785,6 +1989,7 @@ LDMGREET
         <value type="int" value="3"/>
         <value type="int" value="4"/>
         <value type="int" value="5"/>
+        <value type="int" value="8"/>
         <value type="int" value="6"/>
         <value type="int" value="7"/>
       </property>
@@ -1810,6 +2015,11 @@ LDMGREET
     <property name="plugin-5" type="string" value="pulseaudio">
       <property name="enable-keyboard-shortcuts" type="bool" value="true"/>
     </property>
+    <property name="plugin-8" type="string" value="launcher">
+      <property name="items" type="array">
+        <value type="string" value="ankora-ai-bubble.desktop"/>
+      </property>
+    </property>
     <property name="plugin-6" type="string" value="clock">
       <property name="digital-layout" type="uint" value="3"/>
       <property name="digital-time-format" type="string" value="%H:%M"/>
@@ -1825,9 +2035,12 @@ LDMGREET
   </property>
 </channel>
 XFPANEL
+            cp "$_cfg_root/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml" "$CHROOT_DIR/etc/xdg/xfce4/panel/default.xml"
+            cp "$_cfg_root/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml" "$CHROOT_DIR/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml"
+            cp "$CHROOT_DIR/usr/share/applications/ankora-ai-bubble.desktop" "$_cfg_root/xfce4/panel/launcher-8/ankora-ai-bubble.desktop" 2>/dev/null || true
 
             cat << 'WHISKER' > "$_cfg_root/xfce4/panel/whiskermenu-1.rc"
-favorites=brave-browser.desktop,thunar.desktop,xfce4-terminal.desktop,ankora-store.desktop,ankora-settings.desktop,xfce-settings-manager.desktop
+favorites=brave-browser.desktop,thunar.desktop,xfce4-terminal.desktop,ankora-ai.desktop,ankora-store.desktop,ankora-settings.desktop,xfce-settings-manager.desktop
 recent=
 button-title=Ankora
 button-icon=/usr/share/pixmaps/ankora.png
@@ -1893,17 +2106,23 @@ XSET
 XFWM
         done
 
-        # İlk Xfce açılışında tek seferlik Ankora duvar kağıdını aktif monitöre uygula
+        # İlk Xfce açılışında tek seferlik Ankora duvar kağıdı uygula ve hayalet üst paneli temizle
         cat << 'XFFB' > "$CHROOT_DIR/usr/local/bin/ankora-xfce-firstboot"
 #!/bin/sh
 STAMP="$HOME/.config/ankora-xfce-init.done"
 WP="/usr/share/backgrounds/ankora/wallpaper-mountain.jpg"
 [ -f "$STAMP" ] && exit 0
-[ -f "$WP" ] || exit 0
 sleep 2
-for prop in $(xfconf-query -c xfce4-desktop -l 2>/dev/null | grep -E '/last-image$'); do
-    xfconf-query -c xfce4-desktop -p "$prop" -s "$WP" 2>/dev/null || true
-done
+if xfconf-query -c xfce4-panel -p /panels/panel-2 >/dev/null 2>&1; then
+    xfconf-query -c xfce4-panel -p /panels/panel-2 -r -R 2>/dev/null || true
+    xfconf-query -c xfce4-panel -p /panels -t int -s 1 -a 2>/dev/null || true
+    xfce4-panel -r >/dev/null 2>&1 || true
+fi
+if [ -f "$WP" ]; then
+    for prop in $(xfconf-query -c xfce4-desktop -l 2>/dev/null | grep -E '/last-image$'); do
+        xfconf-query -c xfce4-desktop -p "$prop" -s "$WP" 2>/dev/null || true
+    done
+fi
 mkdir -p "$HOME/.config"
 touch "$STAMP"
 exit 0
@@ -1922,7 +2141,7 @@ XFFBD
     fi
 
     if [ "$ANKORA_DE" = "kde" ] || [ "$ANKORA_DE" = "all" ]; then
-        echo "[DE] Modern Ankora KDE Plasma 6 varsayılan yapılandırması yerleştiriliyor (Breeze Dark + ${ICON_THEME})..."
+        echo "[DE] Modern Ankora KDE Plasma 6 varsayılan yapılandırması yerleştiriliyor (Breeze Dark + Mac Dock + ${ICON_THEME})..."
         for _cfg_root in "$CHROOT_DIR/etc/skel/.config" "$CHROOT_DIR/home/ankora/.config"; do
             mkdir -p "$_cfg_root"
             cat << KDEGLOB > "$_cfg_root/kdeglobals"
@@ -1958,19 +2177,122 @@ theme=Breeze
 KWINRC
         done
 
-        # İlk KDE açılışında tek seferlik Breeze Dark + Ankora duvar kağıdı uygula
-        cat << 'KDEFB' > "$CHROOT_DIR/usr/local/bin/ankora-kde-firstboot"
+        # Plasma 6 JS yerlesim betigi: dinamik (fit) Mac tarzi yüzen dock, Ankora Başlat logosu ve Ankora AI balonu
+        cat << 'KDELJS' > "$CHROOT_DIR/usr/share/ayaz/ankora-kde-layout.js"
+var allPanels = panels();
+for (var i = 0; i < allPanels.length; i++) {
+    var p = allPanels[i];
+    if (p.location !== "bottom" && i > 0) continue;
+    p.location = "bottom";
+    p.alignment = "center";
+    p.lengthMode = "fit";
+    p.floating = true;
+    p.height = 48;
+    var widgets = p.widgets();
+    var hasBubble = false;
+    for (var j = 0; j < widgets.length; j++) {
+        var w = widgets[j];
+        if (w.type === "org.kde.plasma.kickoff" || w.type === "org.kde.plasma.kicker") {
+            w.currentConfigGroup = ["General"];
+            w.writeConfig("icon", "/usr/share/pixmaps/ankora.png");
+            w.writeConfig("useCustomButtonImage", true);
+            w.writeConfig("customButtonImage", "/usr/share/pixmaps/ankora.png");
+        } else if (w.type === "org.kde.plasma.icontasks") {
+            w.currentConfigGroup = ["General"];
+            var cur = String(w.readConfig("launchers", "") || "");
+            var items = cur ? cur.split(",").filter(Boolean) : [];
+            var pins = [
+                "applications:brave-browser.desktop",
+                "applications:org.kde.dolphin.desktop",
+                "applications:org.kde.konsole.desktop",
+                "applications:ankora-store.desktop",
+                "applications:ankora-ai.desktop",
+                "applications:ankora-settings.desktop"
+            ];
+            for (var k = 0; k < pins.length; k++) {
+                if (items.indexOf(pins[k]) === -1) items.push(pins[k]);
+            }
+            w.writeConfig("launchers", items.join(","));
+        } else if (w.type === "org.kde.plasma.icon") {
+            w.currentConfigGroup = ["General"];
+            if (String(w.readConfig("url", "")).indexOf("ankora-ai-bubble") !== -1) {
+                hasBubble = true;
+            }
+        }
+    }
+    if (!hasBubble) {
+        var aiw = p.addWidget("org.kde.plasma.icon");
+        if (aiw) {
+            aiw.currentConfigGroup = ["General"];
+            aiw.writeConfig("url", "file:///usr/share/applications/ankora-ai-bubble.desktop");
+        }
+    }
+}
+KDELJS
+        chmod 0644 "$CHROOT_DIR/usr/share/ayaz/ankora-kde-layout.js"
+
+        # İlk KDE açılışında tek seferlik Breeze Dark + FairyWren_Dark + Mac tarzı dock + Ankora duvar kağıdı
+        cat << KDEFB > "$CHROOT_DIR/usr/local/bin/ankora-kde-firstboot"
 #!/bin/sh
-STAMP="$HOME/.config/ankora-kde-init.done"
+STAMP="\$HOME/.config/ankora-kde-init.done"
 WP="/usr/share/backgrounds/ankora/wallpaper-mountain.jpg"
-[ -f "$STAMP" ] && exit 0
-sleep 3
+JS_FILE="/usr/share/ayaz/ankora-kde-layout.js"
+[ -f "\$STAMP" ] && exit 0
+
+_try=0
+while [ "\$_try" -lt 15 ]; do
+    if qdbus6 org.kde.plasmashell /PlasmaShell >/dev/null 2>&1 \
+       || qdbus-qt6 org.kde.plasmashell /PlasmaShell >/dev/null 2>&1 \
+       || qdbus org.kde.plasmashell /PlasmaShell >/dev/null 2>&1 \
+       || gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.NameHasOwner org.kde.plasmashell 2>/dev/null | grep -q true; then
+        break
+    fi
+    _try=\$((_try + 1))
+    sleep 1
+done
+sleep 1
+
 command -v plasma-apply-lookandfeel >/dev/null 2>&1 && plasma-apply-lookandfeel -a org.kde.breezedark.desktop 2>/dev/null || true
-if [ -f "$WP" ] && command -v plasma-apply-wallpaperimage >/dev/null 2>&1; then
-    plasma-apply-wallpaperimage "$WP" 2>/dev/null || true
+if command -v kwriteconfig6 >/dev/null 2>&1; then
+    kwriteconfig6 --file kdeglobals --group Icons --key Theme "${ICON_THEME}" 2>/dev/null || true
+elif command -v kwriteconfig5 >/dev/null 2>&1; then
+    kwriteconfig5 --file kdeglobals --group Icons --key Theme "${ICON_THEME}" 2>/dev/null || true
 fi
-mkdir -p "$HOME/.config"
-touch "$STAMP"
+if [ -f "\$WP" ] && command -v plasma-apply-wallpaperimage >/dev/null 2>&1; then
+    plasma-apply-wallpaperimage "\$WP" 2>/dev/null || true
+fi
+
+if [ -f "\$JS_FILE" ]; then
+    JS_CODE="\$(cat "\$JS_FILE")"
+    if command -v qdbus6 >/dev/null 2>&1; then
+        qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "\$JS_CODE" 2>/dev/null || true
+    elif command -v qdbus-qt6 >/dev/null 2>&1; then
+        qdbus-qt6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "\$JS_CODE" 2>/dev/null || true
+    elif command -v qdbus >/dev/null 2>&1; then
+        qdbus org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "\$JS_CODE" 2>/dev/null || true
+    elif command -v python3 >/dev/null 2>&1; then
+        python3 - "\$JS_FILE" << 'PYDBUS' 2>/dev/null || true
+import sys
+from gi.repository import Gio, GLib
+js = open(sys.argv[1], encoding="utf-8").read()
+bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+bus.call_sync(
+    "org.kde.plasmashell",
+    "/PlasmaShell",
+    "org.kde.PlasmaShell",
+    "evaluateScript",
+    GLib.Variant("(s)", (js,)),
+    None,
+    Gio.DBusCallFlags.NONE,
+    8000,
+    None,
+)
+PYDBUS
+    fi
+fi
+
+mkdir -p "\$HOME/.config"
+touch "\$STAMP"
 exit 0
 KDEFB
         chmod 0755 "$CHROOT_DIR/usr/local/bin/ankora-kde-firstboot"
@@ -1987,7 +2309,7 @@ KDEFBD
     fi
 
     chown -R 1000:1000 "$CHROOT_DIR/home/ankora/.config" 2>/dev/null || true
-    unset ANKORA_WP GTK_DARK_THEME XFWM_THEME ICON_THEME _cfg_root
+    unset ANKORA_WP GTK_DARK_THEME XFWM_THEME ICON_THEME LDM_HOME _cfg_root
 fi
 
 # Windows CRLF → Unix LF dönüşümü (sudoers \r görürse syntax error verir)
@@ -2007,11 +2329,14 @@ for f in \
     "$CHROOT_DIR/usr/local/bin/ankora-ollama-install" \
     "$CHROOT_DIR/usr/local/bin/ankora-export-xfce" \
     "$CHROOT_DIR/usr/local/bin/ankora-export-kde" \
+    "$CHROOT_DIR/usr/local/bin/ankora-ai-toggle" \
     "$CHROOT_DIR/usr/local/bin/ankora-lightdm-pre" \
     "$CHROOT_DIR/usr/local/bin/ankora-xfce-firstboot" \
     "$CHROOT_DIR/usr/local/bin/ankora-kde-firstboot" \
+    "$CHROOT_DIR/usr/share/ayaz/ankora-kde-layout.js" \
     "$CHROOT_DIR/etc/lightdm/lightdm.conf.d/50-ankora.conf" \
     "$CHROOT_DIR/etc/lightdm/lightdm-gtk-greeter.conf.d/50-ankora.conf" \
+    "$CHROOT_DIR/var/lib/lightdm/.config/gtk-3.0/gtk.css" \
     "$CHROOT_DIR/usr/bin/ayaz-ctl" \
     "$CHROOT_DIR/usr/bin/ayaz-session" \
     "$CHROOT_DIR/usr/share/applications/ayaz.desktop" \
@@ -2173,6 +2498,18 @@ if [ -d "$CHROOT_DIR/usr/share/locale" ]; then
         ! -name 'tr' ! -name 'tr_*' ! -name 'en' ! -name 'en_*' ! -name 'C' ! -name 'C.*' ! -name 'POSIX' \
         -exec rm -rf {} + 2>/dev/null || true
 fi
+for _qt_tr in "$CHROOT_DIR/usr/share/qt5/translations" "$CHROOT_DIR/usr/share/qt6/translations"; do
+    if [ -d "$_qt_tr" ]; then
+        find "$_qt_tr" -maxdepth 1 -type f -name '*.qm' \
+            ! -name '*_tr.qm' ! -name '*_en*.qm' -delete 2>/dev/null || true
+    fi
+done
+unset _qt_tr
+if [ -d "$CHROOT_DIR/usr/share/help" ]; then
+    find "$CHROOT_DIR/usr/share/help" -mindepth 1 -maxdepth 1 -type d \
+        ! -name 'C' ! -name 'tr' ! -name 'tr_*' ! -name 'en' ! -name 'en_*' \
+        -exec rm -rf {} + 2>/dev/null || true
+fi
 
 # Not: boot DAHİL tutulur — kurucu squashfs'i /target'a açıp GRUB'u
 # oradaki çekirdekle kurar; boot dışlanırsa kurulu sistem çekirdeksiz kalır.
@@ -2180,7 +2517,7 @@ fi
 # switch_root hedefe geçemez ve açılış "Attempted to kill init" ile ölür.
 # Bu yüzden 'dizin/*' kalıbı kullanılır: içerik atılır, boş dizin kalır.
 # /proc /sys /dev olduğu gibi tutulur (boş/statik, zararsız).
-mksquashfs "$CHROOT_DIR" "$IMAGE_DIR/live/filesystem.squashfs" -comp xz -Xdict-size 100% -b 1048576 -noappend \
+mksquashfs "$CHROOT_DIR" "$IMAGE_DIR/live/filesystem.squashfs" -comp xz -Xbcj x86 -Xdict-size 100% -b 1048576 -noappend \
     -e 'tmp/*' 'run/*' 'mnt/*' 'media/*' 'var/tmp/*' 'var/cache/apt/archives/*' 'var/lib/apt/lists/*' 2>/dev/null || \
 mksquashfs "$CHROOT_DIR" "$IMAGE_DIR/live/filesystem.squashfs" -comp xz -b 1048576 -noappend
 

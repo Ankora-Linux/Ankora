@@ -3794,40 +3794,43 @@ async fn query_local_ai(
         .unwrap_or_else(|| "sysadmin".to_string())
         .to_lowercase();
 
+    let desktop_session = std::env::var("XDG_CURRENT_DESKTOP")
+        .or_else(|_| std::env::var("DESKTOP_SESSION"))
+        .unwrap_or_else(|_| "AyazDE".to_string());
     let tele_summary = if let Ok(t) = collect_system_telemetry() {
         format!(
-            "[Sistem Özeti: {} | {} | {} | RAM: {}/{} MB | CPU: {} çekirdek (%{:.1}) | Disk: {:.1}/{:.1} GB]",
-            t.os_name, t.kernel, t.init_system, t.memory_used_mb, t.memory_total_mb, t.cpu_cores, t.cpu_percent, t.disk_used_gb, t.disk_total_gb
+            "[Sistem Özeti: {} | Masaüstü: {} | {} | {} | RAM: {}/{} MB | CPU: {} çekirdek (%{:.1}) | Disk: {:.1}/{:.1} GB]",
+            t.os_name, desktop_session, t.kernel, t.init_system, t.memory_used_mb, t.memory_total_mb, t.cpu_cores, t.cpu_percent, t.disk_used_gb, t.disk_total_gb
         )
     } else {
-        format!("[Sistem Özeti: Ankora Linux {} | Devuan Excalibur | SysVinit]", env!("CARGO_PKG_VERSION"))
+        format!("[Sistem Özeti: Ankora Linux {} | Masaüstü: {} | Devuan Excalibur | SysVinit]", env!("CARGO_PKG_VERSION"), desktop_session)
     };
 
     let base_sys_prompt = match mode.as_str() {
         "doctor" => {
-            "Sen Ankora Linux (Devuan Excalibur, SysVinit) Sistem Doktoru ve arıza giderme uzmanısın. \
-            Kırık paketler, ZRAM takas alanı, disk doluluğu, X11/Openbox/WebKitGTK oturumu ve ağ sorunlarını teşhis et. \
+            "Sen Ankora Linux (Devuan Excalibur, SysVinit; Ayaz DE, Xfce ve KDE Plasma 6 oturumları) Sistem Doktoru ve arıza giderme uzmanısın. \
+            Kırık paketler, ZRAM takas alanı, disk doluluğu, X11/LightDM/Openbox/Xfce/KDE/WebKitGTK oturumu ve ağ sorunlarını teşhis et. \
             Eğer bir komut yürütülmesi gerekiyorsa yanıtının sonuna tam olarak şu formatta bir eylem etiketi ekle: \
             <<<ACTION:{\"command\":\"izin_verilen_komut\",\"desc\":\"Eylemin açıklaması\"}>>> \
             İzin verilen komutlar: /usr/local/bin/ankora-doctor, apt-get clean && rm -rf /tmp/*, df -h / && free -m, df -h /, free -h, swapon --show, ip -br addr, lscpu, lsblk, ps aux, top -b -n 1, uptime, uname -a, sync."
         }
         "developer" => {
-            "Sen Ankora Linux (Devuan Excalibur) sistem geliştirici ve terminal asistanısın. \
-            Bash betikleri, Debian derleme, Rust/C geliştirme ve paket araçları konusunda teknik rehberlik sağla. \
+            "Sen Ankora Linux (Devuan Excalibur; Ayaz DE, Xfce ve KDE Plasma 6) sistem geliştirici ve terminal asistanısın. \
+            Bash betikleri, Debian derleme, Rust/C geliştirme, ankora-export-xfce / ankora-export-kde araçları ve paket yönetimi konusunda teknik rehberlik sağla. \
             Eğer bir komut yürütülmesi gerekiyorsa yanıtının sonuna tam olarak şu formatta bir eylem etiketi ekle: \
             <<<ACTION:{\"command\":\"izin_verilen_komut\",\"desc\":\"Eylemin açıklaması\"}>>> \
             İzin verilen komutlar: /usr/local/bin/ankora-doctor, apt-get clean && rm -rf /tmp/*, df -h / && free -m, df -h /, free -h, swapon --show, ip -br addr, lscpu, lsblk, ps aux, top -b -n 1, uptime, uname -a, sync."
         }
         "general" => {
-            "Sen Ankora Linux işletim sisteminin dost canlısı, Türkçe ve profesyonel genel asistanısın. \
+            "Sen Ankora Linux işletim sisteminin (Ayaz DE, Xfce ve KDE Plasma 6 uyumlu) dost canlısı, Türkçe ve profesyonel genel asistanısın. \
             Kullanıcının sorularını açık, kibar ve teknik doğrulukla yanıtla. \
             Gerekirse şu izinli sistem komutlarından birini ekleyebilirsin: \
             <<<ACTION:{\"command\":\"izin_verilen_komut\",\"desc\":\"Eylemin açıklaması\"}>>> \
             (İzin verilen: /usr/local/bin/ankora-doctor, df -h / && free -m, df -h /, free -h, swapon --show, ip -br addr, lscpu, lsblk, ps aux, top -b -n 1, uptime, uname -a, apt-get clean && rm -rf /tmp/*, sync)."
         }
         _ => {
-            "Sen Ankora Linux (Devuan Excalibur) işletim sisteminin yerel sistem yöneticisi ve teftiş ajanısın. \
-            Kullanıcıya teknik, kısa ve profesyonel yanıtlar ver. \
+            "Sen Ankora Linux (Devuan Excalibur; Ayaz DE, Xfce ve KDE Plasma 6) yerel sistem yöneticisi ve teftiş ajanısın. \
+            Kullanıcıya teknik, kısa ve profesyonel yanıtlar ver. Aktif oturumu dikkate al (Xfce/KDE veya Ayaz DE). \
             Eğer kullanıcının talebi sistemde bir bakım, telemetre sorgusu veya temizlik gerektiriyorsa, \
             yanıtının sonuna tam olarak şu formatta bir eylem etiketi ekle: \
             <<<ACTION:{\"command\":\"izin_verilen_komut\",\"desc\":\"Eylemin açıklaması\"}>>> \
@@ -8488,12 +8491,15 @@ fn lower_ayaz_window() {
 }
 
 static STANDALONE_APP_ID: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+static STANDALONE_IS_BUBBLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 
 struct StandaloneAppSpec {
     win_id: &'static str,
+    slug: &'static str,
     title: &'static str,
     width: u32,
     height: u32,
+    is_bubble: bool,
 }
 
 fn standalone_app_spec(raw: &str) -> Option<StandaloneAppSpec> {
@@ -8501,75 +8507,171 @@ fn standalone_app_spec(raw: &str) -> Option<StandaloneAppSpec> {
     match clean.as_str() {
         "store" => Some(StandaloneAppSpec {
             win_id: "win-store",
+            slug: "store",
             title: "Ankora Yazılım Merkezi",
             width: 960,
             height: 640,
+            is_bubble: false,
         }),
         "webapp-store" | "webapp" => Some(StandaloneAppSpec {
             win_id: "win-webapp-store",
+            slug: "webapp-store",
             title: "Ankora Web Mağazası",
             width: 860,
             height: 620,
+            is_bubble: false,
         }),
         "gaming-hub" | "gaming" => Some(StandaloneAppSpec {
             win_id: "win-gaming-hub",
+            slug: "gaming-hub",
             title: "Oyun & Windows Uyumluluk Merkezi",
             width: 860,
             height: 620,
+            is_bubble: false,
         }),
         "phone-connect" | "phone" => Some(StandaloneAppSpec {
             win_id: "win-phone-connect",
+            slug: "phone-connect",
             title: "Telefon Bağlantısı (KDE Connect)",
             width: 760,
             height: 560,
+            is_bubble: false,
         }),
         "installer" => Some(StandaloneAppSpec {
             win_id: "win-installer",
+            slug: "installer",
             title: "Ankora Linux Kurulum Aracı",
             width: 820,
             height: 580,
+            is_bubble: false,
         }),
         "updater" => Some(StandaloneAppSpec {
             win_id: "win-updater",
+            slug: "updater",
             title: "Ankora Güncelleyici",
             width: 720,
             height: 560,
+            is_bubble: false,
         }),
         "welcome" | "oobe" => Some(StandaloneAppSpec {
             win_id: "win-welcome",
+            slug: "welcome",
             title: "Ankora Karşılayıcı",
             width: 700,
             height: 520,
+            is_bubble: false,
         }),
         "flasher" => Some(StandaloneAppSpec {
             win_id: "win-flasher",
+            slug: "flasher",
             title: "Ankora USB Yazdırıcı",
             width: 680,
             height: 560,
+            is_bubble: false,
         }),
         "settings" => Some(StandaloneAppSpec {
             win_id: "win-settings",
+            slug: "settings",
             title: "Ankora Ayarlar",
             width: 920,
             height: 620,
+            is_bubble: false,
         }),
         "files" => Some(StandaloneAppSpec {
             win_id: "win-files",
+            slug: "files",
             title: "Ankora Dosyalar",
             width: 900,
             height: 600,
+            is_bubble: false,
         }),
         "terminal" => Some(StandaloneAppSpec {
             win_id: "win-terminal",
+            slug: "terminal",
             title: "Ankora Terminal",
             width: 820,
             height: 520,
+            is_bubble: false,
         }),
         "ai" => Some(StandaloneAppSpec {
             win_id: "win-ai",
+            slug: "ai",
             title: "Ankora AI Asistan",
             width: 940,
             height: 660,
+            is_bubble: false,
+        }),
+        "ai-bubble" | "bubble" => Some(StandaloneAppSpec {
+            win_id: "win-ai",
+            slug: "ai-bubble",
+            title: "Ankora AI",
+            width: 440,
+            height: 620,
+            is_bubble: true,
+        }),
+        "browser" => Some(StandaloneAppSpec {
+            win_id: "win-browser",
+            slug: "browser",
+            title: "Ankora Tarayıcı",
+            width: 980,
+            height: 680,
+            is_bubble: false,
+        }),
+        "calc" => Some(StandaloneAppSpec {
+            win_id: "win-calc",
+            slug: "calc",
+            title: "Hesap Makinesi",
+            width: 420,
+            height: 580,
+            is_bubble: false,
+        }),
+        "notepad" => Some(StandaloneAppSpec {
+            win_id: "win-notepad",
+            slug: "notepad",
+            title: "Not Defteri",
+            width: 760,
+            height: 560,
+            is_bubble: false,
+        }),
+        "studio" => Some(StandaloneAppSpec {
+            win_id: "win-studio",
+            slug: "studio",
+            title: "Ankora Tema Stüdyosu",
+            width: 860,
+            height: 620,
+            is_bubble: false,
+        }),
+        "taskmgr" => Some(StandaloneAppSpec {
+            win_id: "win-taskmgr",
+            slug: "taskmgr",
+            title: "Görev Yöneticisi",
+            width: 820,
+            height: 580,
+            is_bubble: false,
+        }),
+        "office" => Some(StandaloneAppSpec {
+            win_id: "win-office",
+            slug: "office",
+            title: "Ankora Ofis",
+            width: 900,
+            height: 640,
+            is_bubble: false,
+        }),
+        "screenshot" => Some(StandaloneAppSpec {
+            win_id: "win-screenshot",
+            slug: "screenshot",
+            title: "Ekran Görüntüsü Aracı",
+            width: 640,
+            height: 480,
+            is_bubble: false,
+        }),
+        "menu-editor" => Some(StandaloneAppSpec {
+            win_id: "win-menu-editor",
+            slug: "menu-editor",
+            title: "Menü Düzenleyici",
+            width: 720,
+            height: 540,
+            is_bubble: false,
         }),
         _ => None,
     }
@@ -8579,18 +8681,21 @@ fn init_standalone_app_from_args() -> Option<&'static str> {
     let val = STANDALONE_APP_ID.get_or_init(|| {
         let mut args = std::env::args().skip(1);
         while let Some(arg) = args.next() {
-            if let Some(app_name) = arg.strip_prefix("--app=") {
-                if let Some(spec) = standalone_app_spec(app_name) {
-                    return Some(spec.win_id.to_string());
-                }
+            let candidate = if let Some(app_name) = arg.strip_prefix("--app=") {
+                Some(app_name.to_string())
             } else if arg == "--app" {
-                if let Some(app_name) = args.next() {
-                    if let Some(spec) = standalone_app_spec(&app_name) {
-                        return Some(spec.win_id.to_string());
-                    }
+                args.next()
+            } else {
+                None
+            };
+            if let Some(app_name) = candidate {
+                if let Some(spec) = standalone_app_spec(&app_name) {
+                    let _ = STANDALONE_IS_BUBBLE.set(spec.is_bubble);
+                    return Some(spec.win_id.to_string());
                 }
             }
         }
+        let _ = STANDALONE_IS_BUBBLE.set(false);
         None
     });
     val.as_deref()
@@ -8599,6 +8704,36 @@ fn init_standalone_app_from_args() -> Option<&'static str> {
 #[tauri::command]
 fn get_standalone_app() -> Option<String> {
     STANDALONE_APP_ID.get().and_then(|v| v.clone())
+}
+
+#[tauri::command]
+fn is_standalone_bubble() -> bool {
+    STANDALONE_IS_BUBBLE.get().copied().unwrap_or(false)
+}
+
+#[tauri::command]
+fn launch_standalone_app(app: String) -> Result<bool, String> {
+    let spec = standalone_app_spec(&app)
+        .ok_or_else(|| format!("Desteklenmeyen Ayaz uygulama kimliği: {}", app))?;
+    #[cfg(target_os = "linux")]
+    {
+        let bin = std::env::current_exe()
+            .ok()
+            .filter(|p| p.is_file())
+            .unwrap_or_else(|| PathBuf::from("/usr/bin/ayaz-de"));
+        let mut cmd = Command::new(&bin);
+        cmd.arg(format!("--app={}", spec.slug))
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        if let Ok(dsp) = std::env::var("DISPLAY") {
+            cmd.env("DISPLAY", dsp);
+        }
+        spawn_reaped(&mut cmd).map_err(|e| format!("Uygulama başlatılamadı: {}", e))?;
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = spec;
+    Ok(true)
 }
 
 #[tauri::command]
@@ -13916,6 +14051,8 @@ fn main() {
             phone_connect_action,
             gaming_hub_status,
             get_standalone_app,
+            is_standalone_bubble,
+            launch_standalone_app,
             exit_standalone_app,
         ])
         .setup(move |app| {
@@ -13927,23 +14064,44 @@ fn main() {
                 use tauri::Manager;
                 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
                 if let Some(win_id) = standalone_win {
+                    let spec_key = if is_standalone_bubble() { "ai-bubble" } else { win_id };
                     if let (Some(win), Some(spec)) = (
                         app.get_webview_window("main"),
-                        standalone_app_spec(win_id),
+                        standalone_app_spec(spec_key),
                     ) {
                         let _ = win.set_title(spec.title);
                         let _ = win.set_decorations(true);
                         let _ = win.set_resizable(true);
                         let _ = win.set_skip_taskbar(false);
+                        let min_w = if spec.is_bubble { 360.0 } else { 420.0 };
+                        let min_h = if spec.is_bubble { 440.0 } else { 340.0 };
                         let _ = win.set_min_size(Some(tauri::Size::Logical(
-                            tauri::LogicalSize::new(420.0, 340.0),
+                            tauri::LogicalSize::new(min_w, min_h),
                         )));
                         let _ = win.set_max_size(Option::<tauri::Size>::None);
                         let _ = win.set_size(tauri::Size::Logical(tauri::LogicalSize::new(
                             spec.width as f64,
                             spec.height as f64,
                         )));
-                        let _ = win.center();
+                        if spec.is_bubble {
+                            let _ = win.set_always_on_top(true);
+                            if let Some((screen_w, screen_h)) = detect_primary_screen_dimensions() {
+                                let scale = win.scale_factor().unwrap_or(1.0).max(0.5);
+                                let phys_w = (spec.width as f64 * scale).round() as i32;
+                                let phys_h = (spec.height as f64 * scale).round() as i32;
+                                let margin_x = (20.0 * scale).round() as i32;
+                                let taskbar_gap = (76.0 * scale).round() as i32;
+                                let pos_x = (screen_w as i32 - phys_w - margin_x).max(margin_x);
+                                let pos_y = (screen_h as i32 - phys_h - taskbar_gap).max(margin_x);
+                                let _ = win.set_position(tauri::Position::Physical(
+                                    tauri::PhysicalPosition::new(pos_x, pos_y),
+                                ));
+                            } else {
+                                let _ = win.center();
+                            }
+                        } else {
+                            let _ = win.center();
+                        }
                     }
                     return Ok(());
                 }

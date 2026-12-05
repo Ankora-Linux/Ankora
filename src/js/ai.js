@@ -1210,9 +1210,18 @@
       chip.type = 'button';
       chip.textContent = 'Tarayıcıda Ara';
       chip.addEventListener('click', () => {
+        const searchUrl = `https://duckduckgo.com/?q=${encodeURIComponent(query.slice(0, 300))}`;
+        if (document.body.classList.contains('standalone-app') && TauriBridge?.isAvailable) {
+          TauriBridge.invoke('open_url', { url: searchUrl }).then(() => {
+            ReportManager?.showToast('Sorgu tarayıcıda açılıyor...');
+          }).catch(e => {
+            ReportManager?.showToast(`Tarayıcı açılamadı: ${e}`, 'error');
+          });
+          return;
+        }
         try {
           WindowManager.open('win-browser');
-          BrowserManager.navigate(`https://duckduckgo.com/?q=${encodeURIComponent(query.slice(0, 300))}`);
+          BrowserManager.navigate(searchUrl);
           ReportManager?.showToast('Sorgu tarayıcıda açılıyor...');
         } catch (e) {
           ReportManager?.showToast(`Tarayıcı açılamadı: ${e.message || e}`, 'error');
@@ -1321,13 +1330,25 @@
           window.FaceManager.setFace('legacy', true, true);
           return 'Masaüstü yüzü **4.7 Klasik** olarak değiştirildi.';
         }
-        if (/(koyu|karanlık|dark)/.test(t) && window.FaceManager) {
-          window.FaceManager.setFace('2', true, true);
-          return 'Koyu masaüstü moduna (**Bakır**) geçildi.';
+        if (/(koyu|karanlık|dark)/.test(t)) {
+          if (!document.body.classList.contains('standalone-app') && window.FaceManager) {
+            window.FaceManager.setFace('2', true, true);
+            return 'Koyu masaüstü moduna (**Bakır**) geçildi.';
+          }
+          if (typeof ThemeManager !== 'undefined' && ThemeManager.apply) {
+            ThemeManager.apply('theme-dark');
+            return 'Uygulama koyu temaya geçirildi.';
+          }
         }
-        if (/(açık|acik|aydınlık|light)/.test(t) && window.FaceManager) {
-          window.FaceManager.setFace('3', true, true);
-          return 'Aydınlık masaüstü moduna (**Bostan**) geçildi.';
+        if (/(açık|acik|aydınlık|light)/.test(t)) {
+          if (!document.body.classList.contains('standalone-app') && window.FaceManager) {
+            window.FaceManager.setFace('3', true, true);
+            return 'Aydınlık masaüstü moduna (**Bostan**) geçildi.';
+          }
+          if (typeof ThemeManager !== 'undefined' && ThemeManager.apply) {
+            ThemeManager.apply('theme-light');
+            return 'Uygulama açık temaya geçirildi.';
+          }
         }
       }
 
@@ -1348,8 +1369,12 @@
           { re: /(dosya\s*yönetic|dosyalar)/, id: 'win-files', label: 'Dosyalar' },
           { re: /(terminal|uçbirim|ucbirim|konsol)/, id: 'win-terminal', label: 'Terminal' },
           { re: /(mağaza|magaza|yazılım\s*merkezi|uygulama\s*mağaz)/, id: 'win-store', label: 'Ankora Yazılım Merkezi' },
+          { re: /(web\s*mağaza|web\s*uygulama)/, id: 'win-webapp-store', label: 'Ankora Web Mağazası' },
+          { re: /(oyun\s*merkezi|windows\s*merkezi|proton|steam)/, id: 'win-gaming-hub', label: 'Oyun & Windows Merkezi' },
+          { re: /(telefon|kde\s*connect)/, id: 'win-phone-connect', label: 'Telefon Bağlantısı' },
           { re: /(sistem\s*ayar|ayarlar)/, id: 'win-settings', label: 'Sistem Ayarları' },
           { re: /(kurulum|sistemi\s*kur|installer)/, id: 'win-installer', label: 'Ankora Kurulum Aracı' },
+          { re: /(karşılayıcı|karsilayici|hoş\s*geldin|hos\s*geldin)/, id: 'win-welcome', label: 'Ankora Karşılayıcı' },
           { re: /(hesap\s*makinesi|calc)/, id: 'win-calc', label: 'Hesap Makinesi' },
           { re: /(not\s*defteri|notepad)/, id: 'win-notepad', label: 'Not Defteri' },
           { re: /(tarayıcı|tarayici|browser)/, id: 'win-browser', label: 'Ayaz Tarayıcı' },

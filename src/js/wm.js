@@ -576,6 +576,16 @@
 
     open(winId) {
       const targetId = typeof winId === 'string' ? winId : (winId && winId.id ? winId.id : null);
+      if (
+        document.body.classList.contains('standalone-app') &&
+        targetId &&
+        window.__AYAZ_STANDALONE_WIN__ &&
+        targetId !== window.__AYAZ_STANDALONE_WIN__ &&
+        TauriBridge?.isAvailable
+      ) {
+        TauriBridge.invoke('launch_standalone_app', { app: targetId }).catch(() => {});
+        return;
+      }
       if (targetId && this.detached && this.detached.has(targetId)) {
         const det = this.detached.get(targetId);
         this.detached.delete(targetId);

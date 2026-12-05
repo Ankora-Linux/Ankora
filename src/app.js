@@ -5,18 +5,35 @@
 
   async function boot() {
     let standaloneWin = null;
+    let isStandaloneBubble = false;
     try {
       standaloneWin = await TauriBridge.invoke('get_standalone_app');
+      if (standaloneWin) {
+        isStandaloneBubble = Boolean(await TauriBridge.invoke('is_standalone_bubble'));
+      }
     } catch (e) { /* web önizleme fallback */ }
     if (!standaloneWin) {
-      const qApp = new URLSearchParams(window.location.search).get('app');
+      const qs = new URLSearchParams(window.location.search);
+      const qApp = qs.get('app');
       if (qApp && /^[a-z0-9-]+$/i.test(qApp)) {
-        standaloneWin = qApp.startsWith('win-') ? qApp : `win-${qApp}`;
+        const low = qApp.toLowerCase();
+        if (low === 'ai-bubble' || low === 'bubble') {
+          standaloneWin = 'win-ai';
+          isStandaloneBubble = true;
+        } else {
+          standaloneWin = low.startsWith('win-') ? low : `win-${low}`;
+          if (qs.get('bubble') === '1') isStandaloneBubble = true;
+        }
       }
     }
     const isStandalone = Boolean(standaloneWin);
+    window.__AYAZ_STANDALONE_WIN__ = standaloneWin || null;
+    window.__AYAZ_STANDALONE_BUBBLE__ = isStandaloneBubble;
     if (isStandalone) {
       document.body.classList.add('standalone-app');
+      if (isStandaloneBubble) {
+        document.body.classList.add('standalone-ai-bubble');
+      }
     }
 
     // Oturum işareti en başta okunur: çökme sayacı ve geri yükleme
@@ -110,7 +127,35 @@
     }
 
     if (isStandalone) {
-      safeInit('StandaloneOpen', () => WindowManager.open(standaloneWin));
+      safeInit('StandaloneOpen', () => {
+        WindowManager.open(standaloneWin);
+        if (standaloneWin === 'win-ai') {
+          const aiWin = document.getElementById('win-ai');
+          if (isStandaloneBubble && aiWin) {
+            aiWin.classList.add('sidebar-collapsed');
+          }
+          setTimeout(() => {
+            const inp = document.getElementById('ai-prompt-input');
+            if (inp) inp.focus();
+          }, 150);
+          if (isStandaloneBubble) {
+            document.addEventListener('keydown', (e) => {
+              if (e.key !== 'Escape') return;
+              const confirmModal = document.getElementById('confirm-modal');
+              if (confirmModal && confirmModal.classList.contains('open')) {
+                confirmModal.classList.remove('open');
+                return;
+              }
+              const drawer = document.getElementById('ai-config-drawer');
+              if (drawer && drawer.classList.contains('open')) {
+                drawer.classList.remove('open');
+                return;
+              }
+              TauriBridge.invoke('exit_standalone_app').catch(() => {});
+            });
+          }
+        }
+      });
     } else {
       // 3. Kayıtlı oturum geri yüklenir; çökme sayacı eşiği aşıldıysa
       // SessionManager.restore bunu kendi içinde değerlendirir.
