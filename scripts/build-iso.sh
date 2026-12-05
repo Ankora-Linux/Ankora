@@ -514,7 +514,6 @@ apt-get install -y --no-install-recommends \
     onboard \
     wmctrl \
     xdotool \
-    dunst \
     libnotify-bin \
     plymouth \
     plymouth-themes \
@@ -533,7 +532,6 @@ apt-get install -y --no-install-recommends \
     zram-tools \
     lxpolkit \
     xsettingsd \
-    trayer \
     playerctl \
     ntfs-3g \
     7zip \
@@ -695,6 +693,12 @@ fi
 if [ "${ANKORA_DE:-ayaz}" = "kde" ] || [ "${ANKORA_DE:-ayaz}" = "all" ]; then
     echo "[DE] KDE Plasma 6 (X11 / SysVinit) kuruluyor..."
     apt_update_retry
+    KDE_EXTRA_APPS=""
+    if [ "${ANKORA_DE:-ayaz}" = "kde" ]; then
+        # Yalnızca saf KDE profilinde ayrıca kurulur; hibrit (all) modda
+        # çift terminal/resim görüntüleyici oluşmaması için ortak Xfce araçları kullanılır.
+        KDE_EXTRA_APPS="konsole gwenview"
+    fi
     apt-get install -y --no-install-recommends \
         kde-plasma-desktop \
         plasma-workspace \
@@ -703,11 +707,11 @@ if [ "${ANKORA_DE:-ayaz}" = "kde" ] || [ "${ANKORA_DE:-ayaz}" = "all" ]; then
         plasma-pa \
         xdg-desktop-portal-kde \
         dolphin \
-        konsole \
         ark \
-        gwenview \
         systemsettings \
-        breeze-gtk-theme
+        breeze-gtk-theme \
+        $KDE_EXTRA_APPS
+    unset KDE_EXTRA_APPS
     for _kde_opt in breeze-icon-theme qt6-style-kvantum qt5-style-kvantum qdbus-qt6 libkf6config-bin libglib2.0-bin; do
         if apt-cache show "$_kde_opt" >/dev/null 2>&1; then
             apt-get install -y --no-install-recommends "$_kde_opt" || true
@@ -729,7 +733,7 @@ if [ "${ANKORA_DE:-ayaz}" != "ayaz" ]; then
         lightdm \
         lightdm-gtk-greeter \
         desktop-base
-    for _dm_opt in policykit-1-gnome xdg-desktop-portal-gtk; do
+    for _dm_opt in xdg-desktop-portal-gtk; do
         if apt-cache show "$_dm_opt" >/dev/null 2>&1; then
             apt-get install -y --no-install-recommends "$_dm_opt" || true
         fi
@@ -1729,6 +1733,7 @@ Terminal=false
 Type=Application
 Categories=Utility;Network;
 NotShowIn=Ayaz;
+NoDisplay=true
 StartupNotify=false
 StartupWMClass=ayaz-de
 AIBUBD
@@ -1797,6 +1802,43 @@ if [ "$ANKORA_DE" != "ayaz" ]; then
 KDEMETA
     done
     unset _wp_file _wp_base _wp_slug _wp_name _pkg_dir
+
+    # Gereksiz / çift başlıkları ve aynı işi yapan fazlalık menü kısayollarını temizle
+    _ank_set_desktop_kv() {
+        local _df="$1" _key="$2" _val="$3"
+        [ -f "$_df" ] || return 0
+        if grep -qE "^${_key}=" "$_df" 2>/dev/null; then
+            sed -i -E "s|^${_key}=.*|${_key}=${_val}|" "$_df"
+        else
+            printf '%s=%s\n' "$_key" "$_val" >> "$_df"
+        fi
+    }
+    for _dup_df in \
+        debian-xterm.desktop \
+        debian-uxterm.desktop \
+        xfce4-web-browser.desktop \
+        xfce4-mail-reader.desktop \
+        xfce4-file-manager.desktop \
+        xfce4-terminal-emulator.desktop \
+        org.kde.plasma-welcome.desktop \
+        plasma-welcome.desktop \
+        org.kde.discover.desktop \
+        org.kde.discover.notifier.desktop; do
+        _ank_set_desktop_kv "$CHROOT_DIR/usr/share/applications/${_dup_df}" "NoDisplay" "true"
+    done
+    # KDE Plasma welcome sihirbazı Ankora Karşılayıcı ile çakışmasın
+    if [ -f "$CHROOT_DIR/etc/xdg/autostart/org.kde.plasma-welcome.desktop" ]; then
+        _ank_set_desktop_kv "$CHROOT_DIR/etc/xdg/autostart/org.kde.plasma-welcome.desktop" "Hidden" "true"
+    fi
+    # Hibrit (all) modda Xfce ve KDE kendi dosya yöneticisini tekil görsün
+    if [ "$ANKORA_DE" = "all" ]; then
+        for _xf_df in thunar.desktop thunar-bulk-rename.desktop thunar-settings.desktop xfce4-screenshooter.desktop; do
+            _ank_set_desktop_kv "$CHROOT_DIR/usr/share/applications/${_xf_df}" "OnlyShowIn" "XFCE;"
+        done
+        _ank_set_desktop_kv "$CHROOT_DIR/usr/share/applications/org.kde.dolphin.desktop" "OnlyShowIn" "KDE;"
+    fi
+    unset _dup_df _xf_df
+    unset -f _ank_set_desktop_kv
 fi
 
 # -----------------------------------------------------------------------
@@ -2142,11 +2184,19 @@ XFFBD
 
     if [ "$ANKORA_DE" = "kde" ] || [ "$ANKORA_DE" = "all" ]; then
         echo "[DE] Modern Ankora KDE Plasma 6 varsayılan yapılandırması yerleştiriliyor (Breeze Dark + Mac Dock + ${ICON_THEME})..."
+        KDE_TERM_APP="konsole"
+        KDE_TERM_SVC="org.kde.konsole.desktop"
+        if [ "$ANKORA_DE" = "all" ] && [ ! -f "$CHROOT_DIR/usr/share/applications/org.kde.konsole.desktop" ]; then
+            KDE_TERM_APP="xfce4-terminal"
+            KDE_TERM_SVC="xfce4-terminal.desktop"
+        fi
         for _cfg_root in "$CHROOT_DIR/etc/skel/.config" "$CHROOT_DIR/home/ankora/.config"; do
             mkdir -p "$_cfg_root"
             cat << KDEGLOB > "$_cfg_root/kdeglobals"
 [General]
 ColorScheme=BreezeDark
+TerminalApplication=${KDE_TERM_APP}
+TerminalService=${KDE_TERM_SVC}
 font=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
 fixed=DejaVu Sans Mono,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
 menuFont=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
@@ -2178,7 +2228,7 @@ KWINRC
         done
 
         # Plasma 6 JS yerlesim betigi: dinamik (fit) Mac tarzi yüzen dock, Ankora Başlat logosu ve Ankora AI balonu
-        cat << 'KDELJS' > "$CHROOT_DIR/usr/share/ayaz/ankora-kde-layout.js"
+        cat << KDELJS > "$CHROOT_DIR/usr/share/ayaz/ankora-kde-layout.js"
 var allPanels = panels();
 for (var i = 0; i < allPanels.length; i++) {
     var p = allPanels[i];
@@ -2204,7 +2254,7 @@ for (var i = 0; i < allPanels.length; i++) {
             var pins = [
                 "applications:brave-browser.desktop",
                 "applications:org.kde.dolphin.desktop",
-                "applications:org.kde.konsole.desktop",
+                "applications:${KDE_TERM_SVC}",
                 "applications:ankora-store.desktop",
                 "applications:ankora-ai.desktop",
                 "applications:ankora-settings.desktop"
@@ -2229,6 +2279,7 @@ for (var i = 0; i < allPanels.length; i++) {
     }
 }
 KDELJS
+        unset KDE_TERM_APP KDE_TERM_SVC
         chmod 0644 "$CHROOT_DIR/usr/share/ayaz/ankora-kde-layout.js"
 
         # İlk KDE açılışında tek seferlik Breeze Dark + FairyWren_Dark + Mac tarzı dock + Ankora duvar kağıdı
