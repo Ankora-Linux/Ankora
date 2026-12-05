@@ -88,6 +88,8 @@ mkdir -p \
     "$STAGE_ROOT/usr/share/ayaz/plymouth-theme-ankora" \
     "$STAGE_ROOT/usr/share/applications" \
     "$STAGE_ROOT/usr/share/xsessions" \
+    "$STAGE_ROOT/usr/share/pixmaps" \
+    "$STAGE_ROOT/usr/share/icons/hicolor/scalable/apps" \
     "$STAGE_ROOT/usr/share/icons/hicolor/512x512/apps"
 
 install -m 0755 "$BIN_PATH" "$STAGE_ROOT/usr/bin/ayaz-de"
@@ -103,6 +105,7 @@ install -m 0755 "$ROOT_DIR/scripts/ankora-doctor.sh" "$STAGE_ROOT/usr/local/bin/
 install -m 0755 "$ROOT_DIR/scripts/ankora-ollama-install.sh" "$STAGE_ROOT/usr/local/bin/ankora-ollama-install"
 install -m 0755 "$ROOT_DIR/scripts/ankora-export-xfce.sh" "$STAGE_ROOT/usr/local/bin/ankora-export-xfce"
 install -m 0755 "$ROOT_DIR/scripts/ankora-export-kde.sh" "$STAGE_ROOT/usr/local/bin/ankora-export-kde"
+install -m 0755 "$ROOT_DIR/scripts/ankora-ai-toggle" "$STAGE_ROOT/usr/local/bin/ankora-ai-toggle"
 
 install -m 0440 "$ROOT_DIR/scripts/ankora-updater-sudoers" "$STAGE_ROOT/etc/sudoers.d/ankora-updater"
 install -m 0644 "$ROOT_DIR/scripts/49-ankora-admin.rules" "$STAGE_ROOT/etc/polkit-1/rules.d/49-ankora-admin.rules"
@@ -122,6 +125,10 @@ install -m 0644 "$ROOT_DIR/scripts/ayaz.desktop" "$STAGE_ROOT/usr/share/applicat
 install -m 0644 "$ROOT_DIR/scripts/ayaz-session.desktop" "$STAGE_ROOT/usr/share/xsessions/ayaz.desktop"
 if [ -f "$ROOT_DIR/assets/logo.png" ]; then
     install -m 0644 "$ROOT_DIR/assets/logo.png" "$STAGE_ROOT/usr/share/icons/hicolor/512x512/apps/ayaz-de.png"
+fi
+if [ -f "$ROOT_DIR/assets/ankora-ai.svg" ]; then
+    install -m 0644 "$ROOT_DIR/assets/ankora-ai.svg" "$STAGE_ROOT/usr/share/icons/hicolor/scalable/apps/ankora-ai.svg"
+    install -m 0644 "$ROOT_DIR/assets/ankora-ai.svg" "$STAGE_ROOT/usr/share/pixmaps/ankora-ai.svg"
 fi
 
 # Bağımsız Ankora uygulama kısayolları (Xfce & KDE menüleri için; Ayaz içinde gizli)
@@ -151,6 +158,23 @@ write_app_desktop "updater" "Ankora Güncelleyici" "Sistem ve masaüstü güncel
 write_app_desktop "welcome" "Ankora Karşılayıcı" "İlk kurulum ve ekosistem sihirbazı" "System;Utility;" "ayaz-de"
 write_app_desktop "flasher" "Ankora USB Yazdırıcı" "ISO kalıplarını USB belleğe yaz" "System;Utility;" "ayaz-de"
 write_app_desktop "settings" "Ankora Ayarlar" "Donanım, tahta kalibrasyonu ve sistem ayarları" "Settings;System;" "ayaz-de"
+write_app_desktop "ai" "Ankora AI Asistan" "Yapay zeka asistanı ve sistem yardımcısı" "Utility;Network;" "ankora-ai"
+
+cat > "$STAGE_ROOT/usr/share/applications/ankora-ai-bubble.desktop" <<'EOF'
+[Desktop Entry]
+Name=Ankora AI Konuşma Balonu
+Comment=Görev çubuğundan hızlı Ankora AI sohbet balonunu aç veya kapat
+Exec=/usr/local/bin/ankora-ai-toggle
+TryExec=/usr/bin/ayaz-de
+Icon=ankora-ai
+Terminal=false
+Type=Application
+Categories=Utility;Network;
+NotShowIn=Ayaz;
+StartupNotify=false
+StartupWMClass=ayaz-de
+EOF
+chmod 0644 "$STAGE_ROOT/usr/share/applications/ankora-ai-bubble.desktop"
 
 printf '%s\n' "$VERSION" > "$STAGE_ROOT/etc/ankora/version"
 chmod 0644 "$STAGE_ROOT/etc/ankora/version"
@@ -164,6 +188,9 @@ for txtf in \
     "$STAGE_ROOT/usr/local/bin/ayaz-pkg-helper" \
     "$STAGE_ROOT/usr/local/bin/ankora-doctor" \
     "$STAGE_ROOT/usr/local/bin/ankora-ollama-install" \
+    "$STAGE_ROOT/usr/local/bin/ankora-export-xfce" \
+    "$STAGE_ROOT/usr/local/bin/ankora-export-kde" \
+    "$STAGE_ROOT/usr/local/bin/ankora-ai-toggle" \
     "$STAGE_ROOT/etc/sudoers.d/ankora-updater" \
     "$STAGE_ROOT/etc/polkit-1/rules.d/49-ankora-admin.rules" \
     "$STAGE_ROOT/usr/share/polkit-1/rules.d/49-ankora-admin.rules" \
@@ -202,7 +229,9 @@ chmod 0755 /etc/polkit-1 /etc/polkit-1/rules.d /usr/share/polkit-1 /usr/share/po
 chmod 0644 /etc/polkit-1/rules.d/49-ankora-admin.rules /usr/share/polkit-1/rules.d/49-ankora-admin.rules /usr/share/polkit-1/actions/org.ankora.ayaz.pkg-helper.policy 2>/dev/null || true
 chmod 0755 /usr/bin/ayaz-de /usr/bin/ayaz-session /usr/bin/ayaz-ctl /usr/bin/eta-touchdrv \
     /usr/local/bin/ayaz-update-helper /usr/local/bin/ayaz-pkg-helper \
-    /usr/local/bin/ankora-doctor /usr/local/bin/ankora-ollama-install 2>/dev/null || true
+    /usr/local/bin/ankora-doctor /usr/local/bin/ankora-ollama-install \
+    /usr/local/bin/ankora-export-xfce /usr/local/bin/ankora-export-kde \
+    /usr/local/bin/ankora-ai-toggle 2>/dev/null || true
 
 # Kurulu masaüstü kullanıcılarının .xinitrc dosyasını güncel /usr/bin/ayaz-de oturumuna geçir
 if [ -f /etc/skel/.xinitrc ]; then

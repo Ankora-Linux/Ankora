@@ -2549,8 +2549,8 @@
         }
       } catch (e) {}
 
-      // Eğer Dinamik Ada etkinse bildirimi ada içinde göster; çift bildirim/slop oluşmasın
-      if (typeof DynamicIsland !== 'undefined' && DynamicIsland.isEnabled && DynamicIsland.isEnabled()) {
+      // Eğer Dinamik Ada etkinse ve bağımsız pencere modunda değilsek bildirimi ada içinde göster
+      if (!document.body.classList.contains('standalone-app') && typeof DynamicIsland !== 'undefined' && DynamicIsland.isEnabled && DynamicIsland.isEnabled()) {
         DynamicIsland.flash(message, kind);
         return;
       }
@@ -2571,6 +2571,14 @@
     },
 
     openUrl(url) {
+      if (document.body.classList.contains('standalone-app') && typeof TauriBridge !== 'undefined' && TauriBridge.isAvailable) {
+        TauriBridge.invoke('open_url', { url }).then(() => {
+          this.showToast(`${url} açılıyor...`);
+        }).catch(() => {
+          try { window.open(url, '_blank'); } catch (e) {}
+        });
+        return;
+      }
       try {
         if (typeof BrowserManager !== 'undefined' && typeof WindowManager !== 'undefined') {
           const winBrowser = document.getElementById('win-browser');

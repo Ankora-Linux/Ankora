@@ -1,0 +1,8 @@
+#!/bin/sh
+# Ankora AI Konuşma Balonu aç/kapat (Xfce & KDE görev çubuğu başlatıcısı)
+if pgrep -f "ayaz-de --app=ai-bubble" >/dev/null 2>&1; then
+    pkill -f "ayaz-de --app=ai-bubble" >/dev/null 2>&1 || true
+    exit 0
+fi
+
+exec /usr/bin/ayaz-de --app=ai-bubble >/dev/null 2>&1 &

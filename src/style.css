@@ -14612,6 +14612,14 @@ body.is-light-theme .webapp-form-box select.eco-input option {
 }
 
 /* Bağımsız pencere modu (--app=<id>): Xfce ve KDE Plasma içinde Ayaz uygulamaları */
+html:has(body.standalone-app),
+body.standalone-app {
+  overflow: hidden !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+}
 body.standalone-app #desktop-wallpaper,
 body.standalone-app #desktop-icons,
 body.standalone-app #taskbar,
@@ -14622,6 +14630,14 @@ body.standalone-app #start-flyout,
 body.standalone-app #qs-panel,
 body.standalone-app #dynamic-island,
 body.standalone-app #screen-lock,
+body.standalone-app #ai-bubble-fab,
+body.standalone-app #ai-mini-chat,
+body.standalone-app #desktop-context-menu,
+body.standalone-app #spotlight-overlay,
+body.standalone-app #notification-center,
+body.standalone-app #app-drawer,
+body.standalone-app #oobe-overlay,
+body.standalone-app .face-ai-bubble,
 body.standalone-app .face-dock,
 body.standalone-app .face-topbar,
 body.standalone-app .desktop-widgets-layer {
@@ -14651,6 +14667,53 @@ body.standalone-app .window > .window-header {
   display: none !important;
 }
 body.standalone-app .window.open > .window-view {
+  display: block !important;
   height: 100% !important;
   max-height: none !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  box-sizing: border-box !important;
+}
+
+/* Xfce / KDE Görev Çubuğu Ankora AI Konuşma Balonu (--app=ai-bubble) */
+body.standalone-ai-bubble .ai-status-bar {
+  padding: 6px 10px;
+  gap: 6px;
+}
+body.standalone-ai-bubble .ai-ag-crumb-sep,
+body.standalone-ai-bubble .ai-endpoint-info > .status-pill {
+  display: none;
+}
+body.standalone-ai-bubble .ai-feed {
+  padding: 14px 14px 10px;
+  gap: 14px;
+}
+body.standalone-ai-bubble .ai-entry {
+  font-size: 13px;
+  gap: 9px;
+}
+body.standalone-ai-bubble .ai-quick-row {
+  padding: 2px 14px 6px;
+  gap: 5px;
+}
+body.standalone-ai-bubble .ai-tag-btn {
+  font-size: 10.5px;
+  padding: 3px 8px;
+}
+body.standalone-ai-bubble .ai-prompt-box.ai-ag-composer {
+  padding: 2px 12px 12px;
+}
+body.standalone-ai-bubble .ai-composer-card {
+  border-radius: 15px;
+  padding: 9px 10px 8px 12px;
+}
+@media (max-width: 520px) {
+  body.standalone-ai-bubble #win-ai:not(.sidebar-collapsed) .ai-ag-sidebar {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    z-index: 30;
+    box-shadow: 8px 0 28px rgba(0, 0, 0, 0.45);
+  }
 }
