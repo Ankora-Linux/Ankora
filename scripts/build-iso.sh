@@ -15,7 +15,7 @@ IMAGE_DIR="$WORK_DIR/image"
 DEVUAN_MIRROR="${DEVUAN_SNAPSHOT_URL:-${DEVUAN_MIRROR:-https://pkgmaster.devuan.org/merged}}"
 DEVUAN_SUITE="excalibur"
 ANKORA_DE="${ANKORA_DE:-all}"
-ANKORA_WORKSHOP="${ANKORA_WORKSHOP:-1}"
+ANKORA_WORKSHOP="${ANKORA_WORKSHOP:-0}"
 
 # Tek sürüm kaynağı: src-tauri/tauri.conf.json (devrik: VERSION).
 # ISO adı ve GRUB menü başlıkları bu sürümden türetilir; sabit "3.5"
