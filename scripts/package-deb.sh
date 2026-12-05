@@ -171,6 +171,7 @@ Terminal=false
 Type=Application
 Categories=Utility;Network;
 NotShowIn=Ayaz;
+NoDisplay=true
 StartupNotify=false
 StartupWMClass=ayaz-de
 EOF
