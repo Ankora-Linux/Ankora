@@ -1595,13 +1595,12 @@ if [ -f "$ROOT_DIR/third_party/fairywren/FairyWren-2617.tar.xz" ]; then
     done
     unset _fw_dir
     echo "[OK] İkon temaları kuruldu: FairyWren_Dark & FairyWren_Light"
-fi
-if [ -d "$ROOT_DIR/third_party/fairywren/FairyWren_Ayaz" ]; then
+elif [ -d "$ROOT_DIR/third_party/fairywren/FairyWren_Ayaz" ]; then
     mkdir -p "$CHROOT_DIR/usr/share/icons"
     cp -r "$ROOT_DIR/third_party/fairywren/FairyWren_Ayaz" "$CHROOT_DIR/usr/share/icons/" || true
     chroot "$CHROOT_DIR" gtk-update-icon-cache -f /usr/share/icons/FairyWren_Ayaz 2>/dev/null || true
     echo "[OK] İkon teması: FairyWren_Ayaz"
-elif [ ! -d "$CHROOT_DIR/usr/share/icons/FairyWren_Dark" ]; then
+else
     echo "[UYARI] third_party/fairywren yok; yedek ikon teması Papirus kalır" >&2
 fi
 if [ -d "$ROOT_DIR/third_party/fatih-kalem" ]; then
@@ -1800,7 +1799,7 @@ KDEMETA
     # Gereksiz / çift başlıkları ve aynı işi yapan fazlalık menü kısayollarını temizle
     _ank_set_desktop_kv() {
         local _df="$1" _key="$2" _val="$3"
-        [ -f "$_df" ] || return 0
+        [ -f "$_df" ] && [ ! -L "$_df" ] || return 0
         if grep -qE "^${_key}=" "$_df" 2>/dev/null; then
             sed -i -E "s|^${_key}=.*|${_key}=${_val}|" "$_df"
         else
@@ -2071,9 +2070,15 @@ LDMCSS
   </property>
 </channel>
 XFPANEL
-            cp "$_cfg_root/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml" "$CHROOT_DIR/etc/xdg/xfce4/panel/default.xml"
-            cp "$_cfg_root/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml" "$CHROOT_DIR/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml"
-            cp "$CHROOT_DIR/usr/share/applications/ankora-ai-bubble.desktop" "$_cfg_root/xfce4/panel/launcher-8/ankora-ai-bubble.desktop" 2>/dev/null || true
+            rm -f "$CHROOT_DIR/etc/xdg/xfce4/panel/default.xml" \
+                  "$CHROOT_DIR/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml"
+            cp -f "$_cfg_root/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml" "$CHROOT_DIR/etc/xdg/xfce4/panel/default.xml"
+            cp -f "$_cfg_root/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml" "$CHROOT_DIR/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml"
+            if [ -d "$CHROOT_DIR/usr/share/xfce4/panel" ] || [ -L "$CHROOT_DIR/usr/share/xfce4/panel/default.xml" ]; then
+                rm -f "$CHROOT_DIR/usr/share/xfce4/panel/default.xml"
+                cp -f "$_cfg_root/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml" "$CHROOT_DIR/usr/share/xfce4/panel/default.xml" 2>/dev/null || true
+            fi
+            cp -f "$CHROOT_DIR/usr/share/applications/ankora-ai-bubble.desktop" "$_cfg_root/xfce4/panel/launcher-8/ankora-ai-bubble.desktop" 2>/dev/null || true
 
             cat << 'WHISKER' > "$_cfg_root/xfce4/panel/whiskermenu-1.rc"
 favorites=brave-browser.desktop,thunar.desktop,xfce4-terminal.desktop,ankora-ai.desktop,ankora-store.desktop,ankora-settings.desktop,xfce-settings-manager.desktop
@@ -2534,6 +2539,13 @@ rm -f "$CHROOT_DIR/var/lib/dpkg/"*-old "$CHROOT_DIR/var/cache/debconf/"*-old 2>/
 find "$CHROOT_DIR/var/log" -type f -exec truncate -s 0 {} + 2>/dev/null || true
 rm -f "$CHROOT_DIR/var/cache/ldconfig/aux-cache" 2>/dev/null || true
 find "$CHROOT_DIR/usr" "$CHROOT_DIR/opt" -type d -name '__pycache__' -exec rm -rf {} + 2>/dev/null || true
+find "$CHROOT_DIR/usr" "$CHROOT_DIR/opt" -type f \( -name '*.pyc' -o -name '*.pyo' \) -delete 2>/dev/null || true
+rm -rf "$CHROOT_DIR/usr/share/man/"* "$CHROOT_DIR/usr/share/info/"* "$CHROOT_DIR/var/cache/man/"* 2>/dev/null || true
+if [ -d "$CHROOT_DIR/usr/share/doc" ]; then
+    find "$CHROOT_DIR/usr/share/doc" -type f ! -name 'copyright' -delete 2>/dev/null || true
+    find "$CHROOT_DIR/usr/share/doc" -type d -empty -delete 2>/dev/null || true
+fi
+rm -rf "$CHROOT_DIR/root/.cache/"* "$CHROOT_DIR/home/ankora/.cache/"* 2>/dev/null || true
 if [ -d "$CHROOT_DIR/opt/brave.com/brave/locales" ]; then
     find "$CHROOT_DIR/opt/brave.com/brave/locales" -maxdepth 1 -type f -name '*.pak' \
         ! -name 'tr.pak' ! -name 'en-US.pak' ! -name 'en-GB.pak' -delete 2>/dev/null || true
