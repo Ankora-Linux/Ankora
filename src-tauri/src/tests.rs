@@ -1,0 +1,426 @@
+use std::net::IpAddr;
+use crate::common::*;
+use crate::ai::is_private_or_restricted_ip;
+use crate::security::{compute_salted_pin_hash, decrypt_vault_payload, encrypt_vault_payload, pbkdf2_hmac_sha256};
+use crate::store::{find_icon_file, is_valid_flatpak_app_id};
+use crate::system::split_nmcli_terse_fields;
+use crate::terminal::{has_disallowed_shell_metachars, is_allowed_pkexec_gui_app, is_terminal_command_permitted, parse_apt_passthrough, split_exec_args};
+use crate::updater::{GitHubAsset, GitHubRelease, UpdateManifest, extract_sha256_from_digest, is_newer_version, parse_semver, process_github_release, process_manifest_feed};
+use crate::webapps::{is_valid_kdeconnect_id, is_valid_webapp_slug, sanitize_webapp_slug, validate_webapp_url};
+#[cfg(target_os = "linux")]
+use crate::wm::{parse_screen_wxh, parse_xrandr_output_mode};
+
+#[test]
+fn test_is_valid_disk_target() {
+    // Geçerli tüm diskler
+    assert!(is_valid_disk_target("/dev/sda"));
+    assert!(is_valid_disk_target("/dev/sdb"));
+    assert!(is_valid_disk_target("/dev/vda"));
+    assert!(is_valid_disk_target("/dev/mmcblk0"));
+    assert!(is_valid_disk_target("/dev/mmcblk1"));
+    assert!(is_valid_disk_target("/dev/nvme0n1"));
+    assert!(is_valid_disk_target("/dev/nvme1n1"));
+
+    // Kesinlikle reddedilmesi gereken bölümler (partitions)
+    assert!(!is_valid_disk_target("/dev/sda1"));
+    assert!(!is_valid_disk_target("/dev/sda2"));
+    assert!(!is_valid_disk_target("/dev/vda1"));
+    assert!(!is_valid_disk_target("/dev/mmcblk0p1"));
+    assert!(!is_valid_disk_target("/dev/mmcblk0p2"));
+    assert!(!is_valid_disk_target("/dev/nvme0n1p1"));
+    assert!(!is_valid_disk_target("/dev/nvme0n1p2"));
+
+    // Geçersiz yollar ve karakterler
+    assert!(!is_valid_disk_target("/dev/random"));
+    assert!(!is_valid_disk_target("/dev/null"));
+    assert!(!is_valid_disk_target("/etc/shadow"));
+    assert!(!is_valid_disk_target("sda"));
+}
+
+#[test]
+fn test_is_valid_username() {
+    assert!(is_valid_username("pars"));
+    assert!(is_valid_username("ankora_user"));
+    assert!(is_valid_username("user-1"));
+
+    assert!(!is_valid_username(""));
+    assert!(!is_valid_username("1user")); // Rakamla başlayamaz
+    assert!(!is_valid_username("User")); // Büyük harf içeremez
+    assert!(!is_valid_username("user;rm")); // Tehlikeli karakter
+}
+
+#[test]
+fn test_is_valid_deb_package_name() {
+    assert!(is_valid_deb_package_name("firefox-esr"));
+    assert!(is_valid_deb_package_name("vlc"));
+    assert!(is_valid_deb_package_name("libgtk-3-0"));
+    assert!(is_valid_deb_package_name("g++"));
+
+    assert!(!is_valid_deb_package_name("a"));
+    assert!(!is_valid_deb_package_name("-firefox"));
+    assert!(!is_valid_deb_package_name("pkg;rm -rf"));
+}
+
+#[test]
+fn test_forbidden_launch_binaries() {
+    assert!(FORBIDDEN_LAUNCH_BINARIES.contains(&"sudo"));
+    assert!(FORBIDDEN_LAUNCH_BINARIES.contains(&"su"));
+    assert!(FORBIDDEN_LAUNCH_BINARIES.contains(&"pkexec"));
+    assert!(FORBIDDEN_LAUNCH_BINARIES.contains(&"bash"));
+    assert!(FORBIDDEN_LAUNCH_BINARIES.contains(&"dd"));
+}
+
+#[test]
+fn test_semver_and_updater() {
+    assert_eq!(parse_semver("v2.0.0"), (2, 0, 0, 0));
+    assert_eq!(parse_semver("2.1.3"), (2, 1, 3, 0));
+    assert_eq!(parse_semver("V1.9.0"), (1, 9, 0, 0));
+
+    assert!(is_newer_version("v2.0.1", "2.0.0"));
+    assert!(is_newer_version("2.1.0", "2.0.9"));
+    assert!(is_newer_version("3.0.0", "2.9.9"));
+
+    assert!(!is_newer_version("2.0.0", "2.0.0"));
+    assert!(!is_newer_version("v2.0.0", "2.0.1"));
+    assert!(!is_newer_version("1.9.9", "2.0.0"));
+}
+
+#[test]
+fn test_encrypted_vault_roundtrip() {
+    let sample = b"{\"openai\":\"sk-secret-key-12345\"}";
+    let enc = encrypt_vault_payload(sample);
+    assert!(enc.starts_with(b"ANKORA_VAULT_V2\n"));
+    let dec = decrypt_vault_payload(&enc).unwrap_or_default();
+    assert_eq!(dec, sample);
+}
+
+#[test]
+fn test_salted_pin_hash() {
+    let salt = [42u8; 16];
+    let h1 = compute_salted_pin_hash(&salt, "1234");
+    let h2 = compute_salted_pin_hash(&salt, "1234");
+    let h3 = compute_salted_pin_hash(&salt, "5678");
+    assert_eq!(h1, h2);
+    assert_ne!(h1, h3);
+}
+
+#[test]
+fn test_ssrf_ip_filtering() {
+    let link_local = IpAddr::V4(std::net::Ipv4Addr::new(169, 254, 169, 254));
+    assert!(is_private_or_restricted_ip(&link_local));
+
+    let priv_10 = IpAddr::V4(std::net::Ipv4Addr::new(10, 0, 0, 1));
+    assert!(is_private_or_restricted_ip(&priv_10));
+
+    let priv_192 = IpAddr::V4(std::net::Ipv4Addr::new(192, 168, 1, 1));
+    assert!(is_private_or_restricted_ip(&priv_192));
+
+    let pub_ip = IpAddr::V4(std::net::Ipv4Addr::new(8, 8, 8, 8));
+    assert!(!is_private_or_restricted_ip(&pub_ip));
+}
+
+#[test]
+fn test_directory_item_structure() {
+    let item = DirectoryItem {
+        name: "test.txt".to_string(),
+        path: "/home/ankora/test.txt".to_string(),
+        is_dir: false,
+        size_str: "1.2 KB".to_string(),
+        ext: "txt".to_string(),
+        is_hidden: false,
+        size_bytes: 1234,
+        mtime: 1700000000,
+    };
+    assert_eq!(item.name, "test.txt");
+    assert!(!item.is_dir);
+    assert_eq!(item.ext, "txt");
+}
+
+#[test]
+fn test_terminal_command_whitelist() {
+    assert!(is_terminal_command_permitted("uname -a").is_ok());
+    assert!(is_terminal_command_permitted("free -h").is_ok());
+    assert!(is_terminal_command_permitted("ls -la").is_ok());
+    assert!(is_terminal_command_permitted("echo hello").is_ok());
+    assert!(is_terminal_command_permitted("cat /etc/os-release").is_ok());
+
+    assert!(is_terminal_command_permitted("sudo rm -rf /").is_err());
+    assert!(is_terminal_command_permitted("cat /etc/shadow").is_err());
+    assert!(is_terminal_command_permitted("ls; rm -rf /").is_err());
+    assert!(is_terminal_command_permitted("whoami && id").is_err());
+    assert!(is_terminal_command_permitted("bash").is_err());
+    assert!(is_terminal_command_permitted("cat /etc/sudoers").is_err());
+}
+
+#[test]
+fn test_root_requiring_commands_not_in_terminal_whitelist() {
+    // Root gerektiren komutlar terminalden doğrudan çalıştırılamaz;
+    // kurulum ve bakım yalnızca onaylı yardımcılar üzerinden yapılır.
+    assert!(is_terminal_command_permitted("apt-get update").is_err());
+    assert!(is_terminal_command_permitted("apt-get upgrade -y").is_err());
+    assert!(is_terminal_command_permitted("apt-get update && apt-get upgrade -y").is_err());
+    assert!(is_terminal_command_permitted("echo 3 > /proc/sys/vm/drop_caches").is_err());
+    // Temizlik ve durum komutları kullanıcı bağlamında zararsızdır.
+    assert!(is_terminal_command_permitted("apt-get clean").is_ok());
+    assert!(is_terminal_command_permitted("df -h / && free -m").is_ok());
+}
+
+#[test]
+fn test_pbkdf2_derivation() {
+    let key = pbkdf2_hmac_sha256(b"password", b"salt", 100);
+    let key2 = pbkdf2_hmac_sha256(b"password", b"salt", 100);
+    let key3 = pbkdf2_hmac_sha256(b"password", b"salt2", 100);
+    assert_eq!(key, key2);
+    assert_ne!(key, key3);
+}
+
+#[test]
+fn test_icon_candidate_safety() {
+    // Boş ve desteksiz adaylar dosya aramasını patlatmamalı.
+    assert!(find_icon_file(&[]).is_none());
+    assert!(find_icon_file(&["".to_string()]).is_none());
+    assert!(find_icon_file(&["/etc/shadow".to_string()]).is_none());
+    assert!(find_icon_file(&["kurulu-olmayan-ikon-xyz".to_string()]).is_none());
+}
+
+#[test]
+fn test_split_nmcli_terse_fields() {
+    let row = split_nmcli_terse_fields(r"yes:Ev\:WiFi\\5G:84:WPA2");
+    assert_eq!(row, vec!["yes", r"Ev:WiFi\5G", "84", "WPA2"]);
+    let open_row = split_nmcli_terse_fields("no:Misafir:52:--");
+    assert_eq!(open_row, vec!["no", "Misafir", "52", "--"]);
+}
+
+#[test]
+fn test_split_exec_args_handles_quotes_and_flags() {
+    assert_eq!(
+        split_exec_args("\"/usr/bin/my app\" --flag='hello world' %U"),
+        vec!["/usr/bin/my app", "--flag=hello world", "%U"]
+    );
+    assert_eq!(
+        split_exec_args("  /usr/bin/firefox-esr   --new-window  "),
+        vec!["/usr/bin/firefox-esr", "--new-window"]
+    );
+}
+
+#[test]
+fn test_is_valid_flatpak_app_id() {
+    assert!(is_valid_flatpak_app_id("edu.mit.Scratch"));
+    assert!(is_valid_flatpak_app_id("io.github.cudatext.CudaText-Qt"));
+    assert!(is_valid_flatpak_app_id("com.valvesoftware.Steam"));
+
+    assert!(!is_valid_flatpak_app_id(""));
+    assert!(!is_valid_flatpak_app_id("-rf"));
+    assert!(!is_valid_flatpak_app_id("vlc"));
+    assert!(!is_valid_flatpak_app_id("../foo.Bar"));
+    assert!(!is_valid_flatpak_app_id("com.foo;rm"));
+}
+
+#[test]
+fn test_is_allowed_pkexec_gui_app() {
+    assert!(is_allowed_pkexec_gui_app("gparted"));
+    assert!(is_allowed_pkexec_gui_app("/usr/sbin/gparted"));
+    assert!(is_allowed_pkexec_gui_app("/usr/sbin/synaptic"));
+    assert!(is_allowed_pkexec_gui_app("timeshift-gtk"));
+
+    assert!(!is_allowed_pkexec_gui_app(""));
+    assert!(!is_allowed_pkexec_gui_app("bash"));
+    assert!(!is_allowed_pkexec_gui_app("/tmp/gparted"));
+    assert!(!is_allowed_pkexec_gui_app("/usr/sbin/../bin/bash"));
+
+    assert!(!has_disallowed_shell_metachars("/opt/My\\ App/run --flag"));
+    assert!(has_disallowed_shell_metachars("gparted; rm -rf /"));
+    assert!(has_disallowed_shell_metachars("app\\n"));
+    assert_eq!(
+        split_exec_args("/opt/My\\ App/run --ok"),
+        vec!["/opt/My App/run", "--ok"]
+    );
+}
+
+#[test]
+fn test_process_github_release_and_sha256() {
+    const HASH: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    assert_eq!(
+        extract_sha256_from_digest(Some(&format!("sha256:{}", HASH))),
+        Some(HASH.to_string())
+    );
+    assert_eq!(
+        extract_sha256_from_digest(Some(&format!("SHA256:{}", HASH.to_uppercase()))),
+        Some(HASH.to_string())
+    );
+    assert_eq!(extract_sha256_from_digest(Some("sha256:bad")), None);
+
+    let release = GitHubRelease {
+        tag_name: "v4.8.0".to_string(),
+        name: Some("Ankora 4.8.0".to_string()),
+        body: Some("Yeni sürüm notları".to_string()),
+        published_at: Some("2026-11-20T00:00:00Z".to_string()),
+        assets: Some(vec![
+            GitHubAsset {
+                name: "ayaz-de-latest-amd64.deb".to_string(),
+                browser_download_url: "https://github.com/Ankora-Linux/Ankora/releases/download/v4.8.0/ayaz-de-latest-amd64.deb".to_string(),
+                size: 7_340_032,
+                digest: Some(format!("sha256:{}", HASH)),
+            },
+            GitHubAsset {
+                name: "SHA256SUMS".to_string(),
+                browser_download_url: "https://github.com/Ankora-Linux/Ankora/releases/download/v4.8.0/SHA256SUMS".to_string(),
+                size: 256,
+                digest: None,
+            },
+        ]),
+    };
+
+    let info = process_github_release(release, "4.7.0");
+    assert!(info.has_update);
+    assert_eq!(info.latest_version, "v4.8.0");
+    assert_eq!(
+        info.download_url.as_deref(),
+        Some("https://github.com/Ankora-Linux/Ankora/releases/download/v4.8.0/ayaz-de-latest-amd64.deb")
+    );
+    assert_eq!(info.expected_sha256.as_deref(), Some(HASH));
+    assert_eq!(
+        info.sha256_url.as_deref(),
+        Some("https://github.com/Ankora-Linux/Ankora/releases/download/v4.8.0/SHA256SUMS")
+    );
+
+    let same_release = GitHubRelease {
+        tag_name: "v4.8.0".to_string(),
+        name: None,
+        body: None,
+        published_at: None,
+        assets: None,
+    };
+    assert!(!process_github_release(same_release, "4.8.0").has_update);
+}
+
+#[test]
+fn test_process_manifest_feed() {
+    const HASH: &str = "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789";
+    let manifest = UpdateManifest {
+        version: "5.1.0".to_string(),
+        release_name: Some("Ankora Linux 5.1".to_string()),
+        release_notes: Some("Güvenlik ve masaüstü iyileştirmeleri".to_string()),
+        published_at: Some("2026-12-06T00:00:00Z".to_string()),
+        download_url: Some("https://ankora-linux.github.io/updates/ayaz-de_5.1.0_amd64.deb".to_string()),
+        package_size_bytes: Some(8_000_000),
+        sha256: Some(HASH.to_string()),
+        sha256_url: Some("https://ankora-linux.github.io/updates/SHA256SUMS".to_string()),
+        gpg_sig_url: Some("https://ankora-linux.github.io/updates/SHA256SUMS.asc".to_string()),
+    };
+    let info = process_manifest_feed(manifest, "5.0.0");
+    assert!(info.has_update);
+    assert_eq!(info.source, "Ankora Merkezi Panel");
+    assert_eq!(info.expected_sha256.as_deref(), Some(HASH));
+    assert!(info.download_url.is_some());
+
+    let untrusted = UpdateManifest {
+        version: "5.2.0".to_string(),
+        release_name: None,
+        release_notes: None,
+        published_at: None,
+        download_url: Some("https://evil.example.com/ayaz-de.deb".to_string()),
+        package_size_bytes: None,
+        sha256: None,
+        sha256_url: Some("https://evil.example.com/SHA256SUMS".to_string()),
+        gpg_sig_url: None,
+    };
+    let info2 = process_manifest_feed(untrusted, "5.0.0");
+    assert!(info2.download_url.is_none());
+    assert!(info2.sha256_url.is_none());
+}
+
+#[test]
+fn test_apt_passthrough_validation() {
+    assert!(parse_apt_passthrough("apt update").is_some());
+    assert!(parse_apt_passthrough("sudo apt update && sudo apt upgrade -y").is_some());
+    assert!(parse_apt_passthrough("sudo apt-get install -y htop git").is_some());
+    assert!(parse_apt_passthrough("apt remove htop").is_some());
+    assert!(parse_apt_passthrough("apt search gimp").is_some());
+    assert!(parse_apt_passthrough("apt show vlc").is_some());
+
+    assert!(parse_apt_passthrough("sudo rm -rf /").is_none());
+    assert!(parse_apt_passthrough("apt install -o DPkg::Pre-Invoke=sh").is_none());
+    assert!(parse_apt_passthrough("apt update; id").is_none());
+    assert!(parse_apt_passthrough("sudo bash").is_none());
+    assert!(is_terminal_command_permitted("apt-get update").is_err());
+}
+
+#[test]
+fn test_ecosystem_validators() {
+    assert!(is_valid_webapp_slug("instagram"));
+    assert!(is_valid_webapp_slug("e-okul-vbs"));
+    assert!(!is_valid_webapp_slug("-bad"));
+    assert!(!is_valid_webapp_slug("bad/slug"));
+
+    assert_eq!(sanitize_webapp_slug("Instagram Web", "https://instagram.com"), "instagram-web");
+    assert_eq!(sanitize_webapp_slug("Şebeke Önizleme", "https://example.com"), "sebeke-onizleme");
+
+    assert!(validate_webapp_url("https://www.instagram.com/").is_ok());
+    assert!(validate_webapp_url("http://127.0.0.1:8080").is_ok());
+    assert!(validate_webapp_url("javascript:alert(1)").is_err());
+    assert!(validate_webapp_url("file:///etc/passwd").is_err());
+    assert!(validate_webapp_url("https://bad url.com").is_err());
+
+    assert!(is_valid_kdeconnect_id("a1b2c3d4_e5f6"));
+    assert!(is_valid_kdeconnect_id("pixel-9-pro:01"));
+    assert!(!is_valid_kdeconnect_id("ab"));
+    assert!(!is_valid_kdeconnect_id("bad;id"));
+    assert!(!is_valid_kdeconnect_id("../etc/passwd"));
+}
+
+#[test]
+fn test_passwordless_polkit_helper_classification() {
+    assert!(is_passwordless_polkit_helper(
+        "/usr/local/bin/ayaz-pkg-helper",
+        &["mebcert"]
+    ));
+    assert!(is_passwordless_polkit_helper(
+        "/usr/local/bin/ayaz-pkg-helper",
+        &["apt-update"]
+    ));
+    assert!(is_passwordless_polkit_helper(
+        "/usr/local/bin/ayaz-pkg-helper",
+        &["set-timezone", "Europe/Istanbul"]
+    ));
+    assert!(is_passwordless_polkit_helper(
+        "/usr/local/bin/ayaz-pkg-helper",
+        &["snapshot-create", "pre-upgrade"]
+    ));
+    assert!(!is_passwordless_polkit_helper(
+        "/usr/local/bin/ayaz-pkg-helper",
+        &["install", "vlc"]
+    ));
+    assert!(!is_passwordless_polkit_helper(
+        "/usr/local/bin/ayaz-pkg-helper",
+        &["remove", "vlc"]
+    ));
+    assert!(!is_passwordless_polkit_helper(
+        "/usr/local/bin/ayaz-pkg-helper",
+        &["vendor", "brave"]
+    ));
+    assert!(!is_passwordless_polkit_helper(
+        "/usr/local/bin/ayaz-pkg-helper",
+        &["usb-flash", "/tmp/a.iso", "/dev/sdb"]
+    ));
+    assert!(!is_passwordless_polkit_helper(
+        "/usr/local/bin/ayaz-pkg-helper",
+        &["install-deb-file", "/tmp/a.deb"]
+    ));
+    assert!(!is_passwordless_polkit_helper("apt-get", &["install", "vlc"]));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn test_xrandr_output_parsing() {
+    assert_eq!(parse_screen_wxh("1920x1080"), Some((1920, 1080)));
+    assert_eq!(parse_screen_wxh("320x240"), None);
+    assert_eq!(
+        parse_xrandr_output_mode("Virtual-1 connected primary 1920x1080+0+0 (normal)"),
+        Some((1920, 1080))
+    );
+    assert_eq!(
+        parse_xrandr_output_mode("eDP-1 connected 1366x768+1920+0 (normal)"),
+        Some((1366, 768))
+    );
+}

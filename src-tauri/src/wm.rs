@@ -1,0 +1,1800 @@
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::Mutex;
+use std::time::Duration;
+use crate::common::*;
+#[cfg(target_os = "linux")]
+use crate::security::is_session_locked_internal;
+
+#[tauri::command]
+pub fn drag_window(_window: tauri::Window) -> Result<(), String> {
+    // AyazDE ana kabuk penceresi kök masaüstüdür; OS düzeyinde sürüklenemez.
+    Ok(())
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NativeWindowInfo {
+    pub id: String,
+    pub title: String,
+    pub app_name: String,
+    pub wm_class: String,
+    pub is_active: bool,
+}
+
+#[tauri::command]
+pub async fn get_native_windows() -> Result<Vec<NativeWindowInfo>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "linux")]
+        {
+            let out = match Command::new("wmctrl").args(["-l", "-x"]).output() {
+                Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).to_string(),
+                _ => return Ok(vec![]),
+            };
+
+            let active_num: Option<u64> = Command::new("xprop")
+                .args(["-root", "_NET_ACTIVE_WINDOW"])
+                .output()
+                .ok()
+                .and_then(|o| {
+                    let s = String::from_utf8_lossy(&o.stdout).to_string();
+                    let hex_str = s.split('#').nth(1)?.trim();
+                    let clean = hex_str.split(',').next()?.trim().trim_start_matches("0x");
+                    u64::from_str_radix(clean, 16).ok()
+                })
+                .filter(|&v| v > 0)
+                .or_else(|| {
+                    Command::new("xdotool")
+                        .arg("getactivewindow")
+                        .output()
+                        .ok()
+                        .and_then(|o| {
+                            let s = String::from_utf8_lossy(&o.stdout).trim().to_string();
+                            s.parse::<u64>().ok()
+                        })
+                });
+
+            let mut windows = Vec::new();
+            for line in out.lines() {
+                let parts: Vec<&str> = line.split_whitespace().collect();
+                if parts.len() < 4 || parts[1] == "-1" {
+                    continue;
+                }
+                let win_id = parts[0].to_lowercase();
+                let wm_class = parts[2];
+                // wmctrl -l -x biçimi: <win_id> <desktop> <wm_class> <client_machine> <title...>
+                let title = if parts.len() >= 5 {
+                    parts[4..].join(" ")
+                } else {
+                    parts[3..].join(" ")
+                };
+
+                let lower_class = wm_class.to_lowercase();
+                let lower_title = title.to_lowercase();
+                let has_exact_desktop = lower_class
+                    .split(|c: char| c == '.' || c.is_whitespace())
+                    .any(|part| part == "desktop" || part == "desktop_window");
+                if lower_class.contains("ayaz")
+                    || lower_class.contains("openbox")
+                    || lower_class.contains("trayer")
+                    || lower_class.contains("dunst")
+                    || lower_class.contains("xfdesktop")
+                    || lower_class.contains("nautilus-desktop")
+                    || lower_class.contains("nemo-desktop")
+                    || lower_class.contains("pcmanfm-desktop")
+                    || has_exact_desktop
+                    || lower_title.contains("ayaz · ankora")
+                    || lower_title.contains("ayaz — ankora")
+                    || title == "Desktop"
+                {
+                    continue;
+                }
+
+                let app_name = wm_class.split('.').last().unwrap_or(wm_class).to_string();
+                let cur_num = u64::from_str_radix(win_id.trim_start_matches("0x"), 16).ok();
+                let is_active = active_num.is_some() && cur_num == active_num;
+
+                windows.push(NativeWindowInfo {
+                    id: parts[0].to_string(),
+                    title,
+                    app_name,
+                    wm_class: wm_class.to_string(),
+                    is_active,
+                });
+            }
+            Ok(windows)
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            Ok(vec![])
+        }
+    })
+    .await
+    .map_err(|e| format!("Yerel pencereler okunamadı: {}", e))?
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn is_ayaz_wmctrl_entry(wm_class_lower: &str, title_lower: &str) -> bool {
+    wm_class_lower.contains("ankora-desktop")
+        || wm_class_lower.contains("ayaz-de")
+        || wm_class_lower.contains("org.ankora.ayaz")
+        || title_lower.contains("ayaz · ankora")
+        || title_lower.contains("ayaz — ankora")
+}
+
+#[cfg(target_os = "linux")]
+fn find_ayaz_window_id() -> Option<String> {
+    let out = Command::new("wmctrl").args(["-l", "-x"]).output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    for line in stdout.lines() {
+        let parts: Vec<&str> = line.split_whitespace().collect();
+        if parts.len() < 4 {
+            continue;
+        }
+        let wm_class = parts[2].to_lowercase();
+        let title = if parts.len() >= 5 {
+            parts[4..].join(" ").to_lowercase()
+        } else {
+            String::new()
+        };
+        if is_ayaz_wmctrl_entry(&wm_class, &title) {
+            return Some(parts[0].to_string());
+        }
+    }
+    None
+}
+
+#[tauri::command]
+pub async fn activate_native_window(id: String) -> Result<(), String> {
+    let clean = id.trim().to_string();
+    if !is_valid_x11_window_id(&clean) {
+        return Err("Geçersiz X11 pencere kimliği.".to_string());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "linux")]
+        {
+            lower_ayaz_window();
+            let _ = Command::new("wmctrl")
+                .args(["-i", "-r", &clean, "-b", "remove,hidden"])
+                .output();
+            let _ = Command::new("wmctrl")
+                .args(["-i", "-r", &clean, "-b", "remove,shaded"])
+                .output();
+            let _ = Command::new("wmctrl").args(["-i", "-a", &clean]).output();
+            let _ = Command::new("xdotool")
+                .args(["windowraise", &clean])
+                .output();
+            let _ = Command::new("xdotool")
+                .args(["windowactivate", &clean])
+                .output();
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| format!("Pencere etkinleştirilemedi: {}", e))?
+}
+
+#[tauri::command]
+pub async fn close_native_window(id: String) -> Result<(), String> {
+    let clean = id.trim().to_string();
+    if !is_valid_x11_window_id(&clean) {
+        return Err("Geçersiz X11 pencere kimliği.".to_string());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "linux")]
+        {
+            let mut cmd = Command::new("wmctrl");
+            cmd.args(["-i", "-c", &clean]);
+            let _ = spawn_reaped(&mut cmd);
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| format!("Pencere kapatılamadı: {}", e))?
+}
+
+#[tauri::command]
+pub async fn minimize_native_window(id: String) -> Result<(), String> {
+    let clean = id.trim().to_string();
+    if !is_valid_x11_window_id(&clean) {
+        return Err("Geçersiz X11 pencere kimliği.".to_string());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "linux")]
+        {
+            let mut cmd = Command::new("wmctrl");
+            cmd.args(["-i", "-r", &clean, "-b", "add,hidden"]);
+            let _ = spawn_reaped(&mut cmd);
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| format!("Pencere küçültülemedi: {}", e))?
+}
+
+#[tauri::command]
+pub fn minimize_all_windows() -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    {
+        let mut cmd = Command::new("wmctrl");
+        cmd.args(["-k", "on"]);
+        let _ = spawn_reaped(&mut cmd);
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+static LAST_AYAZ_SCREEN_DIMS: Mutex<Option<(u32, u32)>> = Mutex::new(None);
+
+#[cfg(target_os = "linux")]
+static AYAZ_GEOMETRY_PIN_LOCK: Mutex<()> = Mutex::new(());
+
+#[cfg(target_os = "linux")]
+pub(crate) fn parse_screen_wxh(token: &str) -> Option<(u32, u32)> {
+    let (w_s, h_s) = token.split_once('x')?;
+    let w = w_s.trim().parse::<u32>().ok()?;
+    let h = h_s.trim().parse::<u32>().ok()?;
+    (w >= 640 && h >= 480).then_some((w, h))
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn parse_xrandr_output_mode(line: &str) -> Option<(u32, u32)> {
+    for tok in line.split_whitespace() {
+        if let Some((res, _)) = tok.split_once('+') {
+            if let Some(dims) = parse_screen_wxh(res) {
+                return Some(dims);
+            }
+        }
+    }
+    None
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn detect_primary_screen_dimensions() -> Option<(u32, u32)> {
+    let out = Command::new("xrandr").arg("--current").output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    for line in stdout.lines() {
+        if line.contains(" connected") && line.contains(" primary") {
+            if let Some(dims) = parse_xrandr_output_mode(line) {
+                return Some(dims);
+            }
+        }
+    }
+    for line in stdout.lines() {
+        if line.contains(" connected") && !line.contains(" disconnected") {
+            if let Some(dims) = parse_xrandr_output_mode(line) {
+                return Some(dims);
+            }
+        }
+    }
+    for line in stdout.lines() {
+        if (line.starts_with(' ') || line.starts_with('\t')) && line.contains('*') {
+            if let Some(dims) = line.split_whitespace().next().and_then(parse_screen_wxh) {
+                return Some(dims);
+            }
+        }
+    }
+    for line in stdout.lines() {
+        if let Some(rest) = line.split("current ").nth(1) {
+            if let Some(seg) = rest.split(',').next() {
+                let compact: String = seg.chars().filter(|c| !c.is_whitespace()).collect();
+                if let Some(dims) = parse_screen_wxh(&compact) {
+                    return Some(dims);
+                }
+            }
+        }
+    }
+    None
+}
+
+#[cfg(target_os = "linux")]
+#[allow(non_camel_case_types)]
+mod x11_lock {
+    use std::ffi::{c_char, c_int, c_long, c_uchar, c_ulong, c_void};
+
+    #[link(name = "X11")]
+    extern "C" {
+        fn XOpenDisplay(display_name: *const c_char) -> *mut c_void;
+        fn XCloseDisplay(display: *mut c_void) -> c_int;
+        fn XInternAtom(
+            display: *mut c_void,
+            atom_name: *const c_char,
+            only_if_exists: c_int,
+        ) -> c_ulong;
+        fn XChangeProperty(
+            display: *mut c_void,
+            w: c_ulong,
+            property: c_ulong,
+            prop_type: c_ulong,
+            format: c_int,
+            mode: c_int,
+            data: *const c_uchar,
+            nelements: c_int,
+        ) -> c_int;
+        fn XGetWindowProperty(
+            display: *mut c_void,
+            w: c_ulong,
+            property: c_ulong,
+            long_offset: c_long,
+            long_length: c_long,
+            delete: c_int,
+            req_type: c_ulong,
+            actual_type_return: *mut c_ulong,
+            actual_format_return: *mut c_int,
+            nitems_return: *mut c_ulong,
+            bytes_after_return: *mut c_ulong,
+            prop_return: *mut *mut c_uchar,
+        ) -> c_int;
+        fn XFree(data: *mut c_void) -> c_int;
+        fn XFlush(display: *mut c_void) -> c_int;
+    }
+
+    const PROP_MODE_REPLACE: c_int = 0;
+    const XA_WM_NORMAL_HINTS: c_ulong = 40;
+    const XA_WM_SIZE_HINTS: c_ulong = 41;
+    const MWM_HINTS_FUNCTIONS: c_ulong = 1;
+    const MWM_HINTS_DECORATIONS: c_ulong = 2;
+    const MWM_FUNC_ALL: c_ulong = 1;
+    const MWM_FUNC_CLOSE: c_ulong = 1 << 5;
+    const MWM_DECOR_BORDER: c_ulong = 1 << 1;
+    const P_MIN_SIZE: c_long = 1 << 4;
+    const P_MAX_SIZE: c_long = 1 << 5;
+    const P_WIN_GRAVITY: c_long = 1 << 9;
+    const NORTH_WEST_GRAVITY: c_long = 1;
+
+    fn parse_xid(win_id_hex: &str) -> Option<c_ulong> {
+        let s = win_id_hex.trim();
+        let hex = s
+            .strip_prefix("0x")
+            .or_else(|| s.strip_prefix("0X"))
+            .unwrap_or(s);
+        c_ulong::from_str_radix(hex, 16).ok().filter(|&v| v != 0)
+    }
+
+    unsafe fn read_prop_ulongs(
+        dpy: *mut c_void,
+        xid: c_ulong,
+        prop: c_ulong,
+        req_type: c_ulong,
+        expected_len: usize,
+    ) -> Option<Vec<c_ulong>> {
+        let mut actual_type: c_ulong = 0;
+        let mut actual_format: c_int = 0;
+        let mut nitems: c_ulong = 0;
+        let mut bytes_after: c_ulong = 0;
+        let mut raw: *mut c_uchar = std::ptr::null_mut();
+
+        let status = XGetWindowProperty(
+            dpy,
+            xid,
+            prop,
+            0,
+            expected_len as c_long,
+            0,
+            req_type,
+            &mut actual_type,
+            &mut actual_format,
+            &mut nitems,
+            &mut bytes_after,
+            &mut raw,
+        );
+        if status != 0 || raw.is_null() {
+            if !raw.is_null() {
+                XFree(raw.cast::<c_void>());
+            }
+            return None;
+        }
+        let result = if actual_format == 32 && (nitems as usize) >= expected_len {
+            let ptr = raw.cast::<c_ulong>();
+            let mut out = Vec::with_capacity(nitems as usize);
+            for i in 0..(nitems as usize) {
+                out.push(std::ptr::read_unaligned(ptr.add(i)));
+            }
+            Some(out)
+        } else {
+            None
+        };
+        XFree(raw.cast::<c_void>());
+        result
+    }
+
+    /// Ayaz ana penceresine X11 özellik katmanında boyut/taşıma kilidi uygular:
+    /// - `_MOTIF_WM_HINTS`: yalnız `CLOSE` işlevi (RESIZE/MOVE/MAXIMIZE kapalı) ve `BORDER`
+    ///   (Openbox `client_is_oldfullscreen` devreye girip arka plandaki pencereleri gizlemesin).
+    /// - `WM_NORMAL_HINTS`: `min == max == (W, H)` + `NorthWestGravity`, fakat GTK'nın kendi
+    ///   `gtk_window_set_resizable(false)` / `800x600` fixed-size kancası ve Tao 5px resize
+    ///   oku tetiklenmez.
+    pub fn set_ayaz_x11_lock(
+        win_id_hex: &str,
+        dims: Option<(u32, u32)>,
+        lock: bool,
+        only_if_unlocked: bool,
+    ) {
+        let Some(xid) = parse_xid(win_id_hex) else {
+            return;
+        };
+        unsafe {
+            let dpy = XOpenDisplay(std::ptr::null());
+            if dpy.is_null() {
+                return;
+            }
+            let motif_atom =
+                XInternAtom(dpy, b"_MOTIF_WM_HINTS\0".as_ptr().cast::<c_char>(), 0);
+            let want_motif: [c_ulong; 5] = if lock {
+                [
+                    MWM_HINTS_FUNCTIONS | MWM_HINTS_DECORATIONS,
+                    MWM_FUNC_CLOSE,
+                    MWM_DECOR_BORDER,
+                    0,
+                    0,
+                ]
+            } else {
+                [
+                    MWM_HINTS_FUNCTIONS | MWM_HINTS_DECORATIONS,
+                    MWM_FUNC_ALL,
+                    MWM_DECOR_BORDER,
+                    0,
+                    0,
+                ]
+            };
+
+            let mut want_normal: [c_long; 18] = [0; 18];
+            if lock {
+                if let Some((w, h)) = dims.filter(|(w, h)| *w > 0 && *h > 0 && *w <= 4096 && *h <= 4096) {
+                    want_normal[0] = P_MIN_SIZE | P_MAX_SIZE | P_WIN_GRAVITY;
+                    want_normal[5] = w as c_long;
+                    want_normal[6] = h as c_long;
+                    want_normal[7] = w as c_long;
+                    want_normal[8] = h as c_long;
+                } else {
+                    want_normal[0] = P_WIN_GRAVITY;
+                }
+            } else {
+                want_normal[0] = P_WIN_GRAVITY;
+            }
+            want_normal[17] = NORTH_WEST_GRAVITY;
+
+            let need_motif = if only_if_unlocked && motif_atom != 0 {
+                read_prop_ulongs(dpy, xid, motif_atom, motif_atom, 5)
+                    .map(|cur| cur[..5] != want_motif)
+                    .unwrap_or(true)
+            } else {
+                motif_atom != 0
+            };
+
+            let need_normal = if only_if_unlocked {
+                read_prop_ulongs(dpy, xid, XA_WM_NORMAL_HINTS, XA_WM_SIZE_HINTS, 18)
+                    .map(|cur| {
+                        cur[0] != want_normal[0] as c_ulong
+                            || cur[5] != want_normal[5] as c_ulong
+                            || cur[6] != want_normal[6] as c_ulong
+                            || cur[7] != want_normal[7] as c_ulong
+                            || cur[8] != want_normal[8] as c_ulong
+                            || cur[17] != want_normal[17] as c_ulong
+                    })
+                    .unwrap_or(true)
+            } else {
+                true
+            };
+
+            if need_motif && motif_atom != 0 {
+                XChangeProperty(
+                    dpy,
+                    xid,
+                    motif_atom,
+                    motif_atom,
+                    32,
+                    PROP_MODE_REPLACE,
+                    want_motif.as_ptr().cast::<c_uchar>(),
+                    5,
+                );
+            }
+            if need_normal {
+                XChangeProperty(
+                    dpy,
+                    xid,
+                    XA_WM_NORMAL_HINTS,
+                    XA_WM_SIZE_HINTS,
+                    32,
+                    PROP_MODE_REPLACE,
+                    want_normal.as_ptr().cast::<c_uchar>(),
+                    18,
+                );
+            }
+            if need_motif || need_normal {
+                XFlush(dpy);
+            }
+            XCloseDisplay(dpy);
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn pin_ayaz_window_geometry(dims: Option<(u32, u32)>) {
+    let target = dims.or_else(detect_primary_screen_dimensions);
+    // NorthWestGravity (1) ile pencere üst-solu her zaman (0, 0) koordinatına oturur.
+    let geom_arg = match target {
+        Some((w, h)) => format!("1,0,0,{},{}", w, h),
+        None => "1,0,0,-1,-1".to_string(),
+    };
+    if let Some(win_id) = find_ayaz_window_id() {
+        x11_lock::set_ayaz_x11_lock(&win_id, target, false, false);
+        let _ = Command::new("wmctrl")
+            .args([
+                "-i",
+                "-r",
+                &win_id,
+                "-b",
+                "remove,maximized_vert,maximized_horz,fullscreen",
+            ])
+            .output();
+        let _ = Command::new("wmctrl")
+            .args(["-i", "-r", &win_id, "-e", &geom_arg])
+            .output();
+        let _ = Command::new("wmctrl")
+            .args(["-i", "-r", &win_id, "-b", "add,skip_taskbar,skip_pager"])
+            .output();
+        x11_lock::set_ayaz_x11_lock(&win_id, target, true, false);
+    } else {
+        let _ = Command::new("wmctrl")
+            .args([
+                "-r",
+                "Ayaz · Ankora",
+                "-b",
+                "remove,maximized_vert,maximized_horz,fullscreen",
+            ])
+            .output();
+        let _ = Command::new("wmctrl")
+            .args(["-r", "Ayaz · Ankora", "-e", &geom_arg])
+            .output();
+        let _ = Command::new("wmctrl")
+            .args(["-r", "Ayaz · Ankora", "-b", "add,skip_taskbar,skip_pager"])
+            .output();
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn ensure_ayaz_window_locked(dims: Option<(u32, u32)>) {
+    let Ok(_guard) = AYAZ_GEOMETRY_PIN_LOCK.try_lock() else {
+        return;
+    };
+    let target = dims.or_else(detect_primary_screen_dimensions);
+    if let Some(win_id) = find_ayaz_window_id() {
+        x11_lock::set_ayaz_x11_lock(&win_id, target, true, true);
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn pin_ayaz_window_with_app(app: &tauri::AppHandle) {
+    use tauri::Manager;
+    let _guard = AYAZ_GEOMETRY_PIN_LOCK.lock().ok();
+    let Some(win) = app.get_webview_window("main") else {
+        pin_ayaz_window_geometry(None);
+        return;
+    };
+    let dims = detect_primary_screen_dimensions().or_else(|| {
+        win.current_monitor()
+            .or_else(|_| win.primary_monitor())
+            .ok()
+            .flatten()
+            .map(|m| {
+                let s = m.size();
+                (s.width, s.height)
+            })
+            .filter(|(w, h)| *w >= 640 && *h >= 480)
+    });
+
+    // DİKKAT: set_resizable(false) / set_min_size / set_max_size GTK3'te
+    // 800x600 fixed-size geri düşüşü yapar; set_position(0,0) ise her
+    // çağrıldığında Openbox ConfigureRequest (0,0)->(0,36) itmesi ve 60ms
+    // sonra wmctrl ile geri çekilme sıçraması üretir. Boyutu yalnız
+    // gerektiğinde güncelleyip kilidi doğrudan X11 özelliklerine yazarız.
+    if let Some((w, h)) = dims {
+        let cur_size = win.inner_size().ok().map(|s| (s.width, s.height));
+        let size_differs = cur_size
+            .map(|(cw, ch)| cw.abs_diff(w) > 2 || ch.abs_diff(h) > 2)
+            .unwrap_or(true);
+        if size_differs {
+            if let Some(win_id) = find_ayaz_window_id() {
+                x11_lock::set_ayaz_x11_lock(&win_id, Some((w, h)), false, false);
+            }
+            let phys_size = tauri::PhysicalSize::new(w, h);
+            let _ = win.set_size(tauri::Size::Physical(phys_size));
+            std::thread::sleep(Duration::from_millis(45));
+        }
+        pin_ayaz_window_geometry(Some((w, h)));
+
+        if let Ok(mut last) = LAST_AYAZ_SCREEN_DIMS.lock() {
+            *last = Some((w, h));
+        }
+    } else {
+        pin_ayaz_window_geometry(None);
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn ayaz_window_needs_repin(win: &tauri::WebviewWindow, check_xrandr: bool) -> bool {
+    let mon_dims = win
+        .current_monitor()
+        .or_else(|_| win.primary_monitor())
+        .ok()
+        .flatten()
+        .map(|m| {
+            let s = m.size();
+            (s.width, s.height)
+        })
+        .filter(|(w, h)| *w >= 640 && *h >= 480);
+
+    let xrandr_dims = if check_xrandr {
+        detect_primary_screen_dimensions()
+    } else {
+        None
+    };
+
+    let last_dims = LAST_AYAZ_SCREEN_DIMS.lock().ok().and_then(|g| *g);
+    let cur_size = win.inner_size().ok().map(|s| (s.width, s.height));
+    let cur_pos = win.outer_position().ok().map(|p| (p.x, p.y));
+
+    let target = xrandr_dims.or(mon_dims).or(last_dims);
+    let size_mismatch = match (target, cur_size) {
+        (Some((tw, th)), Some((cw, ch))) => tw.abs_diff(cw) > 2 || th.abs_diff(ch) > 2,
+        _ => false,
+    };
+    let screen_changed = match (xrandr_dims.or(mon_dims), last_dims) {
+        (Some(cur), Some(last)) => cur != last,
+        (Some(_), None) => true,
+        _ => false,
+    };
+    let pos_drifted = match cur_pos {
+        Some((x, y)) => x.unsigned_abs() > 2 || y.unsigned_abs() > 2,
+        None => false,
+    };
+
+    screen_changed || size_mismatch || pos_drifted
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn spawn_ayaz_geometry_guardian(app: tauri::AppHandle) {
+    use tauri::Manager;
+    std::thread::spawn(move || {
+        for (idx, delay_ms) in [80u64, 300, 800, 1800].into_iter().enumerate() {
+            std::thread::sleep(Duration::from_millis(delay_ms));
+            if idx == 0 {
+                pin_ayaz_window_with_app(&app);
+            } else if let Some(win) = app.get_webview_window("main") {
+                if ayaz_window_needs_repin(&win, true) {
+                    pin_ayaz_window_with_app(&app);
+                } else {
+                    let dims = win
+                        .inner_size()
+                        .ok()
+                        .map(|s| (s.width, s.height))
+                        .filter(|(w, h)| *w >= 640 && *h >= 480);
+                    ensure_ayaz_window_locked(dims);
+                }
+            }
+        }
+        loop {
+            std::thread::sleep(Duration::from_millis(4000));
+            let Some(win) = app.get_webview_window("main") else {
+                break;
+            };
+            if win.is_minimized().unwrap_or(false) {
+                continue;
+            }
+            if ayaz_window_needs_repin(&win, true) {
+                pin_ayaz_window_with_app(&app);
+            } else {
+                let dims = win
+                    .inner_size()
+                    .ok()
+                    .map(|s| (s.width, s.height))
+                    .filter(|(w, h)| *w >= 640 && *h >= 480);
+                ensure_ayaz_window_locked(dims);
+            }
+        }
+    });
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn raise_ayaz_window() {
+    // Openbox _NET_WM_STATE_ABOVE uygularken BELOW bayrağını tek atomik geçişte
+    // kendisi kaldırır; öncesinde remove,below çalıştırmak pencereyi geçici olarak
+    // NORMAL katmanının en altına düşürüp sıçrama yaratıyordu.
+    if let Some(win_id) = find_ayaz_window_id() {
+        let _ = Command::new("wmctrl")
+            .args(["-i", "-r", &win_id, "-b", "add,above"])
+            .output();
+        let _ = Command::new("wmctrl").args(["-i", "-a", &win_id]).output();
+    } else {
+        let _ = Command::new("wmctrl")
+            .args(["-r", "Ayaz · Ankora", "-b", "add,above"])
+            .output();
+        let _ = Command::new("wmctrl").args(["-a", "Ayaz · Ankora"]).output();
+    }
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn lower_ayaz_window() {
+    if let Some(win_id) = find_ayaz_window_id() {
+        let _ = Command::new("wmctrl")
+            .args(["-i", "-r", &win_id, "-b", "add,below"])
+            .output();
+    } else {
+        let _ = Command::new("wmctrl")
+            .args(["-r", "Ayaz · Ankora", "-b", "add,below"])
+            .output();
+    }
+}
+
+static STANDALONE_APP_ID: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+
+static STANDALONE_IS_BUBBLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+
+pub struct StandaloneAppSpec {
+    pub win_id: &'static str,
+    pub slug: &'static str,
+    pub title: &'static str,
+    pub width: u32,
+    pub height: u32,
+    pub is_bubble: bool,
+}
+
+pub(crate) fn standalone_app_spec(raw: &str) -> Option<StandaloneAppSpec> {
+    let clean = raw.trim().trim_start_matches("win-").to_ascii_lowercase();
+    match clean.as_str() {
+        "store" => Some(StandaloneAppSpec {
+            win_id: "win-store",
+            slug: "store",
+            title: "Ankora Yazılım Merkezi",
+            width: 960,
+            height: 640,
+            is_bubble: false,
+        }),
+        "webapp-store" | "webapp" => Some(StandaloneAppSpec {
+            win_id: "win-webapp-store",
+            slug: "webapp-store",
+            title: "Ankora Web Mağazası",
+            width: 860,
+            height: 620,
+            is_bubble: false,
+        }),
+        "gaming-hub" | "gaming" => Some(StandaloneAppSpec {
+            win_id: "win-gaming-hub",
+            slug: "gaming-hub",
+            title: "Oyun & Windows Uyumluluk Merkezi",
+            width: 860,
+            height: 620,
+            is_bubble: false,
+        }),
+        "phone-connect" | "phone" => Some(StandaloneAppSpec {
+            win_id: "win-phone-connect",
+            slug: "phone-connect",
+            title: "Telefon Bağlantısı (KDE Connect)",
+            width: 760,
+            height: 560,
+            is_bubble: false,
+        }),
+        "installer" => Some(StandaloneAppSpec {
+            win_id: "win-installer",
+            slug: "installer",
+            title: "Ankora Linux Kurulum Aracı",
+            width: 820,
+            height: 580,
+            is_bubble: false,
+        }),
+        "updater" => Some(StandaloneAppSpec {
+            win_id: "win-updater",
+            slug: "updater",
+            title: "Ankora Güncelleyici",
+            width: 720,
+            height: 560,
+            is_bubble: false,
+        }),
+        "welcome" | "oobe" => Some(StandaloneAppSpec {
+            win_id: "win-welcome",
+            slug: "welcome",
+            title: "Ankora Karşılayıcı",
+            width: 780,
+            height: 560,
+            is_bubble: false,
+        }),
+        "flasher" => Some(StandaloneAppSpec {
+            win_id: "win-flasher",
+            slug: "flasher",
+            title: "Ankora USB Yazdırıcı",
+            width: 680,
+            height: 560,
+            is_bubble: false,
+        }),
+        "settings" => Some(StandaloneAppSpec {
+            win_id: "win-settings",
+            slug: "settings",
+            title: "Ankora Ayarlar",
+            width: 920,
+            height: 620,
+            is_bubble: false,
+        }),
+        "files" => Some(StandaloneAppSpec {
+            win_id: "win-files",
+            slug: "files",
+            title: "Ankora Dosyalar",
+            width: 900,
+            height: 600,
+            is_bubble: false,
+        }),
+        "terminal" => Some(StandaloneAppSpec {
+            win_id: "win-terminal",
+            slug: "terminal",
+            title: "Ankora Terminal",
+            width: 820,
+            height: 520,
+            is_bubble: false,
+        }),
+        "ai" => Some(StandaloneAppSpec {
+            win_id: "win-ai",
+            slug: "ai",
+            title: "Ankora AI Asistan",
+            width: 940,
+            height: 660,
+            is_bubble: false,
+        }),
+        "ai-bubble" | "bubble" => Some(StandaloneAppSpec {
+            win_id: "win-ai",
+            slug: "ai-bubble",
+            title: "Ankora AI",
+            width: 440,
+            height: 620,
+            is_bubble: true,
+        }),
+        "browser" => Some(StandaloneAppSpec {
+            win_id: "win-browser",
+            slug: "browser",
+            title: "Ankora Tarayıcı",
+            width: 980,
+            height: 680,
+            is_bubble: false,
+        }),
+        "calc" => Some(StandaloneAppSpec {
+            win_id: "win-calc",
+            slug: "calc",
+            title: "Hesap Makinesi",
+            width: 420,
+            height: 580,
+            is_bubble: false,
+        }),
+        "notepad" => Some(StandaloneAppSpec {
+            win_id: "win-notepad",
+            slug: "notepad",
+            title: "Not Defteri",
+            width: 760,
+            height: 560,
+            is_bubble: false,
+        }),
+        "taskmgr" => Some(StandaloneAppSpec {
+            win_id: "win-taskmgr",
+            slug: "taskmgr",
+            title: "Görev Yöneticisi",
+            width: 820,
+            height: 580,
+            is_bubble: false,
+        }),
+        "office" => Some(StandaloneAppSpec {
+            win_id: "win-office",
+            slug: "office",
+            title: "Ankora Ofis",
+            width: 900,
+            height: 640,
+            is_bubble: false,
+        }),
+        "screenshot" => Some(StandaloneAppSpec {
+            win_id: "win-screenshot",
+            slug: "screenshot",
+            title: "Ekran Görüntüsü Aracı",
+            width: 640,
+            height: 480,
+            is_bubble: false,
+        }),
+        _ => None,
+    }
+}
+
+pub(crate) fn init_standalone_app_from_args() -> Option<&'static str> {
+    let val = STANDALONE_APP_ID.get_or_init(|| {
+        let mut args = std::env::args().skip(1);
+        while let Some(arg) = args.next() {
+            let candidate = if let Some(app_name) = arg.strip_prefix("--app=") {
+                Some(app_name.to_string())
+            } else if arg == "--app" {
+                args.next()
+            } else {
+                None
+            };
+            if let Some(app_name) = candidate {
+                if let Some(spec) = standalone_app_spec(&app_name) {
+                    let _ = STANDALONE_IS_BUBBLE.set(spec.is_bubble);
+                    return Some(spec.win_id.to_string());
+                }
+            }
+        }
+        let _ = STANDALONE_IS_BUBBLE.set(false);
+        None
+    });
+    val.as_deref()
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct DesktopEnvInfo {
+    pub id: String,
+    pub label: String,
+    pub raw: String,
+    pub is_standalone: bool,
+    pub has_calamares: bool,
+    pub is_live: bool,
+}
+
+#[tauri::command]
+pub fn get_desktop_environment() -> DesktopEnvInfo {
+    let raw_xdg = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+    let raw_sess = std::env::var("DESKTOP_SESSION").unwrap_or_default();
+    let combined = format!("{} {}", raw_xdg, raw_sess).to_lowercase();
+    let is_standalone = STANDALONE_APP_ID
+        .get()
+        .and_then(|v| v.as_ref())
+        .is_some();
+
+    let (id, label) = if combined.contains("kde") || combined.contains("plasma") {
+        ("kde", "KDE Plasma")
+    } else if combined.contains("xfce") {
+        ("xfce", "Xfce")
+    } else if combined.contains("ayaz") || !is_standalone {
+        ("ayaz", "Ayaz DE")
+    } else if !raw_xdg.trim().is_empty() {
+        ("other", "Linux Masaüstü")
+    } else {
+        ("ayaz", "Ayaz DE")
+    };
+
+    let has_calamares = Path::new("/usr/bin/calamares").is_file()
+        || Path::new("/usr/sbin/calamares").is_file();
+    let is_live = Path::new("/run/live/medium").exists()
+        || Path::new("/lib/live/mount/medium").exists()
+        || Path::new("/cdrom/live/filesystem.squashfs").exists();
+
+    DesktopEnvInfo {
+        id: id.to_string(),
+        label: label.to_string(),
+        raw: if !raw_xdg.trim().is_empty() {
+            raw_xdg
+        } else {
+            raw_sess
+        },
+        is_standalone,
+        has_calamares,
+        is_live,
+    }
+}
+
+#[tauri::command]
+pub fn get_standalone_app() -> Option<String> {
+    STANDALONE_APP_ID.get().and_then(|v| v.clone())
+}
+
+#[tauri::command]
+pub fn is_standalone_bubble() -> bool {
+    STANDALONE_IS_BUBBLE.get().copied().unwrap_or(false)
+}
+
+#[tauri::command]
+pub fn launch_standalone_app(app: String) -> Result<bool, String> {
+    let spec = standalone_app_spec(&app)
+        .ok_or_else(|| format!("Desteklenmeyen Ayaz uygulama kimliği: {}", app))?;
+    #[cfg(target_os = "linux")]
+    {
+        let bin = std::env::current_exe()
+            .ok()
+            .filter(|p| p.is_file())
+            .unwrap_or_else(|| PathBuf::from("/usr/bin/ayaz-de"));
+        let mut cmd = Command::new(&bin);
+        cmd.arg(format!("--app={}", spec.slug))
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        if let Ok(dsp) = std::env::var("DISPLAY") {
+            cmd.env("DISPLAY", dsp);
+        }
+        spawn_reaped(&mut cmd).map_err(|e| format!("Uygulama başlatılamadı: {}", e))?;
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = spec;
+    Ok(true)
+}
+
+#[tauri::command]
+pub fn exit_standalone_app(app: tauri::AppHandle) {
+    if STANDALONE_APP_ID.get().and_then(|v| v.as_ref()).is_some() {
+        app.exit(0);
+    }
+}
+
+#[tauri::command]
+pub async fn set_desktop_layer(above: bool) -> Result<bool, String> {
+    if STANDALONE_APP_ID.get().and_then(|v| v.as_ref()).is_some() {
+        return Ok(true);
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "linux")]
+        {
+            if above || is_session_locked_internal() {
+                raise_ayaz_window();
+            } else {
+                lower_ayaz_window();
+            }
+        }
+        #[cfg(not(target_os = "linux"))]
+        let _ = above;
+        Ok(true)
+    })
+    .await
+    .map_err(|e| format!("Masaüstü katmanı ayarlanamadı: {}", e))?
+}
+
+#[tauri::command]
+pub async fn set_openbox_margins(top: u32, bottom: u32) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let clamped_top = top.min(120);
+        let clamped_bottom = bottom.min(140);
+        #[cfg(target_os = "linux")]
+        {
+            if let Ok(home) = std::env::var("HOME") {
+                let ob_dir = PathBuf::from(&home).join(".config").join("openbox");
+                let rc_path = ob_dir.join("rc.xml");
+                if !rc_path.is_file() && Path::new("/etc/xdg/openbox/rc.xml").is_file() {
+                    let _ = fs::create_dir_all(&ob_dir);
+                    let _ = fs::copy("/etc/xdg/openbox/rc.xml", &rc_path);
+                }
+                if let Ok(mut content) = fs::read_to_string(&rc_path) {
+                    if let Some(m_start) = content.find("<margins>") {
+                        if let Some(m_end_rel) = content[m_start..].find("</margins>") {
+                            let m_end = m_start + m_end_rel + "</margins>".len();
+                            let block = format!(
+                                "<margins>\n    <top>{}</top>\n    <bottom>{}</bottom>\n    <left>0</left>\n    <right>0</right>\n  </margins>",
+                                clamped_top, clamped_bottom
+                            );
+                            content.replace_range(m_start..m_end, &block);
+                            let _ = fs::write(&rc_path, content);
+                            let _ = Command::new("openbox").arg("--reconfigure").output();
+                        }
+                    }
+                }
+            }
+            if clamped_top > 0 {
+                let ayaz_wid = find_ayaz_window_id().map(|s| s.to_lowercase());
+                if let Ok(out) = Command::new("wmctrl").args(["-lGx"]).output() {
+                    let stdout = String::from_utf8_lossy(&out.stdout);
+                    for line in stdout.lines() {
+                        let cols: Vec<&str> = line.split_whitespace().collect();
+                        if cols.len() >= 9 {
+                            let wid = cols[0];
+                            let wm_class = cols[6].to_lowercase();
+                            let title = cols[8..].join(" ").to_lowercase();
+                            if ayaz_wid
+                                .as_ref()
+                                .is_some_and(|aw| wid.eq_ignore_ascii_case(aw))
+                                || is_ayaz_wmctrl_entry(&wm_class, &title)
+                            {
+                                continue;
+                            }
+                            if let Ok(y) = cols[3].parse::<i32>() {
+                                if y < clamped_top as i32 && is_valid_x11_window_id(wid) {
+                                    let geom = format!("0,-1,{},-1,-1", clamped_top);
+                                    let _ = Command::new("wmctrl")
+                                        .args(["-i", "-r", wid, "-e", &geom])
+                                        .output();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        #[cfg(not(target_os = "linux"))]
+        let _ = (clamped_top, clamped_bottom);
+        Ok(true)
+    })
+    .await
+    .map_err(|e| format!("Openbox kenar boşluğu ayarlanamadı: {}", e))?
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct DisplayModeEntry {
+    pub mode: String,
+    pub rates: Vec<String>,
+    pub current: bool,
+    pub preferred: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct DisplayModesInfo {
+    pub output: Option<String>,
+    pub current_mode: Option<String>,
+    pub current_rate: Option<String>,
+    pub preferred_mode: Option<String>,
+    pub modes: Vec<DisplayModeEntry>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct DisplayApplyResponse {
+    pub success: bool,
+    pub revert_after: u32,
+    pub message: String,
+}
+
+#[tauri::command]
+pub fn get_display_modes() -> Result<DisplayModesInfo, String> {
+    #[cfg(target_os = "linux")]
+    {
+        let out = match Command::new("xrandr").arg("--query").output() {
+            Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).to_string(),
+            _ => {
+                return Ok(DisplayModesInfo {
+                    output: None,
+                    current_mode: None,
+                    current_rate: None,
+                    preferred_mode: None,
+                    modes: vec![],
+                });
+            }
+        };
+
+        let mut output_name: Option<String> = None;
+        let mut current_mode: Option<String> = None;
+        let mut current_rate: Option<String> = None;
+        let mut preferred_mode: Option<String> = None;
+        let mut modes = Vec::new();
+
+        for line in out.lines() {
+            if output_name.is_none() {
+                if line.contains(" connected") {
+                    let parts: Vec<&str> = line.split_whitespace().collect();
+                    if let Some(name) = parts.first() {
+                        output_name = Some(name.to_string());
+                    }
+                    for part in &parts {
+                        if part.contains('x') && part.contains('+') {
+                            if let Some(res) = part.split('+').next() {
+                                current_mode = Some(res.to_string());
+                            }
+                        }
+                    }
+                }
+                continue;
+            }
+
+            if line.starts_with("   ") || line.starts_with('\t') {
+                let parts: Vec<&str> = line.split_whitespace().collect();
+                if let Some(m_name) = parts.first() {
+                    if m_name.contains('x') {
+                        let mut rates = Vec::new();
+                        let mut is_preferred = false;
+                        for tok in &parts[1..] {
+                            if tok.contains('+') {
+                                is_preferred = true;
+                            }
+                            let clean_rate = tok.replace('*', "").replace('+', "");
+                            if !clean_rate.is_empty() {
+                                rates.push(clean_rate.clone());
+                                if tok.contains('*') {
+                                    current_rate = Some(clean_rate);
+                                }
+                            }
+                        }
+                        let is_current = current_mode.as_deref() == Some(*m_name);
+                        if is_preferred && preferred_mode.is_none() {
+                            preferred_mode = Some(m_name.to_string());
+                        }
+                        modes.push(DisplayModeEntry {
+                            mode: m_name.to_string(),
+                            rates,
+                            current: is_current,
+                            preferred: is_preferred,
+                        });
+                    }
+                }
+            } else if !line.is_empty() && !line.starts_with(' ') {
+                break;
+            }
+        }
+
+        Ok(DisplayModesInfo {
+            output: output_name,
+            current_mode,
+            current_rate,
+            preferred_mode,
+            modes,
+        })
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        Ok(DisplayModesInfo {
+            output: None,
+            current_mode: None,
+            current_rate: None,
+            preferred_mode: None,
+            modes: vec![],
+        })
+    }
+}
+
+#[tauri::command]
+pub fn set_display_mode(
+    app: tauri::AppHandle,
+    mode: String,
+    rate: String,
+    output: String,
+) -> Result<DisplayApplyResponse, String> {
+    #[cfg(target_os = "linux")]
+    {
+        let out_name = if !output.trim().is_empty() {
+            output.trim().to_string()
+        } else {
+            let mut detected = String::new();
+            if let Ok(o) = Command::new("xrandr").arg("--query").output() {
+                let s = String::from_utf8_lossy(&o.stdout);
+                for l in s.lines() {
+                    if l.contains(" connected") {
+                        if let Some(n) = l.split_whitespace().next() {
+                            detected = n.to_string();
+                            break;
+                        }
+                    }
+                }
+            }
+            detected
+        };
+
+        if mode == "preferred" || mode == "auto" {
+            let _ = Command::new("xrandr")
+                .args(["--output", &out_name, "--auto"])
+                .output();
+        } else if !rate.trim().is_empty() {
+            let _ = Command::new("xrandr")
+                .args([
+                    "--output",
+                    &out_name,
+                    "--mode",
+                    mode.trim(),
+                    "--rate",
+                    rate.trim(),
+                ])
+                .output();
+        } else {
+            let _ = Command::new("xrandr")
+                .args(["--output", &out_name, "--mode", mode.trim()])
+                .output();
+        }
+
+        {
+            let h = app.clone();
+            std::thread::spawn(move || pin_ayaz_window_with_app(&h));
+        }
+
+        Ok(DisplayApplyResponse {
+            success: true,
+            revert_after: 15,
+            message: format!("Ekran çözünürlüğü ayarlandı: {}", mode),
+        })
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (&app, &rate, &output);
+        Ok(DisplayApplyResponse {
+            success: true,
+            revert_after: 0,
+            message: "Simülasyon modu".into(),
+        })
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct MonitorOutputInfo {
+    pub name: String,
+    pub connected: bool,
+    pub is_primary: bool,
+    pub current_mode: Option<String>,
+    pub current_rate: Option<String>,
+    pub position: Option<String>,
+    pub modes: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct MultiDisplayStatus {
+    pub primary_output: Option<String>,
+    pub monitors: Vec<MonitorOutputInfo>,
+    pub connected_count: usize,
+}
+
+#[tauri::command]
+pub fn get_all_monitors() -> Result<MultiDisplayStatus, String> {
+    #[cfg(target_os = "linux")]
+    {
+        let out = match Command::new("xrandr").arg("--query").output() {
+            Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).to_string(),
+            _ => {
+                return Ok(MultiDisplayStatus {
+                    primary_output: None,
+                    monitors: vec![],
+                    connected_count: 0,
+                });
+            }
+        };
+
+        let mut monitors = Vec::new();
+        let mut current_mon: Option<MonitorOutputInfo> = None;
+        let mut primary_name: Option<String> = None;
+
+        for line in out.lines() {
+            if line.contains(" connected") || line.contains(" disconnected") {
+                if let Some(mon) = current_mon.take() {
+                    monitors.push(mon);
+                }
+
+                let parts: Vec<&str> = line.split_whitespace().collect();
+                if parts.is_empty() {
+                    continue;
+                }
+                let name = parts[0].to_string();
+                let is_connected = line.contains(" connected") && !line.contains(" disconnected");
+                let is_primary = line.contains(" primary");
+                if is_primary {
+                    primary_name = Some(name.clone());
+                }
+
+                let mut current_mode = None;
+                let mut position = None;
+
+                for tok in &parts {
+                    if tok.contains('x') && tok.contains('+') {
+                        let mut sub = tok.split('+');
+                        if let Some(res) = sub.next() {
+                            current_mode = Some(res.to_string());
+                        }
+                        let pos = sub.collect::<Vec<&str>>().join("+");
+                        if !pos.is_empty() {
+                            position = Some(pos);
+                        }
+                    }
+                }
+
+                current_mon = Some(MonitorOutputInfo {
+                    name,
+                    connected: is_connected,
+                    is_primary,
+                    current_mode,
+                    current_rate: None,
+                    position,
+                    modes: Vec::new(),
+                });
+            } else if (line.starts_with("   ") || line.starts_with('\t')) && current_mon.is_some() {
+                let parts: Vec<&str> = line.split_whitespace().collect();
+                if let Some(m_name) = parts.first() {
+                    if m_name.contains('x') {
+                        if let Some(ref mut mon) = current_mon {
+                            if !mon.modes.contains(&m_name.to_string()) {
+                                mon.modes.push(m_name.to_string());
+                            }
+                            for tok in &parts[1..] {
+                                if tok.contains('*') {
+                                    let clean = tok.replace('*', "").replace('+', "");
+                                    mon.current_rate = Some(clean);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if let Some(mon) = current_mon {
+            monitors.push(mon);
+        }
+
+        let connected_count = monitors.iter().filter(|m| m.connected).count();
+        if primary_name.is_none() {
+            primary_name = monitors
+                .iter()
+                .find(|m| m.connected)
+                .map(|m| m.name.clone());
+        }
+
+        Ok(MultiDisplayStatus {
+            primary_output: primary_name,
+            monitors,
+            connected_count,
+        })
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        Ok(MultiDisplayStatus {
+            primary_output: Some("VGA-0".into()),
+            monitors: vec![MonitorOutputInfo {
+                name: "VGA-0".into(),
+                connected: true,
+                is_primary: true,
+                current_mode: Some("1366x768".into()),
+                current_rate: Some("60.0".into()),
+                position: Some("0+0".into()),
+                modes: vec!["1366x768".into(), "1024x768".into()],
+            }],
+            connected_count: 1,
+        })
+    }
+}
+
+#[tauri::command]
+pub fn set_multi_monitor_layout(
+    app: tauri::AppHandle,
+    layout: String,
+    primary: Option<String>,
+    secondary: Option<String>,
+) -> Result<String, String> {
+    #[cfg(target_os = "linux")]
+    {
+        let pri = primary.unwrap_or_else(|| {
+            if let Ok(info) = get_all_monitors() {
+                info.primary_output.unwrap_or_else(|| "eDP-1".to_string())
+            } else {
+                "eDP-1".to_string()
+            }
+        });
+
+        let sec = secondary.unwrap_or_else(|| {
+            if let Ok(info) = get_all_monitors() {
+                info.monitors
+                    .iter()
+                    .find(|m| m.connected && m.name != pri)
+                    .map(|m| m.name.clone())
+                    .unwrap_or_else(|| "HDMI-1".to_string())
+            } else {
+                "HDMI-1".to_string()
+            }
+        });
+
+        let msg = match layout.as_str() {
+            "extend-right" => {
+                let _ = Command::new("xrandr")
+                    .args([
+                        "--output",
+                        &pri,
+                        "--auto",
+                        "--primary",
+                        "--output",
+                        &sec,
+                        "--auto",
+                        "--right-of",
+                        &pri,
+                    ])
+                    .output();
+                format!("Ekran sağa genişletildi: {} -> {}", pri, sec)
+            }
+            "extend-left" => {
+                let _ = Command::new("xrandr")
+                    .args([
+                        "--output",
+                        &pri,
+                        "--auto",
+                        "--primary",
+                        "--output",
+                        &sec,
+                        "--auto",
+                        "--left-of",
+                        &pri,
+                    ])
+                    .output();
+                format!("Ekran sola genişletildi: {} <- {}", sec, pri)
+            }
+            "mirror" => {
+                let _ = Command::new("xrandr")
+                    .args([
+                        "--output",
+                        &pri,
+                        "--auto",
+                        "--primary",
+                        "--output",
+                        &sec,
+                        "--auto",
+                        "--same-as",
+                        &pri,
+                    ])
+                    .output();
+                format!(
+                    "Ekranlar klonlandı (Ayna modu): {} == {}",
+                    pri, sec
+                )
+            }
+            "single-primary" => {
+                let _ = Command::new("xrandr")
+                    .args([
+                        "--output",
+                        &pri,
+                        "--auto",
+                        "--primary",
+                        "--output",
+                        &sec,
+                        "--off",
+                    ])
+                    .output();
+                format!("Yalnızca birincil ekran etkinleştirildi: {}", pri)
+            }
+            "auto" | _ => {
+                let _ = Command::new("xrandr").arg("--auto").output();
+                "Monitörler otomatik yapılandırıldı.".to_string()
+            }
+        };
+        {
+            let h = app.clone();
+            std::thread::spawn(move || pin_ayaz_window_with_app(&h));
+        }
+        Ok(msg)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (&app, &primary, &secondary);
+        Ok(format!("Simüle çoklu ekran düzeni uygulandı: {}", layout))
+    }
+}
+
+#[tauri::command]
+pub fn set_dpms_timeout(
+    seconds: Option<u32>,
+    timeout: Option<u32>,
+    value: Option<u32>,
+) -> Result<String, String> {
+    #[cfg(target_os = "linux")]
+    {
+        let secs = seconds.or(timeout).or(value).unwrap_or(0);
+        if secs == 0 {
+            let _ = Command::new("xset").args(["-dpms"]).output();
+            let _ = Command::new("xset").args(["s", "off"]).output();
+        } else {
+            let s_str = secs.to_string();
+            let _ = Command::new("xset").args(["+dpms"]).output();
+            let _ = Command::new("xset")
+                .args(["dpms", &s_str, &s_str, &s_str])
+                .output();
+            let _ = Command::new("xset").args(["s", &s_str, &s_str]).output();
+        }
+
+        let home = std::env::var("HOME").unwrap_or_else(|_| "/home/ankora".to_string());
+        let cfg_dir = Path::new(&home).join(".config/ankora");
+        let _ = fs::create_dir_all(&cfg_dir);
+        let _ = fs::write(cfg_dir.join("dpms_secs"), secs.to_string());
+
+        Ok(format!("Ekran uyku zaman aşımı ayarlandı: {} sn", secs))
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        Ok("Simüle edildi".to_string())
+    }
+}
+
+#[tauri::command]
+pub fn confirm_display_mode() -> Result<bool, String> {
+    Ok(true)
+}
+
+#[tauri::command]
+pub fn revert_display_mode(
+    app: tauri::AppHandle,
+    output: Option<String>,
+    mode: Option<String>,
+    rate: Option<String>,
+) -> Result<bool, String> {
+    #[cfg(target_os = "linux")]
+    {
+        let out_name = output.unwrap_or_default();
+        if !out_name.is_empty() {
+            if let Some(m) = mode {
+                if let Some(r) = rate {
+                    let _ = Command::new("xrandr")
+                        .args(["--output", &out_name, "--mode", &m, "--rate", &r])
+                        .output();
+                } else {
+                    let _ = Command::new("xrandr")
+                        .args(["--output", &out_name, "--mode", &m])
+                        .output();
+                }
+            } else {
+                let _ = Command::new("xrandr")
+                    .args(["--output", &out_name, "--auto"])
+                    .output();
+            }
+        }
+        {
+            let h = app.clone();
+            std::thread::spawn(move || pin_ayaz_window_with_app(&h));
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (&app, &output, &mode, &rate);
+    }
+    Ok(true)
+}
+
+#[tauri::command]
+pub fn set_display_scale(percent: Option<f32>) -> Result<String, String> {
+    #[cfg(target_os = "linux")]
+    {
+        let pct = percent.unwrap_or(100.0).clamp(50.0, 300.0);
+        let dpi = (96.0 * pct / 100.0).round() as u32;
+        let _ = Command::new("xrandr")
+            .args(["--dpi", &dpi.to_string()])
+            .output();
+        Ok(format!("Ekran ölçeği ayarlandı: %{}", pct))
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        Ok("Simüle edildi".to_string())
+    }
+}
+
+#[tauri::command]
+pub fn sync_desktop_theme(isDark: bool, _accent: String) -> Result<bool, String> {
+    #[cfg(target_os = "linux")]
+    {
+        let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("/home/ankora"));
+        let theme_name = if isDark { "Adwaita-dark" } else { "Adwaita" };
+        // İkon teması: FairyWren Ayaz seçkisi ISO ile kurulur; yoksa Papirus
+        // paketinden devralınır. Papirus da yoksa GTK kendi yedeğine düşer.
+        let fairywren_installed = fs::metadata("/usr/share/icons/FairyWren_Ayaz").is_ok();
+        let icon_name = if fairywren_installed {
+            "FairyWren_Ayaz"
+        } else if isDark {
+            "Papirus-Dark"
+        } else {
+            "Papirus"
+        };
+        let prefer_dark = if isDark { "1" } else { "0" };
+        let color_scheme = if isDark { "prefer-dark" } else { "default" };
+
+        // 1. GTK-3.0
+        let gtk3_dir = home.join(".config/gtk-3.0");
+        let _ = fs::create_dir_all(&gtk3_dir);
+        let gtk3_ini = format!(
+            "[Settings]\ngtk-theme-name = {}\ngtk-icon-theme-name = {}\ngtk-application-prefer-dark-theme = {}\ngtk-font-name = Sans 10\n",
+            theme_name, icon_name, prefer_dark
+        );
+        let _ = fs::write(gtk3_dir.join("settings.ini"), gtk3_ini);
+
+        // 2. GTK-4.0
+        let gtk4_dir = home.join(".config/gtk-4.0");
+        let _ = fs::create_dir_all(&gtk4_dir);
+        let gtk4_ini = format!(
+            "[Settings]\ngtk-theme-name = {}\ngtk-icon-theme-name = {}\ngtk-application-prefer-dark-theme = {}\n",
+            theme_name, icon_name, prefer_dark
+        );
+        let _ = fs::write(gtk4_dir.join("settings.ini"), gtk4_ini);
+
+        // 3. GTK-2.0
+        let gtk2_content = format!(
+            "gtk-theme-name=\"{}\"\ngtk-icon-theme-name=\"{}\"\n",
+            theme_name, icon_name
+        );
+        let _ = fs::write(home.join(".gtkrc-2.0"), gtk2_content);
+
+        // 4. xsettingsd
+        let xsettings_dir = home.join(".config/xsettingsd");
+        let _ = fs::create_dir_all(&xsettings_dir);
+        let xsettings_conf = format!(
+            "Net/ThemeName \"{}\"\nNet/IconThemeName \"{}\"\nGtk/ApplicationPreferDarkTheme {}\nGtk/CursorThemeName \"Adwaita\"\n",
+            theme_name, icon_name, prefer_dark
+        );
+        let _ = fs::write(xsettings_dir.join("xsettingsd.conf"), xsettings_conf);
+        let _ = Command::new("pkill").args(["-HUP", "xsettingsd"]).output();
+
+        // 5. gsettings
+        let _ = Command::new("gsettings")
+            .args([
+                "set",
+                "org.gnome.desktop.interface",
+                "color-scheme",
+                color_scheme,
+            ])
+            .output();
+        let _ = Command::new("gsettings")
+            .args([
+                "set",
+                "org.gnome.desktop.interface",
+                "gtk-theme",
+                theme_name,
+            ])
+            .output();
+        let _ = Command::new("gsettings")
+            .args([
+                "set",
+                "org.gnome.desktop.interface",
+                "icon-theme",
+                icon_name,
+            ])
+            .output();
+    }
+    Ok(true)
+}
+
+#[tauri::command]
+pub fn set_native_workspace(index: u32) -> Result<bool, String> {
+    #[cfg(target_os = "linux")]
+    {
+        let idx_str = index.to_string();
+        let _ = Command::new("wmctrl")
+            .args(["-s", &idx_str])
+            .output()
+            .or_else(|_| {
+                Command::new("xdotool")
+                    .args(["set_desktop", &idx_str])
+                    .output()
+            });
+    }
+    Ok(true)
+}
+
+#[tauri::command]
+pub fn set_desktop_wallpaper(file_path: String) -> Result<String, String> {
+    // Yalnızca dosya adı gelirse (ör. tema paketinden 'wallpaper-nordic.svg'),
+    // bilinen kurulum dizinlerinde çöz; böylece Ayaz arayüzüne gömülü duvar
+    // kağıtları sistem duvar kağıdına da uygulanabilir.
+    let mut resolved = PathBuf::from(&file_path);
+    if !resolved.exists() {
+        let name = Path::new(&file_path)
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_default();
+        if !name.is_empty() {
+            let mut candidates: Vec<PathBuf> = vec![
+                PathBuf::from("/usr/share/ayaz").join(&name),
+                PathBuf::from("/usr/local/share/ayaz").join(&name),
+            ];
+            if let Ok(cwd) = std::env::current_dir() {
+                candidates.push(cwd.join(&name));
+                if let Some(parent) = cwd.parent() {
+                    candidates.push(parent.join("src").join(&name));
+                }
+            }
+            if let Some(home) = dirs::home_dir() {
+                candidates.push(home.join("src").join(&name));
+            }
+            if let Some(found) = candidates.into_iter().find(|c| c.exists()) {
+                resolved = found;
+            }
+        }
+    }
+    if !resolved.exists() {
+        return Err("Duvar kağıdı görseli bulunamadı".into());
+    }
+    let resolved_str = resolved.to_string_lossy().to_string();
+
+    #[cfg(target_os = "linux")]
+    {
+        let _ = Command::new("feh")
+            .args(["--bg-fill", &resolved_str])
+            .output();
+        let _ = Command::new("xwallpaper")
+            .args(["--zoom", &resolved_str])
+            .output();
+
+        if let Ok(home) = std::env::var("HOME") {
+            let conf_dir = Path::new(&home).join(".config/ankora");
+            let _ = fs::create_dir_all(&conf_dir);
+            let _ = fs::write(conf_dir.join("wallpaper"), &resolved_str);
+        }
+    }
+    Ok("Duvar kağıdı uygulandı".into())
+}
