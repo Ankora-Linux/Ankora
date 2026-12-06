@@ -1963,9 +1963,9 @@ GTKINI
     [ -n "$LDM_HOME" ] || LDM_HOME="/var/lib/lightdm"
     mkdir -p "${CHROOT_DIR}${LDM_HOME}/.config/gtk-3.0"
     if [ -d "$ROOT_DIR/scripts/ankora-lightdm" ]; then
-        cp -f "$ROOT_DIR/scripts/ankora-lightdm/50-ankora.conf" "$CHROOT_DIR/etc/lightdm/lightdm-gtk-greeter.conf.d/50-ankora.conf"
-        cp -f "$ROOT_DIR/scripts/ankora-lightdm/settings.ini" "${CHROOT_DIR}${LDM_HOME}/.config/gtk-3.0/settings.ini"
-        cp -f "$ROOT_DIR/scripts/ankora-lightdm/gtk.css" "${CHROOT_DIR}${LDM_HOME}/.config/gtk-3.0/gtk.css"
+        cp --remove-destination "$ROOT_DIR/scripts/ankora-lightdm/50-ankora.conf" "$CHROOT_DIR/etc/lightdm/lightdm-gtk-greeter.conf.d/50-ankora.conf"
+        cp --remove-destination "$ROOT_DIR/scripts/ankora-lightdm/settings.ini" "${CHROOT_DIR}${LDM_HOME}/.config/gtk-3.0/settings.ini"
+        cp --remove-destination "$ROOT_DIR/scripts/ankora-lightdm/gtk.css" "${CHROOT_DIR}${LDM_HOME}/.config/gtk-3.0/gtk.css"
     fi
     chmod 0644 "$CHROOT_DIR/etc/lightdm/lightdm-gtk-greeter.conf.d/50-ankora.conf" \
         "${CHROOT_DIR}${LDM_HOME}/.config/gtk-3.0/settings.ini" \
@@ -1980,26 +1980,28 @@ GTKINI
         if [ -d "$ROOT_DIR/scripts/ankora-xfce" ]; then
             for _xf_xml in xfce4-panel.xml xsettings.xml xfwm4.xml xfce4-desktop.xml; do
                 if [ -f "$ROOT_DIR/scripts/ankora-xfce/${_xf_xml}" ]; then
-                    cp -f "$ROOT_DIR/scripts/ankora-xfce/${_xf_xml}" \
+                    rm -f "$CHROOT_DIR/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/${_xf_xml}"
+                    cp --remove-destination "$ROOT_DIR/scripts/ankora-xfce/${_xf_xml}" \
                         "$CHROOT_DIR/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/${_xf_xml}"
                 fi
             done
             rm -f "$CHROOT_DIR/etc/xdg/xfce4/panel/default.xml"
-            cp -f "$ROOT_DIR/scripts/ankora-xfce/xfce4-panel.xml" "$CHROOT_DIR/etc/xdg/xfce4/panel/default.xml"
+            cp --remove-destination "$ROOT_DIR/scripts/ankora-xfce/xfce4-panel.xml" "$CHROOT_DIR/etc/xdg/xfce4/panel/default.xml"
             if [ -d "$CHROOT_DIR/usr/share/xfce4/panel" ] || [ -L "$CHROOT_DIR/usr/share/xfce4/panel/default.xml" ]; then
                 rm -f "$CHROOT_DIR/usr/share/xfce4/panel/default.xml"
-                cp -f "$ROOT_DIR/scripts/ankora-xfce/xfce4-panel.xml" "$CHROOT_DIR/usr/share/xfce4/panel/default.xml" 2>/dev/null || true
+                cp --remove-destination "$ROOT_DIR/scripts/ankora-xfce/xfce4-panel.xml" "$CHROOT_DIR/usr/share/xfce4/panel/default.xml" 2>/dev/null || true
             fi
             for _cfg_root in "$CHROOT_DIR/etc/skel/.config" "$CHROOT_DIR/home/ankora/.config"; do
                 mkdir -p "$_cfg_root/xfce4/xfconf/xfce-perchannel-xml" "$_cfg_root/xfce4/panel" "$_cfg_root/xfce4/panel/launcher-8"
                 for _xf_xml in xfce4-panel.xml xsettings.xml xfwm4.xml xfce4-desktop.xml; do
                     if [ -f "$ROOT_DIR/scripts/ankora-xfce/${_xf_xml}" ]; then
-                        cp -f "$ROOT_DIR/scripts/ankora-xfce/${_xf_xml}" \
+                        rm -f "$_cfg_root/xfce4/xfconf/xfce-perchannel-xml/${_xf_xml}"
+                        cp --remove-destination "$ROOT_DIR/scripts/ankora-xfce/${_xf_xml}" \
                             "$_cfg_root/xfce4/xfconf/xfce-perchannel-xml/${_xf_xml}"
                     fi
                 done
-                cp -f "$ROOT_DIR/scripts/ankora-xfce/whiskermenu-1.rc" "$_cfg_root/xfce4/panel/whiskermenu-1.rc"
-                cp -f "$CHROOT_DIR/usr/share/applications/ankora-ai-bubble.desktop" "$_cfg_root/xfce4/panel/launcher-8/ankora-ai-bubble.desktop" 2>/dev/null || true
+                cp --remove-destination "$ROOT_DIR/scripts/ankora-xfce/whiskermenu-1.rc" "$_cfg_root/xfce4/panel/whiskermenu-1.rc"
+                cp --remove-destination "$CHROOT_DIR/usr/share/applications/ankora-ai-bubble.desktop" "$_cfg_root/xfce4/panel/launcher-8/ankora-ai-bubble.desktop" 2>/dev/null || true
             done
             unset _xf_xml
             install -m 0755 "$ROOT_DIR/scripts/ankora-xfce/ankora-xfce-firstboot" "$CHROOT_DIR/usr/local/bin/ankora-xfce-firstboot"
