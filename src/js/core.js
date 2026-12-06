@@ -544,6 +544,9 @@
         case 'set_lock_credentials':
           throw new Error('Kilit kurulumu yalnızca native backend üzerinden yapılabilir.');
 
+        case 'lock_with_lightdm':
+          return false;
+
         case 'lock_x11_session':
           return 'Oturum kilitlendi.';
 

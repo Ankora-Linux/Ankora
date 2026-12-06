@@ -226,7 +226,11 @@ elif [ -x /usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1 ]; then
     /usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1 &
 fi
 
-# 5. XSettings Daemon (GTK/Qt Tema Eşitleme)
+# 5. LightDM Kilit Ekranı (light-locker) & XSettings Daemon (GTK/Qt Tema Eşitleme)
+if [ -n "${XDG_SEAT_PATH:-}" ] && command -v light-locker >/dev/null 2>&1; then
+    light-locker --lock-on-suspend --lock-after-screensaver=0 --no-late-locking >/dev/null 2>&1 &
+fi
+
 if command -v xsettingsd >/dev/null 2>&1; then
     xsettingsd &
 fi

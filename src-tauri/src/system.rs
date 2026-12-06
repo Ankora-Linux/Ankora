@@ -696,10 +696,24 @@ pub fn system_suspend() -> Result<String, String> {
 pub fn system_logout() -> Result<String, String> {
     #[cfg(target_os = "linux")]
     {
+        let _ = fs::remove_file("/tmp/ayaz-restart-requested");
+        if let Ok(home) = std::env::var("HOME") {
+            let _ = fs::remove_file(PathBuf::from(home).join(".cache/ayaz-restart-requested"));
+        }
         let user = std::env::var("USER").unwrap_or_else(|_| "ankora".to_string());
-        let _ = Command::new("pkill").args(["-u", &user, "xinit"]).status();
-        let _ = Command::new("pkill").args(["-u", &user, "Xorg"]).status();
-        let _ = Command::new("pkill").args(["-f", "ayaz"]).status();
+        let _ = Command::new("pkill")
+            .args(["-u", &user, "-x", "light-locker"])
+            .status();
+        let _ = Command::new("pkill")
+            .args(["-u", &user, "-x", "openbox"])
+            .status();
+        let _ = Command::new("pkill")
+            .args(["-u", &user, "xinit"])
+            .status();
+        std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_millis(120));
+            std::process::exit(0);
+        });
     }
     Ok("Oturum kapatılıyor.".to_string())
 }

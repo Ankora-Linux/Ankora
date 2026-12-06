@@ -15,6 +15,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SRC_DIR = ROOT / "src"
 
+class ThreadedTCPServer(socketserver.ThreadingTCPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+    request_queue_size = 64
+
 # Simple HTTP Server
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
@@ -24,7 +29,7 @@ class QuietHandler(http.server.SimpleHTTPRequestHandler):
 
 def run_tests():
     # Find free port
-    server = socketserver.TCPServer(("127.0.0.1", 0), QuietHandler)
+    server = ThreadedTCPServer(("127.0.0.1", 0), QuietHandler)
     port = server.server_address[1]
     server_thread = threading.Thread(target=server.serve_forever, daemon=True)
     server_thread.start()
@@ -630,7 +635,12 @@ def run_tests():
                 shutil.copy2(item, target)
 
     # Start QuietHandler from tmp_dir
-    test_server = socketserver.TCPServer(("127.0.0.1", 0), lambda *args, **kwargs: http.server.SimpleHTTPRequestHandler(*args, directory=str(tmp_dir), **kwargs))
+    class TmpHandler(http.server.SimpleHTTPRequestHandler):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, directory=str(tmp_dir), **kwargs)
+        def log_message(self, format, *args):
+            pass
+    test_server = ThreadedTCPServer(("127.0.0.1", 0), TmpHandler)
     test_port = test_server.server_address[1]
     test_server_thread = threading.Thread(target=test_server.serve_forever, daemon=True)
     test_server_thread.start()

@@ -551,7 +551,7 @@ if [ "${ANKORA_DE:-ayaz}" != "ayaz" ]; then
         lightdm \
         lightdm-gtk-greeter \
         desktop-base
-    for _dm_opt in xdg-desktop-portal-gtk; do
+    for _dm_opt in xdg-desktop-portal-gtk light-locker; do
         if apt-cache show "$_dm_opt" >/dev/null 2>&1; then
             apt-get install -y --no-install-recommends "$_dm_opt" || true
         fi
@@ -584,8 +584,12 @@ LDM_PRE
     fi
 
     # Gerçek .desktop oturum adını /usr/share/xsessions içinden doğrula
-    DEFAULT_XSESS="xfce"
-    if [ "${ANKORA_DE:-ayaz}" = "kde" ]; then
+    DEFAULT_XSESS="ayaz"
+    if [ "${ANKORA_DE:-ayaz}" = "all" ]; then
+        DEFAULT_XSESS="ayaz"
+    elif [ "${ANKORA_DE:-ayaz}" = "xfce" ]; then
+        DEFAULT_XSESS="xfce"
+    elif [ "${ANKORA_DE:-ayaz}" = "kde" ]; then
         if [ -f /usr/share/xsessions/plasmax11.desktop ]; then
             DEFAULT_XSESS="plasmax11"
         else
@@ -624,6 +628,18 @@ LIGHTDM_ANK
         echo "[HATA] /usr/share/xsessions/${DEFAULT_XSESS}.desktop bulunamadı!" >&2
         ls -la /usr/share/xsessions/ 2>/dev/null || true
         exit 1
+    fi
+    if [ "${ANKORA_DE:-ayaz}" = "all" ]; then
+        if [ ! -f "/usr/share/xsessions/xfce.desktop" ]; then
+            echo "[HATA] Çoklu DE ISO için /usr/share/xsessions/xfce.desktop bulunamadı!" >&2
+            ls -la /usr/share/xsessions/ 2>/dev/null || true
+            exit 1
+        fi
+        if [ ! -f "/usr/share/xsessions/plasmax11.desktop" ] && [ ! -f "/usr/share/xsessions/plasma.desktop" ]; then
+            echo "[HATA] Çoklu DE ISO için Plasma X11 .desktop oturumu bulunamadı!" >&2
+            ls -la /usr/share/xsessions/ 2>/dev/null || true
+            exit 1
+        fi
     fi
     if [ "$(cat /etc/X11/default-display-manager 2>/dev/null || true)" != "/usr/sbin/lightdm" ]; then
         echo "[HATA] /etc/X11/default-display-manager /usr/sbin/lightdm değil!" >&2
@@ -1197,8 +1213,11 @@ du -sh / 2>/dev/null || true
 EOF
 
 chmod +x "$CHROOT_DIR/chroot-setup.sh"
-# .xinitrc tek kaynaktan gelir: depodaki scripts/xinitrc chroot icine kopyalanir.
+# .xinitrc ve ayaz.desktop chroot içine ön-konumlandırılır ki LightDM oturum doğrulaması geçsin.
 cp -f "$ROOT_DIR/scripts/xinitrc" "$CHROOT_DIR/.ankora-xinitrc"
+mkdir -p "$CHROOT_DIR/usr/share/xsessions"
+cp -f "$ROOT_DIR/scripts/ayaz-session.desktop" "$CHROOT_DIR/usr/share/xsessions/ayaz.desktop"
+chmod 0644 "$CHROOT_DIR/usr/share/xsessions/ayaz.desktop"
 chroot "$CHROOT_DIR" env ANKORA_DE="$ANKORA_DE" ANKORA_WORKSHOP="$ANKORA_WORKSHOP" /chroot-setup.sh
 rm -f "$CHROOT_DIR/chroot-setup.sh" "$CHROOT_DIR/.ankora-xinitrc"
 

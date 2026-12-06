@@ -62,6 +62,8 @@ if command -v glxinfo >/dev/null 2>&1; then
 fi
 xfconf-query -c xfwm4 -p /general/vblank_mode --create -t string -s "$VBLANK_MODE" 2>/dev/null || true
 xfconf-query -c xfwm4 -p /general/show_dock_shadow --create -t bool -s false 2>/dev/null || true
+xfconf-query -c xfce4-session -p /general/LockCommand -n -t string -s "dm-tool lock" 2>/dev/null \
+    || xfconf-query -c xfce4-session -p /general/LockCommand -s "dm-tool lock" 2>/dev/null || true
 
 # ------------------------------------------------------------------------------
 # 2. Remove any phantom top panel (panel-0, panel-2, panel-3...) & lock panel-1

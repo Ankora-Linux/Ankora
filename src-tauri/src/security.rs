@@ -559,6 +559,51 @@ pub fn engage_session_lock() -> Result<bool, String> {
 }
 
 #[tauri::command]
+pub fn lock_with_lightdm() -> Result<bool, String> {
+    #[cfg(target_os = "linux")]
+    {
+        let lightdm_active = std::env::var("XDG_SEAT_PATH")
+            .map(|v| !v.trim().is_empty())
+            .unwrap_or(false)
+            || Path::new("/run/lightdm.pid").exists()
+            || Command::new("pgrep")
+                .args(["-x", "lightdm"])
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false);
+        if !lightdm_active {
+            return Ok(false);
+        }
+        if Path::new("/usr/bin/light-locker-command").is_file() {
+            if let Ok(s) = Command::new("/usr/bin/light-locker-command")
+                .arg("-l")
+                .status()
+            {
+                if s.success() {
+                    return Ok(true);
+                }
+            }
+        }
+        if let Ok(s) = Command::new("dm-tool").arg("lock").status() {
+            if s.success() {
+                return Ok(true);
+            }
+        }
+        if let Ok(s) = Command::new("dm-tool").arg("switch-to-greeter").status() {
+            if s.success() {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    {
+        Ok(false)
+    }
+}
+
+#[tauri::command]
 pub fn lock_x11_session() -> Result<String, String> {
     if let Ok(mut auth) = SESSION_UNLOCK_PERMITTED_UNTIL.lock() {
         *auth = None;

@@ -297,7 +297,7 @@ pub(crate) fn detect_primary_screen_dimensions() -> Option<(u32, u32)> {
 #[cfg(target_os = "linux")]
 #[allow(non_camel_case_types)]
 mod x11_lock {
-    use std::ffi::{c_char, c_int, c_long, c_uchar, c_ulong, c_void};
+    use std::ffi::{c_char, c_int, c_long, c_uchar, c_uint, c_ulong, c_void};
 
     #[link(name = "X11")]
     extern "C" {
@@ -334,6 +334,15 @@ mod x11_lock {
         ) -> c_int;
         fn XFree(data: *mut c_void) -> c_int;
         fn XFlush(display: *mut c_void) -> c_int;
+        fn XMoveWindow(display: *mut c_void, w: c_ulong, x: c_int, y: c_int) -> c_int;
+        fn XMoveResizeWindow(
+            display: *mut c_void,
+            w: c_ulong,
+            x: c_int,
+            y: c_int,
+            width: c_uint,
+            height: c_uint,
+        ) -> c_int;
     }
 
     const PROP_MODE_REPLACE: c_int = 0;
@@ -344,6 +353,8 @@ mod x11_lock {
     const MWM_FUNC_ALL: c_ulong = 1;
     const MWM_FUNC_CLOSE: c_ulong = 1 << 5;
     const MWM_DECOR_BORDER: c_ulong = 1 << 1;
+    const US_POSITION: c_long = 1 << 0;
+    const P_POSITION: c_long = 1 << 2;
     const P_MIN_SIZE: c_long = 1 << 4;
     const P_MAX_SIZE: c_long = 1 << 5;
     const P_WIN_GRAVITY: c_long = 1 << 9;
@@ -448,13 +459,13 @@ mod x11_lock {
             let mut want_normal: [c_long; 18] = [0; 18];
             if lock {
                 if let Some((w, h)) = dims.filter(|(w, h)| *w > 0 && *h > 0 && *w <= 4096 && *h <= 4096) {
-                    want_normal[0] = P_MIN_SIZE | P_MAX_SIZE | P_WIN_GRAVITY;
+                    want_normal[0] = US_POSITION | P_POSITION | P_MIN_SIZE | P_MAX_SIZE | P_WIN_GRAVITY;
                     want_normal[5] = w as c_long;
                     want_normal[6] = h as c_long;
                     want_normal[7] = w as c_long;
                     want_normal[8] = h as c_long;
                 } else {
-                    want_normal[0] = P_WIN_GRAVITY;
+                    want_normal[0] = US_POSITION | P_POSITION | P_WIN_GRAVITY;
                 }
             } else {
                 want_normal[0] = P_WIN_GRAVITY;
@@ -511,6 +522,25 @@ mod x11_lock {
             if need_motif || need_normal {
                 XFlush(dpy);
             }
+            XCloseDisplay(dpy);
+        }
+    }
+
+    pub fn force_ayaz_origin(win_id_hex: &str, dims: Option<(u32, u32)>) {
+        let Some(xid) = parse_xid(win_id_hex) else {
+            return;
+        };
+        unsafe {
+            let dpy = XOpenDisplay(std::ptr::null());
+            if dpy.is_null() {
+                return;
+            }
+            if let Some((w, h)) = dims.filter(|(w, h)| *w > 0 && *h > 0 && *w <= 4096 && *h <= 4096) {
+                XMoveResizeWindow(dpy, xid, 0, 0, w as c_uint, h as c_uint);
+            } else {
+                XMoveWindow(dpy, xid, 0, 0);
+            }
+            XFlush(dpy);
             XCloseDisplay(dpy);
         }
     }
@@ -704,6 +734,18 @@ pub(crate) fn spawn_ayaz_geometry_guardian(app: tauri::AppHandle) {
 }
 
 #[cfg(target_os = "linux")]
+fn snap_ayaz_origin_immediately(win_id: &str) {
+    let dims = LAST_AYAZ_SCREEN_DIMS
+        .lock()
+        .ok()
+        .and_then(|g| *g)
+        .or_else(detect_primary_screen_dimensions);
+    x11_lock::force_ayaz_origin(win_id, dims);
+    std::thread::sleep(Duration::from_millis(25));
+    x11_lock::force_ayaz_origin(win_id, dims);
+}
+
+#[cfg(target_os = "linux")]
 pub(crate) fn raise_ayaz_window() {
     // Openbox _NET_WM_STATE_ABOVE uygularken BELOW bayrağını tek atomik geçişte
     // kendisi kaldırır; öncesinde remove,below çalıştırmak pencereyi geçici olarak
@@ -713,6 +755,7 @@ pub(crate) fn raise_ayaz_window() {
             .args(["-i", "-r", &win_id, "-b", "add,above"])
             .output();
         let _ = Command::new("wmctrl").args(["-i", "-a", &win_id]).output();
+        snap_ayaz_origin_immediately(&win_id);
     } else {
         let _ = Command::new("wmctrl")
             .args(["-r", "Ayaz · Ankora", "-b", "add,above"])
@@ -727,6 +770,7 @@ pub(crate) fn lower_ayaz_window() {
         let _ = Command::new("wmctrl")
             .args(["-i", "-r", &win_id, "-b", "add,below"])
             .output();
+        snap_ayaz_origin_immediately(&win_id);
     } else {
         let _ = Command::new("wmctrl")
             .args(["-r", "Ayaz · Ankora", "-b", "add,below"])
@@ -1071,6 +1115,9 @@ pub async fn set_openbox_margins(top: u32, bottom: u32) -> Result<bool, String> 
                             content.replace_range(m_start..m_end, &block);
                             let _ = fs::write(&rc_path, content);
                             let _ = Command::new("openbox").arg("--reconfigure").output();
+                            if let Some(win_id) = find_ayaz_window_id() {
+                                snap_ayaz_origin_immediately(&win_id);
+                            }
                         }
                     }
                 }

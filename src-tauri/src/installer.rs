@@ -1093,14 +1093,45 @@ pub fn launch_calamares_installer() -> Result<bool, String> {
         } else {
             return Ok(false);
         };
-        let mut cmd = if Path::new("/usr/bin/pkexec").is_file() {
-            let mut c = Command::new("/usr/bin/pkexec");
+        crate::wm::lower_ayaz_window();
+        let lang = std::env::var("LANG")
+            .ok()
+            .filter(|v| !v.trim().is_empty())
+            .unwrap_or_else(|| "tr_TR.UTF-8".to_string());
+        let can_sudo_nopass = Command::new("sudo")
+            .args(["-n", "true"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+        let mut cmd = if can_sudo_nopass {
+            let mut c = Command::new("sudo");
+            c.arg("-n").arg("env");
             if let Ok(dsp) = std::env::var("DISPLAY") {
-                c.arg("env").arg(format!("DISPLAY={}", dsp));
-                if let Ok(xauth) = std::env::var("XAUTHORITY") {
-                    c.arg(format!("XAUTHORITY={}", xauth));
-                }
+                c.arg(format!("DISPLAY={}", dsp));
             }
+            if let Ok(xauth) = std::env::var("XAUTHORITY") {
+                c.arg(format!("XAUTHORITY={}", xauth));
+            }
+            if let Ok(xrt) = std::env::var("XDG_RUNTIME_DIR") {
+                c.arg(format!("XDG_RUNTIME_DIR={}", xrt));
+            }
+            c.arg(format!("LANG={}", lang));
+            c.arg(calamares_bin);
+            c
+        } else if Path::new("/usr/bin/pkexec").is_file() {
+            ensure_polkit_agent_running();
+            let mut c = Command::new("/usr/bin/pkexec");
+            c.arg("env");
+            if let Ok(dsp) = std::env::var("DISPLAY") {
+                c.arg(format!("DISPLAY={}", dsp));
+            }
+            if let Ok(xauth) = std::env::var("XAUTHORITY") {
+                c.arg(format!("XAUTHORITY={}", xauth));
+            }
+            c.arg(format!("LANG={}", lang));
             c.arg(calamares_bin);
             c
         } else {

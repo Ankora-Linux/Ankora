@@ -1877,6 +1877,18 @@
       if (!this.overlay || this.isLocked || this._locking) return;
       this._locking = true;
       try {
+        if (typeof TauriBridge !== 'undefined' && TauriBridge.isAvailable) {
+          const lockedViaLightDm = await TauriBridge.invoke('lock_with_lightdm').catch(() => false);
+          if (lockedViaLightDm === true) {
+            try {
+              if (typeof window.toggleStartMenu === 'function') window.toggleStartMenu(false);
+              document.getElementById('quick-settings-popover')?.classList.remove('open');
+              document.getElementById('calendar-flyout')?.classList.remove('open');
+              document.getElementById('ai-mini-popover')?.classList.remove('open');
+            } catch (e) {}
+            return;
+          }
+        }
         if (!skipConfigCheck) {
           // Eğer henüz PIN ayarlanmamışsa kullanıcıyı uyar
           let configured = false;

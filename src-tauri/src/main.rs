@@ -83,6 +83,7 @@ fn main() {
             security::engage_session_lock,
             security::set_lock_credentials,
             security::verify_lock_credentials,
+            security::lock_with_lightdm,
             security::lock_x11_session,
             security::unlock_x11_session,
             installer::get_storage_devices,

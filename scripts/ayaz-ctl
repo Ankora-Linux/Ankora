@@ -182,7 +182,15 @@ case "$CMD" in
         ;;
 
     lock)
-        # 6. Ekranı kilitle
+        # 6. Ekranı kilitle (LightDM aktifse varsayılan olarak LightDM kilit ekranı kullanılır)
+        if [ -n "${XDG_SEAT_PATH:-}" ] || pgrep -x lightdm >/dev/null 2>&1; then
+            if command -v light-locker-command >/dev/null 2>&1 && light-locker-command -l 2>/dev/null; then
+                exit 0
+            fi
+            if command -v dm-tool >/dev/null 2>&1 && { dm-tool lock 2>/dev/null || dm-tool switch-to-greeter 2>/dev/null; }; then
+                exit 0
+            fi
+        fi
         WID=$(get_ayaz_win_id)
         if [ -n "$WID" ] && command -v xdotool >/dev/null 2>&1; then
             if command -v wmctrl >/dev/null 2>&1; then

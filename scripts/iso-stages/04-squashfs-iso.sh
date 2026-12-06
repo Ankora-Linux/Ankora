@@ -183,11 +183,11 @@ if [ -d "$CHROOT_DIR/usr/share/help" ]; then
         -exec rm -rf {} + 2>/dev/null || true
 fi
 
-# Hızlı canlı açılış için zstd (seviye 15, 256 KiB blok) sıkıştırma:
+# Hızlı canlı açılış ve 2 GiB altı çoklu-DE boyutu için zstd (seviye 19, 256 KiB blok):
 # XZ 1 MiB bloklara göre 4-6x daha hızlı açma ve 4x daha düşük okuma büyütmesi.
 # Not: boot DAHİL tutulur — kurucu squashfs'i /target'a açıp GRUB'u kurar.
 # KRİTİK: 'dizin/*' kalıbı kullanılır: içerik atılır, boş dizin kalır.
-mksquashfs "$CHROOT_DIR" "$IMAGE_DIR/live/filesystem.squashfs" -comp zstd -Xcompression-level 15 -b 262144 -noappend \
+mksquashfs "$CHROOT_DIR" "$IMAGE_DIR/live/filesystem.squashfs" -comp zstd -Xcompression-level 19 -b 262144 -noappend \
     -e 'tmp/*' 'run/*' 'mnt/*' 'media/*' 'var/tmp/*' 'var/cache/apt/archives/*' 'var/lib/apt/lists/*' 2>/dev/null || \
 mksquashfs "$CHROOT_DIR" "$IMAGE_DIR/live/filesystem.squashfs" -comp zstd -b 262144 -noappend \
     -e 'tmp/*' 'run/*' 'mnt/*' 'media/*' 'var/tmp/*' 'var/cache/apt/archives/*' 'var/lib/apt/lists/*'
