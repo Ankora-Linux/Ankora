@@ -1,0 +1,490 @@
+#!/bin/bash
+# ==============================================================================
+# ISO Stage 04: SquashFS (zstd), GRUB BIOS/UEFI, Hibrit Xorriso ISO & SHA-256
+# (scripts/build-iso.sh tarafından source edilir)
+# ==============================================================================
+
+# 8. SquashFS Sıkıştırılmış Kök Dosya Sisteminin Üretilmesi
+echo "[5/8] SquashFS kök dosya sistemi sıkıştırılıyor (filesystem.squashfs)..."
+# Çekirdek ve initrd dosyalarını çıkar (sürüm eşleşmeli: vmlinuz-X <-> initrd.img-X).
+KERNEL_FILE=$(ls -1v "$CHROOT_DIR/boot/vmlinuz-"* 2>/dev/null | tail -n 1 || true)
+KVER="${KERNEL_FILE##*/vmlinuz-}"
+INITRD_FILE=""
+if [ -n "$KVER" ] && [ -f "$CHROOT_DIR/boot/initrd.img-${KVER}" ]; then
+    INITRD_FILE="$CHROOT_DIR/boot/initrd.img-${KVER}"
+else
+    INITRD_FILE=$(find "$CHROOT_DIR/boot" -name "initrd.img*" | sort -V | tail -n 1 || true)
+fi
+
+if [ -z "$KERNEL_FILE" ] || [ -z "$INITRD_FILE" ]; then
+    echo "[HATA] Çekirdek (vmlinuz) veya initrd dosyası bulunamadı!" >&2
+    echo "       Chroot /boot içeriği:" >&2
+    ls -la "$CHROOT_DIR/boot/" >&2
+    exit 2
+fi
+
+# Eşleşme doğrulaması: vmlinuz-X <-> initrd.img-X olmalı
+K_BASE="${KERNEL_FILE##*/vmlinuz-}"
+I_BASE="${INITRD_FILE##*/initrd.img-}"
+if [ "$K_BASE" != "$I_BASE" ]; then
+    echo "[HATA] Çekirdek/initrd sürümleri eşleşmiyor: $K_BASE vs $I_BASE" >&2
+    ls -la "$CHROOT_DIR/boot/" >&2
+    exit 2
+fi
+echo "[OK] Çekirdek/initrd çifti: $K_BASE"
+
+cp -v "$KERNEL_FILE" "$IMAGE_DIR/live/vmlinuz"
+cp -v "$INITRD_FILE" "$IMAGE_DIR/live/initrd"
+
+# initrd içinde live-boot modüllerinin varlığını doğrula.
+echo "[DOĞRULAMA] initrd içindeki live-boot modülleri kontrol ediliyor..."
+if command -v lsinitramfs >/dev/null 2>&1; then
+    INITRD_LIST=$(lsinitramfs "$IMAGE_DIR/live/initrd" 2>/dev/null || true)
+elif command -v cpio >/dev/null 2>&1; then
+    INITRD_LIST=$(zstdcat "$IMAGE_DIR/live/initrd" 2>/dev/null | cpio -t 2>/dev/null \
+        || zcat "$IMAGE_DIR/live/initrd" 2>/dev/null | cpio -t 2>/dev/null || true)
+else
+    INITRD_LIST=""
+fi
+
+if [ -z "$INITRD_LIST" ]; then
+    echo "[BİLGİ] initrd içeriği listelenemedi (lsinitramfs/cpio host'ta yok), doğrulama atlandı."
+elif grep -q "live" <<< "$INITRD_LIST"; then
+    echo "[OK] live-boot modülleri initrd içinde mevcut."
+else
+    echo "[UYARI] live-boot modülleri initrd içinde bulunamadı. Boot sorunları yaşanabilir."
+    echo "        initrd listesi (ilk 20 satır):"
+    printf '%s\n' "$INITRD_LIST" | sed -n '1,20p'
+fi
+
+# ISO manifest'i: kök dosya sisteminin imaj künyesi.
+echo "[MANIFEST] Sistem künyesi yazılıyor..."
+AYAZ_VERSION=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$ROOT_DIR/src-tauri/tauri.conf.json")
+AYAZ_VERSION="${AYAZ_VERSION%%$'\n'*}"
+if [ -z "$AYAZ_VERSION" ]; then
+    AYAZ_VERSION="5.0.0"
+fi
+GIT_REV="bilinmiyor"
+if command -v git >/dev/null 2>&1; then
+    GIT_REV=$(git -C "$ROOT_DIR" rev-parse --short HEAD 2>/dev/null || echo "bilinmiyor")
+elif [ -f "$ROOT_DIR/.git/HEAD" ]; then
+    _HEAD_RAW=$(tr -d '[:space:]' < "$ROOT_DIR/.git/HEAD")
+    _GIT_HASH=""
+    case "$_HEAD_RAW" in
+        ref:*)
+            _GIT_REF=${_HEAD_RAW#ref:}
+            if [ -f "$ROOT_DIR/.git/$_GIT_REF" ]; then
+                _GIT_HASH=$(head -c 40 "$ROOT_DIR/.git/$_GIT_REF")
+            elif [ -f "$ROOT_DIR/.git/packed-refs" ]; then
+                _GIT_HASH=$(awk -v r="$_GIT_REF" '$2 == r { print $1; exit }' "$ROOT_DIR/.git/packed-refs")
+            fi
+            ;;
+        *)
+            _GIT_HASH=$_HEAD_RAW
+            ;;
+    esac
+    if [ -n "$_GIT_HASH" ]; then
+        GIT_REV=${_GIT_HASH:0:7}
+    fi
+fi
+BUILD_DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+mkdir -p "$CHROOT_DIR/usr/share/ayaz"
+mkdir -p "$CHROOT_DIR/etc/ankora"
+printf '%s\n' "${AYAZ_VERSION}" > "$CHROOT_DIR/etc/ankora/version"
+
+# Canlı sistem tamamen Ankora Linux 5.0 (Bora) kimliğini taşısın (Devuan markası görünmez)
+cat << OSREL > "$CHROOT_DIR/etc/os-release"
+PRETTY_NAME="Ankora Linux ${AYAZ_VERSION} (Bora)"
+NAME="Ankora Linux"
+VERSION_ID="${AYAZ_VERSION}"
+VERSION="${AYAZ_VERSION} (Bora)"
+VERSION_CODENAME=bora
+ID=ankora
+ID_LIKE=debian
+HOME_URL="https://github.com/Ankora-Linux/Ankora"
+SUPPORT_URL="https://github.com/Ankora-Linux/Ankora/issues"
+BUG_REPORT_URL="https://github.com/Ankora-Linux/Ankora/issues"
+OSREL
+chmod 0644 "$CHROOT_DIR/etc/os-release"
+if [ -d "$CHROOT_DIR/usr/lib" ]; then
+    cp -f "$CHROOT_DIR/etc/os-release" "$CHROOT_DIR/usr/lib/os-release" 2>/dev/null || true
+fi
+printf 'Ankora Linux %s (Bora) \\n \\l\n\n' "${AYAZ_VERSION}" > "$CHROOT_DIR/etc/issue"
+printf 'Ankora Linux %s (Bora)\n' "${AYAZ_VERSION}" > "$CHROOT_DIR/etc/issue.net"
+chmod 0644 "$CHROOT_DIR/etc/issue" "$CHROOT_DIR/etc/issue.net"
+
+# desktop-base varsayılan duvar kağıtları/simgeleri Ankora ile değiştirilir (Devuan arka planı sızmasın)
+if [ -d "$CHROOT_DIR/usr/share/desktop-base" ] && [ -f "$CHROOT_DIR/usr/share/backgrounds/ankora/wallpaper-mountain.jpg" ]; then
+    mkdir -p "$CHROOT_DIR/usr/share/images/desktop-base"
+    ln -sf /usr/share/backgrounds/ankora/wallpaper-mountain.jpg "$CHROOT_DIR/usr/share/images/desktop-base/default" 2>/dev/null || true
+    ln -sf /usr/share/backgrounds/ankora/wallpaper-mountain.jpg "$CHROOT_DIR/usr/share/images/desktop-base/desktop-background" 2>/dev/null || true
+    ln -sf /usr/share/backgrounds/ankora/wallpaper-mountain.jpg "$CHROOT_DIR/usr/share/images/desktop-base/login-background.svg" 2>/dev/null || true
+fi
+
+cat > "$CHROOT_DIR/usr/share/ayaz/manifest.json" <<MANIFEST_JSON
+{
+  "product": "Ankora Linux (Ayaz DE)",
+  "version": "${AYAZ_VERSION}",
+  "codename": "Bora",
+  "build_date": "${BUILD_DATE}",
+  "git_revision": "${GIT_REV}",
+  "architecture": "amd64",
+  "init_system": "SysVinit",
+  "image_type": "hybrid live ISO"
+}
+MANIFEST_JSON
+
+# Sanal bağlantıları kaldır
+umount -lf "$CHROOT_DIR/dev/pts" 2>/dev/null || true
+umount -lf "$CHROOT_DIR/dev" 2>/dev/null || true
+umount -lf "$CHROOT_DIR/proc" 2>/dev/null || true
+umount -lf "$CHROOT_DIR/sys" 2>/dev/null || true
+
+# Squashfs öncesi güvenli boyut temizliği, izinler ve DNS sağlığı
+mkdir -p "$CHROOT_DIR/tmp" "$CHROOT_DIR/var/tmp"
+chmod 1777 "$CHROOT_DIR/tmp" "$CHROOT_DIR/var/tmp" 2>/dev/null || true
+rm -f "$CHROOT_DIR/etc/resolv.conf"
+printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' > "$CHROOT_DIR/etc/resolv.conf"
+chmod 0644 "$CHROOT_DIR/etc/resolv.conf"
+rm -rf "$CHROOT_DIR/var/lib/apt/lists/"* \
+       "$CHROOT_DIR/var/cache/apt/archives/"*.deb \
+       "$CHROOT_DIR/var/cache/apt/archives/partial/"* \
+       "$CHROOT_DIR/var/cache/apt/"*.bin 2>/dev/null || true
+rm -f "$CHROOT_DIR/var/lib/dpkg/"*-old "$CHROOT_DIR/var/cache/debconf/"*-old 2>/dev/null || true
+find "$CHROOT_DIR/var/log" -type f -exec truncate -s 0 {} + 2>/dev/null || true
+rm -f "$CHROOT_DIR/var/cache/ldconfig/aux-cache" 2>/dev/null || true
+find "$CHROOT_DIR/usr" "$CHROOT_DIR/opt" -type d -name '__pycache__' -exec rm -rf {} + 2>/dev/null || true
+find "$CHROOT_DIR/usr" "$CHROOT_DIR/opt" -type f \( -name '*.pyc' -o -name '*.pyo' \) -delete 2>/dev/null || true
+rm -rf "$CHROOT_DIR/usr/share/man/"* "$CHROOT_DIR/usr/share/info/"* "$CHROOT_DIR/var/cache/man/"* 2>/dev/null || true
+if [ -d "$CHROOT_DIR/usr/share/doc" ]; then
+    find "$CHROOT_DIR/usr/share/doc" -type f ! -name 'copyright' -delete 2>/dev/null || true
+    find "$CHROOT_DIR/usr/share/doc" -type d -empty -delete 2>/dev/null || true
+fi
+rm -rf "$CHROOT_DIR/root/.cache/"* "$CHROOT_DIR/home/ankora/.cache/"* 2>/dev/null || true
+if [ -d "$CHROOT_DIR/opt/brave.com/brave/locales" ]; then
+    find "$CHROOT_DIR/opt/brave.com/brave/locales" -maxdepth 1 -type f -name '*.pak' \
+        ! -name 'tr.pak' ! -name 'en-US.pak' ! -name 'en-GB.pak' -delete 2>/dev/null || true
+fi
+if [ -d "$CHROOT_DIR/usr/share/locale" ]; then
+    find "$CHROOT_DIR/usr/share/locale" -mindepth 1 -maxdepth 1 -type d \
+        ! -name 'tr' ! -name 'tr_*' ! -name 'en' ! -name 'en_*' ! -name 'C' ! -name 'C.*' ! -name 'POSIX' \
+        -exec rm -rf {} + 2>/dev/null || true
+fi
+for _qt_tr in "$CHROOT_DIR/usr/share/qt5/translations" "$CHROOT_DIR/usr/share/qt6/translations"; do
+    if [ -d "$_qt_tr" ]; then
+        find "$_qt_tr" -maxdepth 1 -type f -name '*.qm' \
+            ! -name '*_tr.qm' ! -name '*_en*.qm' -delete 2>/dev/null || true
+    fi
+done
+unset _qt_tr
+if [ -d "$CHROOT_DIR/usr/share/help" ]; then
+    find "$CHROOT_DIR/usr/share/help" -mindepth 1 -maxdepth 1 -type d \
+        ! -name 'C' ! -name 'tr' ! -name 'tr_*' ! -name 'en' ! -name 'en_*' \
+        -exec rm -rf {} + 2>/dev/null || true
+fi
+
+# Hızlı canlı açılış için zstd (seviye 15, 256 KiB blok) sıkıştırma:
+# XZ 1 MiB bloklara göre 4-6x daha hızlı açma ve 4x daha düşük okuma büyütmesi.
+# Not: boot DAHİL tutulur — kurucu squashfs'i /target'a açıp GRUB'u kurar.
+# KRİTİK: 'dizin/*' kalıbı kullanılır: içerik atılır, boş dizin kalır.
+mksquashfs "$CHROOT_DIR" "$IMAGE_DIR/live/filesystem.squashfs" -comp zstd -Xcompression-level 15 -b 262144 -noappend \
+    -e 'tmp/*' 'run/*' 'mnt/*' 'media/*' 'var/tmp/*' 'var/cache/apt/archives/*' 'var/lib/apt/lists/*' 2>/dev/null || \
+mksquashfs "$CHROOT_DIR" "$IMAGE_DIR/live/filesystem.squashfs" -comp zstd -b 262144 -noappend \
+    -e 'tmp/*' 'run/*' 'mnt/*' 'media/*' 'var/tmp/*' 'var/cache/apt/archives/*' 'var/lib/apt/lists/*'
+
+# 9. Önyükleyici (Bootloader: GRUB BIOS El Torito + GRUB EFI) Yapılandırması
+echo "[6/8] EFI ve BIOS hibrit önyükleyicileri hazırlanıyor..."
+cat << 'EOF' > "$IMAGE_DIR/boot/grub/early-bios.cfg"
+if search --no-floppy --file --set=root /boot/grub/grub.cfg; then true; fi
+if [ ! -e /boot/grub/grub.cfg ]; then set root=(cd); fi
+set prefix=($root)/boot/grub
+configfile /boot/grub/grub.cfg
+EOF
+
+if command -v grub-mkimage &>/dev/null; then
+    echo "[BIOS] grub-mkimage ile i386-pc El Torito imajı üretiliyor..."
+    grub-mkimage \
+        -O i386-pc-eltorito \
+        -o "$IMAGE_DIR/boot/grub/i386-pc-eltorito.img" \
+        -p /boot/grub \
+        -c "$IMAGE_DIR/boot/grub/early-bios.cfg" \
+        biosdisk part_msdos part_gpt fat ext2 iso9660 normal configfile linux linux16 search search_label search_fs_uuid search_fs_file loopback echo reboot halt test gettext all_video gfxterm gfxmenu png jpeg || {
+        echo "[HATA] grub-mkimage i386-pc-eltorito.img oluşturamadı!" >&2
+        exit 1
+    }
+else
+    echo "[HATA] grub-mkimage bulunamadı (grub-pc-bin gerekli)!" >&2
+    exit 1
+fi
+
+# GRUB (UEFI + BIOS ortak menü) — Ankora temalı modern menü (tam Türkçe, UTF-8).
+cat << 'EOF' > "$IMAGE_DIR/boot/grub/grub.cfg"
+set default="0"
+set timeout="3"
+set timeout_style="menu"
+
+insmod all_video
+insmod gfxterm
+insmod gfxmenu
+insmod png
+insmod jpeg
+insmod part_gpt
+insmod part_msdos
+insmod fat
+insmod ext2
+insmod loopback
+insmod test
+insmod search
+insmod search_label
+insmod iso9660
+insmod gettext
+set gfxmode="1024x768,800x600,auto"
+set gfxpayload="auto"
+terminal_output gfxterm
+have_font="0"
+if loadfont ($root)/boot/grub/fonts/unicode.pf2; then have_font="1"; elif loadfont unicode; then have_font="1"; else echo "yazi tipi yuklenemedi"; fi
+
+if search --no-floppy --set=root --label __ANKORA_VOLID__; then true; fi
+if [ ! -e "/live/vmlinuz" ]; then
+    if search --no-floppy --set=root --file /live/vmlinuz; then true; fi
+fi
+
+set color_normal="light-gray/black"
+set color_highlight="white/blue"
+set menu_color_normal="light-gray/black"
+set menu_color_highlight="white/blue"
+
+if [ "$have_font" = "1" ]; then
+    if [ -e "$prefix/themes/ankora/theme.txt" ]; then
+        set theme="$prefix/themes/ankora/theme.txt"
+    elif [ -e "/boot/grub/themes/ankora/theme.txt" ]; then
+        set theme="/boot/grub/themes/ankora/theme.txt"
+    fi
+fi
+export theme
+
+menuentry "Ankora Linux 5.0 (Bora) - Canlı Masaüstü" {
+    linux /live/vmlinuz boot=live live-media-path=/live union=overlay overlay-size=75% components live-config.nox11autologin username=ankora hostname=ankora-live locales=tr_TR.UTF-8 keyboard-layouts=tr timezone=Europe/Istanbul utc=yes noeject noswap splash quiet loglevel=3
+    initrd /live/initrd
+}
+
+menuentry "Ankora Linux 5.0 (Bora) - Canlı Masaüstü (RAM'den Açılış / Ventoy)" {
+    linux /live/vmlinuz boot=live live-media-path=/live union=overlay overlay-size=75% components live-config.nox11autologin username=ankora hostname=ankora-live locales=tr_TR.UTF-8 keyboard-layouts=tr timezone=Europe/Istanbul utc=yes noeject noswap toram splash quiet loglevel=3
+    initrd /live/initrd
+}
+
+menuentry "Ankora Linux 5.0 (Bora) - Güvenli Mod (Failsafe)" {
+    set gfxpayload="text"
+    linux /live/vmlinuz boot=live live-media-path=/live union=overlay components username=ankora hostname=ankora-live locales=tr_TR.UTF-8 keyboard-layouts=tr timezone=Europe/Istanbul noeject noswap nomodeset noapic noacpi
+    initrd /live/initrd
+}
+
+menuentry "Ankora Linux 5.0 (Bora) - Donanım Teşhisi (Ayrıntılı Günlük)" {
+    set gfxpayload="text"
+    linux /live/vmlinuz boot=live live-media-path=/live union=overlay components username=ankora hostname=ankora-live locales=tr_TR.UTF-8 keyboard-layouts=tr timezone=Europe/Istanbul utc=yes noeject noswap verbose loglevel=7
+    initrd /live/initrd
+}
+
+
+menuentry "Yeniden Başlat" {
+    reboot
+}
+
+menuentry "Kapat" {
+    halt
+}
+EOF
+
+# Menü başlıkları sürümden türetilir
+sed -i -E "s/Ankora Linux [0-9]+\.[0-9]+/Ankora Linux ${AYAZ_VERSION}/g" "$IMAGE_DIR/boot/grub/grub.cfg"
+if grep -q '__ANKORA_VOLID__' "$IMAGE_DIR/boot/grub/grub.cfg" && ! sed -i "s/__ANKORA_VOLID__/${VOLID}/g" "$IMAGE_DIR/boot/grub/grub.cfg"; then
+    echo "[HATA] grub.cfg etiket yer tutucusu değiştirilemedi." >&2
+    exit 1
+fi
+if grep -q '__ANKORA_VOLID__' "$IMAGE_DIR/boot/grub/grub.cfg"; then
+    echo "[HATA] grub.cfg'de etiket yer tutucusu kalmış; VOLID genişletme atlanmış görünüyor." >&2
+    exit 1
+fi
+
+# Derleme kapısı: bozuk GRUB sözdizimi ISO'ya giremez.
+if command -v grub-script-check &>/dev/null; then
+    if ! grub-script-check "$IMAGE_DIR/boot/grub/grub.cfg"; then
+        echo "[HATA] grub.cfg sözdizimi bozuk, ISO durduruldu!" >&2
+        exit 1
+    fi
+    echo "[OK] grub.cfg sözdizimi doğrulandı."
+fi
+
+# Tema kapısı: boş resim yolu ve dengesiz küme menüyü hata ile düşürür.
+THEME_TXT="$ROOT_DIR/scripts/grub-theme-ankora/theme.txt"
+if grep -q 'desktop-image: *""' "$THEME_TXT"; then
+    echo "[HATA] GRUB temasında boş desktop-image yolu var!" >&2
+    exit 1
+fi
+if [ "$(tr -cd '{' < "$THEME_TXT" | wc -c)" != "$(tr -cd '}' < "$THEME_TXT" | wc -c)" ]; then
+    echo "[HATA] GRUB temasında dengesiz küme parantezi!" >&2
+    exit 1
+fi
+echo "[OK] GRUB teması doğrulandı."
+
+# GRUB teması + yazı tipi ISO içine de konur (normal EFI yolundan okunur).
+mkdir -p "$IMAGE_DIR/boot/grub/themes/ankora" "$IMAGE_DIR/boot/grub/fonts"
+cp "$ROOT_DIR/scripts/grub-theme-ankora/theme.txt" "$IMAGE_DIR/boot/grub/themes/ankora/theme.txt" || true
+for _pf2 in /usr/share/grub/unicode.pf2 /usr/share/grub/fonts/unicode.pf2; do
+    if [ -f "$_pf2" ]; then
+        cp -f "$_pf2" "$IMAGE_DIR/boot/grub/fonts/unicode.pf2" || true
+        break
+    fi
+done
+unset _pf2
+
+# EFI Bağımsız Önyükleyici ve efi.img Üretimi (Modern UEFI Boot Desteği)
+mkdir -p "$IMAGE_DIR/EFI/BOOT" "$IMAGE_DIR/EFI/boot" "$IMAGE_DIR/boot/grub/x86_64-efi"
+
+if command -v grub-mkstandalone &>/dev/null; then
+    echo "[EFI] grub-mkstandalone ile bootx64.efi üretiliyor..."
+    grub-mkstandalone \
+        --format=x86_64-efi \
+        --output="$IMAGE_DIR/EFI/boot/bootx64.efi" \
+        --locales="" \
+        --fonts="unicode" \
+        --modules="part_gpt part_msdos fat ext2 iso9660 normal configfile linux test echo reboot halt search search_label search_fs_uuid search_fs_file loopback gettext all_video gfxterm gfxmenu png jpeg" \
+        "boot/grub/grub.cfg=$IMAGE_DIR/boot/grub/grub.cfg" \
+        "boot/grub/themes/ankora/theme.txt=$ROOT_DIR/scripts/grub-theme-ankora/theme.txt" || {
+        echo "[HATA] grub-mkstandalone bootx64.efi oluşturamadı!" >&2
+        exit 1
+    }
+    cp -f "$IMAGE_DIR/EFI/boot/bootx64.efi" "$IMAGE_DIR/EFI/BOOT/BOOTX64.EFI" 2>/dev/null || true
+fi
+
+if [ -f "$IMAGE_DIR/EFI/boot/bootx64.efi" ]; then
+    echo "[EFI] efi.img FAT disk imajı hazırlanıyor..."
+    dd if=/dev/zero of="$IMAGE_DIR/boot/grub/efi.img" bs=1M count=8 || { echo "[HATA] efi.img oluşturulamadı!" >&2; exit 1; }
+    mkfs.vfat "$IMAGE_DIR/boot/grub/efi.img" || { echo "[HATA] efi.img dosya sistemi biçimlendirilemedi!" >&2; exit 1; }
+    if command -v mmd &>/dev/null && command -v mcopy &>/dev/null; then
+        mmd -i "$IMAGE_DIR/boot/grub/efi.img" ::/EFI ::/EFI/BOOT || true
+        mcopy -i "$IMAGE_DIR/boot/grub/efi.img" "$IMAGE_DIR/EFI/boot/bootx64.efi" ::/EFI/BOOT/BOOTX64.EFI || {
+            echo "[HATA] bootx64.efi efi.img içine kopyalanamadı!" >&2
+            exit 1
+        }
+    else
+        echo "[HATA] mtools (mmd/mcopy) kullanılamıyor: efi.img boş kalır, UEFI USB boot ölü doğar." >&2
+        echo "       Kurulum: sudo apt-get install mtools ; derleme durduruldu." >&2
+        exit 1
+    fi
+fi
+
+# 10. ISO Önyükleme Manifest'i: boot zinciri künyesi + paket envanteri.
+echo "[MANIFEST] ISO önyükleme manifest'i yazılıyor..."
+{
+    echo "# Ayaz DE - ISO Manifest"
+    echo "# surum: ${AYAZ_VERSION}"
+    echo "# derleme: ${BUILD_DATE}"
+    echo "# git: ${GIT_REV}"
+    echo "# mimari: amd64"
+    echo ""
+    echo "[boot-files]"
+} > "$IMAGE_DIR/ayaz-manifest.txt"
+
+add_manifest_hash() {
+    local abs="$1" label="$2"
+    if [ -f "$abs" ]; then
+        printf '%s  %s\n' "$(sha256sum "$abs" | cut -d' ' -f1)" "$label" >> "$IMAGE_DIR/ayaz-manifest.txt"
+    else
+        printf 'YOK  %s\n' "$label" >> "$IMAGE_DIR/ayaz-manifest.txt"
+    fi
+}
+
+add_manifest_hash "$IMAGE_DIR/live/vmlinuz" "/live/vmlinuz"
+add_manifest_hash "$IMAGE_DIR/live/initrd" "/live/initrd"
+add_manifest_hash "$IMAGE_DIR/boot/grub/i386-pc-eltorito.img" "/boot/grub/i386-pc-eltorito.img"
+add_manifest_hash "$IMAGE_DIR/boot/grub/grub.cfg" "/boot/grub/grub.cfg"
+add_manifest_hash "$IMAGE_DIR/EFI/boot/bootx64.efi" "/EFI/boot/bootx64.efi"
+add_manifest_hash "$IMAGE_DIR/boot/grub/efi.img" "/boot/grub/efi.img"
+add_manifest_hash "$IMAGE_DIR/live/filesystem.squashfs" "/live/filesystem.squashfs"
+
+{
+    echo ""
+    echo "[packages]"
+} >> "$IMAGE_DIR/ayaz-manifest.txt"
+chroot "$CHROOT_DIR" dpkg -l 2>/dev/null | awk '/^ii/{print $2" "$3}' >> "$IMAGE_DIR/ayaz-manifest.txt" || true
+
+echo "[OK] Manifest yazıldı: ayaz-manifest.txt ($(wc -l < "$IMAGE_DIR/ayaz-manifest.txt") satır)"
+
+# 11. Xorriso ile Hibrit ISO İmajının Derlenmesi
+echo "[7/8] Xorriso ile bootable hibrit ISO oluşturuluyor..."
+ISOHDPFX=$(find /usr/lib/syslinux/mbr /usr/lib/syslinux /usr/lib/ISOLINUX -name "isohdpfx.bin" 2>/dev/null | head -n 1 || true)
+if [ -z "$ISOHDPFX" ]; then
+    echo "[HATA] isohdpfx.bin bulunamadı (syslinux-common paketi kurulu değil)."
+    echo "       MBR'siz ISO USB diskinden BIOS olarak başlatılamaz; ISO üretimi durduruldu."
+    exit 1
+fi
+
+XORRISO_CMD=(
+    xorriso -as mkisofs
+    -iso-level 3
+    -full-iso9660-filenames
+    -r -J -l
+    -volid "${VOLID}"
+    -isohybrid-mbr "$ISOHDPFX"
+    -eltorito-boot boot/grub/i386-pc-eltorito.img
+    -eltorito-catalog boot/grub/boot.cat
+    -no-emul-boot -boot-load-size 4 -boot-info-table
+)
+
+if [ -f "$IMAGE_DIR/boot/grub/efi.img" ]; then
+    XORRISO_CMD+=(
+        -eltorito-alt-boot
+        -e boot/grub/efi.img
+        -no-emul-boot
+        -isohybrid-gpt-basdat
+    )
+fi
+
+XORRISO_CMD+=(-output "$ROOT_DIR/dist/$ISO_NAME" "$IMAGE_DIR")
+
+if ! "${XORRISO_CMD[@]}" 2>&1 | tee "$WORK_DIR/xorriso-build.log" >/dev/null; then
+    echo "[HATA] Hibrit xorriso derlemesi başarısız oldu. Log: $WORK_DIR/xorriso-build.log"
+    echo "       Sessiz 'standart mod' fallback kaldırıldı: hibritleşmemiş ISO USB diskinden"
+    echo "       BIOS olarak başlatılamaz; dağıtıma uygun olmadığından derleme durduruldu."
+    exit 1
+fi
+
+# Hibrit doğrulama: BIOS (isohdpfx MBR) ve UEFI (GPT bas-dat) bayrağı ISO içinde var mı?
+if [ -f "$ROOT_DIR/dist/$ISO_NAME" ]; then
+    if ! cmp -s <(head -c 432 "$ISOHDPFX") <(head -c 432 "$ROOT_DIR/dist/$ISO_NAME"); then
+        echo "[HATA] Üretilen ISO'nun MBR'si isohdpfx bootloader kodunu içermiyor; USB'den BIOS boot çalışmaz."
+        exit 1
+    fi
+    if [ -f "$IMAGE_DIR/boot/grub/efi.img" ]; then
+        MBR1_BOOT=$(dd if="$ROOT_DIR/dist/$ISO_NAME" bs=1 skip=446 count=1 2>/dev/null | od -An -tx1 | tr -d ' \n')
+        MBR_EFI_TYPE=$(dd if="$ROOT_DIR/dist/$ISO_NAME" bs=1 skip=466 count=1 2>/dev/null | od -An -tx1 | tr -d ' \n')
+        GPT_SIG=$(dd if="$ROOT_DIR/dist/$ISO_NAME" bs=1 skip=512 count=8 2>/dev/null)
+        if [ "$MBR1_BOOT" != "80" ] || [ "$MBR_EFI_TYPE" != "ef" ] || [ "$GPT_SIG" != "EFI PART" ]; then
+            echo "[HATA] Üretilen ISO'da UEFI hibrit yapısı saptanmadı (MBR1=0x${MBR1_BOOT:-??}, MBR2=0x${MBR_EFI_TYPE:-??}, GPT=${GPT_SIG:-yok}); USB'den UEFI boot riskli."
+            echo "--- report_system_area çıktısı (teşhis için) ---"
+            xorriso -indev "$ROOT_DIR/dist/$ISO_NAME" -report_system_area plain 2>&1 | head -30 || true
+            exit 1
+        fi
+        echo "[OK] Hibrit doğrulama: isohybrid MBR ve UEFI bölüm yapısı (MBR2=0xef + GPT imzası) mevcut."
+    fi
+fi
+
+# 12. Bitiş ve Doğrulama
+echo "[8/8] ISO Doğrulaması ve SHA256..."
+if [ -f "$ROOT_DIR/dist/$ISO_NAME" ]; then
+    cd "$ROOT_DIR/dist"
+    sha256sum "$ISO_NAME" > "$ISO_NAME.sha256"
+    if [ -n "${SUDO_UID:-}" ] && [ -n "${SUDO_GID:-}" ]; then
+        chown "${SUDO_UID}:${SUDO_GID}" "$ISO_NAME" "$ISO_NAME.sha256" 2>/dev/null || true
+    fi
+    echo "======================================================================"
+    echo "  BAŞARILI: Ankora Linux ISO Kalıbı Hazır!"
+    echo "  Konum: $ROOT_DIR/dist/$ISO_NAME"
+    echo "  Boyut: $(du -h "$ISO_NAME" | cut -f1)"
+    echo "  SHA256: $(cat "$ISO_NAME.sha256" | cut -d' ' -f1)"
+    echo "======================================================================"
+else
+    echo "[HATA] ISO derleme işlemi tamamlanamadı!" >&2
+    exit 3
+fi
