@@ -1,76 +1,185 @@
-# Ankora Linux Plymouth açılış betiği (script eklentisi).
-# Düz koyu zemin, ortada marka ve ince ilerleme çubuğu. Harici resim yok.
-# API: yalnızca stok "script" temasının da kullandığı işlevler — Sprite.SetImage
-# ile aynı sprite güncellenir (kare başına yeni sprite YOK), Math.Int güvenli.
-# Yazılar ASCII tutulur: initrd yazı tipi Türkçe glif içermeyebilir.
+# Ankora Linux 5.0 (Bora) Plymouth acilis betigi (script eklentisi).
+# Modern minimalist koyu arduvaz zemin, nefes alan Ankora amblemi ve
+# yumusak gecisli ilerleme cubugu.
+# API: yalnizca stok "script" temasinin kullandigi guvenli islevler:
+# Sprite.SetImage ile tek sprite guncellenir (kare basina yeni sprite yok),
+# Math.Int ve Window.GetWidth kullanilir.
+# Yazilar ASCII tutulur: initrd yazi tipi Turkce glif icermeyebilir.
+
 screen_w = Window.GetWidth ();
 screen_h = Window.GetHeight ();
 if (screen_w <= 0) screen_w = 1024;
 if (screen_h <= 0) screen_h = 768;
 
-bg_red = 0.075; bg_green = 0.078; bg_blue = 0.106;
-bar_bg_r = 0.141; bar_bg_g = 0.145; bar_bg_b = 0.200;
-bar_fg_r = 0.145; bar_fg_g = 0.388; bar_fg_b = 0.922;
-txt_r = 0.961; txt_g = 0.965; txt_b = 0.980;
-sub_r = 0.396; sub_g = 0.455; sub_b = 0.545;
+win_x = Window.GetX ();
+win_y = Window.GetY ();
 
-bar_w = screen_w * 0.5;
-if (bar_w > 480) bar_w = 480;
-bar_h = 6;
-bar_x = (screen_w - bar_w) / 2;
-bar_y = screen_h * 0.62;
-bar_bg_img = Image.New (bar_w, bar_h, bar_bg_r, bar_bg_g, bar_bg_b, 1);
-bar_x = Window.GetX () + bar_x;
-bar_y = Window.GetY () + bar_y;
+# Koyu arduvaz dikey gecisli arka plan (#090d16 -> #0f172a)
+Plymouth.SetBackgroundTopColor (0.035, 0.051, 0.086);
+Plymouth.SetBackgroundBottomColor (0.059, 0.090, 0.165);
 
-title_img = Image.Text ("ANKORA", txt_r, txt_g, txt_b, "Sans 42");
+# Renk paleti (Ankora Bora: arduvaz + buzul mavisi vurgu)
+bar_bg_r = 0.118; bar_bg_g = 0.161; bar_bg_b = 0.231;
+bar_fg_r = 0.220; bar_fg_g = 0.741; bar_fg_b = 0.973;
+bar_hi_r = 0.490; bar_hi_g = 0.855; bar_hi_b = 1.000;
+txt_r = 0.961; txt_g = 0.973; txt_b = 0.992;
+sub_r = 0.580; sub_g = 0.639; sub_b = 0.722;
+msg_r = 0.420; msg_g = 0.490; msg_b = 0.590;
+
+# Ankora amblemi (logo.png mevcutsa olceklenir, yoksa yalnizca tipografi gosterilir)
+emblem_raw = Image ("logo.png");
+has_emblem = 0;
+emblem_bottom_y = win_y + screen_h * 0.38;
+if (emblem_raw) {
+    emblem_w = emblem_raw.GetWidth ();
+    emblem_h = emblem_raw.GetHeight ();
+    if (emblem_w > 0 && emblem_h > 0) {
+        target_sz = Math.Int (screen_h * 0.115);
+        if (target_sz < 64) target_sz = 64;
+        if (target_sz > 108) target_sz = 108;
+        emblem_img = emblem_raw.Scale (target_sz, target_sz);
+        emblem_spr = Sprite (emblem_img);
+        emblem_x = win_x + (screen_w - target_sz) / 2;
+        emblem_y = win_y + screen_h * 0.34 - target_sz / 2;
+        emblem_spr.SetPosition (emblem_x, emblem_y, 12);
+        emblem_spr.SetOpacity (0.92);
+        emblem_bottom_y = emblem_y + target_sz + 22;
+        has_emblem = 1;
+    }
+}
+
+# Ana marka basligi ve surum alt basligi
+title_img = Image.Text ("ANKORA", txt_r, txt_g, txt_b, "Sans Bold 34");
 title_spr = Sprite (title_img);
-title_spr.SetPosition (Window.GetX () + (screen_w - title_img.GetWidth ()) / 2,
-                       Window.GetY () + screen_h * 0.44, 10);
+title_y = emblem_bottom_y;
+title_spr.SetPosition (win_x + (screen_w - title_img.GetWidth ()) / 2, title_y, 10);
 
-sub_img = Image.Text ("Ayaz Masaustu Ortami aciliyor", sub_r, sub_g, sub_b, "Sans 14");
+sub_img = Image.Text ("Ankora Linux 5.0  |  Bora", sub_r, sub_g, sub_b, "Sans 12");
 sub_spr = Sprite (sub_img);
-sub_spr.SetPosition (Window.GetX () + (screen_w - sub_img.GetWidth ()) / 2,
-                     Window.GetY () + screen_h * 0.44 + 64, 10);
+sub_y = title_y + title_img.GetHeight () + 10;
+sub_spr.SetPosition (win_x + (screen_w - sub_img.GetWidth ()) / 2, sub_y, 10);
 
+# Ince modern ilerleme cubugu
+bar_w = Math.Int (screen_w * 0.32);
+if (bar_w < 240) bar_w = 240;
+if (bar_w > 380) bar_w = 380;
+bar_h = 4;
+bar_x = win_x + (screen_w - bar_w) / 2;
+bar_y = sub_y + sub_img.GetHeight () + 34;
+
+bar_bg_img = Image.New (bar_w, bar_h, bar_bg_r, bar_bg_g, bar_bg_b, 1);
 bar_bg_spr = Sprite (bar_bg_img);
 bar_bg_spr.SetPosition (bar_x, bar_y, 5);
 
-bar_fg_img = Image.New (bar_w, bar_h, bar_fg_r, bar_fg_g, bar_fg_b, 1);
+bar_fg_img = Image.New (1, bar_h, bar_fg_r, bar_fg_g, bar_fg_b, 1);
 bar_fg_spr = Sprite (bar_fg_img);
 bar_fg_spr.SetPosition (bar_x, bar_y, 6);
 bar_fg_spr.SetOpacity (0);
 
-Plymouth.SetBackgroundTopColor (bg_red, bg_green, bg_blue);
-Plymouth.SetBackgroundBottomColor (bg_red, bg_green, bg_blue);
+bar_hi_img = Image.New (1, 1, bar_hi_r, bar_hi_g, bar_hi_b, 1);
+bar_hi_spr = Sprite (bar_hi_img);
+bar_hi_spr.SetPosition (bar_x, bar_y, 7);
+bar_hi_spr.SetOpacity (0);
+
+# Sistem durum mesaji (tek sprite, yeniden kullanilir)
+msg_spr = Sprite ();
+msg_spr.SetPosition (win_x + screen_w / 2, bar_y + 28, 10);
+msg_spr.SetOpacity (0);
+
+# Animasyon durumu
+tick = 0;
+target_progress = 0.0;
+display_progress = 0.0;
+last_fill_w = -1;
 
 fun refresh_callback () {
-    progress = Plymouth.GetProgress ();
-    if (Plymouth.GetMode () == "suspend") progress = 0;
-    if (progress < 0) progress = 0;
-    if (progress > 1) progress = 1;
-    fill_w = Math.Int (bar_w * progress);
+    tick = tick + 1;
+
+    # Nefes alan amblem efekti (yumusak parabolik dalga, 120 karelik dongu)
+    if (has_emblem == 1) {
+        phase = tick - Math.Int (tick / 120) * 120;
+        if (phase < 60) {
+            t = phase / 60.0;
+        } else {
+            t = (120 - phase) / 60.0;
+        }
+        eased = t * t * (3.0 - 2.0 * t);
+        emblem_spr.SetOpacity (0.76 + 0.24 * eased);
+    }
+
+    # Yumusak ilerleme cubugu enterpolasyonu
+    p = Plymouth.GetProgress ();
+    if (Plymouth.GetMode () == "suspend") p = 0.0;
+    if (p < 0.0) p = 0.0;
+    if (p > 1.0) p = 1.0;
+    if (p > target_progress) {
+        target_progress = p;
+    } else if (p == 0.0) {
+        target_progress = 0.0;
+        display_progress = 0.0;
+    }
+
+    diff = target_progress - display_progress;
+    if (diff > 0.002) {
+        display_progress = display_progress + diff * 0.16;
+    } else {
+        display_progress = target_progress;
+    }
+
+    fill_w = Math.Int (bar_w * display_progress);
     if (fill_w < 0) fill_w = 0;
     if (fill_w > bar_w) fill_w = bar_w;
-    if (fill_w > 0) {
-        bar_fg_img = Image.New (fill_w, bar_h, bar_fg_r, bar_fg_g, bar_fg_b, 1);
-        bar_fg_spr.SetImage (bar_fg_img);
-        bar_fg_spr.SetOpacity (1);
-    } else {
-        bar_fg_spr.SetOpacity (0);
+
+    if (fill_w != last_fill_w) {
+        last_fill_w = fill_w;
+        if (fill_w > 0) {
+            bar_fg_img = Image.New (fill_w, bar_h, bar_fg_r, bar_fg_g, bar_fg_b, 1);
+            bar_fg_spr.SetImage (bar_fg_img);
+            bar_fg_spr.SetOpacity (1);
+
+            bar_hi_img = Image.New (fill_w, 1, bar_hi_r, bar_hi_g, bar_hi_b, 1);
+            bar_hi_spr.SetImage (bar_hi_img);
+            bar_hi_spr.SetOpacity (0.85);
+        } else {
+            bar_fg_spr.SetOpacity (0);
+            bar_hi_spr.SetOpacity (0);
+        }
     }
 }
 
 fun boot_progress_callback (duration, progress) {
+    if (progress >= 0.0 && progress <= 1.0) {
+        if (progress > target_progress) {
+            target_progress = progress;
+        }
+    }
     refresh_callback ();
 }
 
 fun message_callback (text) {
-    msg_img = Image.Text (text, sub_r, sub_g, sub_b, "Sans 11");
-    bar_msg_spr = Sprite (msg_img);
-    bar_msg_spr.SetPosition ((screen_w - msg_img.GetWidth ()) / 2, screen_h * 0.80, 10);
+    if (text && text != "") {
+        msg_img = Image.Text (text, msg_r, msg_g, msg_b, "Sans 10");
+        msg_spr.SetImage (msg_img);
+        msg_spr.SetPosition (win_x + (screen_w - msg_img.GetWidth ()) / 2, bar_y + 28, 10);
+        msg_spr.SetOpacity (0.9);
+    } else {
+        msg_spr.SetOpacity (0);
+    }
+}
+
+fun quit_callback () {
+    if (has_emblem == 1) {
+        emblem_spr.SetOpacity (0);
+    }
+    title_spr.SetOpacity (0);
+    sub_spr.SetOpacity (0);
+    bar_bg_spr.SetOpacity (0);
+    bar_fg_spr.SetOpacity (0);
+    bar_hi_spr.SetOpacity (0);
+    msg_spr.SetOpacity (0);
 }
 
 Plymouth.SetBootProgressFunction (boot_progress_callback);
 Plymouth.SetMessageFunction (message_callback);
 Plymouth.SetRefreshFunction (refresh_callback);
+Plymouth.SetQuitFunction (quit_callback);

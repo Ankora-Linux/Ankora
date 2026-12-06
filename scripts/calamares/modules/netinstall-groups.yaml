@@ -1,0 +1,74 @@
+---
+- name: "Tarayıcı Seçimi"
+  description: "Brave varsayılan tarayıcı olarak kurulu gelir. İsterseniz ek tarayıcılar seçebilirsiniz; hiçbirini seçmezseniz sade sistem kurulur."
+  critical: false
+  hidden: false
+  selected: false
+  expanded: true
+  subgroups:
+    - name: "Brave Tarayıcı (Varsayılan)"
+      description: "Gizlilik odaklı hızlı tarayıcı (sistemde hazır gelir)."
+      selected: false
+      packages:
+        - brave-browser
+    - name: "Firefox ESR"
+      description: "Mozilla Firefox Uzun Süreli Destek sürümü (Türkçe dil paketiyle)."
+      selected: false
+      packages:
+        - firefox-esr
+        - firefox-esr-l10n-tr
+    - name: "Chromium"
+      description: "Açık kaynaklı Chromium web tarayıcısı."
+      selected: false
+      packages:
+        - chromium
+        - chromium-l10n
+
+- name: "Öğrenci Paketi"
+  description: "Ders, ödev ve belge çalışmaları için ofis, matematik, bilgi kartı ve PDF okuyucu araçları."
+  critical: false
+  hidden: false
+  selected: false
+  expanded: false
+  packages:
+    - libreoffice
+    - libreoffice-l10n-tr
+    - geogebra
+    - anki
+    - evince
+
+- name: "Geliştirici Paketi"
+  description: "Kod düzenleyici, derleme araçları, Git, Python sanal ortamı, konteyner motoru ve Neovim. VS Code ayrıca Yazılım Merkezi üzerinden tek tıkla kurulabilir."
+  critical: false
+  hidden: false
+  selected: false
+  expanded: false
+  packages:
+    - geany
+    - git
+    - build-essential
+    - python3-venv
+    - python3-pip
+    - podman
+    - neovim
+
+- name: "Okul / Akıllı Tahta Paketi"
+  description: "Fatih Kalem sistemde hazır gelir. Bu paket ek eğitim ve etkileşimli tahta uygulamalarını kurar."
+  critical: false
+  hidden: false
+  selected: false
+  expanded: false
+  packages:
+    - gcompris-qt
+    - tuxmath
+    - stellarium
+    - xournalpp
+
+- name: "KDE Modern Widget Paketi"
+  description: "Dynamic Island tarzı medya kontrolü ile masaüstü saat ve hava durumu bileşenleri kurulsun mu?"
+  critical: false
+  hidden: false
+  selected: false
+  expanded: false
+  packages:
+    - plasma-widgets-addons

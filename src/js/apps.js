@@ -9,10 +9,20 @@
   const UpdaterManager = {
     currentVersion: '5.0.0',
     latestRelease: null,
+    desktopEnv: { id: 'ayaz', label: 'Ayaz DE', is_standalone: false },
 
     init() {
       const currVerInit = document.getElementById('updater-curr-ver');
       if (currVerInit) currVerInit.textContent = `v${this.currentVersion}`;
+
+      TauriBridge.invoke('get_desktop_environment', {}).then((de) => {
+        if (de && de.id) {
+          this.desktopEnv = de;
+          const deEl = document.getElementById('updater-active-de');
+          if (deEl) deEl.textContent = de.label || 'Ankora Linux';
+        }
+      }).catch(() => {});
+
       const btnCheck = document.getElementById('btn-updater-check');
       const btnApply = document.getElementById('btn-updater-apply');
       const btnRestart = document.getElementById('btn-updater-restart');
@@ -42,14 +52,14 @@
             if (out) Terminal.log(out, 'muted');
             Terminal.log('[APT] Paket depoları başarıyla güncellendi.', 'success');
             if (typeof ReportManager !== 'undefined' && ReportManager.showToast) {
-              ReportManager.showToast('Sistem paket listeleri (Devuan depoları) başarıyla güncellendi.');
+              ReportManager.showToast('Ankora Linux paket listeleri başarıyla güncellendi.');
             }
           } catch (e) {
             Terminal.log(`[APT HATA] ${e.message || e}`, 'muted');
             ReportManager.showToast(`Paket listesi güncellenemedi: ${e.message || e}`);
           } finally {
             btnApt.disabled = false;
-            btnApt.textContent = 'Sistem Paketlerini Denetle (APT)';
+            btnApt.textContent = 'Paket Listesini Yenile (APT)';
           }
         });
       }
@@ -117,6 +127,10 @@
           const d = new Date(info.published_at);
           dateEl.textContent = isNaN(d.getTime()) ? '' : `Yayın: ${d.toLocaleDateString('tr-TR')}`;
         }
+        const feedHint = document.getElementById('updater-feed-hint');
+        if (feedHint && info.source) {
+          feedHint.textContent = `Aktif Kaynak: ${info.source} · SHA-256 / GPG doğrulamalı`;
+        }
 
         if (info.has_update) {
           if (badge) {
@@ -164,14 +178,14 @@
           if (notesBox) {
             notesBox.innerHTML = `
               <div class="updater-notes-placeholder">
-                <strong style="color: #10b981;">✓ Ayaz Masaüstü Ortamı En Son Sürümde</strong><br><br>
+                <strong style="color: #10b981;">Ankora Linux En Son Sürümde</strong><br><br>
                 ${escapeHtml(info.release_notes || 'Tüm bileşenler en son kararlı sürümle çalışıyor.')}
               </div>
             `;
           }
 
           if (btnApply) btnApply.style.display = 'none';
-          Terminal.log('[GÜNCELLEME] Ayaz DE güncel. Bekleyen güncelleme yok.', 'cmd');
+          Terminal.log('[GÜNCELLEME] Ankora Linux güncel. Bekleyen güncelleme yok.', 'cmd');
         }
       } catch (err) {
         if (badge) {
@@ -265,6 +279,13 @@
     },
 
     async restartDesktop() {
+      if (this.desktopEnv && this.desktopEnv.id !== 'ayaz') {
+        if (typeof ReportManager !== 'undefined' && ReportManager.showToast) {
+          ReportManager.showToast('Güncelleme kuruldu. Değişiklikler bir sonraki oturumda etkinleşir.', 'success');
+        }
+        TauriBridge.invoke('exit_standalone_app').catch(() => {});
+        return;
+      }
       Terminal.log('[SİSTEM] Ayaz DE yeniden başlatılıyor...', 'cmd');
       try {
         await TauriBridge.invoke('restart_desktop_process');
@@ -2455,9 +2476,9 @@
         }
       } catch (e) {}
 
-      // Standart Devuan Kiosk Telemetri Fallback
+      // Standart Ankora Linux Telemetri Fallback
       this.telemetry = {
-        os_name: 'Devuan GNU/Linux 6 (excalibur)',
+        os_name: 'Ankora Linux 5.0',
         kernel: 'Linux 6.12.0-amd64',
         init_system: 'SysVinit (systemd-free)',
         memory_used_mb: 1140,

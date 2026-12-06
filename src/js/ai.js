@@ -187,7 +187,7 @@
       const drawer = document.getElementById('ai-config-drawer');
       if (drawer) drawer.classList.remove('open');
 
-      this.appendMsg('bot', `✓ Tek API Anahtarı ile Başarıyla Bağlandı!\n• Sağlayıcı: ${detection.label}\n• Model: ${this.model}\n• Güvenlik Durumu: Şifreli kasada koruma altında ✓\nDevuan Linux çekirdeği üzerinde otonom ajanınız hazır.`);
+      this.appendMsg('bot', `✓ Tek API Anahtarı ile Başarıyla Bağlandı!\n• Sağlayıcı: ${detection.label}\n• Model: ${this.model}\n• Güvenlik Durumu: Şifreli kasada koruma altında ✓\nAnkora Linux 5.0 üzerinde otonom ajanınız hazır.`);
       Terminal.log(`[AI BAĞLANTI] ${detection.label} (${this.model}) bağlandı.`, 'success');
     },
 
@@ -878,7 +878,7 @@
           `*Not: Görev listene yeni bir iş eklemek için "görev ekle: [iş adı]" yazabilirsin.*`;
       } else if (q.includes('durum') || q.includes('sistem') || q.includes('bellek') || q.includes('ram') || q.includes('cpu')) {
         reply = `**Canlı Sistem Durumu & Telemetri:**\n\n` +
-          `• **İşletim Sistemi:** Ankora Linux 5.0.0 (Devuan 6 Excalibur amd64)\n` +
+          `• **İşletim Sistemi:** Ankora Linux 5.0 "Bora" (amd64)\n` +
           `• **Masaüstü Ortamı:** Ayaz DE (Rust + WebKitGTK)\n` +
           `• **İnit & Hizmet Sistemi:** SysVinit (Düşük kaynak tüketimli)\n` +
           `• **Çekirdek:** Linux LTS x86_64\n` +
@@ -1047,8 +1047,8 @@
         const sysPromptBase = this.mode === 'developer'
           ? 'Sen Ankora Linux 5.0 ortamında çalışan kıdemli bir Rust, Linux ve Tauri geliştiricisisin.'
           : (this.mode === 'doctor'
-            ? 'Sen Ankora Sistem Doktorusun. Devuan 6 Excalibur (SysVinit) üzerinde bellek, disk, ZRAM, süreç ve güvenlik sorunlarını teşhis edip çözüm sunarsın.'
-            : 'Sen Ankora Linux 5.0 (Devuan 6 Excalibur / SysVinit) sistem yöneticisi ve yapay zeka asistanısın. Kullanıcıya Türkçe, net ve teknik olarak doğru yanıtlar ver.');
+            ? 'Sen Ankora Sistem Doktorusun. Ankora Linux 5.0 (SysVinit) üzerinde bellek, disk, ZRAM, süreç ve güvenlik sorunlarını teşhis edip çözüm sunarsın.'
+            : 'Sen Ankora Linux 5.0 (SysVinit) sistem yöneticisi ve yapay zeka asistanısın. Kullanıcıya Türkçe, net ve teknik olarak doğru yanıtlar ver.');
         const fullSysPrompt = `${sysPromptBase}\n${teleContext}\n${shotB64 ? '[Kullanıcı güncel bir ekran karesi paylaştı; soruyu görüntüyle birlikte değerlendir.]' : ''}\n${linkContext}\nEğer güvenli bir tanı komutu önermek istersen yanıtın sonuna <<<ACTION:komut|açıklama>>> ekle (Yalnızca: df -h /, df -h / && free -m, free -h, uname -a, uptime, swapon --show, ip -br addr, lscpu, lsblk, ps aux, top -b -n 1, apt-get clean && rm -rf /tmp/*, /usr/local/bin/ankora-doctor, sync).`;
 
         try {

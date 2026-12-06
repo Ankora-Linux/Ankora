@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Ankora Linux'u Kur
+Name[en]=Install Ankora Linux
+GenericName=Sistem Kurucu
+GenericName[en]=System Installer
+Comment=Ankora Linux 5.0 (Bora) işletim sistemini diskinize kurun
+Comment[en]=Install Ankora Linux 5.0 (Bora) to your disk
+Exec=pkexec calamares
+Icon=/usr/share/pixmaps/ankora.png
+Terminal=false
+StartupNotify=true
+Categories=System;Settings;
+Keywords=install;kur;kurulum;calamares;ankora;
