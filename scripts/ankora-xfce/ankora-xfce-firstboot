@@ -1,0 +1,129 @@
+#!/bin/sh
+# ==============================================================================
+# Ankora Linux — Xfce 4.18/4.20 First-Boot Initializer
+# 1. Forces FairyWren_Dark icon theme & dark GTK theme via xfconf-query
+# 2. Eliminates any phantom/duplicate top panel (panel-0, panel-2, etc.) and
+#    anchors panel-1 cleanly to bottom-center (p=10;x=960;y=1080)
+# 3. Applies Ankora wallpaper across ALL connected monitors & workspaces
+# ==============================================================================
+
+STAMP="$HOME/.config/ankora-xfce-init.done"
+WP="/usr/share/backgrounds/ankora/wallpaper-mountain.jpg"
+[ -f "$STAMP" ] && exit 0
+
+# Wait for xfconfd and xfce4-panel to initialize
+_try=0
+while [ "$_try" -lt 12 ]; do
+    if xfconf-query -c xfce4-panel -l >/dev/null 2>&1; then
+        break
+    fi
+    _try=$((_try + 1))
+    sleep 1
+done
+sleep 1
+
+# ------------------------------------------------------------------------------
+# 1. Force FairyWren_Dark icon theme & dark GTK/XFWM theme
+# ------------------------------------------------------------------------------
+ICON_THEME="FairyWren_Dark"
+if [ ! -d "/usr/share/icons/$ICON_THEME" ]; then
+    if [ -d "/usr/share/icons/FairyWren_Ayaz" ]; then
+        ICON_THEME="FairyWren_Ayaz"
+    elif [ -d "/usr/share/icons/Papirus-Dark" ]; then
+        ICON_THEME="Papirus-Dark"
+    fi
+fi
+
+GTK_THEME="Arc-Dark"
+if [ ! -d "/usr/share/themes/$GTK_THEME" ]; then
+    if [ -d "/usr/share/themes/Greybird-dark" ]; then
+        GTK_THEME="Greybird-dark"
+    else
+        GTK_THEME="Adwaita-dark"
+    fi
+fi
+
+xfconf-query -c xsettings -p /Net/ThemeName --create -t string -s "$GTK_THEME" 2>/dev/null || true
+xfconf-query -c xsettings -p /Net/IconThemeName --create -t string -s "$ICON_THEME" 2>/dev/null || true
+xfconf-query -c xsettings -p /Net/FallbackIconTheme --create -t string -s "Papirus-Dark" 2>/dev/null || true
+xfconf-query -c xsettings -p /Gtk/FontName --create -t string -s "Inter 10" 2>/dev/null || true
+if [ -d "/usr/share/themes/$GTK_THEME/xfwm4" ]; then
+    xfconf-query -c xfwm4 -p /general/theme --create -t string -s "$GTK_THEME" 2>/dev/null || true
+fi
+
+# ------------------------------------------------------------------------------
+# 2. Remove any phantom top panel (panel-0, panel-2, panel-3...) & lock panel-1
+# ------------------------------------------------------------------------------
+NEED_PANEL_RESTART=0
+
+# Discover all panel-N branches currently stored in xfconf
+_panel_nodes="$(xfconf-query -c xfce4-panel -l 2>/dev/null | grep -oE '^/panels/panel-[0-9]+' | sort -u || true)"
+for _pnode in $_panel_nodes; do
+    if [ "$_pnode" != "/panels/panel-1" ]; then
+        xfconf-query -c xfce4-panel -p "$_pnode" -r -R 2>/dev/null || true
+        NEED_PANEL_RESTART=1
+    fi
+done
+
+# Ensure /panels array contains ONLY panel 1
+_cur_panels="$(xfconf-query -c xfce4-panel -p /panels 2>/dev/null | grep -E '^[0-9]+$' | tr '\n' ' ' | sed 's/[[:space:]]*$//' || true)"
+if [ "$_cur_panels" != "1" ]; then
+    xfconf-query -c xfce4-panel -p /panels -r -R 2>/dev/null || true
+    xfconf-query -c xfce4-panel -p /panels --create -t int -s 1 -a 2>/dev/null || true
+    NEED_PANEL_RESTART=1
+fi
+
+# Anchor panel-1 to bottom-center (p=10 = SNAP_POSITION_SC; never p=8;x=0;y=0)
+_cur_pos="$(xfconf-query -c xfce4-panel -p /panels/panel-1/position 2>/dev/null || true)"
+case "$_cur_pos" in
+    p=10\;*) ;;
+    *)
+        xfconf-query -c xfce4-panel -p /panels/panel-1/position --create -t string -s "p=10;x=960;y=1080" 2>/dev/null || true
+        NEED_PANEL_RESTART=1
+        ;;
+esac
+xfconf-query -c xfce4-panel -p /panels/panel-1/position-locked --create -t bool -s true 2>/dev/null || true
+xfconf-query -c xfce4-panel -p /panels/panel-1/mode --create -t uint -s 0 2>/dev/null || true
+xfconf-query -c xfce4-panel -p /panels/panel-1/length --create -t uint -s 100 2>/dev/null || true
+xfconf-query -c xfce4-panel -p /panels/dark-mode --create -t bool -s true 2>/dev/null || true
+
+if [ "$NEED_PANEL_RESTART" = "1" ] && command -v xfce4-panel >/dev/null 2>&1; then
+    xfce4-panel -r >/dev/null 2>&1 || true
+fi
+
+# ------------------------------------------------------------------------------
+# 3. Apply Ankora wallpaper on ALL monitors & workspaces
+# ------------------------------------------------------------------------------
+if [ -f "$WP" ]; then
+    xfconf-query -c xfce4-desktop -p /backdrop/single-workspace-mode --create -t bool -s true 2>/dev/null || true
+    xfconf-query -c xfce4-desktop -p /backdrop/single-workspace-number --create -t int -s 0 2>/dev/null || true
+
+    # Collect connected XRandR outputs plus monitor0 fallback
+    MONITORS="0"
+    if command -v xrandr >/dev/null 2>&1; then
+        for _out in $(xrandr --query 2>/dev/null | awk '/ connected/{print $1}'); do
+            MONITORS="$MONITORS $_out"
+        done
+    fi
+
+    # Apply to every discovered monitor
+    for _mon in $MONITORS; do
+        _base="/backdrop/screen0/monitor${_mon}/workspace0"
+        xfconf-query -c xfce4-desktop -p "${_base}/color-style" --create -t int -s 0 2>/dev/null || true
+        xfconf-query -c xfce4-desktop -p "${_base}/image-style" --create -t int -s 5 2>/dev/null || true
+        xfconf-query -c xfce4-desktop -p "${_base}/last-image" --create -t string -s "$WP" 2>/dev/null || true
+    done
+
+    # Also update any pre-existing /last-image properties registered by xfdesktop
+    for _prop in $(xfconf-query -c xfce4-desktop -l 2>/dev/null | grep -E '/last-image$' || true); do
+        xfconf-query -c xfce4-desktop -p "$_prop" -s "$WP" 2>/dev/null || true
+    done
+
+    if command -v xfdesktop >/dev/null 2>&1; then
+        xfdesktop --reload >/dev/null 2>&1 || true
+    fi
+fi
+
+mkdir -p "$HOME/.config"
+touch "$STAMP"
+exit 0

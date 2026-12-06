@@ -14717,3 +14717,395 @@ body.standalone-ai-bubble .ai-composer-card {
     box-shadow: 8px 0 28px rgba(0, 0, 0, 0.45);
   }
 }
+
+/* ==========================================================================
+   EVRENSEL 5 SLAYTLI ANKORA KARŞILAYICI (AYAZ DE / KDE PLASMA / XFCE)
+   ========================================================================== */
+#win-welcome.window.open > .welcome-slide-shell,
+body.standalone-app #win-welcome.window.open > .welcome-slide-shell {
+  display: flex !important;
+  flex-direction: column !important;
+  height: 100%;
+  overflow: hidden !important;
+  padding: 0;
+  background: var(--bg-deep, #13141b);
+  color: var(--text-primary, #f5f6fa);
+}
+
+.wslide-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 20px 10px;
+  border-bottom: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.18));
+  background: var(--bg-surface, #1b1c26);
+  flex-shrink: 0;
+}
+
+.wslide-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.wslide-logo {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+}
+
+.wslide-brand-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.wslide-brand-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.2;
+}
+
+.wslide-brand-sub {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.wslide-de-badge {
+  font-family: var(--font-mono, monospace);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: rgba(37, 99, 235, 0.14);
+  color: var(--accent, #2563eb);
+  border: 1px solid rgba(37, 99, 235, 0.3);
+}
+
+.wslide-stepper {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  padding: 10px 20px;
+  background: var(--bg-surface, #1b1c26);
+  border-bottom: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.16));
+  flex-shrink: 0;
+}
+
+.wslide-tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.2));
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
+              border-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
+              color 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.wslide-tab:hover {
+  color: var(--text-primary);
+  background: rgba(128, 128, 128, 0.08);
+}
+
+.wslide-tab.active {
+  color: #ffffff;
+  background: var(--accent, #2563eb);
+  border-color: var(--accent, #2563eb);
+}
+
+.wslide-tab.is-done:not(.active) {
+  color: var(--text-primary);
+  border-color: rgba(37, 99, 235, 0.35);
+}
+
+.wslide-tab-num {
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+  opacity: 0.85;
+}
+
+.wslide-tab:focus-visible,
+.wslide-choice-btn:focus-visible {
+  outline: 2px solid var(--accent, #2563eb);
+  outline-offset: 2px;
+}
+
+.wslide-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 18px 20px;
+}
+
+.wslide-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.wslide-hero {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 14px;
+  align-items: stretch;
+}
+
+.wslide-hero-copy {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+}
+
+.wslide-title {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--text-primary);
+}
+
+.wslide-lead {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.wslide-de-card,
+.wslide-col-box,
+.wslide-info-card,
+.wslide-row-card,
+.wslide-install-banner {
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.2));
+  background: var(--bg-surface, #1b1c26);
+  padding: 14px;
+}
+
+.wslide-de-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wslide-de-card-kicker,
+.wslide-mini-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.wslide-de-card-name {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--accent, #2563eb);
+}
+
+.wslide-de-card-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.wslide-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.wslide-row-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+}
+
+.wslide-kb-group,
+.wslide-profile-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.wslide-choice-btn {
+  padding: 6px 11px;
+  border-radius: 7px;
+  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.24));
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
+              border-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
+              color 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.wslide-choice-btn:hover {
+  color: var(--text-primary);
+  background: rgba(128, 128, 128, 0.08);
+}
+
+.wslide-choice-btn.active {
+  background: var(--accent, #2563eb);
+  border-color: var(--accent, #2563eb);
+  color: #ffffff;
+}
+
+.wslide-panel-intro {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.wslide-h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.wslide-sub {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.wslide-two-col,
+.wslide-ai-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.wslide-col-box,
+.wslide-info-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.wslide-mode-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.wslide-pin-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.16));
+}
+
+.wslide-card-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.wslide-card-actions {
+  margin-top: auto;
+  padding-top: 4px;
+}
+
+.wslide-key-row {
+  margin-top: auto;
+}
+
+.wslide-install-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  border-color: rgba(37, 99, 235, 0.35);
+  background: rgba(37, 99, 235, 0.08);
+}
+
+.wslide-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.18));
+  background: var(--bg-surface, #1b1c26);
+  flex-shrink: 0;
+}
+
+.wslide-footer-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.wslide-ayaz-only[hidden],
+.wslide-external-de-box[hidden] {
+  display: none !important;
+}
+
+body.theme-light .wslide-topbar,
+body.theme-light .wslide-stepper,
+body.theme-light .wslide-footer,
+body.theme-light .wslide-de-card,
+body.theme-light .wslide-col-box,
+body.theme-light .wslide-info-card,
+body.theme-light .wslide-row-card,
+body.is-light-theme .wslide-topbar,
+body.is-light-theme .wslide-stepper,
+body.is-light-theme .wslide-footer,
+body.is-light-theme .wslide-de-card,
+body.is-light-theme .wslide-col-box,
+body.is-light-theme .wslide-info-card,
+body.is-light-theme .wslide-row-card {
+  background: #f8fafc;
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+body.theme-light #win-welcome.window.open > .welcome-slide-shell,
+body.is-light-theme #win-welcome.window.open > .welcome-slide-shell {
+  background: #ffffff;
+  color: #0f172a;
+}
+
+@media (max-width: 640px) {
+  .wslide-hero,
+  .wslide-two-col,
+  .wslide-ai-grid {
+    grid-template-columns: 1fr;
+  }
+  .wslide-tab-lbl {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wslide-tab,
+  .wslide-choice-btn {
+    transition: none;
+  }
+}
+
+/* Bağımsız pencere modunda yüksekliği dolduran uygulamalar */
+body.standalone-app #win-updater.window.open > .window-view,
+body.standalone-app #win-store.window.open > .window-view,
+body.standalone-app #win-ai.window.open > .window-view {
+  display: flex !important;
+  flex-direction: column !important;
+  height: 100% !important;
+}

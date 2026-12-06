@@ -8,11 +8,17 @@
   // ============================================================================
   const WelcomeManager = {
     async init() {
-      // 1. Tema Değiştirici (Sun / Moon Switch)
+      // 1. Tema Değiştirici (Sun / Moon Switch + Klavye desteği)
       const themeToggle = document.getElementById('welcome-theme-toggle');
       if (themeToggle) {
         themeToggle.addEventListener('click', () => {
           ThemeManager.toggleLightDark();
+        });
+        themeToggle.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            ThemeManager.toggleLightDark();
+          }
         });
       }
 
@@ -113,21 +119,35 @@
         });
       }
 
-      // 6. Başlangıçta Göster Checkbox'ı
+      // 6. "Bir daha gösterme" Checkbox'ı (~/.config/ankora-welcome.done ile senkron)
+      const chkDontShow = document.getElementById('chk-welcome-dont-show');
       const chkStartup = document.getElementById('chk-show-on-startup');
+      let firstRunFromDisk = true;
+      try {
+        const res = await TauriBridge.invoke('check_first_run');
+        if (typeof res === 'boolean') firstRunFromDisk = res;
+      } catch (e) {}
+
+      const savedPref = SafeStorage.getItem('ankora_show_welcome_startup');
+      const initialDontShow = savedPref !== null ? (savedPref === 'false') : !firstRunFromDisk;
+
+      if (chkDontShow) chkDontShow.checked = initialDontShow;
+      if (chkStartup) chkStartup.checked = !initialDontShow;
+
+      const persistDontShow = async (dontShow) => {
+        SafeStorage.setItem('ankora_show_welcome_startup', dontShow ? 'false' : 'true');
+        if (chkDontShow) chkDontShow.checked = dontShow;
+        if (chkStartup) chkStartup.checked = !dontShow;
+        try {
+          await TauriBridge.invoke('set_first_run_completed', { dontShowAgain: dontShow });
+        } catch (err) {}
+      };
+
+      if (chkDontShow) {
+        chkDontShow.addEventListener('change', (e) => persistDontShow(Boolean(e.target.checked)));
+      }
       if (chkStartup) {
-        const savedPref = SafeStorage.getItem('ankora_show_welcome_startup');
-        if (savedPref !== null) {
-          chkStartup.checked = savedPref === 'true';
-        } else {
-          chkStartup.checked = true;
-        }
-        chkStartup.addEventListener('change', async (e) => {
-          SafeStorage.setItem('ankora_show_welcome_startup', e.target.checked ? 'true' : 'false');
-          try {
-            await TauriBridge.invoke('set_first_run_completed', { dontShowAgain: !e.target.checked });
-          } catch (err) {}
-        });
+        chkStartup.addEventListener('change', (e) => persistDontShow(!e.target.checked));
       }
 
       // 7. Gelişmiş Ayarlar Bağlantısı
@@ -147,10 +167,8 @@
         }
       } catch (e) {}
 
-      // 9. Masaüstü Açılışında Karşılayıcıyı Göster (Varsayılan olarak ilk açılışta açık)
-      const savedWelcomePref = SafeStorage.getItem('ankora_show_welcome_startup');
-      const shouldShow = savedWelcomePref === null || savedWelcomePref === 'true';
-      if (shouldShow) {
+      // 9. Masaüstü Açılışında Karşılayıcıyı Göster (bağımsız modda zaten direkt açılır)
+      if (!window.__AYAZ_STANDALONE_WIN__ && !initialDontShow) {
         setTimeout(() => WindowManager.open('win-welcome'), 250);
       }
     }

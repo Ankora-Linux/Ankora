@@ -18,21 +18,124 @@
   }
 
   // ============================================================================
-  // 1. İLK AÇILIŞ SİHİRBAZI (OOBE WIZARD)
+  // 1. EVRENSEL 5 SLAYTLI ANKORA KARŞILAYICI (OOBE WIZARD)
   // ============================================================================
   const OobeWizard = {
     currentStep: 1,
-    totalSteps: 4,
+    totalSteps: 5,
     _wifiSelectedSsid: null,
     _installingBundle: false,
+    activeProfile: 'daily',
+    desktopEnv: {
+      id: 'ayaz',
+      label: 'Ayaz DE',
+      is_standalone: false,
+      has_calamares: false,
+      is_live: false
+    },
 
-    starterPackages: [
-      { id: 'brave', name: 'Brave Tarayıcı', desc: 'Reklam engelleyicili hızlı web tarayıcısı', vendor: 'brave', deb: 'brave-browser' },
-      { id: 'firefox-esr', name: 'Firefox ESR', desc: 'Mozilla kurumsal güvenlik odaklı tarayıcı', deb: 'firefox-esr' },
-      { id: 'libreoffice', name: 'LibreOffice', desc: 'Word, Excel ve PowerPoint uyumlu tam ofis', deb: 'libreoffice' },
-      { id: 'vlc', name: 'VLC Media Player', desc: 'Her ses ve video biçimini açan oynatıcı', deb: 'vlc' },
-      { id: 'p7zip-full', name: '7-Zip Arşiv', desc: 'ZIP, 7z ve RAR arşiv açma/sıkıştırma aracı', deb: '7zip' }
-    ],
+    profiles: {
+      daily: [
+        { id: 'brave', name: 'Brave Tarayıcı', desc: 'Reklam engelleyicili hızlı web tarayıcısı', vendor: 'brave', deb: 'brave-browser' },
+        { id: 'libreoffice', name: 'LibreOffice', desc: 'Word, Excel ve PowerPoint uyumlu tam ofis', deb: 'libreoffice' },
+        { id: 'vlc', name: 'VLC Media Player', desc: 'Her ses ve video biçimini açan oynatıcı', deb: 'vlc' },
+        { id: 'p7zip-full', name: '7-Zip Arşiv', desc: 'ZIP, 7z ve RAR arşiv açma ve sıkıştırma aracı', deb: '7zip' }
+      ],
+      student: [
+        { id: 'libreoffice', name: 'LibreOffice', desc: 'Ödev, sunum ve tablo düzenleme ofis paketi', deb: 'libreoffice' },
+        { id: 'geogebra', name: 'GeoGebra', desc: 'Matematik ve geometri çizim aracı', deb: 'geogebra' },
+        { id: 'anki', name: 'Anki', desc: 'Aralıklı tekrar bilgi kartı uygulaması', deb: 'anki' },
+        { id: 'evince', name: 'Evince PDF', desc: 'Hızlı PDF ve belge okuyucu', deb: 'evince' }
+      ],
+      dev: [
+        { id: 'git', name: 'Git', desc: 'Dağıtık sürüm kontrol sistemi', deb: 'git' },
+        { id: 'geany', name: 'Geany IDE', desc: 'Hafif ve hızlı kod düzenleyici', deb: 'geany' },
+        { id: 'python3-venv', name: 'Python 3 Geliştirme', desc: 'Python sanal ortam ve paket araçları', deb: 'python3-venv' },
+        { id: 'neovim', name: 'Neovim', desc: 'Modern uçbirim kod düzenleyici', deb: 'neovim' }
+      ],
+      school: [
+        { id: 'gcompris', name: 'GCompris', desc: 'İlköğretim için etkileşimli eğitim etkinlikleri', deb: 'gcompris-qt' },
+        { id: 'tuxmath', name: 'TuxMath', desc: 'Eğitici matematik alıştırma oyunu', deb: 'tuxmath' },
+        { id: 'stellarium', name: 'Stellarium', desc: 'Etkileşimli gökyüzü ve astronomi haritası', deb: 'stellarium' },
+        { id: 'xournalpp', name: 'Xournal++', desc: 'Akıllı tahta ve kalem not alma uygulaması', deb: 'xournalpp' }
+      ]
+    },
+
+    get starterPackages() {
+      return this.profiles[this.activeProfile] || this.profiles.daily;
+    },
+
+    async detectDesktopEnv() {
+      try {
+        const info = await TauriBridge.invoke('get_desktop_environment', {});
+        if (info && info.id) {
+          this.desktopEnv = info;
+        }
+      } catch (e) {
+        if (window.__AYAZ_STANDALONE_WIN__) {
+          this.desktopEnv.is_standalone = true;
+        }
+      }
+      this.applyDesktopAdaptation();
+    },
+
+    applyDesktopAdaptation() {
+      const de = this.desktopEnv || { id: 'ayaz', label: 'Ayaz DE' };
+      const isAyaz = de.id === 'ayaz';
+
+      const badge = document.getElementById('welcome-de-badge');
+      const nameEl = document.getElementById('welcome-de-name');
+      const subEl = document.getElementById('welcome-de-subtitle');
+      const descEl = document.getElementById('welcome-de-desc');
+      const aiBubbleDesc = document.getElementById('welcome-ai-bubble-desc');
+      const extBox = document.getElementById('welcome-external-de-appearance');
+      const extLabel = document.getElementById('welcome-ext-de-label');
+      const extNote = document.getElementById('welcome-ext-de-note');
+      const instDesc = document.getElementById('welcome-installer-desc');
+
+      if (badge) badge.textContent = de.label || 'Ayaz DE';
+      if (nameEl) nameEl.textContent = de.label || 'Ayaz DE';
+      if (subEl) subEl.textContent = `Bora · ${de.label || 'Ayaz DE'}`;
+
+      if (descEl) {
+        if (de.id === 'kde') {
+          descEl.textContent = 'KDE Plasma masaüstü, yüzer görev çubuğu, KWin efektleri ve FairyWren simge seti ile hazır.';
+        } else if (de.id === 'xfce') {
+          descEl.textContent = 'Xfce masaüstü, düşük bellek tüketimi, alt panel düzeni ve FairyWren simgeleriyle kararlı çalışma sunar.';
+        } else {
+          descEl.textContent = 'Düşük bellek tüketimli yerleşik Ayaz masaüstü, çoklu yüz profilleri ve tek tıkla araç erişimi.';
+        }
+      }
+
+      if (aiBubbleDesc) {
+        if (de.id === 'kde') {
+          aiBubbleDesc.textContent = 'KDE Plasma alt dock üzerindeki Ankora AI simgesine tıklayarak mevcut pencerenden çıkmadan hızlı sohbet balonunu açabilirsin.';
+        } else if (de.id === 'xfce') {
+          aiBubbleDesc.textContent = 'Xfce görev çubuğundaki Ankora AI simgesine tıklayarak hızlı sohbet balonunu açıp kapatabilirsin.';
+        } else {
+          aiBubbleDesc.textContent = 'Ayaz DE görev çubuğundaki Ankora AI simgesiyle sistem teşhisi ve günlük sorular için sohbet balonunu anında açabilirsin.';
+        }
+      }
+
+      document.querySelectorAll('.wslide-ayaz-only').forEach((el) => {
+        el.hidden = !isAyaz;
+      });
+      if (extBox) {
+        extBox.hidden = isAyaz;
+        if (!isAyaz) {
+          if (extLabel) extLabel.textContent = `${de.label} Görünüm Uyumu`;
+          if (extNote) {
+            extNote.textContent = de.id === 'kde'
+              ? 'Ankora uygulamaları açık/koyu mod seçimini saklar. Panel, duvar kağıdı ve KWin ayarlarını KDE Sistem Ayarlarından yönetebilirsin.'
+              : 'Ankora uygulamaları açık/koyu mod seçimini saklar. Panel, duvar kağıdı ve tema ayarlarını Xfce Ayar Yöneticisinden yönetebilirsin.';
+          }
+        }
+      }
+
+      if (instDesc && de.has_calamares) {
+        instDesc.textContent = 'Calamares kurulum sihirbazı ile Ankora Linux 5.0 sistemini diske kurabilir, tarayıcı ve paket gruplarını seçebilirsin.';
+      }
+    },
 
     init() {
       const tabs = document.querySelectorAll('[data-oobe-step]');
@@ -51,6 +154,38 @@
       if (nextBtn) nextBtn.addEventListener('click', () => this.goToStep(Math.min(this.totalSteps, this.currentStep + 1)));
       if (finishBtn) finishBtn.addEventListener('click', () => this.completeWizard());
 
+      // Klavye ok tuşlarıyla slayt geçişi
+      const welcomeWin = document.getElementById('win-welcome');
+      if (welcomeWin) {
+        welcomeWin.addEventListener('keydown', (e) => {
+          const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+          if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+          if (e.key === 'ArrowRight' && this.currentStep < this.totalSteps) {
+            this.goToStep(this.currentStep + 1);
+          } else if (e.key === 'ArrowLeft' && this.currentStep > 1) {
+            this.goToStep(this.currentStep - 1);
+          }
+        });
+      }
+
+      // Slayt 1: Hızlı klavye düzeni seçimi
+      document.querySelectorAll('[data-welcome-kb]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const layout = btn.getAttribute('data-welcome-kb');
+          if (!layout) return;
+          document.querySelectorAll('[data-welcome-kb]').forEach((b) => b.classList.toggle('active', b === btn));
+          const kbStatus = document.getElementById('welcome-kb-status');
+          try {
+            await TauriBridge.invoke('set_keyboard_layout', { layout });
+            if (kbStatus) kbStatus.textContent = `${btn.textContent} klavye düzeni etkinleştirildi.`;
+            toast(`Klavye düzeni: ${btn.textContent}`, 'success');
+          } catch (err) {
+            if (kbStatus) kbStatus.textContent = `${btn.textContent} seçildi (oturum dışında önizleme).`;
+          }
+        });
+      });
+
+      // Slayt 2: Tema seçimi
       document.querySelectorAll('[data-oobe-theme]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const themeId = btn.getAttribute('data-oobe-theme');
@@ -83,8 +218,34 @@
         });
       }
 
+      // Slayt 4: Profil öneri düğmeleri
+      document.querySelectorAll('[data-welcome-profile]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const prof = btn.getAttribute('data-welcome-profile');
+          if (!prof || !this.profiles[prof]) return;
+          this.activeProfile = prof;
+          document.querySelectorAll('[data-welcome-profile]').forEach((b) => b.classList.toggle('active', b === btn));
+          this.renderStarterList();
+        });
+      });
+
       const bundleBtn = document.getElementById('oobe-btn-install-bundle');
       if (bundleBtn) bundleBtn.addEventListener('click', () => this.installStarterBundle());
+
+      // Slayt 5: Calamares / Ayaz Kurulum Aracı akıllı yönlendirme
+      const installOsBtn = document.getElementById('welcome-btn-install-os');
+      if (installOsBtn) {
+        installOsBtn.addEventListener('click', async () => {
+          try {
+            const launched = await TauriBridge.invoke('launch_calamares_installer', {});
+            if (launched) {
+              toast('Calamares kurulum sihirbazı başlatılıyor.', 'info');
+              return;
+            }
+          } catch (err) {}
+          if (typeof WindowManager !== 'undefined') WindowManager.open('win-installer');
+        });
+      }
 
       document.querySelectorAll('[data-oobe-open]').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -93,6 +254,7 @@
         });
       });
 
+      this.detectDesktopEnv();
       this.renderStarterList();
       this.goToStep(1);
     },
@@ -102,6 +264,7 @@
       document.querySelectorAll('[data-oobe-step]').forEach((btn) => {
         const s = Number(btn.getAttribute('data-oobe-step'));
         btn.classList.toggle('active', s === this.currentStep);
+        btn.classList.toggle('is-done', s < this.currentStep);
         btn.setAttribute('aria-selected', s === this.currentStep ? 'true' : 'false');
       });
       document.querySelectorAll('[data-oobe-panel]').forEach((panel) => {
@@ -118,7 +281,7 @@
 
       if (this.currentStep === 2) {
         this.scanWifi();
-      } else if (this.currentStep === 3) {
+      } else if (this.currentStep === 4) {
         this.renderStarterList();
       }
     },
@@ -305,14 +468,14 @@
 
     async completeWizard() {
       SafeStorage.setItem('ankora_oobe_completed', 'true');
-      const chk = document.getElementById('chk-show-on-startup');
-      if (chk) {
-        SafeStorage.setItem('ankora_show_welcome_startup', chk.checked ? 'true' : 'false');
-        try {
-          await TauriBridge.invoke('set_first_run_completed', { dontShowAgain: !chk.checked });
-        } catch (e) {}
-      }
-      toast('Ankora Linux kurulum sihirbazı tamamlandı.', 'success');
+      const chkDontShow = document.getElementById('chk-welcome-dont-show');
+      const chkStartup = document.getElementById('chk-show-on-startup');
+      const dontShow = chkDontShow ? Boolean(chkDontShow.checked) : (chkStartup ? !chkStartup.checked : true);
+      SafeStorage.setItem('ankora_show_welcome_startup', dontShow ? 'false' : 'true');
+      try {
+        await TauriBridge.invoke('set_first_run_completed', { dontShowAgain: dontShow });
+      } catch (e) {}
+      toast('Ankora Karşılayıcı tamamlandı.', 'success');
       if (typeof WindowManager !== 'undefined') WindowManager.close('win-welcome');
     }
   };

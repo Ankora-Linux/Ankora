@@ -1,0 +1,18 @@
+{
+  "KPackageStructure": "Plasma/Applet",
+  "KPlugin": {
+    "Authors": [
+      {
+        "Name": "Ankora Linux"
+      }
+    ],
+    "Category": "Multimedia",
+    "Description": "Dock üzerinde süzülen şeffaf Dynamic-Island tarzı şimdi oynatılıyor medya aracı",
+    "Icon": "media-playback-start",
+    "Id": "org.ankora.nowplaying",
+    "License": "GPL-3.0-or-later",
+    "Name": "Ankora Şimdi Oynatılıyor",
+    "Version": "1.0"
+  },
+  "X-Plasma-API-Minimum-Version": "6.0"
+}

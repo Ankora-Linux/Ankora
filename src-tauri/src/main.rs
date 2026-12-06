@@ -5659,7 +5659,7 @@ fn collect_system_telemetry() -> Result<SystemTelemetry, String> {
         static STATIC_SYS_INFO: std::sync::OnceLock<(String, String, String, usize)> =
             std::sync::OnceLock::new();
         let (os_name, kernel, init_system, cpu_cores) = STATIC_SYS_INFO.get_or_init(|| {
-            let mut os_name = "Devuan GNU/Linux 6 (excalibur)".to_string();
+            let mut os_name = "Ankora Linux 5.0".to_string();
             if let Ok(os_rel) = fs::read_to_string("/etc/os-release") {
                 for line in os_rel.lines() {
                     if line.starts_with("PRETTY_NAME=") {
@@ -5954,17 +5954,36 @@ async fn optimize_system_memory(drop_caches: Option<bool>) -> Result<MemoryTrimR
     .map_err(|e| format!("Bellek optimizasyonu yürütülemedi: {}", e))?
 }
 
+fn welcome_done_flag_path() -> Option<PathBuf> {
+    dirs::home_dir().map(|h| h.join(".config").join("ankora-welcome.done"))
+}
+
 #[tauri::command]
 fn check_first_run() -> Result<bool, String> {
-    let path = get_ankora_config_dir().join("welcomed.lock");
-    Ok(!path.exists())
+    let lock_path = get_ankora_config_dir().join("welcomed.lock");
+    let done_exists = welcome_done_flag_path()
+        .map(|p| p.exists())
+        .unwrap_or(false);
+    Ok(!lock_path.exists() && !done_exists)
 }
 
 #[tauri::command]
 fn set_first_run_completed(dont_show_again: bool) -> Result<(), String> {
+    let lock_path = get_ankora_config_dir().join("welcomed.lock");
+    let done_path = welcome_done_flag_path();
     if dont_show_again {
-        let path = get_ankora_config_dir().join("welcomed.lock");
-        let _ = fs::write(path, "ankora-v2-welcomed");
+        let _ = fs::write(&lock_path, "ankora-v5-welcomed");
+        if let Some(ref p) = done_path {
+            if let Some(parent) = p.parent() {
+                let _ = fs::create_dir_all(parent);
+            }
+            let _ = fs::write(p, "ankora-5.0\n");
+        }
+    } else {
+        let _ = fs::remove_file(&lock_path);
+        if let Some(ref p) = done_path {
+            let _ = fs::remove_file(p);
+        }
     }
     Ok(())
 }
@@ -6167,6 +6186,31 @@ pub struct UpdateReleaseInfo {
     pub expected_sha256: Option<String>,
     #[serde(default)]
     pub sha256_url: Option<String>,
+    #[serde(default)]
+    pub gpg_sig_url: Option<String>,
+    #[serde(default)]
+    pub source: String,
+}
+
+#[derive(Deserialize, Debug)]
+struct UpdateManifest {
+    version: String,
+    #[serde(default)]
+    release_name: Option<String>,
+    #[serde(default)]
+    release_notes: Option<String>,
+    #[serde(default)]
+    published_at: Option<String>,
+    #[serde(default)]
+    download_url: Option<String>,
+    #[serde(default)]
+    package_size_bytes: Option<u64>,
+    #[serde(default)]
+    sha256: Option<String>,
+    #[serde(default)]
+    sha256_url: Option<String>,
+    #[serde(default)]
+    gpg_sig_url: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -6236,6 +6280,59 @@ fn extract_sha256_from_digest(digest: Option<&str>) -> Option<String> {
     }
 }
 
+fn is_official_ankora_download_url(url: &str) -> bool {
+    let u = url.trim();
+    if u.chars().any(char::is_whitespace) || !u.ends_with(".deb") {
+        return false;
+    }
+    u.starts_with("https://github.com/Ankora-Linux/Ankora/releases/download/")
+        || u.starts_with("https://github.com/Ankora-Linux/Ayaz/releases/download/")
+        || u.starts_with("https://ankora-linux.github.io/updates/")
+}
+
+fn is_official_ankora_meta_url(url: &str) -> bool {
+    let u = url.trim();
+    if u.chars().any(char::is_whitespace) {
+        return false;
+    }
+    u.starts_with("https://github.com/Ankora-Linux/")
+        || u.starts_with("https://ankora-linux.github.io/updates/")
+}
+
+fn process_manifest_feed(manifest: UpdateManifest, current_ver: &str) -> UpdateReleaseInfo {
+    let latest_tag = manifest.version.trim().to_string();
+    let has_update = is_newer_version(&latest_tag, current_ver);
+    let download_url = manifest
+        .download_url
+        .filter(|u| is_official_ankora_download_url(u));
+    let expected_sha256 = extract_sha256_from_digest(manifest.sha256.as_deref());
+    let sha256_url = manifest
+        .sha256_url
+        .filter(|u| is_official_ankora_meta_url(u));
+    let gpg_sig_url = manifest
+        .gpg_sig_url
+        .filter(|u| is_official_ankora_meta_url(u));
+
+    UpdateReleaseInfo {
+        has_update,
+        current_version: current_ver.to_string(),
+        latest_version: latest_tag.clone(),
+        release_name: manifest
+            .release_name
+            .unwrap_or_else(|| format!("Ankora Linux {}", latest_tag)),
+        release_notes: manifest
+            .release_notes
+            .unwrap_or_else(|| "Sürüm notu bulunamadı.".to_string()),
+        download_url,
+        published_at: manifest.published_at.unwrap_or_default(),
+        package_size_bytes: manifest.package_size_bytes.unwrap_or(0),
+        expected_sha256,
+        sha256_url,
+        gpg_sig_url,
+        source: "Ankora Merkezi Panel".to_string(),
+    }
+}
+
 fn process_github_release(release: GitHubRelease, current_ver: &str) -> UpdateReleaseInfo {
     let latest_tag = release.tag_name.trim();
     let has_update = is_newer_version(latest_tag, current_ver);
@@ -6246,6 +6343,7 @@ fn process_github_release(release: GitHubRelease, current_ver: &str) -> UpdateRe
     let mut deb_digest = None;
     let mut deb_sha256_url = None;
     let mut generic_sha256_url = None;
+    let mut gpg_sig_url = None;
 
     if let Some(assets) = release.assets {
         for asset in assets {
@@ -6266,6 +6364,8 @@ fn process_github_release(release: GitHubRelease, current_ver: &str) -> UpdateRe
                 deb_sha256_url = Some(asset.browser_download_url);
             } else if lower_name == "sha256sums" || lower_name == "sha256sums.txt" {
                 generic_sha256_url = Some(asset.browser_download_url);
+            } else if lower_name.ends_with(".deb.asc") || lower_name == "sha256sums.asc" {
+                gpg_sig_url = Some(asset.browser_download_url);
             }
         }
     }
@@ -6307,12 +6407,16 @@ fn process_github_release(release: GitHubRelease, current_ver: &str) -> UpdateRe
         package_size_bytes: deb_size,
         expected_sha256,
         sha256_url,
+        gpg_sig_url,
+        source: "GitHub Releases".to_string(),
     }
 }
 
-// protocol_4 güncelleme istemcisi: sürüm beslemesinin JSON uç noktası.
+const DEFAULT_UPDATE_MANIFEST_URL: &str = "https://ankora-linux.github.io/updates/manifest.json";
+
+// protocol_4 güncelleme istemcisi: merkezi manifest ve GitHub Releases beslemesi.
 // Yalnızca root sahipliğindeki /etc/ankora/update-endpoint okunur ve resmi
-// Ankora-Linux GitHub API adresiyle sınırlıdır; kullanıcı dizininden geçersiz kılınamaz.
+// Ankora-Linux adresleriyle sınırlıdır; kullanıcı dizininden geçersiz kılınamaz.
 fn protocol_4_endpoint(target_repo: &str) -> String {
     let default_url = format!(
         "https://api.github.com/repos/{}/releases/latest",
@@ -6321,13 +6425,27 @@ fn protocol_4_endpoint(target_repo: &str) -> String {
     let path = Path::new("/etc/ankora/update-endpoint");
     if let Ok(val) = fs::read_to_string(path) {
         let val = val.trim();
-        if val.starts_with("https://api.github.com/repos/Ankora-Linux/")
+        if (val.starts_with("https://api.github.com/repos/Ankora-Linux/")
+            || val.starts_with("https://ankora-linux.github.io/updates/"))
             && !val.chars().any(char::is_whitespace)
         {
             return val.to_string();
         }
     }
     default_url
+}
+
+fn manifest_feed_url() -> String {
+    let path = Path::new("/etc/ankora/update-endpoint");
+    if let Ok(val) = fs::read_to_string(path) {
+        let val = val.trim();
+        if val.starts_with("https://ankora-linux.github.io/updates/")
+            && !val.chars().any(char::is_whitespace)
+        {
+            return val.to_string();
+        }
+    }
+    DEFAULT_UPDATE_MANIFEST_URL.to_string()
 }
 
 // Bu sistem bir Ayaz DE kurulumu mu? Güncelleme paketi yalnız burada
@@ -6360,43 +6478,60 @@ async fn check_de_update(repo_override: Option<String>) -> Result<UpdateReleaseI
         None => "Ankora-Linux/Ankora".to_string(),
     };
 
-    // Ayaz DE sistemi değilse ağ sorgusu yapmadan net yanıt ver: güncelleme
-    // motoru yalnız Ankora Linux'ta etkindir.
+    // Ankora Linux sistemi değilse ağ sorgusu yapmadan net yanıt ver: güncelleme
+    // motoru yalnız Ankora Linux'ta (AyazDE, KDE Plasma veya Xfce) etkindir.
     if !is_ayaz_system() {
         return Ok(UpdateReleaseInfo {
             has_update: false,
             current_version: current_ver.to_string(),
             latest_version: current_ver.to_string(),
-            release_name: "Ayaz DE Güncelleyici".to_string(),
+            release_name: "Ankora Güncelleyici".to_string(),
             release_notes:
-                "Bu güncelleme yalnız Ankora Linux (Ayaz DE kurulu) sistemlerde etkindir. \
-                 Diğer dağıtımlarda Ayaz DE paketi yayınlanmaz ve kurulamaz."
+                "Bu güncelleme yalnızca Ankora Linux kurulu sistemlerde etkindir. \
+                 Diğer dağıtımlarda Ankora sistem paketi yayınlanmaz ve kurulamaz."
                     .to_string(),
             download_url: None,
             published_at: String::new(),
             package_size_bytes: 0,
             expected_sha256: None,
             sha256_url: None,
+            gpg_sig_url: None,
+            source: "Yerel".to_string(),
         });
     }
 
     let client = reqwest::Client::builder()
-        .user_agent(format!("ayaz-updater/{}", current_ver))
+        .user_agent(format!("ankora-updater/{}", current_ver))
         .timeout(std::time::Duration::from_secs(12))
         .build()
         .map_err(|e| format!("HTTP istemcisi başlatılamadı: {}", e))?;
 
+    // 1. Öncelikli kaynak: Merkezi imzalı JSON manifest beslemesi (tüm masaüstleri için)
+    let manifest_url = manifest_feed_url();
+    if let Ok(m_resp) = client.get(&manifest_url).send().await {
+        if m_resp.status().is_success() {
+            if let Ok(manifest) = m_resp.json::<UpdateManifest>().await {
+                if !manifest.version.trim().is_empty() {
+                    return Ok(process_manifest_feed(manifest, current_ver));
+                }
+            }
+        }
+    }
+
+    // 2. Yedek kaynak: Resmî GitHub Releases API
     let url = protocol_4_endpoint(&target_repo);
-    let resp = client.get(&url).send().await;
+    let github_url = if url.starts_with("https://api.github.com/") {
+        url
+    } else {
+        format!("https://api.github.com/repos/{}/releases/latest", target_repo)
+    };
+    let resp = client.get(&github_url).send().await;
 
     match resp {
         Ok(response) => {
             if response.status() == reqwest::StatusCode::NOT_FOUND
-                && url.starts_with("https://api.github.com/")
+                && github_url.starts_with("https://api.github.com/")
             {
-                // Hedef repoda release yoksa (404) resmî ana depoyu dene:
-                // gerçek merkez repo Ankora-Linux/Ankora'dır (hata: 3.5'e kadar
-                // yanlış repo hedeflendiğinden hiçbir sürüm tespit edilemiyordu).
                 if target_repo != "Ankora-Linux/Ankora" {
                     let fallback_url =
                         "https://api.github.com/repos/Ankora-Linux/Ankora/releases/latest";
@@ -6415,7 +6550,7 @@ async fn check_de_update(repo_override: Option<String>) -> Result<UpdateReleaseI
                     latest_version: current_ver.to_string(),
                     release_name: "En Son Kararlı Sürüm".to_string(),
                     release_notes: format!(
-                        "Ayaz Masaüstü Ortamı v{} şu anda en güncel sürümdür. Henüz yeni bir sürüm yayını bulunamadı.",
+                        "Ankora Linux v{} şu anda en güncel sürümdür. Henüz yeni bir sürüm yayını bulunamadı.",
                         current_ver
                     ),
                     download_url: None,
@@ -6423,12 +6558,14 @@ async fn check_de_update(repo_override: Option<String>) -> Result<UpdateReleaseI
                     package_size_bytes: 0,
                     expected_sha256: None,
                     sha256_url: None,
+                    gpg_sig_url: None,
+                    source: "GitHub Releases".to_string(),
                 });
             }
 
             if !response.status().is_success() {
                 return Err(format!(
-                    "GitHub API yanıt vermedi (HTTP {}). Lütfen internet bağlantınızı kontrol edin.",
+                    "Güncelleme sunucusu yanıt vermedi (HTTP {}). Lütfen internet bağlantınızı kontrol edin.",
                     response.status()
                 ));
             }
@@ -6456,19 +6593,16 @@ async fn download_and_apply_de_update(
     expected_version: Option<String>,
 ) -> Result<String, String> {
     let url_clean = download_url.trim().to_string();
-    let allowed_prefix = url_clean
-        .starts_with("https://github.com/Ankora-Linux/Ankora/releases/download/")
-        || url_clean.starts_with("https://github.com/Ankora-Linux/Ayaz/releases/download/");
-    if !allowed_prefix || !url_clean.ends_with(".deb") || url_clean.chars().any(char::is_whitespace) {
+    if !is_official_ankora_download_url(&url_clean) {
         return Err(
-            "Güvenlik İlkesi İhlali: Yalnızca resmî Ankora-Linux GitHub release .deb bağlantıları kabul edilir."
+            "Güvenlik İlkesi İhlali: Yalnızca resmî Ankora-Linux (.deb) güncelleme bağlantıları kabul edilir."
                 .to_string(),
         );
     }
 
     if !is_ayaz_system() {
         return Err(
-            "Bu güncelleme yalnız Ankora Linux (Ayaz DE kurulu) sistemlerde uygulanabilir. \
+            "Bu güncelleme yalnızca Ankora Linux kurulu sistemlerde uygulanabilir. \
              ayaz-de ikilisi veya güvenlik yardımcısı bu sistemde bulunamadı."
                 .to_string(),
         );
@@ -6495,7 +6629,7 @@ async fn download_and_apply_de_update(
     if target_sha256.is_none() {
         let fallback_sha_url = format!("{}.sha256", url_clean);
         let candidate_url = sha256_url
-            .filter(|u| u.starts_with("https://github.com/Ankora-Linux/"))
+            .filter(|u| is_official_ankora_meta_url(u))
             .unwrap_or(fallback_sha_url);
         if let Ok(resp) = client.get(&candidate_url).send().await {
             if resp.status().is_success() {
@@ -8557,8 +8691,8 @@ fn standalone_app_spec(raw: &str) -> Option<StandaloneAppSpec> {
             win_id: "win-welcome",
             slug: "welcome",
             title: "Ankora Karşılayıcı",
-            width: 700,
-            height: 520,
+            width: 780,
+            height: 560,
             is_bubble: false,
         }),
         "flasher" => Some(StandaloneAppSpec {
@@ -8633,14 +8767,6 @@ fn standalone_app_spec(raw: &str) -> Option<StandaloneAppSpec> {
             height: 560,
             is_bubble: false,
         }),
-        "studio" => Some(StandaloneAppSpec {
-            win_id: "win-studio",
-            slug: "studio",
-            title: "Ankora Tema Stüdyosu",
-            width: 860,
-            height: 620,
-            is_bubble: false,
-        }),
         "taskmgr" => Some(StandaloneAppSpec {
             win_id: "win-taskmgr",
             slug: "taskmgr",
@@ -8663,14 +8789,6 @@ fn standalone_app_spec(raw: &str) -> Option<StandaloneAppSpec> {
             title: "Ekran Görüntüsü Aracı",
             width: 640,
             height: 480,
-            is_bubble: false,
-        }),
-        "menu-editor" => Some(StandaloneAppSpec {
-            win_id: "win-menu-editor",
-            slug: "menu-editor",
-            title: "Menü Düzenleyici",
-            width: 720,
-            height: 540,
             is_bubble: false,
         }),
         _ => None,
@@ -8699,6 +8817,94 @@ fn init_standalone_app_from_args() -> Option<&'static str> {
         None
     });
     val.as_deref()
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct DesktopEnvInfo {
+    pub id: String,
+    pub label: String,
+    pub raw: String,
+    pub is_standalone: bool,
+    pub has_calamares: bool,
+    pub is_live: bool,
+}
+
+#[tauri::command]
+fn get_desktop_environment() -> DesktopEnvInfo {
+    let raw_xdg = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+    let raw_sess = std::env::var("DESKTOP_SESSION").unwrap_or_default();
+    let combined = format!("{} {}", raw_xdg, raw_sess).to_lowercase();
+    let is_standalone = STANDALONE_APP_ID
+        .get()
+        .and_then(|v| v.as_ref())
+        .is_some();
+
+    let (id, label) = if combined.contains("kde") || combined.contains("plasma") {
+        ("kde", "KDE Plasma")
+    } else if combined.contains("xfce") {
+        ("xfce", "Xfce")
+    } else if combined.contains("ayaz") || !is_standalone {
+        ("ayaz", "Ayaz DE")
+    } else if !raw_xdg.trim().is_empty() {
+        ("other", "Linux Masaüstü")
+    } else {
+        ("ayaz", "Ayaz DE")
+    };
+
+    let has_calamares = Path::new("/usr/bin/calamares").is_file()
+        || Path::new("/usr/sbin/calamares").is_file();
+    let is_live = Path::new("/run/live/medium").exists()
+        || Path::new("/lib/live/mount/medium").exists()
+        || Path::new("/cdrom/live/filesystem.squashfs").exists();
+
+    DesktopEnvInfo {
+        id: id.to_string(),
+        label: label.to_string(),
+        raw: if !raw_xdg.trim().is_empty() {
+            raw_xdg
+        } else {
+            raw_sess
+        },
+        is_standalone,
+        has_calamares,
+        is_live,
+    }
+}
+
+#[tauri::command]
+fn launch_calamares_installer() -> Result<bool, String> {
+    #[cfg(target_os = "linux")]
+    {
+        let calamares_bin = if Path::new("/usr/bin/calamares").is_file() {
+            "/usr/bin/calamares"
+        } else if Path::new("/usr/sbin/calamares").is_file() {
+            "/usr/sbin/calamares"
+        } else {
+            return Ok(false);
+        };
+        let mut cmd = if Path::new("/usr/bin/pkexec").is_file() {
+            let mut c = Command::new("/usr/bin/pkexec");
+            if let Ok(dsp) = std::env::var("DISPLAY") {
+                c.arg("env").arg(format!("DISPLAY={}", dsp));
+                if let Ok(xauth) = std::env::var("XAUTHORITY") {
+                    c.arg(format!("XAUTHORITY={}", xauth));
+                }
+            }
+            c.arg(calamares_bin);
+            c
+        } else {
+            Command::new(calamares_bin)
+        };
+        cmd.stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        spawn_reaped(&mut cmd).map_err(|e| format!("Calamares başlatılamadı: {}", e))?;
+        Ok(true)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        Ok(false)
+    }
 }
 
 #[tauri::command]
@@ -14054,6 +14260,8 @@ fn main() {
             is_standalone_bubble,
             launch_standalone_app,
             exit_standalone_app,
+            get_desktop_environment,
+            launch_calamares_installer,
         ])
         .setup(move |app| {
             // OS seviyesi global PrintScreen: odak hangi pencerede olursa olsun
@@ -14455,6 +14663,42 @@ mod tests {
             assets: None,
         };
         assert!(!process_github_release(same_release, "4.8.0").has_update);
+    }
+
+    #[test]
+    fn test_process_manifest_feed() {
+        const HASH: &str = "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789";
+        let manifest = UpdateManifest {
+            version: "5.1.0".to_string(),
+            release_name: Some("Ankora Linux 5.1".to_string()),
+            release_notes: Some("Güvenlik ve masaüstü iyileştirmeleri".to_string()),
+            published_at: Some("2026-12-06T00:00:00Z".to_string()),
+            download_url: Some("https://ankora-linux.github.io/updates/ayaz-de_5.1.0_amd64.deb".to_string()),
+            package_size_bytes: Some(8_000_000),
+            sha256: Some(HASH.to_string()),
+            sha256_url: Some("https://ankora-linux.github.io/updates/SHA256SUMS".to_string()),
+            gpg_sig_url: Some("https://ankora-linux.github.io/updates/SHA256SUMS.asc".to_string()),
+        };
+        let info = process_manifest_feed(manifest, "5.0.0");
+        assert!(info.has_update);
+        assert_eq!(info.source, "Ankora Merkezi Panel");
+        assert_eq!(info.expected_sha256.as_deref(), Some(HASH));
+        assert!(info.download_url.is_some());
+
+        let untrusted = UpdateManifest {
+            version: "5.2.0".to_string(),
+            release_name: None,
+            release_notes: None,
+            published_at: None,
+            download_url: Some("https://evil.example.com/ayaz-de.deb".to_string()),
+            package_size_bytes: None,
+            sha256: None,
+            sha256_url: Some("https://evil.example.com/SHA256SUMS".to_string()),
+            gpg_sig_url: None,
+        };
+        let info2 = process_manifest_feed(untrusted, "5.0.0");
+        assert!(info2.download_url.is_none());
+        assert!(info2.sha256_url.is_none());
     }
 
     #[test]

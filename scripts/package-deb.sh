@@ -84,6 +84,7 @@ mkdir -p \
     "$STAGE_ROOT/usr/share/polkit-1/actions" \
     "$STAGE_ROOT/etc/skel/.config/openbox" \
     "$STAGE_ROOT/etc/ankora" \
+    "$STAGE_ROOT/etc/xdg/autostart" \
     "$STAGE_ROOT/usr/share/ayaz/grub-theme-ankora" \
     "$STAGE_ROOT/usr/share/ayaz/plymouth-theme-ankora" \
     "$STAGE_ROOT/usr/share/applications" \
@@ -153,12 +154,42 @@ write_app_desktop "store" "Ankora Yazılım Merkezi" "APT ve Flathub uygulama ma
 write_app_desktop "webapp-store" "Ankora Web Mağazası" "Web sitelerini ayrı uygulama penceresine dönüştür" "Network;Utility;" "ayaz-de"
 write_app_desktop "gaming-hub" "Oyun & Windows Merkezi" "Steam Proton, Heroic, Lutris, Bottles ve Wine profilleri" "Game;Utility;" "ayaz-de"
 write_app_desktop "phone-connect" "Telefon Bağlantısı (KDE Connect)" "Android ve iOS ile kablosuz eşleştirme" "Network;Utility;" "ayaz-de"
-write_app_desktop "installer" "Ankora Kurulum Aracı" "Ankora Linux'u diske kur" "System;" "ayaz-de"
 write_app_desktop "updater" "Ankora Güncelleyici" "Sistem ve masaüstü güncellemeleri" "System;" "ayaz-de"
-write_app_desktop "welcome" "Ankora Karşılayıcı" "İlk kurulum ve ekosistem sihirbazı" "System;Utility;" "ayaz-de"
+write_app_desktop "welcome" "Ankora Karşılayıcı" "İlk kurulum ve masaüstü rehberi" "System;Utility;" "ayaz-de"
 write_app_desktop "flasher" "Ankora USB Yazdırıcı" "ISO kalıplarını USB belleğe yaz" "System;Utility;" "ayaz-de"
-write_app_desktop "settings" "Ankora Ayarlar" "Donanım, tahta kalibrasyonu ve sistem ayarları" "Settings;System;" "ayaz-de"
 write_app_desktop "ai" "Ankora AI Asistan" "Yapay zeka asistanı ve sistem yardımcısı" "Utility;Network;" "ankora-ai"
+
+# Xfce ve KDE'de kurulum aracı Calamares'e yönlenir; Calamares yoksa Ayaz kurulumu yedek çalışır
+cat > "$STAGE_ROOT/usr/share/applications/ankora-installer.desktop" <<'EOF'
+[Desktop Entry]
+Name=Ankora Linux Kurulumu
+Comment=Ankora Linux 5.0 sistemini diske kur
+Exec=/bin/sh -c 'if command -v calamares >/dev/null 2>&1; then exec pkexec env DISPLAY="$DISPLAY" XAUTHORITY="$XAUTHORITY" calamares; else exec /usr/bin/ayaz-de --app=installer; fi'
+TryExec=/usr/bin/ayaz-de
+Icon=ayaz-de
+Terminal=false
+Type=Application
+Categories=System;
+NotShowIn=Ayaz;
+StartupWMClass=calamares
+EOF
+chmod 0644 "$STAGE_ROOT/usr/share/applications/ankora-installer.desktop"
+
+# İlk oturumda otomatik Ankora Karşılayıcı (Xfce ve KDE; AyazDE içinde yerleşik açılır)
+cat > "$STAGE_ROOT/etc/xdg/autostart/ankora-welcome.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Ankora Karşılayıcı
+Comment=Ankora Linux 5.0 ilk kurulum ve masaüstü rehberi
+Exec=/bin/sh -c '[ -f "$HOME/.config/ankora-welcome.done" ] || exec /usr/bin/ayaz-de --app=welcome'
+TryExec=/usr/bin/ayaz-de
+Icon=ayaz-de
+Terminal=false
+NotShowIn=Ayaz;
+X-GNOME-Autostart-enabled=true
+X-KDE-autostart-after=panel
+EOF
+chmod 0644 "$STAGE_ROOT/etc/xdg/autostart/ankora-welcome.desktop"
 
 cat > "$STAGE_ROOT/usr/share/applications/ankora-ai-bubble.desktop" <<'EOF'
 [Desktop Entry]

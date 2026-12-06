@@ -2182,7 +2182,7 @@
         file_name: 'kiosk-ayarlari.md',
         file_type: 'text',
         file_size: 1420,
-        content: `# Ankora Linux 5.0 Kiosk Yapılandırma Raporu\n\n- Taban: Devuan 6 Excalibur (SysVinit)\n- Çekirdek: Linux 6.12 LTS\n- Pencere Motoru: Tauri 2 + WebKitGTK 4.1\n- Display Manager: nodm (Auto-login)\n- Donanım Parlaklığı: xrandr donanım kontrolü\n- Bellek: ZRAM + Disk Swap Hiyerarşisi\n\nBu belge, Ankora Office yerel belge işleyicisi tarafından doğrudan sistemden açılır.`
+        content: `# Ankora Linux 5.0 Sistem Yapılandırma Raporu\n\n- Sistem: Ankora Linux 5.0 "Bora" (SysVinit)\n- Çekirdek: Linux 6.12 LTS\n- Pencere Motoru: Tauri 2 + WebKitGTK 4.1\n- Masaüstü: Ayaz DE / KDE Plasma / Xfce\n- Donanım Parlaklığı: xrandr donanım kontrolü\n- Bellek: ZRAM + Disk Swap Hiyerarşisi\n\nBu belge, Ankora Office yerel belge işleyicisi tarafından doğrudan sistemden açılır.`
       };
       this.renderDocument(doc);
     },
@@ -2255,7 +2255,7 @@
           file_name: name,
           file_type: 'text',
           file_size: 4096,
-          content: `# Ankora Linux 5.0 - Sürüm Notları (Excalibur)\n\n- Taban: Devuan GNU/Linux 6 (Excalibur)\n- İnit Sistemi: SysVinit (systemd-free)\n- Arayüz: Tauri 2 (WebKitGTK 4.1) ve Ayaz Masaüstü Ortamı\n- Çekirdek: Linux 6.12 LTS\n\nSistem durumu ve kaynak kullanımı Ayarlar > Hakkında ekranından izlenir.`
+          content: `# Ankora Linux 5.0 - Sürüm Notları (Bora)\n\n- Dağıtım: Ankora Linux 5.0 "Bora"\n- İnit Sistemi: SysVinit (systemd-free)\n- Masaüstü: Ayaz DE, KDE Plasma ve Xfce desteği\n- Çekirdek: Linux 6.12 LTS\n\nSistem durumu ve kaynak kullanımı Ayarlar > Hakkında ekranından izlenir.`
         });
       }
     }

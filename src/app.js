@@ -48,8 +48,8 @@
       safeInit('DesktopControls', () => initDesktopControls());
     }
     safeInit('ThemeManager', () => ThemeManager.init());
-    safeInit('Studio', () => Studio.init());
     if (!isStandalone) {
+      safeInit('Studio', () => Studio.init());
       safeInit('PanelPrefs', () => PanelPrefs.load());
     }
 
@@ -57,10 +57,18 @@
     if (!isStandalone) {
       safeInit('XdgDesktopEngine', () => XdgDesktopEngine.init());
     }
-    safeInit('StoreManager', () => StoreManager.init());
-    safeInit('Terminal', () => Terminal.init());
-    safeInit('OfficeManager', () => OfficeManager.init());
-    safeInit('FileManager', () => FileManager.init());
+    if (!isStandalone || standaloneWin === 'win-store' || standaloneWin === 'win-welcome') {
+      safeInit('StoreManager', () => StoreManager.init());
+    }
+    if (!isStandalone || standaloneWin === 'win-terminal') {
+      safeInit('Terminal', () => Terminal.init());
+    }
+    if (!isStandalone || standaloneWin === 'win-office') {
+      safeInit('OfficeManager', () => OfficeManager.init());
+    }
+    if (!isStandalone || standaloneWin === 'win-files') {
+      safeInit('FileManager', () => FileManager.init());
+    }
     if (!isStandalone) {
       safeInit('DesktopFiles', () => {
         DesktopFiles.refresh();
@@ -75,39 +83,59 @@
       TouchHelpers.markTouchCapable();
       TouchHelpers.initLongPress();
     });
-    safeInit('AIAgent', () => {
-      AIAgent.init();
-      LinksManager.init();
-      LinksManager.cleanupSecrets();
-    });
+    if (!isStandalone || standaloneWin === 'win-ai' || standaloneWin === 'win-welcome') {
+      safeInit('AIAgent', () => {
+        AIAgent.init();
+        LinksManager.init();
+        LinksManager.cleanupSecrets();
+      });
+    }
     if (!isStandalone || standaloneWin === 'win-welcome') {
       safeInit('WelcomeManager', () => WelcomeManager.init());
+      safeInit('OobeWizard', () => typeof OobeWizard !== 'undefined' && OobeWizard.init());
     }
-    safeInit('OobeWizard', () => typeof OobeWizard !== 'undefined' && OobeWizard.init());
-    safeInit('PhoneConnectManager', () => typeof PhoneConnectManager !== 'undefined' && PhoneConnectManager.init());
-    safeInit('WebAppStoreManager', () => typeof WebAppStoreManager !== 'undefined' && WebAppStoreManager.init());
-    safeInit('GamingHubManager', () => typeof GamingHubManager !== 'undefined' && GamingHubManager.init());
-    safeInit('InstallerWizard', () => InstallerWizard.init());
-    safeInit('SettingsManager', () => SettingsManager.init());
-    safeInit('UpdaterManager', () => UpdaterManager.init());
-    safeInit('TaskManager', () => TaskManager.init());
-    safeInit('NotepadManager', () => NotepadManager.init());
-    safeInit('CalcManager', () => CalcManager.init());
-    safeInit('BrowserManager', () => BrowserManager.init());
+    if (!isStandalone || standaloneWin === 'win-phone-connect') {
+      safeInit('PhoneConnectManager', () => typeof PhoneConnectManager !== 'undefined' && PhoneConnectManager.init());
+    }
+    if (!isStandalone || standaloneWin === 'win-webapp-store') {
+      safeInit('WebAppStoreManager', () => typeof WebAppStoreManager !== 'undefined' && WebAppStoreManager.init());
+    }
+    if (!isStandalone || standaloneWin === 'win-gaming-hub') {
+      safeInit('GamingHubManager', () => typeof GamingHubManager !== 'undefined' && GamingHubManager.init());
+    }
+    if (!isStandalone || standaloneWin === 'win-installer') {
+      safeInit('InstallerWizard', () => InstallerWizard.init());
+    }
+    if (!isStandalone || standaloneWin === 'win-settings') {
+      safeInit('SettingsManager', () => SettingsManager.init());
+    }
+    if (!isStandalone || standaloneWin === 'win-updater') {
+      safeInit('UpdaterManager', () => UpdaterManager.init());
+    }
+    if (!isStandalone || standaloneWin === 'win-taskmgr') {
+      safeInit('TaskManager', () => TaskManager.init());
+    }
+    if (!isStandalone || standaloneWin === 'win-notepad') {
+      safeInit('NotepadManager', () => NotepadManager.init());
+    }
+    if (!isStandalone || standaloneWin === 'win-calc') {
+      safeInit('CalcManager', () => CalcManager.init());
+    }
+    if (!isStandalone || standaloneWin === 'win-browser') {
+      safeInit('BrowserManager', () => BrowserManager.init());
+    }
     if (!isStandalone) {
       safeInit('WidgetManager', () => WidgetManager.init());
+      safeInit('MemoryManager', () => MemoryManager.init());
+      safeInit('Radio', () => RadioManager.init());
     }
-    safeInit('MemoryManager', () => MemoryManager.init());
-    safeInit('Radio', () => RadioManager.init());
     safeInit('ReportManager', () => ReportManager.init());
     if (!isStandalone) {
       safeInit('LockManager', () => LockManager.init());
       safeInit('ScreenshotManager', () => ScreenshotManager.init());
       safeInit('PowerManager', () => PowerManager.init());
-    }
-    safeInit('ClipboardManager', () => ClipboardManager.init());
-    safeInit('UsbDriveWatcher', () => UsbDriveWatcher.init());
-    if (!isStandalone) {
+      safeInit('ClipboardManager', () => ClipboardManager.init());
+      safeInit('UsbDriveWatcher', () => UsbDriveWatcher.init());
       safeInit('ShortcutManager', () => ShortcutManager.init());
       safeInit('NotificationManager', () => NotificationManager.init());
       safeInit('AudioDeviceManager', () => AudioDeviceManager.init());
@@ -116,13 +144,15 @@
       safeInit('MprisManager', () => MprisManager.init());
       safeInit('SystrayManager', () => SystrayManager.init());
     }
-    safeInit('FlasherManager', () => FlasherManager.init());
-    safeInit('SnapshotManager', () => SnapshotManager.init());
+    if (!isStandalone || standaloneWin === 'win-flasher') {
+      safeInit('FlasherManager', () => FlasherManager.init());
+    }
+    if (!isStandalone || standaloneWin === 'win-settings') {
+      safeInit('SnapshotManager', () => SnapshotManager.init());
+      safeInit('UsersManager', () => UsersManager.init());
+    }
     if (!isStandalone) {
       safeInit('MenuEditor', () => MenuEditor.init());
-    }
-    safeInit('UsersManager', () => UsersManager.init());
-    if (!isStandalone) {
       safeInit('DynamicIsland', () => DynamicIsland.init());
     }
 

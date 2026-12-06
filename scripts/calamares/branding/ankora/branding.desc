@@ -1,0 +1,39 @@
+---
+componentName: ankora
+
+welcomeStyleCalamares: false
+welcomeExpandingLogo: true
+windowExpanding: normal
+windowSize: 960px,600px
+windowPlacement: center
+
+sidebar: widget
+navigation: widget
+
+strings:
+    productName:         "Ankora Linux"
+    shortProductName:    "Ankora"
+    version:             "5.0 Bora"
+    shortVersion:        "5.0"
+    versionedName:       "Ankora Linux 5.0 (Bora)"
+    shortVersionedName:  "Ankora 5.0"
+    bootloaderEntryName: "Ankora Linux"
+    productUrl:          "https://github.com/Ankora-Linux/Ankora"
+    supportUrl:          "https://github.com/Ankora-Linux/Ankora/issues"
+    knownIssuesUrl:      "https://github.com/Ankora-Linux/Ankora/issues"
+    releaseNotesUrl:     "https://github.com/Ankora-Linux/Ankora/releases"
+    donateUrl:           "https://github.com/Ankora-Linux/Ankora"
+
+images:
+    productLogo:         "logo.png"
+    productIcon:         "logo.png"
+    productWelcome:      "welcome.jpg"
+
+slideshow:               "show.qml"
+slideshowAPI: 2
+
+style:
+    SidebarBackground:        "#0b1120"
+    SidebarText:              "#cbd5e1"
+    SidebarTextCurrent:       "#f8fafc"
+    SidebarBackgroundCurrent: "#1d4ed8"
