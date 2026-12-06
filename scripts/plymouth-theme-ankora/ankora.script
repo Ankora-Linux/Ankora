@@ -157,7 +157,7 @@ fun boot_progress_callback (duration, progress) {
 }
 
 fun message_callback (text) {
-    if (text && text != "") {
+    if (text) {
         msg_img = Image.Text (text, msg_r, msg_g, msg_b, "Sans 10");
         msg_spr.SetImage (msg_img);
         msg_spr.SetPosition (win_x + (screen_w - msg_img.GetWidth ()) / 2, bar_y + 28, 10);
@@ -167,19 +167,6 @@ fun message_callback (text) {
     }
 }
 
-fun quit_callback () {
-    if (has_emblem == 1) {
-        emblem_spr.SetOpacity (0);
-    }
-    title_spr.SetOpacity (0);
-    sub_spr.SetOpacity (0);
-    bar_bg_spr.SetOpacity (0);
-    bar_fg_spr.SetOpacity (0);
-    bar_hi_spr.SetOpacity (0);
-    msg_spr.SetOpacity (0);
-}
-
 Plymouth.SetBootProgressFunction (boot_progress_callback);
 Plymouth.SetMessageFunction (message_callback);
 Plymouth.SetRefreshFunction (refresh_callback);
-Plymouth.SetQuitFunction (quit_callback);
