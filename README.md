@@ -332,8 +332,8 @@ Ankora/
 │   ├── Cargo.toml
 │   ├── tauri.conf.json          # Kiosk pencere kuralları, CSP, sürüm damgası
 │   └── src/main.rs              # Sistem telemetrisi, IPC, güncelleyici ve güvenlik kalkanı
-├── my-linux-orchestrator/       # Yapılandırma orkestratörü ve beceri tanımları
-├── scratch/
+├── docs/dev-orchestrator/       # Yapılandırma orkestratörü ve beceri tanımları
+├── tests/
 │   ├── test_bridge_logic.py     # Tek kaynak arka uç, sudoers ve güvenlik sözleşme testleri
 │   ├── test_store_data.js       # Mağaza veri doğrulama testi (561 paket)
 │   ├── test_ui_comprehensive.py # Headless tarayıcıda 24 tema, 4 yüz, dock ve mağaza testi
@@ -376,9 +376,9 @@ node --check src/app.js
 node --check src/faces.js
 for f in src/js/*.js; do node --check "$f"; done
 for f in scripts/*.sh scripts/ayaz-session scripts/xinitrc scripts/ayaz-ctl scripts/eta-touchdrv; do bash -n "$f"; done
-python3 scratch/verify_all.py       # ISO/GRUB/plymouth/kurulum betik denetimi
-python3 scratch/test_bridge_logic.py # Tek kaynak Tauri 2 ve güvenlik sözleşme testleri
-node scratch/test_store_data.js     # Mağaza veri doğrulaması (561 paket)
+python3 tests/verify_all.py         # ISO/GRUB/plymouth/kurulum betik denetimi
+python3 tests/test_bridge_logic.py  # Tek kaynak Tauri 2 ve güvenlik sözleşme testleri
+node tests/test_store_data.js       # Mağaza veri doğrulaması (561 paket)
 ```
 
 ### Üretim derlemesi (Canlı ISO)
@@ -431,12 +431,12 @@ Sürüm damgası her sürümde beş dosyada da güncellenmelidir:
 
 ## Test ve doğrulama
 
-`scratch/verify_all.py`, ISO üretim hattının kritik kapılarını süzer:
+`tests/verify_all.py`, ISO üretim hattının kritik kapılarını süzer:
 grub.cfg sözdizimi ve tema yapısı, plymouth sprite API kuralları, kurulum
 betikleri, dokunmatik tahta sürücü kancaları, CUPS/SANE yazıcı-tarayıcı
 paketleri, GRUB tema kalabalığı ve font kapıları, ISO hibrit satırları.
 
-`node scratch/test_store_data.js` mağaza veri bütünlüğünü doğrular:
+`node tests/test_store_data.js` mağaza veri bütünlüğünü doğrular:
 561 benzersiz kayıt, zorunlu alanlar (isim, kategori, kaynak, kurulum yolu,
 boyut), kategori geçerliliği ve öne çıkan eşleşmeleri.
 

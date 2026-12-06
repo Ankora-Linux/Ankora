@@ -13,6 +13,23 @@ def read_text(rel: str) -> str:
     return (ROOT / rel).read_text(encoding="utf-8", errors="replace")
 
 
+def read_rust_sources() -> str:
+    src_dir = ROOT / "src-tauri" / "src"
+    return "\n".join(
+        rf.read_text(encoding="utf-8", errors="replace")
+        for rf in sorted(src_dir.rglob("*.rs"))
+    )
+
+
+def read_iso_sources() -> str:
+    parts = [read_text("scripts/build-iso.sh")]
+    stages_dir = ROOT / "scripts" / "iso-stages"
+    if stages_dir.is_dir():
+        for sf in sorted(stages_dir.glob("*.sh")):
+            parts.append(sf.read_text(encoding="utf-8", errors="replace"))
+    return "\n".join(parts)
+
+
 def parse_semver_contract(v: str):
     clean = v.strip().lstrip("vV").split("+", 1)[0]
     if "-" in clean:
@@ -87,7 +104,7 @@ def parse_wmctrl_lines(raw: str):
 
 
 def test_single_desktop_source():
-    iso = read_text("scripts/build-iso.sh")
+    iso = read_iso_sources()
     assert "AYAZ_PY" not in iso, "Eski AYAZ_PY Python köprüsü build-iso.sh içinden tamamen kaldırılmış olmalı"
     assert "ln -sf /usr/bin/ayaz-de" in iso, "build-iso.sh /usr/bin/ayaz -> /usr/bin/ayaz-de sembolik bağını kurmalı"
     assert "https://pkgmaster.devuan.org/merged" in iso, "build-iso.sh HTTPS Devuan deposu kullanmalı"
@@ -120,7 +137,11 @@ def test_security_and_sudoers():
     upd = read_text("scripts/ayaz-update-helper.sh")
     assert "--fetch-and-install" in upd
     assert 'if [[ "$MODE" == "--stage" ]]' in upd, "ayaz-update-helper --stage çağrısını açıkça reddetmeli"
-    assert "https://github\\.com/Ankora-Linux/" in upd or "https://github.com/Ankora-Linux" in upd
+    assert (
+        "https://github\\.com/Ankora-Linux/" in upd
+        or "https://github.com/Ankora-Linux" in upd
+        or "https://github\\.com/Ankora-[Ll]inux/" in upd
+    )
     assert "gpgv" in upd and "/etc/ankora/require-gpg-signature" in upd
 
     sudoers = read_text("scripts/ankora-updater-sudoers")
@@ -142,7 +163,11 @@ def test_security_and_sudoers():
     )
     for bad in forbidden_sudoers:
         assert bad not in sudoers_active, f"sudoers aşırı yetkili wildcard içeriyor: {bad}"
-    assert "ayaz-update-helper --fetch-and-install https\\://github.com/Ankora-Linux/*" in sudoers_active
+    assert (
+        "ayaz-update-helper --fetch-and-install https\\://github.com/Ankora-Linux/Ankora/releases/download/*" in sudoers_active
+        and "ayaz-update-helper --fetch-and-install https\\://github.com/Ankora-linux/Ankora/releases/download/*" in sudoers_active
+    ), "sudoers daraltılmış Ankora-Linux ve Ankora-linux releases/download kurallarını içermeli"
+    assert "https\\://github.com/Ankora-Linux/*" not in sudoers_active, "sudoers çıplak Ankora-Linux/* jokerini içermemeli"
     assert "ayaz-update-helper --check-and-apply" in sudoers_active
 
     pkg = read_text("scripts/ayaz-pkg-helper.sh")
@@ -174,7 +199,7 @@ def test_tauri_and_frontend_hardening():
     m_upd = re.search(r"case 'download_and_apply_de_update':(.*?)case 'restart_desktop_process':", app_js, re.S)
     assert m_upd and "throw new Error" in m_upd.group(1), "download_and_apply_de_update sahte simülasyon yerine hata fırlatmalı"
 
-    main_rs = read_text("src-tauri/src/main.rs")
+    rust_src = read_rust_sources()
     for expected in (
         "fn protocol_4_endpoint",
         "fn sudo_binary_exists",
@@ -183,9 +208,9 @@ def test_tauri_and_frontend_hardening():
         "/tmp/ayaz-restart-requested",
         "bwrap",
     ):
-        assert expected in main_rs, f"src-tauri/src/main.rs içinde beklenen sembol/güvenlik denetimi eksik: {expected}"
-    assert '"--stage"' not in main_rs, "main.rs --stage argümanını kullanmamalı"
-    assert 'args(["-x", "ayaz-de"])' not in main_rs, "restart_desktop_process pkill -x ayaz-de kullanmamalı"
+        assert expected in rust_src, f"src-tauri/src içinde beklenen sembol/güvenlik denetimi eksik: {expected}"
+    assert '"--stage"' not in rust_src, "Rust kaynakları --stage argümanını kullanmamalı"
+    assert 'args(["-x", "ayaz-de"])' not in rust_src, "restart_desktop_process pkill -x ayaz-de kullanmamalı"
 
 
 def test_protocol_contracts():

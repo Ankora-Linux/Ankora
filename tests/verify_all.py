@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Ankora Linux / Ayaz DE — Derleme öncesi bütünlük ve güvenlik denetimi.
 
-CI (`build-iso.yml`) bu betiği çağırır. Herhangi bir denetim başarısız
-olursa çıkış kodu 1 döner ve derleme durur.
+CI (`ci.yml` ve `build-iso.yml`) bu betiği çağırır. Herhangi bir denetim
+başarısız olursa çıkış kodu 1 döner ve derleme durur.
 Denetlenenler:
-  1. Kabuk betikleri sözdizimi (`bash -n`)
+  1. Kabuk betikleri sözdizimi (`bash -n`, alt dizinler dahil)
   2. Arayüz JS sözdizimi (`node --check`)
   3. index.html ayrıştırılabilirliği
   4. CSP eşitliği (index.html <-> tauri.conf.json)
@@ -31,8 +31,8 @@ BASH = (
     or (_git_sh.as_posix() if _git_sh.exists() else None)
     or "bash"
 )
-_node_harness = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs/DeepSeek Harness/resources/runtime/primary-runtime/dependencies/node/bin/node.exe"
-NODE = shutil.which("node") or (_node_harness.as_posix() if _node_harness.exists() else "node")
+_local_node = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs/node/node.exe"
+NODE = shutil.which("node") or (_local_node.as_posix() if _local_node.exists() else "node")
 
 
 def check(name, ok, detail=""):
@@ -50,12 +50,40 @@ def run(cmd):
         return False, str(e)[:300]
 
 
+def read_rust_sources():
+    """src-tauri/src altındaki tüm Rust kaynak dosyalarını birleştirerek okur."""
+    src_dir = ROOT / "src-tauri/src"
+    return "\n".join(
+        rf.read_text(encoding="utf-8", errors="replace")
+        for rf in sorted(src_dir.rglob("*.rs"))
+    )
+
+
+def read_iso_sources():
+    """scripts/build-iso.sh ve varsa scripts/iso-stages/*.sh dosyalarını birleştirir."""
+    parts = [(ROOT / "scripts/build-iso.sh").read_text(encoding="utf-8", errors="replace")]
+    stages_dir = ROOT / "scripts/iso-stages"
+    if stages_dir.is_dir():
+        for sf in sorted(stages_dir.glob("*.sh")):
+            parts.append(sf.read_text(encoding="utf-8", errors="replace"))
+    return "\n".join(parts)
+
+
 def main():
-    # 1. Kabuk betikleri
-    for script in sorted((ROOT / "scripts").glob("*.sh")):
+    # 1. Kabuk betikleri (alt dizinler dahil tüm .sh ve uzantısız betikler)
+    for script in sorted((ROOT / "scripts").rglob("*.sh")):
+        rel = script.relative_to(ROOT).as_posix()
         ok, err = run([BASH, "-n", str(script)])
-        check(f"bash -n {script.name}", ok, err)
-    for extra in ("scripts/ayaz-session", "scripts/xinitrc", "scripts/ayaz-ctl"):
+        check(f"bash -n {rel}", ok, err)
+    for extra in (
+        "scripts/ayaz-session",
+        "scripts/xinitrc",
+        "scripts/ayaz-ctl",
+        "scripts/eta-touchdrv",
+        "scripts/ankora-ai-toggle",
+        "scripts/ankora-kde/ankora-kde-firstboot",
+        "scripts/ankora-xfce/ankora-xfce-firstboot",
+    ):
         p = ROOT / extra
         if p.exists():
             ok, err = run([BASH, "-n", str(p)])
@@ -107,6 +135,8 @@ def main():
     ):
         check(f"tema dosyası {rel}", (ROOT / rel).is_file())
 
+    rust_src = read_rust_sources()
+
     # 6. Mağaza zorunlu girdileri
     try:
         app_js = read_frontend_js()
@@ -121,7 +151,7 @@ def main():
             found = needle in app_js
             if needle == "install_meb_certificate":
                 found = ("install_meb_certificate" in app_js
-                         and "install_meb_certificate" in (ROOT / "src-tauri/src/main.rs").read_text(encoding="utf-8"))
+                         and "install_meb_certificate" in rust_src)
             check(label, found)
     except Exception as e:
         check("mağaza girdileri", False, str(e)[:200])
@@ -138,14 +168,13 @@ def main():
         html_text = (ROOT / "src/index.html").read_text(encoding="utf-8")
         check("iframe: allow-downloads", "allow-downloads" in html_text)
         app_js = read_frontend_js()
-        main_rs = (ROOT / "src-tauri/src/main.rs").read_text(encoding="utf-8")
         check("xdg dizin komutu (js+rs)",
-              "get_xdg_user_dirs" in app_js and "get_xdg_user_dirs" in main_rs)
+              "get_xdg_user_dirs" in app_js and "get_xdg_user_dirs" in rust_src)
         check("gerçek ikon komutu (js+rs)",
-              "get_app_icon" in app_js and "get_app_icon" in main_rs)
+              "get_app_icon" in app_js and "get_app_icon" in rust_src)
         check("komut kayıtları (generate_handler)",
-              "get_xdg_user_dirs," in main_rs and "get_app_icon," in main_rs
-              and "install_meb_certificate," in main_rs)
+              "get_xdg_user_dirs," in rust_src and "get_app_icon," in rust_src
+              and "install_meb_certificate," in rust_src)
         check("masaüstü dosyaları (DesktopFiles)", "DesktopFiles" in app_js)
         check("indirme bildirimi (__AYAZ_DOWNLOAD_DONE__)",
               "__AYAZ_DOWNLOAD_DONE__" in app_js)
@@ -184,12 +213,12 @@ def main():
         check("ikon kapsamı (öne çıkanlar)", False, str(e)[:200])
 
     # 11. Çalışan mantık testleri (köprü blokları + mağaza verisi)
-    ok, err = run([sys.executable, "scratch/test_bridge_logic.py"])
+    ok, err = run([sys.executable, str(ROOT / "tests/test_bridge_logic.py")])
     check("köprü mantık testleri", ok, err if not ok else "")
-    ok, err = run([NODE, "scratch/test_store_data.js"])
+    ok, err = run([NODE, str(ROOT / "tests/test_store_data.js")])
     check("mağaza veri testleri", ok, err if not ok else "")
-    if shutil.which("chromium"):
-        ok, err = run([sys.executable, "scratch/test_ui_comprehensive.py"])
+    if shutil.which("chromium") and not os.environ.get("ANKORA_SKIP_UI_IN_VERIFY"):
+        ok, err = run([sys.executable, str(ROOT / "tests/test_ui_comprehensive.py")])
         check("headless arayüz ve dock duman testi", ok, err if not ok else "")
 
     # 12. Faz tahta dokunmatik desteği
@@ -197,7 +226,7 @@ def main():
         app_js = read_frontend_js()
         html_text = (ROOT / "src/index.html").read_text(encoding="utf-8")
         css = (ROOT / "src/style.css").read_text(encoding="utf-8")
-        iso = (ROOT / "scripts/build-iso.sh").read_text(encoding="utf-8")
+        iso = read_iso_sources()
         xin = (ROOT / "scripts/xinitrc").read_text(encoding="utf-8")
         check("dokunmatik algı (has-touch)", "has-touch" in app_js and "has-touch" in css)
         check("uzun-basım sağ tık", "initLongPress" in app_js and "LONG_PRESS_MS" in app_js)
@@ -220,8 +249,7 @@ def main():
         check("eta: chroot kurulumu", all(k in iso for k in (
             "usr/bin/eta-touchdrv", "99-faz-touch.rules", "99-faz-touch.conf",
             "eta-touchdrv.desktop")))
-        main_rs = (ROOT / "src-tauri/src/main.rs").read_text(encoding="utf-8")
-        check("eta: kurulu hedefe taşınır", "target/usr/bin/eta-touchdrv" in main_rs)
+        check("eta: kurulu hedefe taşınır", "target/usr/bin/eta-touchdrv" in rust_src)
         check("eta: oturumda otomatik", "eta-touchdrv --enable" in xin
               and "eta-touchdrv --enable" in (ROOT / "scripts/ayaz-session").read_text(encoding="utf-8"))
         import subprocess as _sp
@@ -332,18 +360,18 @@ def main():
               "LC_ALL=C" in helper
               and "sync_clock_if_needed" in helper
               and "ensure_apt_keyrings_readable" in helper)
-        check("render: 3 kademeli GPU/NVIDIA/Skia-CPU ortamı (xinitrc + session + main.rs)",
+        check("render: 3 kademeli GPU/NVIDIA/Skia-CPU ortamı (xinitrc + session + rust)",
               all("ANKORA_RENDER_MODE" in s and "WEBKIT_SKIA_ENABLE_CPU_RENDERING" in s
-                  for s in (xin, ayaz_sess, main_rs)))
+                  for s in (xin, ayaz_sess, rust_src)))
         check("render: get_render_mode kaydı + yazılım CSS profili + gece filtresi kapalı",
-              "get_render_mode," in main_rs
+              "get_render_mode," in rust_src
               and "get_render_mode" in app_js
               and "body.render-software" in css
               and "body.render-software" in faces_css
               and re.search(r"\.screen-night\s*\{[^}]*display:\s*none", css, re.S) is not None)
         check("sistem: dpkg install ok installed + kullanıcı lp,scanner + PDF rehber",
-              "install ok installed" in main_rs
-              and "sudo,audio,video,plugdev,netdev,lp,scanner" in main_rs
+              "install ok installed" in rust_src
+              and "sudo,audio,video,plugdev,netdev,lp,scanner" in rust_src
               and "ankora-sistem-rehberi.pdf" in iso
               and "get_xdg_user_dirs" in app_js.split("async loadSamplePdf()", 1)[1][:600])
         pkg_deb_sh = (ROOT / "scripts/package-deb.sh").read_text(encoding="utf-8")
@@ -360,16 +388,16 @@ def main():
               'data-cat="util"' in html_text
               and "helium.sources" in helper
               and "antigravity.sources" in helper
-              and "is_allowed_pkexec_gui_app" in main_rs)
+              and "is_allowed_pkexec_gui_app" in rust_src)
         check("iso/kurulum: squashfs-tools, gdisk, grub-common, os-prober ve unsquashfs kapısı",
               all(p in iso for p in ("squashfs-tools", "gdisk", "grub-common", "os-prober"))
               and "unsquashfs" in iso)
         check("rust/kurulum+yüzler: set_openbox_margins, güvenli unsquashfs kontrolü ve std modülleri",
-              "fn set_openbox_margins(" in main_rs
-              and "set_openbox_margins," in main_rs
-              and 'let _ = root_command("unsquashfs"' not in main_rs
-              and "std::thread::sleep(" in main_rs
-              and 'std::env::var("HOME")' in main_rs)
+              "fn set_openbox_margins(" in rust_src
+              and "set_openbox_margins," in rust_src
+              and 'let _ = root_command("unsquashfs"' not in rust_src
+              and "std::thread::sleep(" in rust_src
+              and 'std::env::var("HOME")' in rust_src)
         check("menü/yüzler: 2 sütunlu dağıtım menüsü ve çalışma alanı CSS/JS korumaları",
               'id="start-cat-sidebar"' in html_text
               and "StartMenuManager" in app_js
