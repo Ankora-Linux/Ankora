@@ -1,10 +1,17 @@
 # /etc/sudoers.d/ankora-updater
 # Ankora Ayaz DE — Sıkılaştırılmış Yetki Politikası (P1 #6)
-# GÜVENLIK:
-#   - Yerel .deb / paket kurma-kaldırma (install *, remove *, vendor *) ve
-#     disk yazma/biçimlendirme (usb-flash *, usb-format *), anlık görüntü geri
-#     yükleme/silme NOPASSWD listesinden kaldırılmıştır (pkexec parola onayı ister).
-#   - Güncelleyici yalnızca resmî Ankora-Linux deposundan --fetch-and-install
-#     modunda root tarafından indirip doğruladığı paketi kurabilir (--stage yok).
-ankora ALL=(root) NOPASSWD: /usr/local/bin/ayaz-update-helper --fetch-and-install https\://github.com/Ankora-Linux/*, /usr/local/bin/ayaz-update-helper --check-and-apply, /usr/local/bin/ayaz-pkg-helper apt-update, /usr/local/bin/ayaz-pkg-helper apt-upgrade, /usr/local/bin/ayaz-pkg-helper mebcert, /usr/local/bin/ayaz-pkg-helper mebcert-remove, /usr/local/bin/ayaz-pkg-helper set-timezone *, /usr/local/bin/ayaz-pkg-helper set-keyboard *, /usr/local/bin/ayaz-pkg-helper set-language *, /usr/local/bin/ayaz-pkg-helper sync-ntp, /usr/local/bin/ayaz-pkg-helper drop-caches, /usr/local/bin/ayaz-pkg-helper suspend, /usr/local/bin/ankora-doctor, /usr/local/bin/ankora-ollama-install, /sbin/poweroff, /usr/sbin/poweroff, /sbin/reboot, /usr/sbin/reboot, /sbin/shutdown, /usr/sbin/shutdown
-%sudo ALL=(root) NOPASSWD: /usr/local/bin/ayaz-update-helper --fetch-and-install https\://github.com/Ankora-Linux/*, /usr/local/bin/ayaz-update-helper --check-and-apply, /usr/local/bin/ayaz-pkg-helper apt-update, /usr/local/bin/ayaz-pkg-helper apt-upgrade, /usr/local/bin/ayaz-pkg-helper mebcert, /usr/local/bin/ayaz-pkg-helper mebcert-remove, /usr/local/bin/ayaz-pkg-helper set-timezone *, /usr/local/bin/ayaz-pkg-helper set-keyboard *, /usr/local/bin/ayaz-pkg-helper set-language *, /usr/local/bin/ayaz-pkg-helper sync-ntp, /usr/local/bin/ayaz-pkg-helper drop-caches, /usr/local/bin/ayaz-pkg-helper suspend, /usr/local/bin/ankora-doctor, /usr/local/bin/ankora-ollama-install, /sbin/poweroff, /usr/sbin/poweroff, /sbin/reboot, /usr/sbin/reboot, /sbin/shutdown, /usr/sbin/shutdown
+# GÜVENLİK (49-ankora-admin.rules Polkit kurallarıyla tam uyumlu):
+#   - Paket/depo değişiklikleri (install, remove, vendor), yerel .deb kurulumu
+#     (install-deb-file), disk yazma/biçimlendirme (usb-flash, usb-format) ve
+#     kurtarma noktası geri yükleme/silme (snapshot-restore, snapshot-delete)
+#     hem NOPASSWD listesinden hem de parolasız Polkit kurallarından çıkarılmıştır
+#     (tümü pkexec üzerinden etkileşimli yönetici parola onayı — AUTH_ADMIN_KEEP — ister).
+#   - Güvenli bakım ve sistem ayarı işlemleri (apt-update, apt-upgrade, mebcert,
+#     mebcert-remove, set-timezone, set-keyboard, set-language, sync-ntp,
+#     drop-caches, suspend) sudoers üzerinden; snapshot-create ise Polkit üzerinden
+#     parolasız onaylanır.
+#   - Güncelleyici yalnızca resmî Ankora-Linux / Ankora-linux release indirme
+#     yolundan (--fetch-and-install .../Ankora/releases/download/*) root tarafından
+#     indirip doğruladığı paketi kurabilir (--stage kalıcı olarak kapatılmıştır).
+ankora ALL=(root) NOPASSWD: /usr/local/bin/ayaz-update-helper --fetch-and-install https\://github.com/Ankora-Linux/Ankora/releases/download/*, /usr/local/bin/ayaz-update-helper --fetch-and-install https\://github.com/Ankora-linux/Ankora/releases/download/*, /usr/local/bin/ayaz-update-helper --check-and-apply, /usr/local/bin/ayaz-pkg-helper apt-update, /usr/local/bin/ayaz-pkg-helper apt-upgrade, /usr/local/bin/ayaz-pkg-helper mebcert, /usr/local/bin/ayaz-pkg-helper mebcert-remove, /usr/local/bin/ayaz-pkg-helper set-timezone *, /usr/local/bin/ayaz-pkg-helper set-keyboard *, /usr/local/bin/ayaz-pkg-helper set-language *, /usr/local/bin/ayaz-pkg-helper sync-ntp, /usr/local/bin/ayaz-pkg-helper drop-caches, /usr/local/bin/ayaz-pkg-helper suspend, /usr/local/bin/ankora-doctor, /usr/local/bin/ankora-ollama-install, /sbin/poweroff, /usr/sbin/poweroff, /sbin/reboot, /usr/sbin/reboot, /sbin/shutdown, /usr/sbin/shutdown
+%sudo ALL=(root) NOPASSWD: /usr/local/bin/ayaz-update-helper --fetch-and-install https\://github.com/Ankora-Linux/Ankora/releases/download/*, /usr/local/bin/ayaz-update-helper --fetch-and-install https\://github.com/Ankora-linux/Ankora/releases/download/*, /usr/local/bin/ayaz-update-helper --check-and-apply, /usr/local/bin/ayaz-pkg-helper apt-update, /usr/local/bin/ayaz-pkg-helper apt-upgrade, /usr/local/bin/ayaz-pkg-helper mebcert, /usr/local/bin/ayaz-pkg-helper mebcert-remove, /usr/local/bin/ayaz-pkg-helper set-timezone *, /usr/local/bin/ayaz-pkg-helper set-keyboard *, /usr/local/bin/ayaz-pkg-helper set-language *, /usr/local/bin/ayaz-pkg-helper sync-ntp, /usr/local/bin/ayaz-pkg-helper drop-caches, /usr/local/bin/ayaz-pkg-helper suspend, /usr/local/bin/ankora-doctor, /usr/local/bin/ankora-ollama-install, /sbin/poweroff, /usr/sbin/poweroff, /sbin/reboot, /usr/sbin/reboot, /sbin/shutdown, /usr/sbin/shutdown

@@ -19,22 +19,48 @@ export DEBIAN_FRONTEND=noninteractive
 # ORTAK APT YARDIMCILARI (LC_ALL=C, kilit bekleme, saat/TLS düzeltme, IPv4)
 # ---------------------------------------------------------------------
 sync_clock_if_needed() {
+    local min_epoch=1767225600   # 2026-01-01T00:00:00Z taban güvenlik eşiği
+    local max_backstep=86400     # Geçerli saatte en fazla 24 saat geri düzeltme sınırı
+
     if command -v chronyc >/dev/null 2>&1; then
         timeout 3 chronyc -a makestep >/dev/null 2>&1 || true
+        if timeout 2 chronyc tracking 2>/dev/null | grep -qiE 'Leap status[[:space:]]*:[[:space:]]*Normal'; then
+            local ntp_epoch
+            ntp_epoch=$(date -u +%s 2>/dev/null || echo 0)
+            if [[ "$ntp_epoch" =~ ^[0-9]+$ ]] && (( ntp_epoch >= min_epoch )); then
+                return 0
+            fi
+        fi
     fi
+
     if command -v curl >/dev/null 2>&1; then
-        local hdr srv_date srv_epoch loc_epoch diff
-        hdr=$(curl -4 -fsSI --connect-timeout 4 --max-time 6 http://pkgmaster.devuan.org/merged/dists/excalibur/InRelease 2>/dev/null \
-            || curl -fsSI --connect-timeout 4 --max-time 6 http://pkgmaster.devuan.org/merged/dists/excalibur/InRelease 2>/dev/null \
-            || true)
+        local url hdr="" srv_date srv_epoch loc_epoch delta
+        for url in \
+            "https://pkgmaster.devuan.org/merged/dists/excalibur/InRelease" \
+            "https://deb.devuan.org/merged/dists/excalibur/InRelease"; do
+            hdr=$(curl -4 -fsSI --proto '=https' --tlsv1.2 --connect-timeout 4 --max-time 6 "$url" 2>/dev/null \
+                || curl -fsSI --proto '=https' --tlsv1.2 --connect-timeout 4 --max-time 6 "$url" 2>/dev/null \
+                || true)
+            if [[ -n "$hdr" ]]; then
+                break
+            fi
+        done
         srv_date=$(printf '%s\n' "$hdr" | awk 'BEGIN{IGNORECASE=1} /^Date:/ {sub(/^Date:[ \t]*/,""); sub(/\r$/,""); print; exit}')
         if [[ -n "$srv_date" ]]; then
             srv_epoch=$(LC_ALL=C date -u -d "$srv_date" +%s 2>/dev/null || echo "")
             loc_epoch=$(date -u +%s 2>/dev/null || echo "")
-            if [[ -n "$srv_epoch" && -n "$loc_epoch" ]]; then
-                diff=$(( srv_epoch - loc_epoch ))
-                if (( diff < 0 )); then diff=$(( -diff )); fi
-                if (( diff > 90 )); then
+            if [[ "$srv_epoch" =~ ^[0-9]+$ && "$loc_epoch" =~ ^[0-9]+$ ]]; then
+                # Taban güvenlik eşiği: saat asla 2026-01-01 öncesine geri sarılamaz
+                if (( srv_epoch < min_epoch )); then
+                    return 0
+                fi
+                delta=$(( srv_epoch - loc_epoch ))
+                if (( loc_epoch < min_epoch || delta > 90 )); then
+                    # Saat taban eşiğin altındaysa veya RTC geride kalmışsa ileri al
+                    date -u -s "@${srv_epoch}" >/dev/null 2>&1 || true
+                elif (( delta < -90 && (-delta) <= max_backstep )); then
+                    # Geçerli saatte (ör. dual-boot UTC+3 RTC kayması) en fazla 24 saat geri düzelt;
+                    # daha büyük geri sarma girişimlerini MITM koruması için reddet.
                     date -u -s "@${srv_epoch}" >/dev/null 2>&1 || true
                 fi
             fi
@@ -161,7 +187,7 @@ safe_apt_update() {
     out=$(LC_ALL=C LANG=C /usr/bin/apt-get "${opts[@]}" update 2>&1) || rc=$?
     if [[ $rc -ne 0 ]] && printf '%s' "$out" | grep -qiE 'not valid yet|invalid for another|expired|invalid since|certificate|ssl|gnutls|handshake'; then
         # BIOS / sanal makine saat kayması hem InRelease tarihini hem HTTPS sertifikasını kırar.
-        # Saat önce HTTP Date/NTP ile senkronize edilir; GPG imza doğrulaması tam korunur.
+        # Saat önce NTP (chronyc) ve gerekirse HTTPS Date başlığı ile güvenli eşleştirilir; GPG imza doğrulaması tam korunur.
         sync_clock_if_needed
         /usr/sbin/update-ca-certificates >/dev/null 2>&1 || true
         out=$(LC_ALL=C LANG=C /usr/bin/apt-get "${opts[@]}" update 2>&1) && rc=0 || rc=$?

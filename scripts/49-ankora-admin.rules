@@ -1,8 +1,14 @@
 // Ankora Linux / AyazDE Polkit Yetkilendirme Kuralları
 // Devuan/Debian tabanlı sistemlerde admin grubu 'sudo' olarak tanımlanır.
-// Standart Yazılım Mağazası ve sistem ayarı işlemleri yönetici grubundaki
-// kullanıcılar için sorunsuz onaylanır; riskli disk/yerel-.deb/sistem-geri-yükleme
-// işlemleri etkileşimli parola onayı gerektirir.
+// En az ayrıcalık politikası (/etc/sudoers.d/ankora-updater ile tam uyumlu):
+//   - Güvenli bakım ve sistem ayarı işlemleri (apt-update, apt-upgrade, mebcert,
+//     mebcert-remove, set-timezone, set-keyboard, set-language, sync-ntp,
+//     drop-caches, suspend, snapshot-create) yönetici grubundaki kullanıcılar için
+//     parolasız onaylanır (YES).
+//   - Paket/depo değişiklikleri (install, remove, vendor), yerel .deb kurulumu
+//     (install-deb-file), disk yazma/biçimlendirme (usb-flash, usb-format) ve
+//     kurtarma noktası geri yükleme/silme (snapshot-restore, snapshot-delete)
+//     etkileşimli yönetici parola onayı gerektirir (AUTH_ADMIN_KEEP).
 
 polkit.addAdminRule(function(action, subject) {
     return ["unix-group:sudo", "unix-group:wheel"];
@@ -15,8 +21,12 @@ polkit.addRule(function(action, subject) {
     if (action.id === "org.ankora.ayaz.pkg-helper") {
         var prog = String(action.lookup("program") || "");
         var cmd = String(action.lookup("command_line") || "").replace(/^\s+|\s+$/g, "");
-        if ((prog === "/usr/local/bin/ayaz-pkg-helper" || prog === "") &&
-            /(?:^|\/)ayaz-pkg-helper\s+(install|remove|vendor|apt-update|apt-upgrade|mebcert|mebcert-remove|set-timezone|set-keyboard|set-language|sync-ntp|drop-caches|suspend|snapshot-create)(\s|$)/.test(cmd)) {
+        if (prog !== "/usr/local/bin/ayaz-pkg-helper") {
+            return polkit.Result.AUTH_ADMIN_KEEP;
+        }
+        var safeNoArg = /^\/usr\/local\/bin\/ayaz-pkg-helper\s+(?:apt-update|apt-upgrade|mebcert|mebcert-remove|sync-ntp|drop-caches|suspend)$/;
+        var safeOneArg = /^\/usr\/local\/bin\/ayaz-pkg-helper\s+(?:set-timezone|set-keyboard|set-language|snapshot-create)\s+\S+$/;
+        if (safeNoArg.test(cmd) || safeOneArg.test(cmd)) {
             return polkit.Result.YES;
         }
         return polkit.Result.AUTH_ADMIN_KEEP;
