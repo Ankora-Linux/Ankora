@@ -305,19 +305,23 @@
       ).slice(0, 8);
 
       if (this.hits.length === 0) {
-        box.innerHTML = '<div class="search-empty">Eşleşen sonuç yok</div>';
+        clearEl(box);
+        const emp = document.createElement('div');
+        emp.className = 'search-empty';
+        emp.textContent = 'Eşleşen sonuç yok';
+        box.appendChild(emp);
         return;
       }
 
-      box.innerHTML = this.hits.map((it, i) => `
+      box.innerHTML = safeHtml`${this.hits.map((it, i) => safeHtml`
         <div class="search-result-row" role="option" data-i="${i}" tabindex="-1">
-          <span class="result-glyph">${escapeHtml(it.title.trim().charAt(0).toLocaleUpperCase('tr'))}</span>
+          <span class="result-glyph">${it.title.trim().charAt(0).toLocaleUpperCase('tr')}</span>
           <span class="result-text">
-            <span class="result-title">${escapeHtml(it.title)}</span>
-            <span class="result-desc">${escapeHtml(it.desc || '')}</span>
+            <span class="result-title">${it.title}</span>
+            <span class="result-desc">${it.desc || ''}</span>
           </span>
-          <span class="result-kind">${escapeHtml(it.kind || '')}</span>
-        </div>`).join('');
+          <span class="result-kind">${it.kind || ''}</span>
+        </div>`)}`;
     },
 
     run(index) {
@@ -682,12 +686,21 @@
 
       const isDynamic = pinBtn.classList.contains('taskbar-dynamic-pin');
       const isAI = pinBtn.id === 'quick-ai-btn';
-      menu.innerHTML = `
-        <div class="ctx-item" data-act="open"><span>Aç</span></div>
-        ${isDynamic ? `<div class="ctx-item" data-act="unpin"><span>Panelden Kaldır</span></div>` : ''}
-        ${!isDynamic && !isAI ? `<div class="ctx-item" data-act="hide"><span>Panelden Gizle</span></div>` : ''}
-        <div class="ctx-item" data-act="settings"><span>Panel Ayarları</span></div>
-      `;
+      const pinMenuRows = [
+        { act: 'open', label: 'Aç' },
+        ...(isDynamic ? [{ act: 'unpin', label: 'Panelden Kaldır' }] : []),
+        ...(!isDynamic && !isAI ? [{ act: 'hide', label: 'Panelden Gizle' }] : []),
+        { act: 'settings', label: 'Panel Ayarları' }
+      ];
+      pinMenuRows.forEach(r => {
+        const item = document.createElement('div');
+        item.className = 'ctx-item';
+        item.setAttribute('data-act', r.act);
+        const sp = document.createElement('span');
+        sp.textContent = r.label;
+        item.appendChild(sp);
+        menu.appendChild(item);
+      });
       document.body.appendChild(menu);
       const x = Math.min(e.clientX, window.innerWidth - 200);
       const y = Math.min(e.clientY, window.innerHeight - 160);
@@ -915,9 +928,10 @@
         if (qsFlyout) qsFlyout.classList.remove('open');
         if (calFlyout) calFlyout.classList.remove('open');
         if (AIAgent.miniFeed && AIAgent.miniFeed.children.length === 0) {
-          AIAgent.miniFeed.innerHTML = `
-            <div class="ai-mini-entry m-bot">Ankora AI hazır. Uygulama açtırabilir ("Terminali aç"), yüz değiştirebilir ("Bakır yüzüne geç"), paket kurulum planı oluşturabilir ("VLC kur") veya sistem doktorunu çalıştırabilirsin.</div>
-          `;
+          const welcomeMsg = document.createElement('div');
+          welcomeMsg.className = 'ai-mini-entry m-bot';
+          welcomeMsg.textContent = 'Ankora AI hazır. Uygulama açtırabilir ("Terminali aç"), yüz değiştirebilir ("Bakır yüzüne geç"), paket kurulum planı oluşturabilir ("VLC kur") veya sistem doktorunu çalıştırabilirsin.';
+          AIAgent.miniFeed.appendChild(welcomeMsg);
         }
         const miniInput = document.getElementById('ai-mini-input');
         if (miniInput) miniInput.focus();
@@ -1214,15 +1228,13 @@
       const months = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
       title.textContent = `${months[calMonth]} ${calYear}`;
 
-      grid.innerHTML = `
-        <span class="cal-day-name">Pz</span>
-        <span class="cal-day-name">Sa</span>
-        <span class="cal-day-name">Ça</span>
-        <span class="cal-day-name">Pe</span>
-        <span class="cal-day-name">Cu</span>
-        <span class="cal-day-name">Ct</span>
-        <span class="cal-day-name">Pz</span>
-      `;
+      clearEl(grid);
+      ['Pz', 'Sa', 'Ça', 'Pe', 'Cu', 'Ct', 'Pz'].forEach(dn => {
+        const s = document.createElement('span');
+        s.className = 'cal-day-name';
+        s.textContent = dn;
+        grid.appendChild(s);
+      });
 
       const firstDayIndex = new Date(calYear, calMonth, 1).getDay();
       const offset = (firstDayIndex === 0 ? 7 : firstDayIndex) - 1;
@@ -1346,7 +1358,11 @@
         e.stopPropagation();
         const list = document.getElementById('cal-notif-list');
         if (list) {
-          list.innerHTML = '<div style="padding:10px;text-align:center;font-size:11px;color:var(--text-muted);">Yeni bildirim yok.</div>';
+          clearEl(list);
+          const emp = document.createElement('div');
+          emp.style.cssText = 'padding:10px;text-align:center;font-size:11px;color:var(--text-muted);';
+          emp.textContent = 'Yeni bildirim yok.';
+          list.appendChild(emp);
         }
       });
     }
@@ -1795,7 +1811,10 @@
       const apps = (XdgDesktopEngine.installedApps || []).filter(a => !q || a.name.toLocaleLowerCase('tr').includes(q));
 
       if (!apps.length) {
-        listEl.innerHTML = '<div style="padding: 18px; text-align: center; color: var(--text-muted, #64748b); font-size: 12px;">Uygulama bulunamadı.</div>';
+        const emp = document.createElement('div');
+        emp.style.cssText = 'padding: 18px; text-align: center; color: var(--text-muted, #64748b); font-size: 12px;';
+        emp.textContent = 'Uygulama bulunamadı.';
+        listEl.appendChild(emp);
         if (statusEl) statusEl.textContent = '—';
         return;
       }
@@ -1807,8 +1826,8 @@
 
         const nameCell = document.createElement('div');
         nameCell.style.cssText = 'flex:1;min-width:0;';
-        nameCell.innerHTML = `<div style="font-size:12.5px;font-weight:600;color:var(--text-primary, inherit);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(app.name)}</div>
-          <div style="font-size:10.5px;color:var(--text-muted,#64748b);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(app.exec || app.id)}</div>`;
+        nameCell.innerHTML = safeHtml`<div style="font-size:12.5px;font-weight:600;color:var(--text-primary, inherit);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${app.name}</div>
+          <div style="font-size:10.5px;color:var(--text-muted,#64748b);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${app.exec || app.id}</div>`;
 
         const btnMenu = document.createElement('button');
         btnMenu.className = 'btn btn-secondary btn-sm';
@@ -1925,9 +1944,12 @@
         this.users = Array.isArray(users) ? users : [];
         if (statusEl) statusEl.textContent = `${this.users.length} kullanıcı hesabı bulundu.`;
 
-        listEl.replaceChildren();
+        clearEl(listEl);
         if (!this.users.length) {
-          listEl.innerHTML = '<div style="padding:10px;color:var(--text-muted,#64748b);font-size:12px;text-align:center;">Kullanıcı hesabı görünmüyor.</div>';
+          const emp = document.createElement('div');
+          emp.style.cssText = 'padding:10px;color:var(--text-muted,#64748b);font-size:12px;text-align:center;';
+          emp.textContent = 'Kullanıcı hesabı görünmüyor.';
+          listEl.appendChild(emp);
           return;
         }
 
@@ -1937,8 +1959,10 @@
 
           const info = document.createElement('div');
           info.style.cssText = 'flex:1;min-width:0;';
-          info.innerHTML = `<div style="font-size:12.5px;font-weight:600;color:var(--text-primary);">${escapeHtml(u.username)}${u.is_current ? ' <span style="font-weight:400;font-size:10.5px;color:var(--accent-active);">(bu oturum)</span>' : ''}${u.in_sudo_group ? ' <span style="font-weight:400;font-size:10.5px;color:#fbbf24;">sudo</span>' : ''}</div>
-            <div style="font-size:10.5px;color:var(--text-muted,#64748b);">UID ${u.uid} · ${escapeHtml(u.shell || '')}</div>`;
+          const curBadge = u.is_current ? trustedHtml(' <span style="font-weight:400;font-size:10.5px;color:var(--accent-active);">(bu oturum)</span>') : '';
+          const sudoBadge = u.in_sudo_group ? trustedHtml(' <span style="font-weight:400;font-size:10.5px;color:#fbbf24;">sudo</span>') : '';
+          info.innerHTML = safeHtml`<div style="font-size:12.5px;font-weight:600;color:var(--text-primary);">${u.username}${curBadge}${sudoBadge}</div>
+            <div style="font-size:10.5px;color:var(--text-muted,#64748b);">UID ${u.uid} · ${u.shell || ''}</div>`;
 
           const btnDel = document.createElement('button');
           btnDel.className = 'btn btn-secondary btn-sm';

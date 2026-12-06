@@ -84,7 +84,17 @@
         bubble.setAttribute('aria-label', 'Ankora AI konuşma balonunu aç');
         bubble.setAttribute('aria-expanded', 'false');
         bubble.setAttribute('aria-controls', 'ai-mini-popover');
-        bubble.innerHTML = '<img class="face-ai-logo" src="logo.svg" width="16" height="16" alt="" aria-hidden="true"><span class="face-ai-text">Ankora AI</span>';
+        const aiLogo = document.createElement('img');
+        aiLogo.className = 'face-ai-logo';
+        aiLogo.src = 'logo.svg';
+        aiLogo.width = 16;
+        aiLogo.height = 16;
+        aiLogo.alt = '';
+        aiLogo.setAttribute('aria-hidden', 'true');
+        const aiText = document.createElement('span');
+        aiText.className = 'face-ai-text';
+        aiText.textContent = 'Ankora AI';
+        bubble.append(aiLogo, aiText);
         bubble.addEventListener('click', (e) => {
           e.stopPropagation();
           if (typeof window.toggleAiMiniChat === 'function') {
@@ -173,10 +183,10 @@
       const meta = document.getElementById('face-meta-note');
       if (!topPanel || !dock || !hero || !meta) return;
 
-      topPanel.innerHTML = '';
-      dock.innerHTML = '';
-      hero.innerHTML = '';
-      meta.innerHTML = '';
+      clearEl(topPanel);
+      clearEl(dock);
+      clearEl(hero);
+      clearEl(meta);
 
       if (this.currentFace === 'default' || this.currentFace === 'legacy') {
         const island = document.getElementById('dynamic-island-container');
@@ -225,11 +235,11 @@
 
     updateWeatherHero() {
       const wx = this.getLiveWeatherSnippet();
-      const safeCity = String(wx.city || 'Ankara').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const city = wx.city || 'Ankara';
       const bW = document.querySelector('.bostan-hero-weather');
-      if (bW) bW.innerHTML = `${safeCity}'da <b>${wx.temp}°</b>, güncel hava durumu · serin esinti`;
+      if (bW) bW.innerHTML = safeHtml`${city}'da <b>${wx.temp}°</b>, güncel hava durumu · serin esinti`;
       const cW = document.querySelector('.civata-hero-weather');
-      if (cW) cW.innerHTML = `${safeCity} <b>${wx.temp}°</b>, güncel hava durumu`;
+      if (cW) cW.innerHTML = safeHtml`${city} <b>${wx.temp}°</b>, güncel hava durumu`;
     },
 
     ensureMediaBar(topPanel) {
@@ -346,7 +356,9 @@
       startBtn.className = 'bakir-start-btn ayaz-start-trigger';
       startBtn.title = 'Uygulamalar Menüsü (Ctrl + Boşluk)';
       startBtn.setAttribute('aria-label', 'Uygulamalar menüsünü aç');
-      startBtn.innerHTML = `<span>Uygulamalar</span>`;
+      const startLbl = document.createElement('span');
+      startLbl.textContent = 'Uygulamalar';
+      startBtn.appendChild(startLbl);
       startBtn.addEventListener('click', (e) => this.toggleStartMenu(e));
       leftGroup.appendChild(startBtn);
 
@@ -442,7 +454,7 @@
     // (28px buzlu cam menü çubuğu + ortalanmış tarih/saat + yüzen Colloid dock)
     // ------------------------------------------------------------------------
     renderBostan(topPanel, dock, hero) {
-      if (hero) hero.innerHTML = '';
+      if (hero) clearEl(hero);
 
       const leftGroup = document.createElement('div');
       leftGroup.className = 'bostan-panel-left mac-menubar-left';
@@ -452,7 +464,14 @@
       startBtn.className = 'bostan-start-btn ayaz-start-trigger mac-apple-btn';
       startBtn.title = 'Uygulamalar Menüsü (Ctrl + Boşluk)';
       startBtn.setAttribute('aria-label', 'Ankora menüsünü aç');
-      startBtn.innerHTML = `<img src="logo.svg" alt="" width="15" height="15" class="face-brand-logo" aria-hidden="true">`;
+      const brandImg = document.createElement('img');
+      brandImg.src = 'logo.svg';
+      brandImg.alt = '';
+      brandImg.width = 15;
+      brandImg.height = 15;
+      brandImg.className = 'face-brand-logo';
+      brandImg.setAttribute('aria-hidden', 'true');
+      startBtn.appendChild(brandImg);
       startBtn.addEventListener('click', (e) => this.toggleStartMenu(e));
       leftGroup.appendChild(startBtn);
 
@@ -566,8 +585,8 @@
     // (Alt dock YOK! Üstte 3 ayrık yüzen Waybar modülü + keskin 2px çerçeveli pencereler)
     // ------------------------------------------------------------------------
     renderCivata(topPanel, dock, hero) {
-      if (hero) hero.innerHTML = '';
-      if (dock) dock.innerHTML = '';
+      if (hero) clearEl(hero);
+      if (dock) clearEl(dock);
 
       topPanel.innerHTML = `
         <div class="waybar-module waybar-left">
@@ -823,10 +842,14 @@
           const pinLabel = resolved.name || resolved.id || 'Uygulama';
           btn.title = `${pinLabel}${isRunning ? ' (Açık)' : ''}\nSağ tık: seçenekler`;
           btn.setAttribute('aria-label', pinLabel);
-          const iconSvg = (window.IconResolver && window.IconResolver.getIconSvg)
-            ? window.IconResolver.getIconSvg(resolved)
-            : `<span class="face-dock-letter">${String(resolved.name || '?').charAt(0).toUpperCase()}</span>`;
-          btn.innerHTML = iconSvg;
+          if (window.IconResolver && window.IconResolver.getIconSvg) {
+            btn.innerHTML = window.IconResolver.getIconSvg(resolved);
+          } else {
+            const letterSpan = document.createElement('span');
+            letterSpan.className = 'face-dock-letter';
+            letterSpan.textContent = String(resolved.name || '?').charAt(0).toUpperCase();
+            btn.appendChild(letterSpan);
+          }
           if (window.IconResolver && window.IconResolver.tagIcon) {
             window.IconResolver.tagIcon(btn, resolved);
           }
@@ -904,16 +927,37 @@
           btn.title = title;
           btn.setAttribute('aria-label', title);
           if (this.currentFace === '8') {
-            btn.innerHTML = `<span class="civata-strip-label">${title.substring(0, 14).replace(/[<>&"']/g, '').toLocaleUpperCase('tr')}</span>`;
+            const stripLbl = document.createElement('span');
+            stripLbl.className = 'civata-strip-label';
+            stripLbl.textContent = title.substring(0, 14).toLocaleUpperCase('tr');
+            btn.appendChild(stripLbl);
           } else if (win.id === 'win-welcome' || win.id === 'win-ai') {
-            btn.innerHTML = `<img src="logo.svg" class="dock-os-logo" width="26" height="26" alt="">`;
+            const logoImg = document.createElement('img');
+            logoImg.src = 'logo.svg';
+            logoImg.className = 'dock-os-logo';
+            logoImg.width = 26;
+            logoImg.height = 26;
+            logoImg.alt = '';
+            btn.appendChild(logoImg);
           } else if (headerImg && headerImg.getAttribute('src')) {
-            const safeSrc = headerImg.getAttribute('src').replace(/["'<>]/g, '');
-            btn.innerHTML = `<img src="${safeSrc}" class="dock-colloid-icon" width="24" height="24" alt="" draggable="false">`;
+            const rawSrc = headerImg.getAttribute('src').trim();
+            if (!/^(javascript|vbscript|data:text\/html):/i.test(rawSrc)) {
+              const iconImg = document.createElement('img');
+              iconImg.src = rawSrc;
+              iconImg.className = 'dock-colloid-icon';
+              iconImg.width = 24;
+              iconImg.height = 24;
+              iconImg.alt = '';
+              iconImg.draggable = false;
+              btn.appendChild(iconImg);
+            }
+          } else if (svg) {
+            btn.appendChild(svg.cloneNode(true));
           } else {
-            btn.innerHTML = svg
-              ? svg.outerHTML
-              : `<span class="face-dock-letter">${title.charAt(0).toLocaleUpperCase('tr')}</span>`;
+            const letterSpan = document.createElement('span');
+            letterSpan.className = 'face-dock-letter';
+            letterSpan.textContent = title.charAt(0).toLocaleUpperCase('tr');
+            btn.appendChild(letterSpan);
           }
           btn.addEventListener('click', () => this.openApp(win.id));
           btn.addEventListener('auxclick', (e) => {
@@ -958,10 +1002,14 @@
               })
             : null;
           const iconTarget = matchedApp || { id: appKey, name: nw.app_name || shortTitle };
-          const iconSvg = (window.IconResolver && typeof window.IconResolver.getIconSvg === 'function')
-            ? window.IconResolver.getIconSvg(iconTarget)
-            : `<span class="face-dock-letter">${letter}</span>`;
-          btn.innerHTML = iconSvg;
+          if (window.IconResolver && typeof window.IconResolver.getIconSvg === 'function') {
+            btn.innerHTML = window.IconResolver.getIconSvg(iconTarget);
+          } else {
+            const letterSpan = document.createElement('span');
+            letterSpan.className = 'face-dock-letter';
+            letterSpan.textContent = letter;
+            btn.appendChild(letterSpan);
+          }
           if (window.IconResolver && typeof window.IconResolver.tagIcon === 'function') {
             window.IconResolver.tagIcon(btn, iconTarget);
           }

@@ -140,14 +140,17 @@
           if (heroIcon) heroIcon.className = 'updater-hero-icon update-available';
 
           if (notesBox) {
-            notesBox.innerHTML = `
+            const pkgSizeNote = info.package_size_bytes
+              ? `(${(info.package_size_bytes / 1048576).toFixed(1)} MB .deb paketi)`
+              : '';
+            notesBox.innerHTML = safeHtml`
               <div style="margin-bottom: 8px;">
-                <strong style="font-size: 13px; color: #f59e0b;">${escapeHtml(info.release_name || 'Yeni Sürüm')}</strong>
+                <strong style="font-size: 13px; color: #f59e0b;">${info.release_name || 'Yeni Sürüm'}</strong>
                 <span style="font-size: 11px; color: var(--text-secondary); margin-left: 8px;">
-                  ${info.package_size_bytes ? `(${(info.package_size_bytes / 1048576).toFixed(1)} MB .deb paketi)` : ''}
+                  ${pkgSizeNote}
                 </span>
               </div>
-              <div class="updater-notes-text">${this.formatMarkdown(info.release_notes)}</div>
+              <div class="updater-notes-text">${trustedHtml(this.formatMarkdown(info.release_notes))}</div>
             `;
           }
 
@@ -160,10 +163,11 @@
           // GitHub release'te .deb asset yoksa güncelleme uygulanamaz;
           // kullanıcıyı sürüm sayfasına yönlendir (ghost "Tekrar Dene".
           if (!info.download_url && notesBox) {
-            notesBox.innerHTML += `
-              <div class="updater-notes-text" style="margin-top:10px; color: var(--text-secondary);">
-                ⚠ Bu sürüm için indirilebilir Ayaz DE (.deb) paketi bulunamadı; dünyada yalnızca tam ISO yayınlanmış. Sürüm sayfasından yeni ISO'yu indirebilir veya Taşıma penceresinden taşımak için kurulum yapabilirsin.
-              </div>`;
+            const warnEl = document.createElement('div');
+            warnEl.className = 'updater-notes-text';
+            warnEl.style.cssText = 'margin-top:10px; color: var(--text-secondary);';
+            warnEl.textContent = "⚠ Bu sürüm için indirilebilir Ayaz DE (.deb) paketi bulunamadı; dünyada yalnızca tam ISO yayınlanmış. Sürüm sayfasından yeni ISO'yu indirebilir veya Taşıma penceresinden taşımak için kurulum yapabilirsin.";
+            notesBox.appendChild(warnEl);
             Terminal.log('[GÜNCELLEME] Bu sürümde .deb paketi yok; tam ISO çıktısı bekleniyor.', 'error');
           }
 
@@ -176,10 +180,10 @@
           if (heroIcon) heroIcon.className = 'updater-hero-icon up-to-date';
 
           if (notesBox) {
-            notesBox.innerHTML = `
+            notesBox.innerHTML = safeHtml`
               <div class="updater-notes-placeholder">
                 <strong style="color: #10b981;">Ankora Linux En Son Sürümde</strong><br><br>
-                ${escapeHtml(info.release_notes || 'Tüm bileşenler en son kararlı sürümle çalışıyor.')}
+                ${info.release_notes || 'Tüm bileşenler en son kararlı sürümle çalışıyor.'}
               </div>
             `;
           }
@@ -193,10 +197,10 @@
           badge.textContent = 'Bağlantı Hatası';
         }
         if (notesBox) {
-          notesBox.innerHTML = `
+          notesBox.innerHTML = safeHtml`
             <div class="updater-notes-placeholder" style="color: #ef4444;">
               <strong>Sunucuya Bağlanılamadı</strong><br><br>
-              ${escapeHtml(err.message || String(err))}
+              ${err.message || String(err)}
             </div>
           `;
         }
@@ -451,13 +455,21 @@
 
       if (this.loadError) {
         const errRow = document.createElement('tr');
-        errRow.innerHTML = `<td colspan="6" style="padding:14px; color:#f59e0b;">Süreç listesi okunamadı: ${escapeHtml(this.loadError)}</td>`;
+        const td = document.createElement('td');
+        td.colSpan = 6;
+        td.style.cssText = 'padding:14px; color:#f59e0b;';
+        td.textContent = `Süreç listesi okunamadı: ${this.loadError}`;
+        errRow.appendChild(td);
         this.tableBody.appendChild(errRow);
         return;
       }
       if (this.processes.length === 0) {
         const emptyRow = document.createElement('tr');
-        emptyRow.innerHTML = '<td colspan="6" style="padding:14px; color:#94a3b8;">Henüz süreç okunmadı…</td>';
+        const td = document.createElement('td');
+        td.colSpan = 6;
+        td.style.cssText = 'padding:14px; color:#94a3b8;';
+        td.textContent = 'Henüz süreç okunmadı…';
+        emptyRow.appendChild(td);
         this.tableBody.appendChild(emptyRow);
         return;
       }
@@ -477,13 +489,13 @@
           : (p.status === 'Çalışıyor' ? '#10b981' : '#94a3b8');
         const memMb = typeof p.mem_mb === 'number' ? p.mem_mb : 0;
 
-        tr.innerHTML = `
+        tr.innerHTML = safeHtml`
           <td class="mono">${p.pid}</td>
-          <td><strong>${escapeHtml(p.name)}</strong></td>
-          <td class="mono">${escapeHtml(p.user)}</td>
+          <td><strong>${p.name}</strong></td>
+          <td class="mono">${p.user}</td>
           <td class="mono">${p.cpu}%</td>
           <td class="mono">${memMb.toFixed(1)} MB</td>
-          <td><span style="font-size: 10.5px; color: ${statusColor};">● ${escapeHtml(p.status || 'Bilinmiyor')}</span></td>
+          <td><span style="font-size: 10.5px; color: ${statusColor};">● ${p.status || 'Bilinmiyor'}</span></td>
         `;
 
         tr.addEventListener('click', () => {
@@ -1395,13 +1407,13 @@
         const row = document.createElement('div');
         row.className = 'shortcut-item-row';
         const isRec = this.recordingId === sc.id;
-        row.innerHTML = `
+        row.innerHTML = safeHtml`
           <div class="shortcut-info">
-            <span class="shortcut-title">${escapeHtml(sc.name)}</span>
-            <span class="shortcut-desc">Eylem: ${escapeHtml(sc.id)}</span>
+            <span class="shortcut-title">${sc.name}</span>
+            <span class="shortcut-desc">Eylem: ${sc.id}</span>
           </div>
           <div class="shortcut-action-wrap">
-            <span class="shortcut-key-badge ${isRec ? 'recording' : ''}">${isRec ? 'Tuşa Basın...' : escapeHtml(sc.keys)}</span>
+            <span class="shortcut-key-badge ${isRec ? 'recording' : ''}">${isRec ? 'Tuşa Basın...' : sc.keys}</span>
             <button class="btn-pkg btn-edit-shortcut" style="padding:4px 10px;font-size:11px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#cbd5e1;border-radius:4px;cursor:pointer;">${isRec ? 'İptal' : 'Değiştir'}</button>
           </div>
         `;
@@ -2290,7 +2302,7 @@
       if (toastText) toastText.textContent = msg;
       if (toastSvg) {
         const iconId = kind === 'error' ? '#ico-alert' : (kind === 'success' ? '#ico-check' : '#ico-info');
-        toastSvg.innerHTML = `<use href="${iconId}"></use>`;
+        toastSvg.innerHTML = safeHtml`<use href="${iconId}"></use>`;
       }
 
       this.el.classList.remove('state-idle', 'state-expanded', 'state-progress', 'state-ai');

@@ -14,6 +14,78 @@
     }[c]));
   }
 
+  function escapeAttr(str) {
+    if (str === null || str === undefined) return '';
+    return String(str).replace(/[&<>"'`]/g, c => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;',
+      '`': '&#96;'
+    }[c]));
+  }
+
+  const TRUSTED_HTML_BRAND = Symbol('AyazTrustedHtml');
+
+  class TrustedHtml {
+    constructor(html) {
+      this._html = (html === null || html === undefined) ? '' : String(html);
+      this[TRUSTED_HTML_BRAND] = true;
+    }
+    toString() {
+      return this._html;
+    }
+    valueOf() {
+      return this._html;
+    }
+    [Symbol.toPrimitive]() {
+      return this._html;
+    }
+  }
+
+  function trustedHtml(str) {
+    if (str && str[TRUSTED_HTML_BRAND] === true) return str;
+    return new TrustedHtml(str);
+  }
+
+  function _serializeSafePart(val) {
+    if (val === null || val === undefined) return '';
+    if (val && val[TRUSTED_HTML_BRAND] === true) return val._html;
+    if (Array.isArray(val)) {
+      let acc = '';
+      for (let i = 0; i < val.length; i++) {
+        acc += _serializeSafePart(val[i]);
+      }
+      return acc;
+    }
+    return escapeAttr(val);
+  }
+
+  function safeHtml(strings, ...values) {
+    let out = strings[0] || '';
+    for (let i = 0; i < values.length; i++) {
+      out += _serializeSafePart(values[i]) + (strings[i + 1] || '');
+    }
+    return new TrustedHtml(out);
+  }
+
+  function clearEl(el) {
+    if (el && typeof el.replaceChildren === 'function') {
+      el.replaceChildren();
+    } else if (el) {
+      el.textContent = '';
+    }
+    return el;
+  }
+
+  function setText(el, text) {
+    if (el) {
+      el.textContent = (text === null || text === undefined) ? '' : String(text);
+    }
+    return el;
+  }
+
   // ============================================================================
   // GÜVENLİ DEPOLAMA MOTORU (SAFESTORAGE - file:/// VE GİZLİ MOD GÜVENCESİ)
   // ============================================================================
@@ -912,5 +984,17 @@
     }
   };
 
-  Object.assign(window, { escapeHtml, SafeStorage, TauriBridge, consoleReport, IconResolver, TouchHelpers });
+  Object.assign(window, {
+    escapeHtml,
+    escapeAttr,
+    trustedHtml,
+    safeHtml,
+    clearEl,
+    setText,
+    SafeStorage,
+    TauriBridge,
+    consoleReport,
+    IconResolver,
+    TouchHelpers
+  });
 })();
