@@ -107,9 +107,12 @@
           .find(a => a.id === id) || { id, name: id };
         const card = document.createElement('div');
         card.className = 'pinned-app-card dynamic-installed-app';
-        card.innerHTML = `
-          <div class="pinned-icon-box">${(typeof IconResolver !== 'undefined' && IconResolver.getIconSvg) ? IconResolver.getIconSvg(app) : `<svg><use href="#ico-package"></use></svg>`}</div>
-          <div class="pinned-app-meta"><div class="pinned-app-name" style="font-size:10.5px;">${escapeHtml(app.name || id)}</div></div>
+        const menuPinSvg = (typeof IconResolver !== 'undefined' && IconResolver.getIconSvg)
+          ? IconResolver.getIconSvg(app)
+          : '<svg><use href="#ico-package"></use></svg>';
+        card.innerHTML = safeHtml`
+          <div class="pinned-icon-box">${trustedHtml(menuPinSvg)}</div>
+          <div class="pinned-app-meta"><div class="pinned-app-name" style="font-size:10.5px;">${app.name || id}</div></div>
         `;
         const pinBox = card.querySelector('.pinned-icon-box');
         if (pinBox) this.tagIcon?.(pinBox, app) || (window.IconResolver && window.IconResolver.tagIcon(pinBox, app));
@@ -147,7 +150,7 @@
         const iconSvg = (typeof IconResolver !== 'undefined' && IconResolver.getIconSvg)
           ? IconResolver.getIconSvg(app)
           : placeholder;
-        btn.innerHTML = `<span class="taskbar-pin-icon">${iconSvg}</span>`;
+        btn.innerHTML = safeHtml`<span class="taskbar-pin-icon">${trustedHtml(iconSvg)}</span>`;
         const iconBox = btn.querySelector('.taskbar-pin-icon');
         if (iconBox && typeof IconResolver !== 'undefined' && IconResolver.tagIcon) {
           IconResolver.tagIcon(iconBox, app);
@@ -850,7 +853,7 @@
           picker.style.display = 'flex';
         };
       }
-      grid.textContent = '';
+      clearEl(grid);
 
       if (!apps.length) {
         const empty = document.createElement('div');
@@ -1048,12 +1051,12 @@
         item.title = `${app.name} (${app.exec})\n${app.comment || ''}\n• Çift tıkla başlat\n• Sağ tıkla seçenekler`;
 
         const svgIcon = this.getAppSvgIcon(app);
-        item.innerHTML = `
+        item.innerHTML = safeHtml`
           <div class="item-icon">
-            ${svgIcon}
+            ${trustedHtml(svgIcon)}
             <span class="item-cat-dot"></span>
           </div>
-          <span class="item-name">${escapeHtml(app.name)}</span>
+          <span class="item-name">${app.name}</span>
         `;
         const deskIcon = item.querySelector('.item-icon');
         if (deskIcon) IconResolver.tagIcon(deskIcon, app);
@@ -1423,13 +1426,13 @@
         card.title = `${app.name} (${app.exec})\n${app.comment || ''}\n• Tıkla ve Başlat\n• Sağ tıkla seçenekler`;
 
         const svgIcon = this.getAppSvgIcon(app);
-        card.innerHTML = `
+        card.innerHTML = safeHtml`
           <div class="pinned-icon-box" style="background: rgba(37, 99, 235, 0.14); color: var(--accent-active);">
-            ${svgIcon}
+            ${trustedHtml(svgIcon)}
           </div>
           <div class="pinned-app-meta">
-            <span class="app-title">${escapeHtml(app.name)}</span>
-            <span class="app-desc">${escapeHtml(app.comment || (app.exec + ' yazılımı'))}</span>
+            <span class="app-title">${app.name}</span>
+            <span class="app-desc">${app.comment || ((app.exec || '') + ' yazılımı')}</span>
           </div>
         `;
         const pinIcon = card.querySelector('.pinned-icon-box');
@@ -1717,17 +1720,20 @@
       }
 
       const groups = this.groupsLoad();
-      const groupRows = groups.map(g => `
-        <div class="ctx-item" data-action="group-move" data-group-id="${escapeHtml(g.id)}">
-          <span>${escapeHtml(g.name)}</span>
-        </div>`).join('');
-      const groupSection = `
+      const groupRows = groups.map(g => safeHtml`
+        <div class="ctx-item" data-action="group-move" data-group-id="${g.id}">
+          <span>${g.name}</span>
+        </div>`);
+      const groupSection = safeHtml`
         <div class="context-menu-category">Kategoriye Taşı</div>
         ${groupRows}
         <div class="ctx-item" data-action="group-new"><span>Yeni Kategori…</span></div>
       `;
 
-      menu.innerHTML = `
+      const deskToggleGlyph = app.on_desktop === false
+        ? '<line x1="12" y1="8" x2="12" y2="13"></line><line x1="9.5" y1="10.5" x2="14.5" y2="10.5"></line>'
+        : '<line x1="9.5" y1="10.5" x2="14.5" y2="10.5"></line>';
+      menu.innerHTML = safeHtml`
         <div class="ctx-item" data-action="launch">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
           <span>Uygulamayı Başlat</span>
@@ -1753,11 +1759,7 @@
           <span>${(typeof AppPinManager !== 'undefined' && AppPinManager.isPinnedTaskbar(app.id)) ? 'Araç Çubundan Kaldır' : 'Araç Çubuna Ekle'}</span>
         </div>
         <div class="ctx-item" data-action="desktop-toggle">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="13" rx="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line>${
-            app.on_desktop === false
-              ? '<line x1="12" y1="8" x2="12" y2="13"></line><line x1="9.5" y1="10.5" x2="14.5" y2="10.5"></line>'
-              : '<line x1="9.5" y1="10.5" x2="14.5" y2="10.5"></line>'
-          }</svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="13" rx="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line>${trustedHtml(deskToggleGlyph)}</svg>
           <span>${app.on_desktop === false ? 'Masaüstüne Ekle' : 'Masaüstünden Kaldır'}</span>
         </div>
         ${groupSection}
@@ -1989,11 +1991,11 @@
           el.dataset.isDir = it.is_dir ? '1' : '0';
           el.title = `${it.name}\n• Çift tıkla aç`;
           const glyph = this.fileGlyph(it.name, it.is_dir);
-          el.innerHTML = `
+          el.innerHTML = safeHtml`
             <div class="item-icon">
               <svg class="glyph" aria-hidden="true"><use href="#${glyph}"></use></svg>
             </div>
-            <span class="item-name">${escapeHtml(it.name)}</span>
+            <span class="item-name">${it.name}</span>
           `;
           let _fDownX = 0, _fDownY = 0, _fDownPtr = 'mouse';
           el.addEventListener('pointerdown', (e) => {

@@ -285,7 +285,13 @@
 
       const temp = document.createElement('div');
       temp.className = 'dw-weather-temp';
-      temp.innerHTML = '<span id="dw-weather-temp">--</span><span class="unit">°</span>';
+      const tempVal = document.createElement('span');
+      tempVal.id = 'dw-weather-temp';
+      tempVal.textContent = '--';
+      const tempUnit = document.createElement('span');
+      tempUnit.className = 'unit';
+      tempUnit.textContent = '°';
+      temp.append(tempVal, tempUnit);
       main.appendChild(temp);
       main.appendChild(this.make('div', 'dw-weather-place', 'dw-weather-place', 'Ankara'));
 
@@ -555,8 +561,12 @@
           const minD = Array.isArray(daily.temperature_2m_min) ? daily.temperature_2m_min[idx] : null;
           const temps = document.createElement('span');
           temps.className = 'day-temp';
-          temps.innerHTML = (Number.isFinite(Number(maxD)) ? Math.round(Number(maxD)) + '°' : '—')
-            + ' <small>' + (Number.isFinite(Number(minD)) ? Math.round(Number(minD)) + '°' : '') + '</small>';
+          temps.append(
+            document.createTextNode((Number.isFinite(Number(maxD)) ? Math.round(Number(maxD)) + '°' : '—') + ' ')
+          );
+          const minSmall = document.createElement('small');
+          minSmall.textContent = Number.isFinite(Number(minD)) ? Math.round(Number(minD)) + '°' : '';
+          temps.appendChild(minSmall);
           day.appendChild(temps);
           daysEl.appendChild(day);
         });
@@ -1989,7 +1999,10 @@
       container.replaceChildren();
 
       if (this.history.length === 0) {
-        container.innerHTML = '<div style="color:#64748b;font-size:12px;text-align:center;padding:24px 0;">Henüz kopyalanan metin yok</div>';
+        const emp = document.createElement('div');
+        emp.style.cssText = 'color:#64748b;font-size:12px;text-align:center;padding:24px 0;';
+        emp.textContent = 'Henüz kopyalanan metin yok';
+        container.appendChild(emp);
         return;
       }
 
@@ -2090,7 +2103,7 @@
           : 'color:var(--text-secondary, #9aa3b2);font-weight:500;opacity:0.92;';
         const fsTag = d.fstype ? ` (${d.fstype.toUpperCase()})` : '';
         const statusHint = hasMount ? '' : ' · Bağla';
-        item.innerHTML = `<svg class="files-sidebar-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"></path><line x1="8" y1="12" x2="8.01" y2="12"></line><line x1="12" y1="12" x2="12.01" y2="12"></line></svg><span>${escapeHtml((d.label || d.name) + statusHint)}</span>`;
+        item.innerHTML = safeHtml`<svg class="files-sidebar-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"></path><line x1="8" y1="12" x2="8.01" y2="12"></line><line x1="12" y1="12" x2="12.01" y2="12"></line></svg><span>${(d.label || d.name) + statusHint}</span>`;
         item.title = hasMount
           ? (isRemovable
             ? `${d.label} (${d.size})${fsTag}\nBağlantı: ${d.mountpoint}\n• Tıkla: Aç\n• Sağ tık: Güvenle Çıkar`
@@ -2396,16 +2409,16 @@
               : String(n.timestamp).slice(0, 5))
           : '';
 
-        card.innerHTML = `
+        card.innerHTML = safeHtml`
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <div style="display:flex;align-items:center;gap:6px;">
-              <span style="font-size:11px;font-weight:600;color:var(--accent-active,#38bdf8);background:rgba(56,189,248,0.12);padding:2px 6px;border-radius:4px;">${escapeHtml(n.app_name || 'Sistem')}</span>
-              <span style="font-size:10px;color:var(--text-muted,#94a3b8);">${escapeHtml(timeStr)}</span>
+              <span style="font-size:11px;font-weight:600;color:var(--accent-active,#38bdf8);background:rgba(56,189,248,0.12);padding:2px 6px;border-radius:4px;">${n.app_name || 'Sistem'}</span>
+              <span style="font-size:10px;color:var(--text-muted,#94a3b8);">${timeStr}</span>
             </div>
             <button class="btn-dismiss-single-notif" style="background:none;border:none;color:var(--text-muted,#64748b);font-size:13px;cursor:pointer;padding:2px 6px;border-radius:3px;" title="Kaldır">✕</button>
           </div>
-          <div style="font-size:12.5px;font-weight:600;color:var(--text-primary,#fff);margin-top:2px;">${escapeHtml(this.notifTitle(n) === 'Bildirim' ? '' : this.notifTitle(n))}</div>
-          <div style="font-size:11.5px;color:var(--text-secondary,#cbd5e1);line-height:1.4;word-break:break-word;">${escapeHtml(n.body || '')}</div>
+          <div style="font-size:12.5px;font-weight:600;color:var(--text-primary,#fff);margin-top:2px;">${this.notifTitle(n) === 'Bildirim' ? '' : this.notifTitle(n)}</div>
+          <div style="font-size:11.5px;color:var(--text-secondary,#cbd5e1);line-height:1.4;word-break:break-word;">${n.body || ''}</div>
         `;
 
         const btnDismiss = card.querySelector('.btn-dismiss-single-notif');
@@ -2496,21 +2509,18 @@
         }
         const sinkSelect = document.getElementById('select-audio-sink');
         const sourceSelect = document.getElementById('select-audio-source');
-        if (sinkSelect && sinks.length > 0) {
-          sinkSelect.innerHTML = sinks.map(s => `
-            <option value="${escapeHtml(s.name)}" ${s.is_default ? 'selected' : ''}>
-              ${escapeHtml(s.description || s.name)}
-            </option>
-          `).join('');
-        }
-
-        if (sourceSelect && sources.length > 0) {
-          sourceSelect.innerHTML = sources.map(s => `
-            <option value="${escapeHtml(s.name)}" ${s.is_default ? 'selected' : ''}>
-              ${escapeHtml(s.description || s.name)}
-            </option>
-          `).join('');
-        }
+        const populateAudioSelect = (sel, items) => {
+          clearEl(sel);
+          items.forEach(s => {
+            const opt = document.createElement('option');
+            opt.value = s.name || '';
+            opt.selected = !!s.is_default;
+            opt.textContent = s.description || s.name || '';
+            sel.appendChild(opt);
+          });
+        };
+        if (sinkSelect && sinks.length > 0) populateAudioSelect(sinkSelect, sinks);
+        if (sourceSelect && sources.length > 0) populateAudioSelect(sourceSelect, sources);
       } catch (e) {
         // Fallback
       }
@@ -2639,13 +2649,21 @@
       const list = document.getElementById('bt-devices-list');
       if (!list) return;
 
+      const showBtMsg = (msg) => {
+        clearEl(list);
+        const msgEl = document.createElement('div');
+        msgEl.style.cssText = 'color:var(--text-muted,#94a3b8);font-size:12px;padding:8px 0;';
+        msgEl.textContent = msg;
+        list.appendChild(msgEl);
+      };
+
       if (!this.status.is_available) {
         if (desc) desc.textContent = 'Bluetooth adaptörü bulunamadı veya BlueZ servisi kapalı.';
         if (toggle) {
           toggle.checked = false;
           toggle.disabled = true;
         }
-        list.innerHTML = '<div style="color:var(--text-muted,#94a3b8);font-size:12px;padding:8px 0;">Sistemde kullanılabilir bir Bluetooth adaptörü algılanamadı.</div>';
+        showBtMsg('Sistemde kullanılabilir bir Bluetooth adaptörü algılanamadı.');
         return;
       }
 
@@ -2655,7 +2673,7 @@
           toggle.checked = false;
           toggle.disabled = false;
         }
-        list.innerHTML = '<div style="color:var(--text-muted,#94a3b8);font-size:12px;padding:8px 0;">Bluetooth kapalı. Aygıtları taramak ve bağlanmak için açın.</div>';
+        showBtMsg('Bluetooth kapalı. Aygıtları taramak ve bağlanmak için açın.');
         return;
       }
 
@@ -2667,11 +2685,11 @@
 
       const devs = this.status.devices || [];
       if (devs.length === 0) {
-        list.innerHTML = '<div style="color:var(--text-muted,#94a3b8);font-size:12px;padding:8px 0;">Eşleşmiş cihaz yok. "Cihaz Ara" butonuna basarak yakındaki cihazları keşfedin.</div>';
+        showBtMsg('Eşleşmiş cihaz yok. "Cihaz Ara" butonuna basarak yakındaki cihazları keşfedin.');
         return;
       }
 
-      list.replaceChildren();
+      clearEl(list);
       devs.forEach(d => {
         const row = document.createElement('div');
         row.className = 'bt-device-row';
@@ -2683,20 +2701,20 @@
           badgeStyle = 'background:rgba(34,197,94,0.15);color:#4ade80;border:1px solid rgba(34,197,94,0.3);';
           badgeText = 'Bağlı';
         }
+        const actionBtn = isConnected
+          ? trustedHtml('<button class="btn-pkg btn-bt-disconnect" style="padding:4px 10px;font-size:11px;background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.25);color:#f87171;border-radius:4px;cursor:pointer;">Bağlantıyı Kes</button>')
+          : trustedHtml('<button class="btn-pkg btn-pkg-primary btn-bt-connect" style="padding:4px 10px;font-size:11px;border-radius:4px;cursor:pointer;">Bağlan</button>');
 
-        row.innerHTML = `
+        row.innerHTML = safeHtml`
           <div class="bt-device-meta">
             <div style="display:flex;align-items:center;gap:8px;">
-              <span class="bt-device-name">${escapeHtml(d.name || 'Bilinmeyen Cihaz')}</span>
+              <span class="bt-device-name">${d.name || 'Bilinmeyen Cihaz'}</span>
               <span style="font-size:10px;padding:1px 6px;border-radius:4px;${badgeStyle}">${badgeText}</span>
             </div>
-            <span class="bt-device-addr">${escapeHtml(d.address)}</span>
+            <span class="bt-device-addr">${d.address}</span>
           </div>
           <div style="display:flex;gap:6px;">
-            ${isConnected 
-              ? `<button class="btn-pkg btn-bt-disconnect" style="padding:4px 10px;font-size:11px;background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.25);color:#f87171;border-radius:4px;cursor:pointer;">Bağlantıyı Kes</button>`
-              : `<button class="btn-pkg btn-pkg-primary btn-bt-connect" style="padding:4px 10px;font-size:11px;border-radius:4px;cursor:pointer;">Bağlan</button>`
-            }
+            ${actionBtn}
           </div>
         `;
 
@@ -3079,28 +3097,27 @@
       this.results.replaceChildren();
 
       if (this.currentItems.length === 0) {
-        this.results.innerHTML = `
-          <div style="padding: 24px; text-align: center; color: var(--text-muted, #94a3b8); font-size: 13px;">
-            Eşleşen sonuç bulunamadı.
-          </div>
-        `;
+        const emp = document.createElement('div');
+        emp.style.cssText = 'padding: 24px; text-align: center; color: var(--text-muted, #94a3b8); font-size: 13px;';
+        emp.textContent = 'Eşleşen sonuç bulunamadı.';
+        this.results.appendChild(emp);
         return;
       }
 
       this.currentItems.forEach((item, idx) => {
         const row = document.createElement('div');
         row.className = `spotlight-item ${idx === this.selectedIndex ? 'active' : ''}`;
-        row.innerHTML = `
+        row.innerHTML = safeHtml`
           <div class="spotlight-item-icon">
             <svg class="glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="width:20px;height:20px;">
-              ${item.iconSvg}
+              ${trustedHtml(item.iconSvg)}
             </svg>
           </div>
           <div class="spotlight-item-info">
-            <span class="spotlight-item-name">${escapeHtml(item.title)}</span>
-            <span class="spotlight-item-sub">${escapeHtml(item.subtitle)}</span>
+            <span class="spotlight-item-name">${item.title}</span>
+            <span class="spotlight-item-sub">${item.subtitle}</span>
           </div>
-          <span class="spotlight-item-badge">${escapeHtml(item.badge)}</span>
+          <span class="spotlight-item-badge">${item.badge}</span>
         `;
 
         row.addEventListener('click', () => {
@@ -3301,11 +3318,16 @@
             playBtn.title = playing ? 'Duraklat' : 'Oynat';
           }
           if (artBox) {
-            const art = status.art_url || '';
-            const usable = art.startsWith('http') || art.startsWith('file://');
+            const art = String(status.art_url || '').trim();
+            const usable = /^https?:\/\/|^file:\/\//i.test(art);
             if (usable && art !== this.lastArtUrl) {
               this.lastArtUrl = art;
-              artBox.innerHTML = `<img src="${escapeHtml(art)}" alt="Albüm Kapağı" style="width:100%;height:100%;object-fit:cover;border-radius:6px;">`;
+              clearEl(artBox);
+              const artImg = document.createElement('img');
+              artImg.src = art;
+              artImg.alt = 'Albüm Kapağı';
+              artImg.style.cssText = 'width:100%;height:100%;object-fit:cover;border-radius:6px;';
+              artBox.appendChild(artImg);
             } else if (!usable && this.lastArtUrl) {
               this.lastArtUrl = '';
               artBox.innerHTML = '<svg class="glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polygon points="10 8 16 12 10 16 10 8"></polygon></svg>';
@@ -3380,7 +3402,7 @@
           btn.title = item.title || item.tooltip || item.id || 'Tepsi Öğesi';
           btn.dataset.trayId = item.id || '';
 
-          if (item.icon_path && (item.icon_path.startsWith('/') || item.icon_path.startsWith('data:'))) {
+          if (item.icon_path && (item.icon_path.startsWith('/') || item.icon_path.startsWith('data:image/'))) {
             const img = document.createElement('img');
             img.src = item.icon_path;
             img.alt = item.title || 'tray';
@@ -3482,18 +3504,26 @@
       this.refreshFormatTargets();
     },
 
+    _setSelectOption(select, text) {
+      clearEl(select);
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = text;
+      select.appendChild(opt);
+    },
+
     async refreshTargets() {
       const select = document.getElementById('flasher-target-select');
       if (!select) return;
 
-      select.innerHTML = '<option value="">USB sürücüler taranıyor...</option>';
+      this._setSelectOption(select, 'USB sürücüler taranıyor...');
 
       try {
         const targets = await TauriBridge.invoke('get_usb_flash_targets');
-        select.replaceChildren();
+        clearEl(select);
 
         if (!Array.isArray(targets) || targets.length === 0) {
-          select.innerHTML = '<option value="">Uygun USB bellek bulunamadı (Sistem diskleri korunmuştur)</option>';
+          this._setSelectOption(select, 'Uygun USB bellek bulunamadı (Sistem diskleri korunmuştur)');
           return;
         }
 
@@ -3505,7 +3535,7 @@
           select.appendChild(opt);
         });
       } catch (err) {
-        select.innerHTML = '<option value="">Sürücüler taranamadı</option>';
+        this._setSelectOption(select, 'Sürücüler taranamadı');
       }
     },
 
@@ -3513,14 +3543,14 @@
       const select = document.getElementById('format-target-select');
       if (!select) return;
 
-      select.innerHTML = '<option value="">USB sürücüler taranıyor...</option>';
+      this._setSelectOption(select, 'USB sürücüler taranıyor...');
 
       try {
         const targets = await TauriBridge.invoke('get_usb_flash_targets');
-        select.replaceChildren();
+        clearEl(select);
 
         if (!Array.isArray(targets) || targets.length === 0) {
-          select.innerHTML = '<option value="">Uygun USB bellek bulunamadı</option>';
+          this._setSelectOption(select, 'Uygun USB bellek bulunamadı');
           return;
         }
 
@@ -3532,7 +3562,7 @@
           select.appendChild(opt);
         });
       } catch (err) {
-        select.innerHTML = '<option value="">Sürücüler taranamadı</option>';
+        this._setSelectOption(select, 'Sürücüler taranamadı');
       }
     },
 
@@ -3668,14 +3698,21 @@
       const container = document.getElementById('snapshots-list-container');
       if (!container) return;
 
-      container.innerHTML = '<div style="color:var(--text-muted);font-size:12px;padding:8px 0;">Kurtarma noktaları yükleniyor...</div>';
+      clearEl(container);
+      const loadingDiv = document.createElement('div');
+      loadingDiv.style.cssText = 'color:var(--text-muted);font-size:12px;padding:8px 0;';
+      loadingDiv.textContent = 'Kurtarma noktaları yükleniyor...';
+      container.appendChild(loadingDiv);
 
       try {
         const snapshots = await TauriBridge.invoke('list_system_snapshots');
-        container.replaceChildren();
+        clearEl(container);
 
         if (!Array.isArray(snapshots) || snapshots.length === 0) {
-          container.innerHTML = '<div style="color:var(--text-muted);font-size:12px;padding:12px;background:rgba(255,255,255,0.02);border-radius:6px;border:1px dashed rgba(255,255,255,0.1);">Henüz bir kurtarma noktası oluşturulmamış. "Nokta Oluştur" butonuna basarak ilk kurtarma noktanızı kaydedebilirsiniz.</div>';
+          const emp = document.createElement('div');
+          emp.style.cssText = 'color:var(--text-muted);font-size:12px;padding:12px;background:rgba(255,255,255,0.02);border-radius:6px;border:1px dashed rgba(255,255,255,0.1);';
+          emp.textContent = 'Henüz bir kurtarma noktası oluşturulmamış. "Nokta Oluştur" butonuna basarak ilk kurtarma noktanızı kaydedebilirsiniz.';
+          container.appendChild(emp);
           return;
         }
 
@@ -3685,19 +3722,20 @@
           const name = s.name || s.id;
           const date = s.date_str || (s.timestamp ? new Date(s.timestamp * 1000).toLocaleString('tr-TR') : 'Bilinmiyor');
           const size = s.size_human || '0 KB';
+          const descSpan = s.description ? safeHtml`<span>• Açıklama: ${s.description}</span>` : '';
 
-          card.innerHTML = `
+          card.innerHTML = safeHtml`
             <div class="snapshot-card-left">
-              <div class="snapshot-title">${escapeHtml(name)}</div>
+              <div class="snapshot-title">${name}</div>
               <div class="snapshot-meta">
-                <span>Tarih: ${escapeHtml(date)}</span>
-                <span>• Boyut: ${escapeHtml(size)}</span>
-                ${s.description ? `<span>• Açıklama: ${escapeHtml(s.description)}</span>` : ''}
+                <span>Tarih: ${date}</span>
+                <span>• Boyut: ${size}</span>
+                ${descSpan}
               </div>
             </div>
             <div class="snapshot-card-actions">
-              <button class="btn-pkg btn-snapshot-restore" data-id="${escapeHtml(s.id)}" style="padding:4px 10px;font-size:11px;cursor:pointer;">Geri Yükle</button>
-              <button class="btn-pkg btn-snapshot-del" data-id="${escapeHtml(s.id)}" style="padding:4px 8px;font-size:11px;cursor:pointer;color:#f87171;">✕</button>
+              <button class="btn-pkg btn-snapshot-restore" data-id="${s.id}" style="padding:4px 10px;font-size:11px;cursor:pointer;">Geri Yükle</button>
+              <button class="btn-pkg btn-snapshot-del" data-id="${s.id}" style="padding:4px 8px;font-size:11px;cursor:pointer;color:#f87171;">✕</button>
             </div>
           `;
 
@@ -3714,7 +3752,11 @@
           container.appendChild(card);
         });
       } catch (err) {
-        container.innerHTML = `<div style="color:#f87171;font-size:12px;">Kurtarma noktaları listelenirken hata oluştu: ${escapeHtml(err.message || String(err))}</div>`;
+        clearEl(container);
+        const errDiv = document.createElement('div');
+        errDiv.style.cssText = 'color:#f87171;font-size:12px;';
+        errDiv.textContent = `Kurtarma noktaları listelenirken hata oluştu: ${err.message || String(err)}`;
+        container.appendChild(errDiv);
       }
     },
 

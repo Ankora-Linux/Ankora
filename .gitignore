@@ -18,14 +18,9 @@ dist/
 .agents/
 .edge-temp/
 .edge-temp-clean/
-# scratch/ genelde yereldir; ancak CI'da koşan doğrulama betikleri istisnadır
-# (build-iso.yml: python3 scratch/verify_all.py).
-scratch/*
-!scratch/verify_all.py
-!scratch/verify_plymouth.py
-!scratch/test_bridge_logic.py
-!scratch/test_store_data.js
-!scratch/test_ui_comprehensive.py
+# scratch/ yalnızca yerel geçici çalışma alanıdır; CI doğrulama betikleri tests/ altındadır
+# (ci.yml ve build-iso.yml: python3 tests/verify_all.py).
+scratch/
 
 # OS specific
 .DS_Store

@@ -73,6 +73,11 @@ jobs:
       - name: Tauri CLI Kur
         run: cargo install tauri-cli --version "^2"
 
+      - name: cargo-audit Kur (Hazır İkili)
+        uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
+        with:
+          tool: cargo-audit
+
       - name: Sürüm Doğrulama (5 Dosya)
         run: |
           VER_CONF=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' src-tauri/tauri.conf.json | head -1)
@@ -97,11 +102,11 @@ jobs:
 
       - name: Güvenlik, Sözleşme ve Bütünlük Denetimi
         run: |
-          python3 scratch/verify_all.py
-          python3 scratch/verify_plymouth.py
-          python3 scratch/test_bridge_logic.py
-          node scratch/test_store_data.js
-          (cd src-tauri && cargo install cargo-audit --locked && cargo audit)
+          python3 tests/verify_all.py
+          python3 tests/verify_plymouth.py
+          python3 tests/test_bridge_logic.py
+          node tests/test_store_data.js
+          (cd src-tauri && cargo audit)
           npm audit --audit-level=high || echo "::warning::NPM bağımlılık uyarısı"
 
       - name: Ayaz DE Güncelleme Paketini Derle (.deb)
@@ -110,7 +115,14 @@ jobs:
           ANKORA_GPG_KEY_ID: ${{ secrets.ANKORA_GPG_KEY_ID }}
           ANKORA_GPG_PASSPHRASE: ${{ secrets.ANKORA_GPG_PASSPHRASE }}
         run: |
-          sed -i 's/\r$//' scripts/*.sh scripts/ayaz-session scripts/xinitrc scripts/ayaz-ctl scripts/eta-touchdrv
+          shopt -s nullglob
+          sed -i 's/\r$//' \
+            scripts/*.sh scripts/iso-stages/*.sh \
+            scripts/ayaz-session scripts/xinitrc scripts/ayaz-ctl \
+            scripts/eta-touchdrv scripts/ankora-ai-toggle \
+            scripts/calamares/ankora-calamares-postinstall.sh \
+            scripts/ankora-kde/ankora-kde-firstboot \
+            scripts/ankora-xfce/ankora-xfce-firstboot
           bash scripts/package-deb.sh
           if [ ! -f "dist/ayaz-de-latest-amd64.deb" ] || [ ! -f "dist/ayaz-de-latest-amd64.deb.sha256" ]; then
             echo "::error::Ayaz DE .deb paketi veya .sha256 özeti üretilemedi!"
@@ -171,32 +183,172 @@ jobs:
           fi
           cat dist/SHA256SUMS
 
-      - name: QEMU ISO Önyükleme Duman Testi (BIOS + UEFI)
+      - name: QEMU ISO Önyükleme Doğrulaması (BIOS + UEFI)
         run: |
-          set +e
-          timeout 30s qemu-system-x86_64 -m 2048 -cdrom "${{ env.iso_file }}" \
-            -boot d -display none -serial file:/tmp/qemu-bios.log -no-reboot
-          RC_BIOS=$?
-          set -e
-          echo "QEMU BIOS exit code: $RC_BIOS (124 = zaman aşımına dek sorunsuz çalıştı)"
-          if [ "$RC_BIOS" -ne 0 ] && [ "$RC_BIOS" -ne 124 ]; then
-            echo "::error::QEMU BIOS ISO önyükleme testi başarısız (çıkış=$RC_BIOS)"
-            cat /tmp/qemu-bios.log 2>/dev/null || true
-            exit 1
-          fi
-          if [ -f /usr/share/ovmf/OVMF.fd ]; then
-            set +e
-            timeout 30s qemu-system-x86_64 -bios /usr/share/ovmf/OVMF.fd -m 2048 -cdrom "${{ env.iso_file }}" \
-              -boot d -display none -serial file:/tmp/qemu-uefi.log -no-reboot
-            RC_UEFI=$?
-            set -e
-            echo "QEMU UEFI exit code: $RC_UEFI (124 = zaman aşımına dek sorunsuz çalıştı)"
-            if [ "$RC_UEFI" -ne 0 ] && [ "$RC_UEFI" -ne 124 ]; then
-              echo "::error::QEMU UEFI ISO önyükleme testi başarısız (çıkış=$RC_UEFI)"
-              cat /tmp/qemu-uefi.log 2>/dev/null || true
+          set -euo pipefail
+          ISO="${{ env.iso_file }}"
+
+          echo "=== ISO içi kritik önyükleme dosyaları doğrulanıyor ==="
+          ISO_TREE=$(xorriso -indev "$ISO" -find / -maxdepth 3 2>/dev/null || true)
+          for req in "/live/vmlinuz" "/live/initrd" "/live/filesystem.squashfs" "/boot/grub/grub.cfg"; do
+            if ! grep -Fq "'${req}'" <<< "$ISO_TREE" && ! grep -Fq "${req}" <<< "$ISO_TREE"; then
+              echo "::error::ISO içinde kritik önyükleme dosyası eksik: $req"
               exit 1
             fi
+          done
+          if ! grep -Fqi "bootx64.efi" <<< "$ISO_TREE"; then
+            echo "::error::ISO içinde UEFI önyükleyicisi (bootx64.efi) bulunamadı!"
+            exit 1
           fi
+          echo "[OK] ISO iç yapısı doğrulandı (vmlinuz, initrd, squashfs, grub.cfg, bootx64.efi)."
+
+          run_qemu_boot_check() {
+            local MODE="$1"
+            shift
+            local MON_SOCK="/tmp/qemu-${MODE}.sock"
+            local SERIAL_LOG="/tmp/qemu-${MODE}.log"
+            local SCREEN_PPM="/tmp/qemu-${MODE}.ppm"
+            rm -f "$MON_SOCK" "$SERIAL_LOG" "$SCREEN_PPM"
+
+            local ACCEL_ARGS=(-machine pc)
+            if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+              ACCEL_ARGS=(-enable-kvm -cpu host)
+            fi
+
+            echo "=== QEMU ${MODE^^} önyükleme doğrulaması başlatılıyor ==="
+            qemu-system-x86_64 "${ACCEL_ARGS[@]}" -m 2048 -smp 2 \
+              -cdrom "$ISO" -boot d -display none -vga std \
+              -serial "file:${SERIAL_LOG}" \
+              -monitor "unix:${MON_SOCK},server,nowait" \
+              -no-reboot "$@" &
+            local QPID=$!
+
+            local PY_RC=0
+            python3 - "$MODE" "$QPID" "$MON_SOCK" "$SCREEN_PPM" <<'PYEOF' || PY_RC=$?
+          import os, re, socket, sys, time
+
+          mode, qpid_s, sock_path, ppm_path = sys.argv[1:5]
+          qpid = int(qpid_s)
+
+          def alive(pid):
+              try:
+                  os.kill(pid, 0)
+                  return True
+              except OSError:
+                  return False
+
+          # Monitor soketinin hazır olmasını bekle
+          deadline = time.monotonic() + 10.0
+          while not os.path.exists(sock_path):
+              if not alive(qpid):
+                  print(f"::error::QEMU {mode.upper()} başlatma sırasında beklenmedik biçimde sonlandı.")
+                  sys.exit(1)
+              if time.monotonic() > deadline:
+                  print(f"::error::QEMU {mode.upper()} monitor soketi açılamadı.")
+                  sys.exit(1)
+              time.sleep(0.2)
+
+          s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+          s.settimeout(2.0)
+          s.connect(sock_path)
+
+          def drain(wait_prompt=True, timeout_s=3.0):
+              buf = b""
+              end = time.monotonic() + timeout_s
+              while time.monotonic() < end:
+                  try:
+                      chunk = s.recv(4096)
+                      if not chunk:
+                          break
+                      buf += chunk
+                      if wait_prompt and b"(qemu)" in buf:
+                          break
+                  except socket.timeout:
+                      if buf:
+                          break
+              return buf.decode("utf-8", errors="replace")
+
+          def mon(cmd):
+              s.sendall((cmd + "\n").encode("utf-8"))
+              return drain(True, 3.0)
+
+          drain(True, 3.0)
+
+          # GRUB'dan çekirdek/initrd yüklemesini tetikle ve gerçek disk okuma ilerlemesini izle
+          start = time.monotonic()
+          sent_keys = set()
+          max_rd_bytes = 0
+          last_status = ""
+          last_stats = ""
+
+          while time.monotonic() - start < 40.0:
+              elapsed = time.monotonic() - start
+              if not alive(qpid):
+                  print(f"::error::QEMU {mode.upper()} önyükleme sırasında erken kapandı ({elapsed:.1f}s)!")
+                  sys.exit(1)
+              for t_key in (6, 14):
+                  if elapsed >= t_key and t_key not in sent_keys:
+                      mon("sendkey ret")
+                      sent_keys.add(t_key)
+              last_status = mon("info status")
+              last_stats = mon("info blockstats")
+              rd_vals = [int(x) for x in re.findall(r"rd_bytes=(\d+)", last_stats)]
+              total_rd = sum(rd_vals)
+              if total_rd > max_rd_bytes:
+                  max_rd_bytes = total_rd
+              # >= 4 MB okunduysa ve en az 15 sn geçtiyse GRUB + çekirdek/initrd yüklemesi kanıtlanmıştır
+              if max_rd_bytes >= 4 * 1024 * 1024 and elapsed >= 15.0:
+                  break
+              time.sleep(2.0)
+
+          mon(f"screendump {ppm_path}")
+          time.sleep(0.5)
+          fb_info = "yok"
+          if os.path.isfile(ppm_path) and os.path.getsize(ppm_path) > 32:
+              data = open(ppm_path, "rb").read()
+              nz = sum(1 for b in data[32:min(len(data), 65536)] if b != 0)
+              fb_info = f"{os.path.getsize(ppm_path)} bayt (örnek sıfır-dışı={nz})"
+
+          try:
+              mon("quit")
+          except OSError:
+              pass
+          s.close()
+
+          running_ok = "running" in last_status.lower()
+          print(f"[QEMU {mode.upper()}] status_ok={running_ok} rd_bytes={max_rd_bytes} framebuffer={fb_info}")
+          if not running_ok:
+              print(f"::error::QEMU {mode.upper()} çalışır durumda değil: {last_status.strip()}")
+              sys.exit(1)
+          if max_rd_bytes < 524288:
+              print(f"::error::QEMU {mode.upper()} ISO'dan yeterli önyükleme verisi okuyamadı (rd_bytes={max_rd_bytes} < 524288); GRUB/EFI önyükleyici yüklenmemiş olabilir!")
+              print(last_stats)
+              sys.exit(1)
+          print(f"[OK] QEMU {mode.upper()} gerçek önyükleme ilerlemesi doğrulandı ({max_rd_bytes} bayt okundu).")
+          PYEOF
+            kill "$QPID" 2>/dev/null || true
+            wait "$QPID" 2>/dev/null || true
+            if [ "$PY_RC" -ne 0 ]; then
+              cat "$SERIAL_LOG" 2>/dev/null || true
+              return "$PY_RC"
+            fi
+          }
+
+          run_qemu_boot_check bios
+
+          OVMF_BIOS=""
+          for cand in /usr/share/ovmf/OVMF.fd /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_CODE.fd; do
+            if [ -f "$cand" ]; then
+              OVMF_BIOS="$cand"
+              break
+            fi
+          done
+          if [ -z "$OVMF_BIOS" ]; then
+            echo "::error::OVMF UEFI firmware dosyası bulunamadı!"
+            exit 1
+          fi
+          run_qemu_boot_check uefi -bios "$OVMF_BIOS" \
+            -debugcon file:/tmp/qemu-uefi-debug.log -global isa-debugcon.iobase=0x402
 
       - name: ISO ve Sağlama Toplamlarını GitHub Artifact Olarak Yükle
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -212,7 +364,7 @@ jobs:
 
       - name: Sürüm (Release) Varsa Varlıkları Yayınla
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           files: |
             ${{ env.iso_file }}

@@ -85,12 +85,13 @@
 
     ensureDesktopLayer(above, force = false) {
       if (document.body.classList.contains('standalone-app')) return;
+      let want = Boolean(above);
       if (typeof LockManager !== 'undefined' && LockManager.isLocked) {
-        above = true;
+        want = true;
       }
-      if (above && !force && this._isLayerAbove === true) return;
-      this._isLayerAbove = Boolean(above);
-      TauriBridge.invoke('set_desktop_layer', { above: Boolean(above) }).catch(() => {});
+      if (!force && this._isLayerAbove === want) return;
+      this._isLayerAbove = want;
+      TauriBridge.invoke('set_desktop_layer', { above: want }).catch(() => {});
     },
 
     checkAllMinimizedOrClosed() {
@@ -136,7 +137,7 @@
       const tb = document.getElementById('taskbar');
       if (tb) {
         tb.addEventListener('mousedown', (e) => {
-          if (!e.target.closest('.task-tab') && !e.target.closest('#start-btn') && !e.target.closest('.ayaz-start-trigger')) {
+          if (!e.target.closest('.task-tab, button, [role="button"], #start-btn, .ayaz-start-trigger, .pinned-app-card')) {
             this.checkAllMinimizedOrClosed();
           }
         });
@@ -574,8 +575,28 @@
       this.ensureDesktopLayer(true);
     },
 
-    open(winId) {
+    open(winId, opts) {
       const targetId = typeof winId === 'string' ? winId : (winId && winId.id ? winId.id : null);
+      if (targetId === 'win-installer' && !(opts && opts.forceInternal) && typeof TauriBridge !== 'undefined' && TauriBridge.isAvailable) {
+        TauriBridge.invoke('launch_calamares_installer', {})
+          .then((launched) => {
+            if (launched === true) {
+              this.ensureDesktopLayer(false);
+              if (typeof ReportManager !== 'undefined' && typeof ReportManager.showToast === 'function') {
+                ReportManager.showToast('Calamares kurulum sihirbazı başlatılıyor.');
+              }
+              if (document.body.classList.contains('standalone-app')) {
+                setTimeout(() => TauriBridge.invoke('exit_standalone_app').catch(() => {}), 400);
+              }
+            } else {
+              this.open('win-installer', { forceInternal: true });
+            }
+          })
+          .catch(() => {
+            this.open('win-installer', { forceInternal: true });
+          });
+        return;
+      }
       if (
         document.body.classList.contains('standalone-app') &&
         targetId &&
@@ -890,7 +911,7 @@
         tab.type = 'button';
         tab.className = `task-tab${active ? ' active' : ''}`;
         tab.title = tip || title;
-        tab.innerHTML = `<span class="task-tab-icon">${iconHtml}</span><span class="task-tab-label">${escapeHtml(title)}</span>`;
+        tab.innerHTML = safeHtml`<span class="task-tab-icon">${trustedHtml(iconHtml)}</span><span class="task-tab-label">${title}</span>`;
         return tab;
       };
 
@@ -944,7 +965,7 @@
         const iconTarget = matchedApp || { id: appKey, name: nw.app_name || shortTitle };
         const iconHtml = (typeof IconResolver !== 'undefined' && typeof IconResolver.getIconSvg === 'function')
           ? IconResolver.getIconSvg(iconTarget)
-          : `<span class="task-tab-letter">${letter}</span>`;
+          : safeHtml`<span class="task-tab-letter">${(nw.app_name || '?').charAt(0).toUpperCase()}</span>`;
         const tab = makeTab(shortTitle, nw.is_active, iconHtml, `${nw.title} (${nw.app_name})`);
         tab.classList.add('native-task-tab');
         tab.setAttribute('data-native-id', nw.id);
@@ -1122,13 +1143,16 @@
       if (!ov || !grid) return;
       if (!ov.hidden) { this.closeOverview(); return; }
 
-      grid.textContent = '';
+      clearEl(grid);
       const wins = WindowManager.windows.filter(w =>
         w.classList.contains('open') && !w.classList.contains('ws-hide'));
       const nativeWins = Array.isArray(WindowManager.nativeWindows) ? WindowManager.nativeWindows : [];
 
       if (wins.length === 0 && nativeWins.length === 0) {
-        grid.innerHTML = '<div class="overview-empty">Açık pencere yok</div>';
+        const empty = document.createElement('div');
+        empty.className = 'overview-empty';
+        empty.textContent = 'Açık pencere yok';
+        grid.appendChild(empty);
       }
 
       wins.forEach(win => {
@@ -1137,9 +1161,13 @@
         const card = document.createElement('button');
         card.type = 'button';
         card.className = 'overview-card';
-        card.innerHTML = '<span class="overview-glyph"></span><span class="overview-title"></span>';
-        card.querySelector('.overview-glyph').textContent = title.charAt(0).toLocaleUpperCase('tr');
-        card.querySelector('.overview-title').textContent = title;
+        const glyph = document.createElement('span');
+        glyph.className = 'overview-glyph';
+        glyph.textContent = title.charAt(0).toLocaleUpperCase('tr');
+        const titleEl = document.createElement('span');
+        titleEl.className = 'overview-title';
+        titleEl.textContent = title;
+        card.append(glyph, titleEl);
         card.addEventListener('click', () => {
           this.closeOverview();
           win.classList.remove('minimized');
@@ -1153,9 +1181,14 @@
         card.type = 'button';
         card.className = `overview-card ${nw.is_active ? 'active' : ''}`;
         const title = (nw.title || nw.app_name || 'Uygulama').split('—')[0].trim();
-        card.innerHTML = '<span class="overview-glyph" style="background:var(--accent-primary);color:#fff;"></span><span class="overview-title"></span>';
-        card.querySelector('.overview-glyph').textContent = (nw.app_name || title).charAt(0).toLocaleUpperCase('tr');
-        card.querySelector('.overview-title').textContent = title;
+        const glyph = document.createElement('span');
+        glyph.className = 'overview-glyph';
+        glyph.style.cssText = 'background:var(--accent-primary);color:#fff;';
+        glyph.textContent = (nw.app_name || title).charAt(0).toLocaleUpperCase('tr');
+        const titleEl = document.createElement('span');
+        titleEl.className = 'overview-title';
+        titleEl.textContent = title;
+        card.append(glyph, titleEl);
         card.title = `${nw.title} (${nw.app_name})`;
         card.addEventListener('click', () => {
           this.closeOverview();

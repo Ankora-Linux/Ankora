@@ -8,7 +8,6 @@ PlasmoidItem {
     id: root
 
     Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
-    Plasmoid.configurableBackgroundHints: PlasmaCore.Types.NoBackground
     preferredRepresentation: fullRepresentation
 
     property date now: new Date()

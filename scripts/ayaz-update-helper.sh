@@ -8,8 +8,10 @@
 #   - Yerel kullanıcıların arbitrary .deb sunabileceği --stage modu KALDIRILDI.
 #   - Root sahipliğinde 0700 staging dizini (/var/cache/ayaz-updates/)
 #   - --fetch-and-install <url> <sha256> [sürüm]: İndirme doğrudan root tarafından
-#     resmî https://github.com/Ankora-Linux/ adresinden yapılır, SHA-256 özeti ve
-#     varsa (veya zorunluysa) GPG imzası (.asc) doğrulanır.
+#     resmî https://github.com/Ankora-Linux/ (veya Ankora-linux/) release indirme
+#     adresinden (--path-as-is ile) yapılır; SHA-256 özeti GitHub API / .sha256
+#     ile fail-closed çapraz doğrulanır ve varsa (veya zorunluysa) GPG imzası (.asc)
+#     doğrulanır.
 #   - Yalnızca ayaz-de / ankora-de paketleri atomik geri alma ile kurulur.
 # ==============================================================================
 
@@ -55,6 +57,9 @@ norm_ver() {
     printf '%s' "$v"
 }
 
+GPG_VERIFIED=0
+GPG_ARCHIVE_VERIFIED=0
+
 verify_gpg_if_available() {
     local target_deb="$1"
     local base_url="$2"
@@ -62,7 +67,11 @@ verify_gpg_if_available() {
     local sig_file="$STAGING_DIR/.incoming.deb.asc"
     local sums_url="${base_url%/*}/SHA256SUMS"
     local sums_asc_url="${sums_url}.asc"
+    local tmp_keyring="$STAGING_DIR/.release-keyring.gpg"
     local require_sig=0
+
+    GPG_VERIFIED=0
+    GPG_ARCHIVE_VERIFIED=0
 
     if [[ -f "/etc/ankora/require-gpg-signature" ]]; then
         require_sig=1
@@ -70,29 +79,34 @@ verify_gpg_if_available() {
 
     # İmzacı anahtarlık yoksa (ör. ilk geliştirme anahtarı yüklenmeden) yalnız zorunluluk modunda dur
     local keyring_ready=""
+    rm -f "$tmp_keyring"
     if [[ -f "$KEYRING_GPG" ]]; then
         keyring_ready="$KEYRING_GPG"
     elif [[ -f "$KEYRING_ASC" ]] && command -v gpg >/dev/null 2>&1; then
-        gpg --dearmor --yes -o "$STAGING_DIR/.release-keyring.gpg" "$KEYRING_ASC" 2>/dev/null || true
-        if [[ -s "$STAGING_DIR/.release-keyring.gpg" ]]; then
-            keyring_ready="$STAGING_DIR/.release-keyring.gpg"
+        gpg --dearmor --yes -o "$tmp_keyring" "$KEYRING_ASC" 2>/dev/null || true
+        if [[ -s "$tmp_keyring" ]]; then
+            keyring_ready="$tmp_keyring"
         fi
     fi
 
     rm -f "$sig_file"
-    if [[ -n "$base_url" ]] && curl -fsSL --proto '=https' --tlsv1.2 --max-time 20 -o "$sig_file" "$asc_url" 2>/dev/null && [[ -s "$sig_file" ]]; then
+    if [[ -n "$base_url" ]] && curl -fsSL --path-as-is --proto '=https' --tlsv1.2 --max-time 20 -o "$sig_file" "$asc_url" 2>/dev/null && [[ -s "$sig_file" ]]; then
         if [[ -z "$keyring_ready" ]]; then
             echo "[UYARI] İmza (.asc) indirildi ancak sistemde Ankora anahtarlığı ($KEYRING_GPG) yok." >&2
             if [[ $require_sig -eq 1 ]]; then
-                rm -f "$sig_file" "$target_deb"
+                rm -f "$sig_file" "$tmp_keyring" "$target_deb"
                 exit 11
             fi
         else
             if command -v gpgv >/dev/null 2>&1; then
                 if ! gpgv --keyring "$keyring_ready" "$sig_file" "$target_deb" >/dev/null 2>&1; then
                     echo "[HATA] Güvenlik İhlali: .deb GPG imza doğrulaması (.asc) BAŞARISIZ!" >&2
-                    rm -f "$sig_file" "$target_deb"
+                    rm -f "$sig_file" "$tmp_keyring" "$target_deb"
                     exit 11
+                fi
+                GPG_VERIFIED=1
+                if [[ "$keyring_ready" == "$KEYRING_GPG" ]]; then
+                    GPG_ARCHIVE_VERIFIED=1
                 fi
                 echo "[AYAZ GÜNCELLEYİCİ] GPG imzası doğrulandı (.deb.asc)."
             elif command -v gpg >/dev/null 2>&1; then
@@ -100,16 +114,28 @@ verify_gpg_if_available() {
                 gpghome=$(mktemp -d /tmp/ankora-gpgv.XXXXXX)
                 chmod 0700 "$gpghome"
                 if ! gpg --homedir "$gpghome" --no-default-keyring --keyring "$keyring_ready" --verify "$sig_file" "$target_deb" >/dev/null 2>&1; then
-                    rm -rf "$gpghome" "$sig_file" "$target_deb"
+                    rm -rf "$gpghome" "$sig_file" "$tmp_keyring" "$target_deb"
                     echo "[HATA] Güvenlik İhlali: .deb GPG imza doğrulaması BAŞARISIZ!" >&2
                     exit 11
                 fi
                 rm -rf "$gpghome"
+                GPG_VERIFIED=1
+                if [[ "$keyring_ready" == "$KEYRING_GPG" ]]; then
+                    GPG_ARCHIVE_VERIFIED=1
+                fi
                 echo "[AYAZ GÜNCELLEYİCİ] GPG imzası doğrulandı (.deb.asc)."
+            else
+                echo "[UYARI] İmza (.asc) indirildi ancak sistemde gpgv/gpg aracı bulunamadı." >&2
+                if [[ $require_sig -eq 1 ]]; then
+                    rm -f "$sig_file" "$tmp_keyring" "$target_deb"
+                    exit 11
+                fi
             fi
         fi
-        rm -f "$sig_file"
-        return 0
+        rm -f "$sig_file" "$tmp_keyring"
+        if [[ $GPG_VERIFIED -eq 1 ]]; then
+            return 0
+        fi
     fi
 
     # Ayrı .deb.asc yoksa SHA256SUMS + SHA256SUMS.asc çiftini dene
@@ -117,30 +143,49 @@ verify_gpg_if_available() {
     local sums_sig="$STAGING_DIR/.SHA256SUMS.asc"
     rm -f "$sums_file" "$sums_sig"
     if [[ -n "$base_url" && -n "$keyring_ready" ]] \
-       && curl -fsSL --proto '=https' --tlsv1.2 --max-time 20 -o "$sums_file" "$sums_url" 2>/dev/null \
-       && curl -fsSL --proto '=https' --tlsv1.2 --max-time 20 -o "$sums_sig" "$sums_asc_url" 2>/dev/null; then
+       && curl -fsSL --path-as-is --proto '=https' --tlsv1.2 --max-time 20 -o "$sums_file" "$sums_url" 2>/dev/null \
+       && curl -fsSL --path-as-is --proto '=https' --tlsv1.2 --max-time 20 -o "$sums_sig" "$sums_asc_url" 2>/dev/null; then
+        local sig_ok=0
         if command -v gpgv >/dev/null 2>&1; then
             if ! gpgv --keyring "$keyring_ready" "$sums_sig" "$sums_file" >/dev/null 2>&1; then
-                rm -f "$sums_file" "$sums_sig" "$target_deb"
+                rm -f "$sums_file" "$sums_sig" "$tmp_keyring" "$target_deb"
                 echo "[HATA] Güvenlik İhlali: SHA256SUMS GPG imzası geçersiz!" >&2
                 exit 11
             fi
+            sig_ok=1
+        elif command -v gpg >/dev/null 2>&1; then
+            local gpghome
+            gpghome=$(mktemp -d /tmp/ankora-gpgv.XXXXXX)
+            chmod 0700 "$gpghome"
+            if ! gpg --homedir "$gpghome" --no-default-keyring --keyring "$keyring_ready" --verify "$sums_sig" "$sums_file" >/dev/null 2>&1; then
+                rm -rf "$gpghome" "$sums_file" "$sums_sig" "$tmp_keyring" "$target_deb"
+                echo "[HATA] Güvenlik İhlali: SHA256SUMS GPG imzası geçersiz!" >&2
+                exit 11
+            fi
+            rm -rf "$gpghome"
+            sig_ok=1
+        fi
+        if [[ $sig_ok -eq 1 ]]; then
             local deb_sha deb_base
             deb_sha=$(sha256sum "$target_deb" | awk '{print tolower($1)}')
             deb_base=$(basename "$base_url")
             if ! awk -v s="$deb_sha" -v f="$deb_base" 'tolower($1)==s && ($2==f || $2=="*"f)' "$sums_file" | grep -q .; then
-                rm -f "$sums_file" "$sums_sig" "$target_deb"
+                rm -f "$sums_file" "$sums_sig" "$tmp_keyring" "$target_deb"
                 echo "[HATA] Güvenlik İhlali: Paket özeti imzalı SHA256SUMS içinde doğrulanamadı!" >&2
                 exit 11
             fi
-            rm -f "$sums_file" "$sums_sig"
+            GPG_VERIFIED=1
+            if [[ "$keyring_ready" == "$KEYRING_GPG" ]]; then
+                GPG_ARCHIVE_VERIFIED=1
+            fi
+            rm -f "$sums_file" "$sums_sig" "$tmp_keyring"
             echo "[AYAZ GÜNCELLEYİCİ] İmzalı SHA256SUMS.asc doğrulandı."
             return 0
         fi
     fi
 
-    rm -f "$sig_file" "$sums_file" "$sums_sig"
-    if [[ $require_sig -eq 1 ]]; then
+    rm -f "$sig_file" "$sums_file" "$sums_sig" "$tmp_keyring"
+    if [[ $require_sig -eq 1 && $GPG_VERIFIED -eq 0 ]]; then
         rm -f "$target_deb"
         echo "[HATA] Güvenlik İlkesi: GPG imzası zorunlu kılınmış (/etc/ankora/require-gpg-signature) ancak geçerli imza doğrulanamadı." >&2
         exit 11
@@ -157,8 +202,18 @@ if [[ "$MODE" == "--fetch-and-install" ]]; then
     EXPECTED_SHA="${3:-}"
     EXPECTED_VERSION="${4:-}"
 
-    if [[ -z "$DOWNLOAD_URL" || ! "$DOWNLOAD_URL" =~ ^https://github\.com/Ankora-Linux/(Ankora|Ayaz)/releases/download/[A-Za-z0-9._/%+-]+\.deb$ ]]; then
-        echo "[HATA] Güvenlik İhlali: Yalnızca resmî Ankora-Linux release .deb adresleri kabul edilir." >&2
+    URL_REGEX='^https://github\.com/(Ankora-[Ll]inux)/(Ankora|Ayaz)/releases/download/([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+\.deb)$'
+    if [[ -z "$DOWNLOAD_URL" || "$DOWNLOAD_URL" == *".."* || "$DOWNLOAD_URL" == *"%"* \
+       || ! "$DOWNLOAD_URL" =~ $URL_REGEX ]]; then
+        echo "[HATA] Güvenlik İhlali: Yalnızca resmî Ankora-Linux/Ankora-linux release .deb adresleri kabul edilir." >&2
+        exit 9
+    fi
+    ORG_NAME="${BASH_REMATCH[1]}"
+    REPO_NAME="${BASH_REMATCH[2]}"
+    TAG_NAME="${BASH_REMATCH[3]}"
+    DEB_FILENAME="${BASH_REMATCH[4]}"
+    if [[ "$TAG_NAME" == "." || "$DEB_FILENAME" == ".deb" ]]; then
+        echo "[HATA] Güvenlik İhlali: Geçersiz sürüm etiketi veya paket dosya adı." >&2
         exit 9
     fi
     if [[ -z "$EXPECTED_SHA" || ! "$EXPECTED_SHA" =~ ^[0-9a-fA-F]{64}$ ]]; then
@@ -173,7 +228,7 @@ if [[ "$MODE" == "--fetch-and-install" ]]; then
     INCOMING="$STAGING_DIR/.incoming.deb"
     rm -f "$INCOMING"
     echo "[AYAZ GÜNCELLEYİCİ] Resmî paket root oturumunda indiriliyor..."
-    if ! curl -fsSL --proto '=https' --tlsv1.2 --retry 3 --max-time 300 -o "$INCOMING" "$DOWNLOAD_URL"; then
+    if ! curl -fsSL --path-as-is --proto '=https' --tlsv1.2 --retry 3 --max-time 300 -o "$INCOMING" "$DOWNLOAD_URL"; then
         rm -f "$INCOMING"
         echo "[HATA] Paket indirilemedi: $DOWNLOAD_URL" >&2
         exit 9
@@ -188,30 +243,42 @@ if [[ "$MODE" == "--fetch-and-install" ]]; then
         exit 9
     fi
 
-    # Resmî GitHub API üzerinden sürüm özetini çapraz doğrula (kullanıcı argüman sahtekarlığına karşı)
-    TAG_PART="${DOWNLOAD_URL#https://github.com/Ankora-Linux/*/releases/download/}"
-    TAG_NAME="${TAG_PART%%/*}"
-    REPO_SEG="${DOWNLOAD_URL#https://github.com/Ankora-Linux/}"
-    REPO_NAME="${REPO_SEG%%/releases/*}"
-    API_URL="https://api.github.com/repos/Ankora-Linux/${REPO_NAME}/releases/tags/${TAG_NAME}"
-    if API_JSON=$(curl -fsSL --proto '=https' --tlsv1.2 --max-time 15 -A "ayaz-update-helper/5.0" "$API_URL" 2>/dev/null); then
-        # Release'deki asset digest veya .sha256 dosyasıyla çapraz kontrol
+    # Resmî GitHub API asset digest veya .sha256 dosyası üzerinden FAIL-CLOSED çapraz doğrulama
+    CROSS_VERIFIED=0
+    API_URL="https://api.github.com/repos/${ORG_NAME}/${REPO_NAME}/releases/tags/${TAG_NAME}"
+    if API_JSON=$(curl -fsSL --path-as-is --proto '=https' --tlsv1.2 --max-time 15 -A "ayaz-update-helper/5.0" "$API_URL" 2>/dev/null); then
         if printf '%s' "$API_JSON" | grep -qi "sha256:${ACTUAL_SHA}"; then
             echo "[AYAZ GÜNCELLEYİCİ] Paket özeti resmî GitHub API asset digest ile eşleşti."
-        else
-            SHA_FILE_URL="${DOWNLOAD_URL}.sha256"
-            if REMOTE_SHA_TXT=$(curl -fsSL --proto '=https' --tlsv1.2 --max-time 15 "$SHA_FILE_URL" 2>/dev/null); then
-                REMOTE_SHA=$(printf '%s' "$REMOTE_SHA_TXT" | grep -oE '[0-9a-fA-F]{64}' | head -n 1 | tr '[:upper:]' '[:lower:]')
-                if [[ -n "$REMOTE_SHA" && "$REMOTE_SHA" != "$ACTUAL_SHA" ]]; then
-                    rm -f "$INCOMING"
-                    echo "[HATA] İndirilen paketin özeti resmî .sha256 dosyasıyla uyuşmuyor!" >&2
-                    exit 9
-                fi
+            CROSS_VERIFIED=1
+        fi
+    fi
+
+    if [[ $CROSS_VERIFIED -eq 0 ]]; then
+        SHA_FILE_URL="${DOWNLOAD_URL}.sha256"
+        if REMOTE_SHA_TXT=$(curl -fsSL --path-as-is --proto '=https' --tlsv1.2 --max-time 15 "$SHA_FILE_URL" 2>/dev/null); then
+            REMOTE_SHA=$(printf '%s' "$REMOTE_SHA_TXT" | grep -oE '[0-9a-fA-F]{64}' | head -n 1 | tr '[:upper:]' '[:lower:]' || true)
+            if [[ -n "$REMOTE_SHA" && "$REMOTE_SHA" == "$ACTUAL_SHA" ]]; then
+                echo "[AYAZ GÜNCELLEYİCİ] Paket özeti resmî .sha256 dosyasıyla doğrulandı."
+                CROSS_VERIFIED=1
+            elif [[ -n "$REMOTE_SHA" ]]; then
+                rm -f "$INCOMING"
+                echo "[HATA] İndirilen paketin özeti resmî .sha256 dosyasıyla uyuşmuyor!" >&2
+                exit 9
             fi
         fi
     fi
 
     verify_gpg_if_available "$INCOMING" "$DOWNLOAD_URL"
+
+    if [[ $CROSS_VERIFIED -eq 0 && $GPG_ARCHIVE_VERIFIED -eq 0 ]]; then
+        rm -f "$INCOMING"
+        echo "[HATA] Güvenlik İhlali (fail-closed): Paket özeti GitHub API asset digest veya resmî .sha256 ile doğrulanamadı ve $KEYRING_GPG üzerinden geçerli bir GPG imzası doğrulanmadı." >&2
+        exit 9
+    fi
+    if [[ $CROSS_VERIFIED -eq 0 && $GPG_ARCHIVE_VERIFIED -eq 1 ]]; then
+        echo "[AYAZ GÜNCELLEYİCİ] Çevrimiçi özet çapraz kontrolü alınamadı ancak $KEYRING_GPG GPG imzası doğrulandı; devam ediliyor."
+    fi
+
     mv -f "$INCOMING" "$STAGING_DIR/ayaz-update.deb"
     DEB_PATH="$STAGING_DIR/ayaz-update.deb"
 elif [[ "$MODE" == "--check-and-apply" || -z "$MODE" ]]; then

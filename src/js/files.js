@@ -999,11 +999,11 @@
               icon = '<svg class="glyph" aria-hidden="true"><use href="#ico-film"></use></svg>';
             }
 
-            card.innerHTML = `
-              <div class="files-item-icon">${icon}</div>
-              <div class="files-item-name">${escapeHtml(item.name)}</div>
-              <div class="files-item-size">${escapeHtml(item.size_str || (item.is_dir ? 'Klasör' : '-'))}</div>
-              ${badge}
+            card.innerHTML = safeHtml`
+              <div class="files-item-icon">${trustedHtml(icon)}</div>
+              <div class="files-item-name">${item.name}</div>
+              <div class="files-item-size">${item.size_str || (item.is_dir ? 'Klasör' : '-')}</div>
+              ${trustedHtml(badge)}
             `;
 
             // Sürükle-Bırak (Drag & Drop)
@@ -1289,11 +1289,19 @@
       const statusSelected = document.getElementById('files-status-selected');
 
       if (breadcrumbs) {
-        breadcrumbs.innerHTML = '<span class="files-crumb active">Çöp Kutusu</span>';
+        clearEl(breadcrumbs);
+        const crumb = document.createElement('span');
+        crumb.className = 'files-crumb active';
+        crumb.textContent = 'Çöp Kutusu';
+        breadcrumbs.appendChild(crumb);
       }
 
       if (grid) {
-        grid.innerHTML = '<div style="padding:20px;text-align:center;color:var(--text-muted);font-size:13px;">Çöp kutusu yükleniyor...</div>';
+        clearEl(grid);
+        const loading = document.createElement('div');
+        loading.style.cssText = 'padding:20px;text-align:center;color:var(--text-muted);font-size:13px;';
+        loading.textContent = 'Çöp kutusu yükleniyor...';
+        grid.appendChild(loading);
       }
 
       try {
@@ -1309,7 +1317,7 @@
 
         const banner = document.createElement('div');
         banner.className = 'trash-banner';
-        banner.innerHTML = `
+        banner.innerHTML = safeHtml`
           <span><strong>Çöp Kutusu</strong> (${items.length} öge): Silinen dosyalar burada saklanır.</span>
           <button class="btn-pkg" id="btn-empty-trash-action" style="background:#ef4444;border:none;color:#fff;padding:4px 12px;border-radius:4px;cursor:pointer;font-size:11.5px;font-weight:600;">Çöpü Boşalt</button>
         `;
@@ -1339,10 +1347,10 @@
             icon = '<img class="files-native-folder-icon" src="icons/linux/folder.svg" width="38" height="38" alt="" draggable="false">';
           }
 
-          card.innerHTML = `
-            <div class="files-item-icon">${icon}</div>
-            <div class="files-item-name">${escapeHtml(item.name)}</div>
-            <div class="files-item-size">${escapeHtml(item.size_str || (item.is_dir ? 'Klasör' : '-'))}</div>
+          card.innerHTML = safeHtml`
+            <div class="files-item-icon">${trustedHtml(icon)}</div>
+            <div class="files-item-name">${item.name}</div>
+            <div class="files-item-size">${item.size_str || (item.is_dir ? 'Klasör' : '-')}</div>
             <button class="btn-restore-item" style="margin-top:6px;font-size:10.5px;padding:3px 8px;background:rgba(37,99,235,0.2);color:#93c5fd;border:1px solid rgba(59,130,246,0.3);border-radius:4px;cursor:pointer;">Geri Yükle</button>
           `;
 
@@ -1725,9 +1733,9 @@
       overlay.id = 'modal-copy-to';
       overlay.className = 'modal-overlay';
       overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.55);display:flex;align-items:center;justify-content:center;z-index:99990;';
-      overlay.innerHTML = `
+      overlay.innerHTML = safeHtml`
         <div style="background:var(--bg-panel,#16181d);border:1px solid rgba(255,255,255,0.12);border-radius:12px;min-width:440px;max-width:560px;max-height:70vh;display:flex;flex-direction:column;overflow:hidden;">
-          <div style="padding:14px 16px 8px;font-weight:700;font-size:14px;">Şuraya Kopyala — ${escapeHtml(item.name)}</div>
+          <div style="padding:14px 16px 8px;font-weight:700;font-size:14px;">Şuraya Kopyala — ${item.name}</div>
           <div id="copyto-quick" style="display:flex;flex-wrap:wrap;gap:6px;padding:0 16px 8px;"></div>
           <div id="copyto-crumb" style="padding:0 16px 8px;font-size:12px;color:var(--text-secondary,#9aa3b2);"></div>
           <div id="copyto-list" style="flex:1;overflow-y:auto;padding:4px 8px;"></div>
@@ -1769,30 +1777,44 @@
       const browse = async (dir) => {
         currentDir = dir;
         crumbEl.textContent = dir;
-        listEl.innerHTML = '<div style="padding:10px;color:var(--text-muted);font-size:12px;">Yükleniyor...</div>';
+        clearEl(listEl);
+        const loadingDiv = document.createElement('div');
+        loadingDiv.style.cssText = 'padding:10px;color:var(--text-muted);font-size:12px;';
+        loadingDiv.textContent = 'Yükleniyor...';
+        listEl.appendChild(loadingDiv);
         try {
           const res = await TauriBridge.invoke('list_directory', { path: dir });
-          listEl.replaceChildren();
+          clearEl(listEl);
           const dirs = (res.items || []).filter(it => it.is_dir && !it.is_hidden).sort((a, b) => a.name.localeCompare(b.name, 'tr'));
           if (dir !== '/') {
             const up = document.createElement('div');
             up.className = 'copyto-row';
-            up.innerHTML = '<span style="padding:6px 8px;font-size:12.5px;cursor:pointer;">↩ Üst Dizin</span>';
+            const upSpan = document.createElement('span');
+            upSpan.style.cssText = 'padding:6px 8px;font-size:12.5px;cursor:pointer;';
+            upSpan.textContent = '↩ Üst Dizin';
+            up.appendChild(upSpan);
             up.addEventListener('click', () => browse(dir.split('/').slice(0, -1).join('/') || '/'));
             listEl.appendChild(up);
           }
           dirs.forEach(d => {
             const row = document.createElement('div');
             row.className = 'copyto-row';
-            row.innerHTML = `<span style="padding:6px 8px;font-size:12.5px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;"><svg class="glyph" style="width:14px;height:14px;" aria-hidden="true"><use href="#ico-folder"></use></svg>${escapeHtml(d.name)}</span>`;
+            row.innerHTML = safeHtml`<span style="padding:6px 8px;font-size:12.5px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;"><svg class="glyph" style="width:14px;height:14px;" aria-hidden="true"><use href="#ico-folder"></use></svg>${d.name}</span>`;
             row.addEventListener('click', () => browse(d.path));
             listEl.appendChild(row);
           });
           if (!dirs.length && dir === '/') {
-            listEl.insertAdjacentHTML('beforeend', '<div style="padding:10px;color:var(--text-muted);font-size:12px;">Alt klasör yok.</div>');
+            const noSub = document.createElement('div');
+            noSub.style.cssText = 'padding:10px;color:var(--text-muted);font-size:12px;';
+            noSub.textContent = 'Alt klasör yok.';
+            listEl.appendChild(noSub);
           }
         } catch (err) {
-          listEl.innerHTML = `<div style="padding:10px;color:#f87171;font-size:12px;">Klasör okunamadı: ${escapeHtml(String(err.message || err))}</div>`;
+          clearEl(listEl);
+          const errDiv = document.createElement('div');
+          errDiv.style.cssText = 'padding:10px;color:#f87171;font-size:12px;';
+          errDiv.textContent = `Klasör okunamadı: ${String(err.message || err)}`;
+          listEl.appendChild(errDiv);
         }
       };
 
@@ -1820,10 +1842,10 @@
       overlay.id = 'modal-file-props';
       overlay.className = 'modal-overlay';
       overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.55);display:flex;align-items:center;justify-content:center;z-index:99990;';
-      overlay.innerHTML = `
+      overlay.innerHTML = safeHtml`
         <div style="background:var(--bg-panel,#16181d);border:1px solid rgba(255,255,255,0.12);border-radius:12px;width:520px;max-height:76vh;display:flex;flex-direction:column;overflow:hidden;">
           <div style="padding:14px 16px;font-weight:700;font-size:14px;display:flex;align-items:center;gap:8px;">
-            <svg class="glyph"><use href="#ico-file"></use></svg><span>Özellikler: ${escapeHtml(item.name)}</span>
+            <svg class="glyph"><use href="#ico-file"></use></svg><span>Özellikler: ${item.name}</span>
           </div>
           <div class="props-tabs" style="display:flex;gap:4px;padding:0 16px;border-bottom:1px solid rgba(255,255,255,0.08);">
             <button class="props-tab active" data-tab="general" style="padding:8px 14px;background:none;border:none;border-bottom:2px solid #2563eb;color:inherit;font-size:12.5px;font-weight:600;cursor:pointer;">Genel</button>
@@ -1858,7 +1880,11 @@
       try {
         stat = await TauriBridge.invoke('file_stat', { path: item.path });
       } catch (e) {
-        bodyEl.innerHTML = `<div style="color:#f87171;">Öge bilgisi okunamadı: ${escapeHtml(String(e.message || e))}</div>`;
+        clearEl(bodyEl);
+        const errDiv = document.createElement('div');
+        errDiv.style.color = '#f87171';
+        errDiv.textContent = `Öge bilgisi okunamadı: ${String(e.message || e)}`;
+        bodyEl.appendChild(errDiv);
         return;
       }
       let usage = null;
@@ -1917,30 +1943,19 @@
         if (!item.is_dir) {
           rows.push(['İçerik', `1 dosya`]);
         }
-        let html = '<table style="width:100%;border-collapse:collapse;">';
-        rows.forEach(([k, v]) => {
-          html += `<tr><td style="padding:4px 10px 4px 0;color:var(--text-secondary);white-space:nowrap;width:150px;">${k}</td><td style="padding:4px 0;word-break:break-all;">${escapeHtml(String(v ?? '-'))}</td></tr>`;
-        });
-        // Klasör veya kök: kapasite satırı.
-        try {
-          const u = overlay._usage;
-          if (u === null && !item.is_dir) {
-            // dosya için de üzerinde bulunduğu küme bilgisi faydalıdır.
-          }
-        } catch (e) {}
-        html += '</table>';
-        if (item.is_dir || !item.path || item.path === '/') {
-          html += `<div style="margin-top:10px;padding:8px 10px;background:rgba(255,255,255,0.05);border-radius:8px;">
+        const rowParts = rows.map(([k, v]) => safeHtml`<tr><td style="padding:4px 10px 4px 0;color:var(--text-secondary);white-space:nowrap;width:150px;">${k}</td><td style="padding:4px 0;word-break:break-all;">${String(v ?? '-')}</td></tr>`);
+        const fsSection = (item.is_dir || !item.path || item.path === '/')
+          ? safeHtml`<div style="margin-top:10px;padding:8px 10px;background:rgba(255,255,255,0.05);border-radius:8px;">
             <div style="font-weight:600;margin-bottom:4px;">Bağlı Olduğu Disk</div>
             <div id="props-fs" style="color:var(--text-secondary);">Okunuyor...</div>
-          </div>`;
-        }
-        bodyEl.innerHTML = html;
+          </div>`
+          : '';
+        bodyEl.innerHTML = safeHtml`<table style="width:100%;border-collapse:collapse;">${rowParts}</table>${fsSection}`;
         if (item.is_dir) {
           TauriBridge.invoke('path_fs_usage', { path: item.path })
             .then(u => {
               const el = document.getElementById('props-fs');
-              if (el) el.innerHTML = `Kapasite: <b>${this.formatBytes(u.total)}</b> — Kullanım: <b>${this.formatBytes(u.used)} dolu</b>, <b>${this.formatBytes(u.free)} boş</b>`;
+              if (el) el.innerHTML = safeHtml`Kapasite: <b>${this.formatBytes(u.total)}</b> — Kullanım: <b>${this.formatBytes(u.used)} dolu</b>, <b>${this.formatBytes(u.free)} boş</b>`;
             })
             .catch(() => {});
         }
@@ -1956,7 +1971,7 @@
           const b = document.createElement('button');
           b.title = c;
           b.style.cssText = 'width:42px;height:42px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:rgba(255,255,255,0.05);cursor:pointer;display:flex;align-items:center;justify-content:center;';
-          b.innerHTML = `<svg class="glyph" style="width:20px;height:20px;"><use href="#${c}"></use></svg>`;
+          b.innerHTML = safeHtml`<svg class="glyph" style="width:20px;height:20px;"><use href="#${c}"></use></svg>`;
           b.addEventListener('click', () => {
             const store = JSON.parse(SafeStorage.getItem(iconStoreKey) || '{}');
             store[item.path] = c;
@@ -1985,25 +2000,26 @@
         const exec = !!stat.executable;
         const modeMap = { '0': 'none', '4': 'read', '2': 'write', '6': 'rw' };
         const curAccess = modeMap[ownerPerms] || 'rw';
-        bodyEl.innerHTML = `
-          <div style="margin-bottom:8px;"><span style="color:var(--text-secondary);">Sahibi:</span> <b>${escapeHtml(stat.owner || '-')}</b></div>
-          <div style="margin-bottom:6px;font-weight:600;">Erişim</div>
-          <div id="props-perms-group" style="display:flex;flex-direction:column;gap:6px;">
-            ${[['none', 'Hiçbiri'], ['read', 'Yalnızca Okuma'], ['write', 'Yalnızca Yazma'], ['rw', 'Okuma & Yazma']]
-              .map(([v, lbl]) => `
-                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
-                  <input type="radio" name="props-access" value="${v}" ${curAccess === v ? 'checked' : ''}>
-                  <span>${lbl}</span>
-                </label>
-              `).join('')}
-          </div>
-          ${!item.is_dir ? `
+        const accessRadios = [['none', 'Hiçbiri'], ['read', 'Yalnızca Okuma'], ['write', 'Yalnızca Yazma'], ['rw', 'Okuma & Yazma']]
+          .map(([v, lbl]) => safeHtml`
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+              <input type="radio" name="props-access" value="${v}" ${trustedHtml(curAccess === v ? 'checked' : '')}>
+              <span>${lbl}</span>
+            </label>
+          `);
+        const execBlock = !item.is_dir ? safeHtml`
           <label style="display:flex;align-items:center;gap:8px;margin-top:12px;cursor:pointer;">
-            <input type="checkbox" id="props-executable" ${exec ? 'checked' : ''}>
+            <input type="checkbox" id="props-executable" ${trustedHtml(exec ? 'checked' : '')}>
             <span>Bu dosyanın program olarak çalışmasına izin ver</span>
           </label>
-          ` : ''}
-          ${item.is_dir ? '' : ''}
+        ` : '';
+        bodyEl.innerHTML = safeHtml`
+          <div style="margin-bottom:8px;"><span style="color:var(--text-secondary);">Sahibi:</span> <b>${stat.owner || '-'}</b></div>
+          <div style="margin-bottom:6px;font-weight:600;">Erişim</div>
+          <div id="props-perms-group" style="display:flex;flex-direction:column;gap:6px;">
+            ${accessRadios}
+          </div>
+          ${execBlock}
         `;
         bodyEl._curAccess = curAccess;
       }
@@ -2032,22 +2048,35 @@
       };
       btnClose?.addEventListener('click', closeModal);
 
-      listEl.innerHTML = '<div style="color:var(--text-muted);font-size:12px;padding:8px 0;">Uygulamalar taranıyor...</div>';
+      const showOpenWithMsg = (msg) => {
+        clearEl(listEl);
+        const msgEl = document.createElement('div');
+        msgEl.style.cssText = 'color:var(--text-muted);font-size:12px;padding:8px 0;';
+        msgEl.textContent = msg;
+        listEl.appendChild(msgEl);
+      };
+      showOpenWithMsg('Uygulamalar taranıyor...');
 
       try {
         const apps = await TauriBridge.invoke('get_open_with_apps', { filePath: item.path });
-        listEl.replaceChildren();
+        clearEl(listEl);
 
         if (!Array.isArray(apps) || apps.length === 0) {
-          listEl.innerHTML = '<div style="color:var(--text-muted);font-size:12px;padding:8px 0;">Bu dosya türü için ilişkili uygulama bulunamadı. Aşağıdan özel bir komut yazabilirsiniz.</div>';
+          showOpenWithMsg('Bu dosya türü için ilişkili uygulama bulunamadı. Aşağıdan özel bir komut yazabilirsiniz.');
         } else {
           apps.forEach(app => {
             const row = document.createElement('div');
             row.className = 'open-with-app-row';
-            row.innerHTML = `
-              <div class="open-with-app-name">${escapeHtml(app.name)}</div>
-              ${app.is_default ? '<span class="open-with-app-badge">Varsayılan</span>' : ''}
-            `;
+            const nameDiv = document.createElement('div');
+            nameDiv.className = 'open-with-app-name';
+            nameDiv.textContent = app.name || '';
+            row.appendChild(nameDiv);
+            if (app.is_default) {
+              const badge = document.createElement('span');
+              badge.className = 'open-with-app-badge';
+              badge.textContent = 'Varsayılan';
+              row.appendChild(badge);
+            }
             row.addEventListener('click', () => {
               closeModal();
               const cmd = `${app.exec} "${item.path}"`;
@@ -2059,7 +2088,7 @@
           });
         }
       } catch (err) {
-        listEl.innerHTML = '<div style="color:var(--text-muted);font-size:12px;padding:8px 0;">Uygulama listesi alınamadı.</div>';
+        showOpenWithMsg('Uygulama listesi alınamadı.');
       }
 
       if (btnCustom && inputCustom) {

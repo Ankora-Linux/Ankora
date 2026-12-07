@@ -555,7 +555,7 @@
       const miniStatus = document.getElementById('ai-mini-status');
       if (miniStatus) miniStatus.textContent = provLabel;
       if (badgeMode) {
-        badgeMode.innerHTML = `<svg class="btn-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="width:12px;height:12px;display:inline-block;vertical-align:-1px;margin-right:4px;"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>${escapeHtml(modeMap[this.mode] || this.mode)}`;
+        badgeMode.innerHTML = safeHtml`<svg class="btn-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="width:12px;height:12px;display:inline-block;vertical-align:-1px;margin-right:4px;"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>${modeMap[this.mode] || this.mode}`;
       }
       const compModelLbl = document.getElementById('ai-composer-model-label');
       if (compModelLbl) {
@@ -1873,19 +1873,29 @@
       if (installBtn && !this.installBusy) installBtn.disabled = false;
 
       if (!online) {
-        if (statusText) statusText.innerHTML = '<span style="color:#f59e0b;">Ollama çevrimdışı (127.0.0.1:11434 bulunamadı)</span>';
+        if (statusText) {
+          clearEl(statusText);
+          const offSpan = document.createElement('span');
+          offSpan.style.color = '#f59e0b';
+          offSpan.textContent = 'Ollama çevrimdışı (127.0.0.1:11434 bulunamadı)';
+          statusText.appendChild(offSpan);
+        }
         if (installNote) {
           installNote.textContent = 'Yerel modeller için Ollama motoru gerekir. Kurulum yönetici onayı ister ve tek seferliktir.';
         }
-        listEl.innerHTML = '<div style="font-size:11px;color:var(--text-muted,#94a3b8);padding:6px;">Motor kurulu değilse yukarıdaki düğmeyle kurabilir; kurulumdan sonra modeller burada listelenir.</div>';
+        clearEl(listEl);
+        const offInfo = document.createElement('div');
+        offInfo.style.cssText = 'font-size:11px;color:var(--text-muted,#94a3b8);padding:6px;';
+        offInfo.textContent = 'Motor kurulu değilse yukarıdaki düğmeyle kurabilir; kurulumdan sonra modeller burada listelenir.';
+        listEl.appendChild(offInfo);
         return;
       }
 
       if (statusText) {
-        statusText.innerHTML = `<span style="color:var(--success,#10b981);">Ollama Aktif</span> · ${this.installedCount} yerel model hazır`;
+        statusText.innerHTML = safeHtml`<span style="color:var(--success,#10b981);">Ollama Aktif</span> · ${this.installedCount} yerel model hazır`;
       }
 
-      listEl.replaceChildren();
+      clearEl(listEl);
       const currentModel = SafeStorage.getItem('ankora_ai_model') || 'qwen2.5:0.5b';
       const allModels = [...this.RECOMMENDED, ...this.customModels];
 
@@ -1897,24 +1907,30 @@
         card.className = 'ai-ollama-card';
         card.style.cssText = 'background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:8px;padding:8px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;';
 
-        card.innerHTML = `
+        const activeBadge = isActive
+          ? trustedHtml('<span style="font-size:10px;padding:1px 5px;background:rgba(16,185,129,0.2);color:#34d399;border-radius:4px;font-weight:500;">Etkin</span>')
+          : '';
+        const actionBtn = isActive
+          ? trustedHtml('<button type="button" class="btn-pkg-sm" disabled style="opacity:0.6;font-size:11px;padding:4px 10px;">Seçili</button>')
+          : isInstalled
+            ? safeHtml`<button type="button" class="btn-pkg-sm btn-select-ollama" data-model="${mod.id}" style="font-size:11px;padding:4px 10px;">Etkinleştir</button>`
+            : safeHtml`<button type="button" class="btn-pkg-sm btn-download-ollama" data-model="${mod.id}" style="font-size:11px;padding:4px 10px;">İndir</button>`;
+        const safeProgId = String(mod.id || '').replace(/[^a-z0-9]/g, '-');
+
+        card.innerHTML = safeHtml`
           <div style="min-width:0;flex:1;">
             <div style="display:flex;align-items:center;gap:6px;">
-              <span style="font-size:12px;font-weight:600;color:var(--text-primary,#f8fafc);">${escapeHtml(mod.name)}</span>
-              <span style="font-size:10px;padding:1px 5px;background:rgba(255,255,255,0.08);border-radius:4px;color:var(--text-muted,#94a3b8);">${escapeHtml(mod.size)}</span>
-              ${isActive ? '<span style="font-size:10px;padding:1px 5px;background:rgba(16,185,129,0.2);color:#34d399;border-radius:4px;font-weight:500;">Etkin</span>' : ''}
+              <span style="font-size:12px;font-weight:600;color:var(--text-primary,#f8fafc);">${mod.name}</span>
+              <span style="font-size:10px;padding:1px 5px;background:rgba(255,255,255,0.08);border-radius:4px;color:var(--text-muted,#94a3b8);">${mod.size}</span>
+              ${activeBadge}
             </div>
-            <div style="font-size:10.5px;color:var(--text-muted,#94a3b8);margin-top:2px;line-height:1.3;">${escapeHtml(mod.desc)}</div>
-            <div class="ollama-dl-prog" id="prog-${mod.id.replace(/[^a-z0-9]/g, '-')}" style="display:none;margin-top:4px;height:4px;background:rgba(255,255,255,0.1);border-radius:2px;overflow:hidden;">
+            <div style="font-size:10.5px;color:var(--text-muted,#94a3b8);margin-top:2px;line-height:1.3;">${mod.desc}</div>
+            <div class="ollama-dl-prog" id="prog-${safeProgId}" style="display:none;margin-top:4px;height:4px;background:rgba(255,255,255,0.1);border-radius:2px;overflow:hidden;">
               <div class="ollama-dl-bar" style="height:100%;background:var(--accent-active,#38bdf8);width:0%;"></div>
             </div>
           </div>
           <div style="flex:none;">
-            ${isActive ? '<button type="button" class="btn-pkg-sm" disabled style="opacity:0.6;font-size:11px;padding:4px 10px;">Seçili</button>' : (
-              isInstalled
-                ? `<button type="button" class="btn-pkg-sm btn-select-ollama" data-model="${mod.id}" style="font-size:11px;padding:4px 10px;">Etkinleştir</button>`
-                : `<button type="button" class="btn-pkg-sm btn-download-ollama" data-model="${mod.id}" style="font-size:11px;padding:4px 10px;">İndir</button>`
-            )}
+            ${actionBtn}
           </div>
         `;
         listEl.appendChild(card);

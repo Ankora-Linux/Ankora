@@ -928,26 +928,29 @@
         const spotDeb = spotlightPkg.flatpak || spotlightPkg.deb || '';
         const spotHero = document.createElement('div');
         spotHero.className = 'store-spotlight-card';
-        spotHero.innerHTML = `
+        const spotActions = spotlightPkg.installed
+          ? safeHtml`
+                <button class="btn-pkg btn-pkg-open" id="spot-open-${spotlightPkg.id}">Aç</button>
+                <button class="btn-pkg installed" id="spot-pkg-${spotlightPkg.id}">Kaldır</button>
+              `
+          : safeHtml`
+                <button class="btn-pkg" id="spot-pkg-${spotlightPkg.id}">Hemen Yükle</button>
+              `;
+        spotHero.innerHTML = safeHtml`
           <div class="store-spotlight-content">
             <div class="store-spotlight-badge">
               <svg class="glyph" aria-hidden="true"><use href="#ico-zap"></use></svg>
               <span>Haftanın Seçimi</span>
             </div>
-            <h2 class="store-spotlight-title">${escapeHtml(spotlightPkg.name)}</h2>
-            <p class="store-spotlight-desc">${escapeHtml(spotlightPkg.desc)}</p>
+            <h2 class="store-spotlight-title">${spotlightPkg.name}</h2>
+            <p class="store-spotlight-desc">${spotlightPkg.desc}</p>
             <div class="store-spotlight-actions">
-              ${spotlightPkg.installed ? `
-                <button class="btn-pkg btn-pkg-open" id="spot-open-${spotlightPkg.id}">Aç</button>
-                <button class="btn-pkg installed" id="spot-pkg-${spotlightPkg.id}">Kaldır</button>
-              ` : `
-                <button class="btn-pkg" id="spot-pkg-${spotlightPkg.id}">Hemen Yükle</button>
-              `}
+              ${spotActions}
               <span class="store-spotlight-meta">${spotlightPkg.flatpak ? 'Flathub Sandboxed' : 'Resmî Ankora Havuzu'} · ${spotlightPkg.size || 'Hafif'}</span>
             </div>
           </div>
           <div class="store-spotlight-icon-wrap">
-            <span class="store-spotlight-big-icon">${XdgDesktopEngine.getAppSvgIcon({ id: spotlightPkg.id, exec: spotDeb, cat: spotlightPkg.cat })}</span>
+            <span class="store-spotlight-big-icon">${trustedHtml(XdgDesktopEngine.getAppSvgIcon({ id: spotlightPkg.id, exec: spotDeb, cat: spotlightPkg.cat }))}</span>
           </div>
         `;
         const spotBigIcon = spotHero.querySelector('.store-spotlight-big-icon');
@@ -988,35 +991,35 @@
       const sourceLabel = isFlatpak ? 'Flathub' : (pkg.action ? 'Sistem' : (pkg.vendor ? 'Resmî' : 'APT'));
       const sourceClass = isFlatpak ? 'badge-flatpak' : (pkg.action ? 'badge-cert' : 'badge-apt');
 
-      card.innerHTML = `
+      const sizeBadge = pkg.size ? safeHtml`<span class="store-card-size">${pkg.size}</span>` : '';
+      const cardActions = pkg.extUrl
+        ? safeHtml`<button class="btn-pkg btn-pkg-site" id="btn-site-${pkg.id}">Resmî Site</button>`
+        : pkg.action === 'webapp-store'
+          ? safeHtml`<button class="btn-pkg" id="btn-pkg-${pkg.id}">Web Mağazasını Aç</button>`
+          : pkg.installed
+            ? safeHtml`${pkg.action === 'meb-cert' ? '' : safeHtml`<button class="btn-pkg btn-pkg-open" id="btn-open-${pkg.id}">Aç</button>`}<button class="btn-pkg installed" id="btn-pkg-${pkg.id}">Kaldır</button>`
+            : safeHtml`<button class="btn-pkg" id="btn-pkg-${pkg.id}">Kur</button>`;
+
+      card.innerHTML = safeHtml`
         <div class="store-card-body">
           <div class="store-card-head">
             <div class="store-card-icon-wrap">
-              <span class="store-card-icon">${XdgDesktopEngine.getAppSvgIcon({ id: pkg.id, exec: pkgSub, cat: pkg.cat })}</span>
+              <span class="store-card-icon">${trustedHtml(XdgDesktopEngine.getAppSvgIcon({ id: pkg.id, exec: pkgSub, cat: pkg.cat }))}</span>
             </div>
             <div class="store-card-titles">
-              <div class="store-card-name" title="${escapeHtml(pkg.name)}">${escapeHtml(pkg.name)}</div>
+              <div class="store-card-name" title="${pkg.name}">${pkg.name}</div>
               <div class="store-card-meta-line">
                 <span class="store-card-source ${sourceClass}">${sourceLabel}</span>
-                ${pkg.size ? `<span class="store-card-size">${escapeHtml(pkg.size)}</span>` : ''}
+                ${sizeBadge}
               </div>
             </div>
           </div>
-          <p class="store-card-desc" title="${escapeHtml(pkg.desc)}">${escapeHtml(pkg.desc)}</p>
+          <p class="store-card-desc" title="${pkg.desc}">${pkg.desc}</p>
         </div>
         <div class="store-card-footer">
           <div class="pkg-progress-bar" id="prog-${pkg.id}"></div>
           <div class="store-card-actions">
-            ${pkg.extUrl ? `
-              <button class="btn-pkg btn-pkg-site" id="btn-site-${pkg.id}">Resmî Site</button>
-            ` : pkg.action === 'webapp-store' ? `
-              <button class="btn-pkg" id="btn-pkg-${pkg.id}">Web Mağazasını Aç</button>
-            ` : pkg.installed ? `
-              ${pkg.action === 'meb-cert' ? '' : `<button class="btn-pkg btn-pkg-open" id="btn-open-${pkg.id}">Aç</button>`}
-              <button class="btn-pkg installed" id="btn-pkg-${pkg.id}">Kaldır</button>
-            ` : `
-              <button class="btn-pkg" id="btn-pkg-${pkg.id}">Kur</button>
-            `}
+            ${cardActions}
           </div>
         </div>
       `;
@@ -1084,7 +1087,7 @@
       const sourceLabel = isFlatpak ? 'Flathub Sandboxed' : (pkg.action === 'meb-cert' ? 'Sistem Aracı' : (pkg.vendor ? 'Resmî Depo' : 'Devuan APT'));
 
       if (iconWrap) {
-        iconWrap.innerHTML = `<span class="store-detail-app-icon">${XdgDesktopEngine.getAppSvgIcon({ id: pkg.id, exec: pkgSub, cat: pkg.cat })}</span>`;
+        iconWrap.innerHTML = safeHtml`<span class="store-detail-app-icon">${trustedHtml(XdgDesktopEngine.getAppSvgIcon({ id: pkg.id, exec: pkgSub, cat: pkg.cat }))}</span>`;
         const iconBox = iconWrap.querySelector('.store-detail-app-icon');
         if (iconBox) IconResolver.tagIcon(iconBox, { id: pkg.id, exec: pkgSub, deb: pkg.deb, flatpak: pkg.flatpak });
         IconResolver.upgradeScope(iconWrap);
@@ -1100,18 +1103,13 @@
       if (sandboxSpec) sandboxSpec.textContent = isFlatpak ? 'Bubblewrap Sandbox (İzole)' : (pkg.action === 'webapp-store' ? 'İzole Tarayıcı WebApp (.desktop)' : (pkg.action === 'meb-cert' ? 'Sistem Güven Deposu' : 'Yerel Sistem / APT'));
 
       if (actionWrap) {
-        actionWrap.innerHTML = `
-          ${pkg.extUrl ? `
-            <button class="btn-pkg btn-pkg-site" id="dtl-site-${pkg.id}">Resmî Web Sitesi</button>
-          ` : pkg.action === 'webapp-store' ? `
-            <button class="btn-pkg" id="dtl-btn-${pkg.id}">Web Mağazasını Aç</button>
-          ` : pkg.installed ? `
-            ${pkg.action === 'meb-cert' ? '' : `<button class="btn-pkg btn-pkg-open" id="dtl-open-${pkg.id}">Uygulamayı Aç</button>`}
-            <button class="btn-pkg installed" id="dtl-btn-${pkg.id}">Kaldır</button>
-          ` : `
-            <button class="btn-pkg" id="dtl-btn-${pkg.id}">Hemen Yükle</button>
-          `}
-        `;
+        actionWrap.innerHTML = pkg.extUrl
+          ? safeHtml`<button class="btn-pkg btn-pkg-site" id="dtl-site-${pkg.id}">Resmî Web Sitesi</button>`
+          : pkg.action === 'webapp-store'
+            ? safeHtml`<button class="btn-pkg" id="dtl-btn-${pkg.id}">Web Mağazasını Aç</button>`
+            : pkg.installed
+              ? safeHtml`${pkg.action === 'meb-cert' ? '' : safeHtml`<button class="btn-pkg btn-pkg-open" id="dtl-open-${pkg.id}">Uygulamayı Aç</button>`}<button class="btn-pkg installed" id="dtl-btn-${pkg.id}">Kaldır</button>`
+              : safeHtml`<button class="btn-pkg" id="dtl-btn-${pkg.id}">Hemen Yükle</button>`;
         const btnSite = actionWrap.querySelector('.btn-pkg-site');
         if (btnSite) {
           btnSite.addEventListener('click', () => TauriBridge.invoke('open_url', { url: pkg.extUrl }).catch(() => {}));

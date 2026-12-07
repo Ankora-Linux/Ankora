@@ -260,12 +260,12 @@
           const isActive = d.path === activeDisk;
           const card = document.createElement('div');
           card.className = `disk-card ${isActive ? 'active' : ''}`;
-          card.innerHTML = `
+          card.innerHTML = safeHtml`
             <div class="disk-meta">
-              <strong>${escapeHtml(d.path)} — ${escapeHtml(d.model)}</strong>
-              <span>Aygıt: ${escapeHtml(d.name)} | Boyut: ${escapeHtml(d.size_gb)} GB</span>
+              <strong>${d.path} — ${d.model}</strong>
+              <span>Aygıt: ${d.name} | Boyut: ${d.size_gb} GB</span>
             </div>
-            <div class="disk-capacity">${escapeHtml(d.size_gb)} GB</div>
+            <div class="disk-capacity">${d.size_gb} GB</div>
           `;
           card.addEventListener('click', () => {
             document.querySelectorAll('.disk-card').forEach(c => c.classList.remove('active'));
@@ -279,7 +279,11 @@
         const sumDisk = document.getElementById('sum-disk');
         if (sumDisk && this.selectedDisk) sumDisk.textContent = this.selectedDisk;
       } catch (e) {
-        box.innerHTML = `<div style="padding: 20px; color: var(--danger, #ef4444); text-align: center;">Disk tarama hatası: ${escapeHtml(e.message || e)}</div>`;
+        clearEl(box);
+        const errDiv = document.createElement('div');
+        errDiv.style.cssText = 'padding: 20px; color: var(--danger, #ef4444); text-align: center;';
+        errDiv.textContent = `Disk tarama hatası: ${e.message || e}`;
+        box.appendChild(errDiv);
         if (step1Next) step1Next.disabled = true;
       }
     },

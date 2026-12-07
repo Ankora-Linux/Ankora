@@ -2,9 +2,11 @@
 # ==============================================================================
 # Ankora Linux — Xfce 4.18/4.20 First-Boot Initializer
 # 1. Forces FairyWren_Dark icon theme & dark GTK theme via xfconf-query
-# 2. Eliminates any phantom/duplicate top panel (panel-0, panel-2, etc.) and
-#    anchors panel-1 cleanly to bottom-center (p=10;x=960;y=1080)
-# 3. Applies Ankora wallpaper across ALL connected monitors & workspaces
+# 2. Enforces tear-free xfwm4 vblank_mode (xpresent, or off on llvmpipe) &
+#    disables dock shadows to prevent top-of-screen visual corruption
+# 3. Eliminates any phantom/duplicate top panel (panel-0, panel-2, etc.) and
+#    anchors panel-1 cleanly to full-width bottom edge (p=12;x=0;y=0)
+# 4. Applies Ankora wallpaper across ALL connected monitors & workspaces
 # ==============================================================================
 
 STAMP="$HOME/.config/ankora-xfce-init.done"
@@ -13,24 +15,24 @@ WP="/usr/share/backgrounds/ankora/wallpaper-mountain.jpg"
 
 # Wait for xfconfd and xfce4-panel to initialize
 _try=0
-while [ "$_try" -lt 12 ]; do
+while [ "$_try" -lt 40 ]; do
     if xfconf-query -c xfce4-panel -l >/dev/null 2>&1; then
         break
     fi
     _try=$((_try + 1))
-    sleep 1
+    sleep 0.3
 done
-sleep 1
+sleep 0.3
 
 # ------------------------------------------------------------------------------
-# 1. Force FairyWren_Dark icon theme & dark GTK/XFWM theme
+# 1. Force FairyWren_Dark icon theme & dark GTK/XFWM theme + clean compositing
 # ------------------------------------------------------------------------------
 ICON_THEME="FairyWren_Dark"
 if [ ! -d "/usr/share/icons/$ICON_THEME" ]; then
-    if [ -d "/usr/share/icons/FairyWren_Ayaz" ]; then
-        ICON_THEME="FairyWren_Ayaz"
-    elif [ -d "/usr/share/icons/Papirus-Dark" ]; then
+    if [ -d "/usr/share/icons/Papirus-Dark" ]; then
         ICON_THEME="Papirus-Dark"
+    else
+        ICON_THEME="Adwaita"
     fi
 fi
 
@@ -51,6 +53,18 @@ if [ -d "/usr/share/themes/$GTK_THEME/xfwm4" ]; then
     xfconf-query -c xfwm4 -p /general/theme --create -t string -s "$GTK_THEME" 2>/dev/null || true
 fi
 
+# Prevent GLX vblank top-edge artifacts on VMs/KMS; use off under software rendering
+VBLANK_MODE="xpresent"
+if command -v glxinfo >/dev/null 2>&1; then
+    if glxinfo -B 2>/dev/null | grep -qiE 'llvmpipe|softpipe|swrast'; then
+        VBLANK_MODE="off"
+    fi
+fi
+xfconf-query -c xfwm4 -p /general/vblank_mode --create -t string -s "$VBLANK_MODE" 2>/dev/null || true
+xfconf-query -c xfwm4 -p /general/show_dock_shadow --create -t bool -s false 2>/dev/null || true
+xfconf-query -c xfce4-session -p /general/LockCommand -n -t string -s "dm-tool lock" 2>/dev/null \
+    || xfconf-query -c xfce4-session -p /general/LockCommand -s "dm-tool lock" 2>/dev/null || true
+
 # ------------------------------------------------------------------------------
 # 2. Remove any phantom top panel (panel-0, panel-2, panel-3...) & lock panel-1
 # ------------------------------------------------------------------------------
@@ -65,26 +79,28 @@ for _pnode in $_panel_nodes; do
     fi
 done
 
-# Ensure /panels array contains ONLY panel 1
+# Ensure /panels array contains ONLY panel 1 (without -R so /panels/panel-1/* is preserved!)
 _cur_panels="$(xfconf-query -c xfce4-panel -p /panels 2>/dev/null | grep -E '^[0-9]+$' | tr '\n' ' ' | sed 's/[[:space:]]*$//' || true)"
 if [ "$_cur_panels" != "1" ]; then
-    xfconf-query -c xfce4-panel -p /panels -r -R 2>/dev/null || true
+    xfconf-query -c xfce4-panel -p /panels -r 2>/dev/null || true
     xfconf-query -c xfce4-panel -p /panels --create -t int -s 1 -a 2>/dev/null || true
     NEED_PANEL_RESTART=1
 fi
 
-# Anchor panel-1 to bottom-center (p=10 = SNAP_POSITION_SC; never p=8;x=0;y=0)
+# Anchor panel-1 cleanly to full-width bottom edge (p=12 = SNAP_POSITION_S)
 _cur_pos="$(xfconf-query -c xfce4-panel -p /panels/panel-1/position 2>/dev/null || true)"
 case "$_cur_pos" in
-    p=10\;*) ;;
+    p=12\;*) ;;
     *)
-        xfconf-query -c xfce4-panel -p /panels/panel-1/position --create -t string -s "p=10;x=960;y=1080" 2>/dev/null || true
+        xfconf-query -c xfce4-panel -p /panels/panel-1/position --create -t string -s "p=12;x=0;y=0" 2>/dev/null || true
         NEED_PANEL_RESTART=1
         ;;
 esac
 xfconf-query -c xfce4-panel -p /panels/panel-1/position-locked --create -t bool -s true 2>/dev/null || true
 xfconf-query -c xfce4-panel -p /panels/panel-1/mode --create -t uint -s 0 2>/dev/null || true
 xfconf-query -c xfce4-panel -p /panels/panel-1/length --create -t uint -s 100 2>/dev/null || true
+xfconf-query -c xfce4-panel -p /panels/panel-1/length-adjust --create -t bool -s false 2>/dev/null || true
+xfconf-query -c xfce4-panel -p /panels/panel-1/background-style --create -t uint -s 0 2>/dev/null || true
 xfconf-query -c xfce4-panel -p /panels/dark-mode --create -t bool -s true 2>/dev/null || true
 
 if [ "$NEED_PANEL_RESTART" = "1" ] && command -v xfce4-panel >/dev/null 2>&1; then

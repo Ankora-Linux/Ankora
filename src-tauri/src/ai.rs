@@ -1,0 +1,850 @@
+use sha2::{Digest, Sha256};
+use std::net::{IpAddr, ToSocketAddrs};
+use std::process::Command;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+use url::Url;
+use crate::common::*;
+use crate::security::{fill_secure_random_bytes, load_credentials};
+use crate::system::{collect_system_telemetry, get_network_info_blocking};
+use crate::terminal::run_terminal_command;
+
+pub(crate) fn is_private_or_restricted_ip(ip: &IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(ipv4) => {
+            let octets = ipv4.octets();
+            // Bulut meta verisi & Link-local: 169.254.0.0/16
+            if octets[0] == 169 && octets[1] == 254 {
+                return true;
+            }
+            // Özel IPv4 Blokları (RFC 1918)
+            if octets[0] == 10 {
+                return true;
+            }
+            // 172.16.0.0/12
+            if octets[0] == 172 && (16..=31).contains(&octets[1]) {
+                return true;
+            }
+            // 192.168.0.0/16
+            if octets[0] == 192 && octets[1] == 168 {
+                return true;
+            }
+            // 0.0.0.0/8
+            if octets[0] == 0 {
+                return true;
+            }
+            // 100.64.0.0/10 (CGNAT / Shared Address Space)
+            if octets[0] == 100 && (64..=127).contains(&octets[1]) {
+                return true;
+            }
+            // 198.18.0.0/15 (Benchmark Testing)
+            if octets[0] == 198 && (octets[1] == 18 || octets[1] == 19) {
+                return true;
+            }
+            // 240.0.0.0/4 (Reserved / Future Use)
+            if octets[0] >= 240 {
+                return true;
+            }
+            // 127.0.0.0/8 (Loopback)
+            if octets[0] == 127 {
+                return true;
+            }
+            if ipv4.is_broadcast() || ipv4.is_multicast() {
+                return true;
+            }
+            false
+        }
+        IpAddr::V6(ipv6) => {
+            if let Some(v4) = ipv6.to_ipv4_mapped() {
+                return is_private_or_restricted_ip(&IpAddr::V4(v4));
+            }
+            if ipv6.is_multicast() {
+                return true;
+            }
+            let seg = ipv6.segments();
+            // ::/128 (Unspecified)
+            if seg.iter().all(|&s| s == 0) {
+                return true;
+            }
+            // ::1/128 (Loopback)
+            if seg[..7].iter().all(|&s| s == 0) && seg[7] == 1 {
+                return true;
+            }
+            // fe80::/10 (Link-local)
+            if (seg[0] & 0xffc0) == 0xfe80 {
+                return true;
+            }
+            // fc00::/7 (ULA)
+            if (seg[0] & 0xfe00) == 0xfc00 {
+                return true;
+            }
+            // 2001:db8::/32 (Documentation)
+            if seg[0] == 0x2001 && seg[1] == 0x0db8 {
+                return true;
+            }
+            false
+        }
+    }
+}
+
+fn validate_ai_endpoint_url(raw_url: &str) -> Result<String, String> {
+    let parsed = Url::parse(raw_url).map_err(|e| format!("Geçersiz URL formatı: {}", e))?;
+
+    let scheme = parsed.scheme();
+    if scheme != "http" && scheme != "https" {
+        return Err("Yalnızca HTTP veya HTTPS protokolü desteklenir.".to_string());
+    }
+
+    let host_str = parsed
+        .host_str()
+        .ok_or_else(|| "URL ana makine adı (host) içermelidir.".to_string())?;
+    let lower_host = host_str.to_lowercase();
+
+    // Bulut sağlayıcı meta veri etki alanları
+    if lower_host == "metadata.google.internal"
+        || lower_host.ends_with(".metadata.google.internal")
+        || lower_host == "instance-data"
+        || lower_host == "metadata.internal"
+        || lower_host == "metadata.azure.com"
+        || lower_host == "169.254.169.254"
+    {
+        return Err("Güvenlik İlkesi İhlali: Bulut sağlayıcı meta veri uç noktalarına (SSRF) erişim kesinlikle yasaktır.".to_string());
+    }
+
+    let is_localhost =
+        lower_host == "localhost" || lower_host == "127.0.0.1" || lower_host == "::1";
+
+    if !is_localhost && scheme != "https" {
+        return Err("Güvenlik İlkesi: Yerel olmayan harici AI uç noktaları güvenli HTTPS protokolü kullanmalıdır.".to_string());
+    }
+
+    let port = parsed
+        .port_or_known_default()
+        .unwrap_or(if scheme == "https" { 443 } else { 80 });
+    let socket_addr_str = format!("{}:{}", host_str, port);
+
+    if !is_localhost {
+        match socket_addr_str.to_socket_addrs() {
+            Ok(addrs) => {
+                let mut found = false;
+                for sa in addrs {
+                    found = true;
+                    let ip = sa.ip();
+                    if ip.is_loopback() {
+                        return Err("Güvenlik İlkesi İhlali: Harici etki alanı yerel döngü (loopback) adresine çözümlenemez.".to_string());
+                    } else if is_private_or_restricted_ip(&ip) {
+                        return Err(format!(
+                            "Güvenlik İlkesi İhlali: SSRF Koruması devrede. Yasaklı dahili/link-local IP adresi tespit edildi: {}",
+                            ip
+                        ));
+                    }
+                }
+                if !found {
+                    return Err(
+                        "Güvenlik İlkesi İhlali: Alan adı geçerli bir IP adresine çözümlenemedi."
+                            .to_string(),
+                    );
+                }
+            }
+            Err(e) => {
+                return Err(format!(
+                    "Güvenlik İlkesi İhlali: Alan adı DNS çözümlemesi başarısız: {}",
+                    e
+                ));
+            }
+        }
+    }
+
+    Ok(raw_url.to_string())
+}
+
+static PENDING_AGENT_ACTION: Mutex<Option<(String, String, Instant)>> = Mutex::new(None);
+
+fn generate_agent_action_token(cmd: &str) -> String {
+    let mut entropy = [0u8; 32];
+    fill_secure_random_bytes(&mut entropy);
+    let mut hasher = Sha256::new();
+    hasher.update(entropy);
+    hasher.update(cmd.as_bytes());
+    let digest = hasher.finalize();
+    let digest_bytes: &[u8] = &digest;
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut token = String::with_capacity(digest_bytes.len() * 2);
+    for &b in digest_bytes {
+        token.push(HEX[(b >> 4) as usize] as char);
+        token.push(HEX[(b & 0x0f) as usize] as char);
+    }
+
+    if let Ok(mut pending) = PENDING_AGENT_ACTION.lock() {
+        *pending = Some((token.clone(), cmd.to_string(), Instant::now()));
+    }
+
+    token
+}
+
+fn build_local_ai_diagnostic_response(prompt: &str, mode: &str) -> AiResponse {
+    let p_lower = prompt.to_lowercase();
+    let tele = collect_system_telemetry().unwrap_or(SystemTelemetry {
+        os_name: format!("Ankora Linux {}", env!("CARGO_PKG_VERSION")),
+        kernel: "Linux 6.12 (Devuan Excalibur)".to_string(),
+        init_system: "SysVinit (systemd-free)".to_string(),
+        memory_used_mb: 512,
+        memory_total_mb: 8192,
+        cpu_cores: 4,
+        uptime_seconds: 600,
+        battery_percent: None,
+        battery_status: None,
+        cpu_percent: 5.0,
+        disk_percent: Some(25),
+        disk_used_gb: 8.0,
+        disk_total_gb: 32.0,
+    });
+    let ram_pct = if tele.memory_total_mb > 0 {
+        (tele.memory_used_mb * 100) / tele.memory_total_mb
+    } else {
+        0
+    };
+    let disk_pct = tele.disk_percent.unwrap_or(0) as u64;
+    let uptime_mins = tele.uptime_seconds / 60;
+
+    if p_lower.contains("doktor")
+        || p_lower.contains("doctor")
+        || p_lower.contains("onar")
+        || p_lower.contains("sağlık")
+        || mode == "doctor"
+            && (p_lower.contains("tara")
+                || p_lower.contains("kontrol")
+                || p_lower.contains("durum"))
+    {
+        let cmd = "/usr/local/bin/ankora-doctor".to_string();
+        let token = generate_agent_action_token(&cmd);
+        return AiResponse {
+            reply: format!(
+                "Ankora Sistem Doktoru ön kontrolü tamamlandı:\n• İşletim Sistemi: {} ({})\n• Çekirdek: {}\n• Bellek Kullanımı: {} MB / {} MB (%{})\n• Kök Disk: {:.1} GB / {:.1} GB (%{})\n• Çalışma Süresi: {} dakika\n\nKırık paketleri, ağ servislerini, ZRAM takas alanını ve disk önbelleklerini kapsamlı denetlemek için aşağıdaki Sistem Doktoru eylemini onaylayabilirsiniz.",
+                tele.os_name, tele.init_system, tele.kernel, tele.memory_used_mb, tele.memory_total_mb, ram_pct, tele.disk_used_gb, tele.disk_total_gb, disk_pct, uptime_mins
+            ),
+            has_action: true,
+            action_command: Some(cmd),
+            action_desc: Some("Ankora Sistem Doktoru kapsamlı sağlık taramasını çalıştır".to_string()),
+            action_token: Some(token),
+        };
+    }
+
+    if p_lower.contains("temizle")
+        || p_lower.contains("önbellek")
+        || p_lower.contains("cache")
+        || p_lower.contains("çöp")
+    {
+        let cmd = "apt-get clean && rm -rf /tmp/*".to_string();
+        let token = generate_agent_action_token(&cmd);
+        return AiResponse {
+            reply: format!(
+                "Anlık Bellek Durumu: {} MB / {} MB (%{}).\nPaket önbelleklerini ve `/tmp` altındaki geçici dosyaları güvenli biçimde temizlemek için aşağıdaki eylemi onaylayabilirsiniz.",
+                tele.memory_used_mb, tele.memory_total_mb, ram_pct
+            ),
+            has_action: true,
+            action_command: Some(cmd),
+            action_desc: Some("Sistem ve geçici dosya önbelleklerini temizle".to_string()),
+            action_token: Some(token),
+        };
+    }
+
+    if p_lower.contains("süreç")
+        || p_lower.contains("işlem")
+        || p_lower.contains("process")
+        || p_lower.contains("cpu")
+        || p_lower.contains("işlemci")
+        || p_lower.contains("yavaş")
+    {
+        let cmd = "top -b -n 1".to_string();
+        let token = generate_agent_action_token(&cmd);
+        return AiResponse {
+            reply: format!(
+                "İşlemci Analizi:\n• Çekirdek Sayısı: {} Çekirdek\n• Anlık CPU Yükü: %{:.1}\n• Bellek Kullanımı: {} MB / {} MB (%{})\n\nEn çok kaynak tüketen süreçlerin anlık dökümünü almak için aşağıdaki komutu onaylayabilirsiniz.",
+                tele.cpu_cores, tele.cpu_percent, tele.memory_used_mb, tele.memory_total_mb, ram_pct
+            ),
+            has_action: true,
+            action_command: Some(cmd),
+            action_desc: Some("Anlık süreç ve CPU kullanım tablosunu listele".to_string()),
+            action_token: Some(token),
+        };
+    }
+
+    if p_lower.contains("zram")
+        || p_lower.contains("takas")
+        || p_lower.contains("swap")
+        || p_lower.contains("bellek")
+        || p_lower.contains("ram")
+    {
+        let cmd = "free -h".to_string();
+        let token = generate_agent_action_token(&cmd);
+        return AiResponse {
+            reply: format!(
+                "Bellek ve ZRAM Telemetrisi:\n• Kullanılan RAM: {} MB / {} MB (%{})\n• Mimari: SysVinit ZRAM Sıkıştırmalı Takas Havuzu\n\nFiziksel RAM ve ZRAM takas alanı ayrıntılarını görmek için aşağıdaki komutu çalıştırabilirsiniz.",
+                tele.memory_used_mb, tele.memory_total_mb, ram_pct
+            ),
+            has_action: true,
+            action_command: Some(cmd),
+            action_desc: Some("RAM ve ZRAM takas tablolarını görüntüle (free -h)".to_string()),
+            action_token: Some(token),
+        };
+    }
+
+    if p_lower.contains("disk")
+        || p_lower.contains("depolama")
+        || p_lower.contains("alan")
+        || p_lower.contains("bölüm")
+        || p_lower.contains("lsblk")
+    {
+        let cmd = "df -h / && free -m".to_string();
+        let token = generate_agent_action_token(&cmd);
+        return AiResponse {
+            reply: format!(
+                "Depolama ve Bellek Özeti:\n• Kök Dosya Sistemi: {:.1} GB kullanılan / {:.1} GB toplam (%{})\n• RAM Kullanımı: {} MB / {} MB (%{})\n\nDetaylı bağlama noktası ve blok cihaz tablosunu almak için aşağıdaki eylemi onaylayabilirsiniz.",
+                tele.disk_used_gb, tele.disk_total_gb, disk_pct, tele.memory_used_mb, tele.memory_total_mb, ram_pct
+            ),
+            has_action: true,
+            action_command: Some(cmd),
+            action_desc: Some("Disk ve bellek doluluk raporunu sorgula".to_string()),
+            action_token: Some(token),
+        };
+    }
+
+    if p_lower.contains("donanım")
+        || p_lower.contains("hardware")
+        || p_lower.contains("çekirdek")
+        || p_lower.contains("kernel")
+        || p_lower.contains("mimari")
+    {
+        let cmd = "lscpu".to_string();
+        let token = generate_agent_action_token(&cmd);
+        return AiResponse {
+            reply: format!(
+                "Donanım ve Çekirdek Bilgisi:\n• Dağıtım: {}\n• Çekirdek: {}\n• Init Sistemi: {}\n• Mantıksal Çekirdek: {}\n\nDetaylı işlemci mimarisi ve bayraklarını incelemek için `lscpu` eylemini çalıştırabilirsiniz.",
+                tele.os_name, tele.kernel, tele.init_system, tele.cpu_cores
+            ),
+            has_action: true,
+            action_command: Some(cmd),
+            action_desc: Some("İşlemci ve donanım mimarisi detaylarını görüntüle (lscpu)".to_string()),
+            action_token: Some(token),
+        };
+    }
+
+    if p_lower.contains("ağ")
+        || p_lower.contains("wifi")
+        || p_lower.contains("internet")
+        || p_lower.contains("ip")
+        || p_lower.contains("dns")
+    {
+        let net = get_network_info_blocking();
+        return AiResponse {
+            reply: format!(
+                "Ağ Bağlantı Durumu:\n• Aktif Arayüz: {}\n• Yerel IP Adresi: {}/{}\n• Ağ Geçidi: {}\n• DNS Sunucusu: {}\n• Bağlantı: {}\n\nKablosuz ağ taraması veya MEB sertifikası kurulumu için Sistem Ayarları > Ağ & Kablosuz veya Uygulama Mağazası > MEB Sertifikası aracını kullanabilirsiniz.",
+                net.interface, net.ip, net.prefix, net.gateway, net.dns.join(", "), if net.connected { "Aktif" } else { "Çevrimdışı" }
+            ),
+            has_action: false,
+            action_command: None,
+            action_desc: None,
+            action_token: None,
+        };
+    }
+
+    if p_lower.contains("ekranımda")
+        || p_lower.contains("ekranimda")
+        || p_lower.contains("ne görüyorsun")
+        || p_lower.contains("bak ve anlat")
+    {
+        let mut wins_summary = String::new();
+        #[cfg(target_os = "linux")]
+        {
+            if let Ok(out) = Command::new("wmctrl").arg("-l").output() {
+                if out.status.success() {
+                    let mut lines = Vec::new();
+                    for l in String::from_utf8_lossy(&out.stdout).lines() {
+                        let t = l.trim();
+                        if !t.is_empty() && lines.len() < 8 {
+                            lines.push(format!("• {}", t));
+                        }
+                    }
+                    if !lines.is_empty() {
+                        wins_summary = format!("\nAçık X11 Pencereleri:\n{}", lines.join("\n"));
+                    }
+                }
+            }
+        }
+        return AiResponse {
+            reply: format!(
+                "Ekran ve Oturum Görünümü:\n• İşletim Sistemi: {} | Çekirdek: {}\n• RAM: {} MB / {} MB (%{}) | CPU Yükü: %{:.1}{}\n\nNot: Piksel düzeyinde görsel analiz için Ankora AI Ayarları'ndan görüntü destekli bir model (Gemini, OpenAI, OpenRouter veya Ollama vision/llava) bağlayabilirsiniz.",
+                tele.os_name,
+                tele.kernel,
+                tele.memory_used_mb,
+                tele.memory_total_mb,
+                ram_pct,
+                tele.cpu_percent,
+                wins_summary
+            ),
+            has_action: false,
+            action_command: None,
+            action_desc: None,
+            action_token: None,
+        };
+    }
+
+    if p_lower.contains("durum")
+        || p_lower.contains("özet")
+        || p_lower.contains("rapor")
+        || p_lower.contains("analiz")
+    {
+        let cmd = "df -h / && free -m".to_string();
+        let token = generate_agent_action_token(&cmd);
+        return AiResponse {
+            reply: format!(
+                "Ankora Linux {} Canlı Sistem Raporu:\n• Sistem: {} ({})\n• Çekirdek: {}\n• CPU: {} Çekirdek (Yük: %{:.1})\n• RAM: {} MB / {} MB (%{})\n• Disk: {:.1} GB / {:.1} GB (%{})\n• Çalışma Süresi: {} dk\n\nAyrıntılı disk ve bellek çıktısı için aşağıdaki komutu onaylayabilirsiniz.",
+                env!("CARGO_PKG_VERSION"), tele.os_name, tele.init_system, tele.kernel, tele.cpu_cores, tele.cpu_percent, tele.memory_used_mb, tele.memory_total_mb, ram_pct, tele.disk_used_gb, tele.disk_total_gb, disk_pct, uptime_mins
+            ),
+            has_action: true,
+            action_command: Some(cmd),
+            action_desc: Some("Disk ve bellek durumunu sorgula".to_string()),
+            action_token: Some(token),
+        };
+    }
+
+    AiResponse {
+        reply: format!(
+            "Ankora Yerel Tanılama Motoru ({} modu) aktif.\n\nAnlık Sistem Telemetrisi:\n• Sistem: {} | {}\n• Bellek: {} MB / {} MB (%{}) | CPU: %{:.1} ({} çekirdek)\n• Disk: {:.1} GB / {:.1} GB (%{})\n\nSorgunuz: \"{}\"\n• Sistem sağlığı ve onarım için: \"Sistem doktoru taraması yap\"\n• Önbellek ve geçici dosya temizliği için: \"Önbelleği temizle\"\n• Süreç ve RAM analizi için: \"RAM ve ZRAM durumu\" veya \"CPU süreçlerini göster\"\n• Bulut veya yerel LLM kullanmak için üstteki 'API Ayarları' düğmesinden Ollama, Gemini, Groq, OpenAI veya OpenRouter yapılandırabilirsiniz.",
+            mode.to_uppercase(),
+            tele.os_name,
+            tele.kernel,
+            tele.memory_used_mb,
+            tele.memory_total_mb,
+            ram_pct,
+            tele.cpu_percent,
+            tele.cpu_cores,
+            tele.disk_used_gb,
+            tele.disk_total_gb,
+            disk_pct,
+            prompt
+        ),
+        has_action: false,
+        action_command: None,
+        action_desc: None,
+        action_token: None,
+    }
+}
+
+#[tauri::command]
+#[allow(non_snake_case)]
+pub async fn query_local_ai(
+    prompt: String,
+    provider: Option<String>,
+    endpoint: Option<String>,
+    api_key: Option<String>,
+    model: Option<String>,
+    agent_mode: Option<String>,
+    imageB64: Option<String>,
+    image_b64: Option<String>,
+    history: Option<Vec<AiHistoryTurn>>,
+) -> Result<AiResponse, String> {
+    let raw_img = imageB64.or(image_b64).unwrap_or_default();
+    let trimmed_img = raw_img.trim();
+    let img_b64 = if trimmed_img.is_empty() {
+        None
+    } else {
+        Some(trimmed_img.to_string())
+    };
+    let prov = provider
+        .unwrap_or_else(|| "ollama".to_string())
+        .to_lowercase();
+    let mode = agent_mode
+        .unwrap_or_else(|| "sysadmin".to_string())
+        .to_lowercase();
+
+    let desktop_session = std::env::var("XDG_CURRENT_DESKTOP")
+        .or_else(|_| std::env::var("DESKTOP_SESSION"))
+        .unwrap_or_else(|_| "AyazDE".to_string());
+    let tele_summary = if let Ok(t) = collect_system_telemetry() {
+        format!(
+            "[Sistem Özeti: {} | Masaüstü: {} | {} | {} | RAM: {}/{} MB | CPU: {} çekirdek (%{:.1}) | Disk: {:.1}/{:.1} GB]",
+            t.os_name, desktop_session, t.kernel, t.init_system, t.memory_used_mb, t.memory_total_mb, t.cpu_cores, t.cpu_percent, t.disk_used_gb, t.disk_total_gb
+        )
+    } else {
+        format!("[Sistem Özeti: Ankora Linux {} | Masaüstü: {} | Devuan Excalibur | SysVinit]", env!("CARGO_PKG_VERSION"), desktop_session)
+    };
+
+    let base_sys_prompt = match mode.as_str() {
+        "doctor" => {
+            "Sen Ankora Linux (Devuan Excalibur, SysVinit; Ayaz DE, Xfce ve KDE Plasma 6 oturumları) Sistem Doktoru ve arıza giderme uzmanısın. \
+            Kırık paketler, ZRAM takas alanı, disk doluluğu, X11/LightDM/Openbox/Xfce/KDE/WebKitGTK oturumu ve ağ sorunlarını teşhis et. \
+            Eğer bir komut yürütülmesi gerekiyorsa yanıtının sonuna tam olarak şu formatta bir eylem etiketi ekle: \
+            <<<ACTION:{\"command\":\"izin_verilen_komut\",\"desc\":\"Eylemin açıklaması\"}>>> \
+            İzin verilen komutlar: /usr/local/bin/ankora-doctor, apt-get clean && rm -rf /tmp/*, df -h / && free -m, df -h /, free -h, swapon --show, ip -br addr, lscpu, lsblk, ps aux, top -b -n 1, uptime, uname -a, sync."
+        }
+        "developer" => {
+            "Sen Ankora Linux (Devuan Excalibur; Ayaz DE, Xfce ve KDE Plasma 6) sistem geliştirici ve terminal asistanısın. \
+            Bash betikleri, Debian derleme, Rust/C geliştirme, ankora-export-xfce / ankora-export-kde araçları ve paket yönetimi konusunda teknik rehberlik sağla. \
+            Eğer bir komut yürütülmesi gerekiyorsa yanıtının sonuna tam olarak şu formatta bir eylem etiketi ekle: \
+            <<<ACTION:{\"command\":\"izin_verilen_komut\",\"desc\":\"Eylemin açıklaması\"}>>> \
+            İzin verilen komutlar: /usr/local/bin/ankora-doctor, apt-get clean && rm -rf /tmp/*, df -h / && free -m, df -h /, free -h, swapon --show, ip -br addr, lscpu, lsblk, ps aux, top -b -n 1, uptime, uname -a, sync."
+        }
+        "general" => {
+            "Sen Ankora Linux işletim sisteminin (Ayaz DE, Xfce ve KDE Plasma 6 uyumlu) dost canlısı, Türkçe ve profesyonel genel asistanısın. \
+            Kullanıcının sorularını açık, kibar ve teknik doğrulukla yanıtla. \
+            Gerekirse şu izinli sistem komutlarından birini ekleyebilirsin: \
+            <<<ACTION:{\"command\":\"izin_verilen_komut\",\"desc\":\"Eylemin açıklaması\"}>>> \
+            (İzin verilen: /usr/local/bin/ankora-doctor, df -h / && free -m, df -h /, free -h, swapon --show, ip -br addr, lscpu, lsblk, ps aux, top -b -n 1, uptime, uname -a, apt-get clean && rm -rf /tmp/*, sync)."
+        }
+        _ => {
+            "Sen Ankora Linux (Devuan Excalibur; Ayaz DE, Xfce ve KDE Plasma 6) yerel sistem yöneticisi ve teftiş ajanısın. \
+            Kullanıcıya teknik, kısa ve profesyonel yanıtlar ver. Aktif oturumu dikkate al (Xfce/KDE veya Ayaz DE). \
+            Eğer kullanıcının talebi sistemde bir bakım, telemetre sorgusu veya temizlik gerektiriyorsa, \
+            yanıtının sonuna tam olarak şu formatta bir eylem etiketi ekle: \
+            <<<ACTION:{\"command\":\"izin_verilen_komut\",\"desc\":\"Eylemin açıklaması\"}>>> \
+            İzin verilen komutlar: /usr/local/bin/ankora-doctor, apt-get clean && rm -rf /tmp/*, df -h / && free -m, df -h /, free -h, swapon --show, ip -br addr, lscpu, lsblk, ps aux, top -b -n 1, uptime, uname -a, sync. \
+            Asla tehlikeli veya rastgele komut üretme."
+        }
+    };
+    let sys_prompt = if img_b64.is_some() {
+        format!(
+            "{}\n{}\n[Kullanıcı güncel bir ekran karesi paylaştı; soruyu görüntüyle birlikte değerlendir.]",
+            base_sys_prompt, tele_summary
+        )
+    } else {
+        format!("{}\n{}", base_sys_prompt, tele_summary)
+    };
+
+    let resolved_key = match api_key {
+        Some(ref k) if !k.trim().is_empty() => k.trim().to_string(),
+        _ => {
+            let map = load_credentials();
+            map.get(&prov).cloned().unwrap_or_default()
+        }
+    };
+
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_secs(30))
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    let parse_action_from_text =
+        |text: &str| -> (String, bool, Option<String>, Option<String>, Option<String>) {
+            if let Some(start_idx) = text.find("<<<ACTION:") {
+                if let Some(end_idx) = text[start_idx..].find(">>>") {
+                    let inner = text[start_idx + 10..start_idx + end_idx].trim();
+                    let clean_reply = text[..start_idx].trim().to_string();
+                    let mut proposed_cmd = String::new();
+                    let mut desc_opt: Option<String> = None;
+
+                    if inner.starts_with('{') {
+                        if let Ok(action_val) = serde_json::from_str::<serde_json::Value>(inner) {
+                            proposed_cmd = action_val["command"]
+                                .as_str()
+                                .unwrap_or("")
+                                .trim()
+                                .to_string();
+                            desc_opt = action_val["desc"].as_str().map(|s| s.to_string());
+                        }
+                    } else if let Some(pipe_idx) = inner.find('|') {
+                        proposed_cmd = inner[..pipe_idx].trim().to_string();
+                        let desc = inner[pipe_idx + 1..].trim().to_string();
+                        if !desc.is_empty() {
+                            desc_opt = Some(desc);
+                        }
+                    }
+
+                    if !proposed_cmd.is_empty()
+                        && ALLOWED_AGENT_ACTIONS.contains(&proposed_cmd.as_str())
+                    {
+                        let token = generate_agent_action_token(&proposed_cmd);
+                        return (clean_reply, true, Some(proposed_cmd), desc_opt, Some(token));
+                    }
+                    // İzin listesi dışındaki ham <<<ACTION:...>>> etiketini kullanıcıya sızdırma
+                    let after = text[start_idx + end_idx + 3..].trim();
+                    let stripped = if after.is_empty() {
+                        clean_reply
+                    } else if clean_reply.is_empty() {
+                        after.to_string()
+                    } else {
+                        format!("{}\n{}", clean_reply, after)
+                    };
+                    return (stripped, false, None, None, None);
+                }
+            }
+            (text.to_string(), false, None, None, None)
+        };
+
+    let recent_history: Vec<(String, String)> = history
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|h| !h.text.trim().is_empty())
+        .rev()
+        .take(6)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .map(|h| {
+            let trimmed: String = h.text.trim().chars().take(800).collect();
+            (h.role.to_lowercase(), trimmed)
+        })
+        .collect();
+
+    // 1. OLLAMA (Yalnızca yerel IP / localhost)
+    if prov == "ollama" {
+        let url = endpoint.unwrap_or_else(|| "http://127.0.0.1:11434/api/generate".to_string());
+        if !url.starts_with("http://127.0.0.1:") && !url.starts_with("http://localhost:") {
+            return Err("Güvenlik Hatası: Ollama uç noktası yalnızca yerel adreslerde (127.0.0.1 veya localhost) çalışabilir.".to_string());
+        }
+        let ai_model = model.unwrap_or_else(|| "qwen2.5:0.5b".to_string());
+        let model_low = ai_model.to_lowercase();
+        let is_vision_model = model_low.contains("vl")
+            || model_low.contains("vision")
+            || model_low.contains("llava")
+            || model_low.contains("moondream")
+            || model_low.contains("minicpm")
+            || model_low.contains("bakllava")
+            || model_low.contains("gemma3");
+        let history_ctx = if recent_history.is_empty() {
+            String::new()
+        } else {
+            let mut buf = String::from("\n\nSon konuşma geçmişi:\n");
+            for (r, t) in &recent_history {
+                let who = if r == "user" { "Kullanıcı" } else { "Ankora AI" };
+                buf.push_str(&format!("{}: {}\n", who, t));
+            }
+            buf
+        };
+        let mut payload = serde_json::json!({
+            "model": ai_model,
+            "prompt": format!("{}{}\n\nKullanıcı: {}", sys_prompt, history_ctx, prompt),
+            "stream": false
+        });
+        let vision_b64 = if is_vision_model {
+            img_b64.as_deref()
+        } else {
+            None
+        };
+        if let Some(b64) = vision_b64 {
+            payload["images"] = serde_json::json!([b64]);
+        }
+
+        if let Ok(resp) = client.post(&url).json(&payload).send().await {
+            if resp.status().is_success() {
+                if let Ok(json_data) = resp.json::<serde_json::Value>().await {
+                    let raw_reply = json_data["response"].as_str().unwrap_or("").to_string();
+                    let (reply, has_action, action_command, action_desc, action_token) =
+                        parse_action_from_text(&raw_reply);
+                    return Ok(AiResponse {
+                        reply,
+                        has_action,
+                        action_command,
+                        action_desc,
+                        action_token,
+                    });
+                }
+            }
+        }
+    }
+    // 2. GOOGLE GEMINI (Resmi Güvenli Endpoint)
+    else if prov == "gemini" {
+        if resolved_key.is_empty() {
+            return Err("Google Gemini API anahtarı bulunamadı. Lütfen API Ayarları panelinden anahtarınızı kaydedin.".to_string());
+        }
+        let ai_model = model.unwrap_or_else(|| "gemini-2.5-flash".to_string());
+        // Anahtar URL'ye yazılmaz: sorgu satırları proxy, günlük ve hata
+        // ekranlarına aynen düşer. Model adı yol kısmını da dar tutulur.
+        if !ai_model
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "-._/".contains(c))
+        {
+            return Err("Geçersiz model adı.".to_string());
+        }
+        let url = format!(
+            "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent",
+            ai_model
+        );
+        let mut parts = vec![serde_json::json!({
+            "text": prompt
+        })];
+        if let Some(ref b64) = img_b64 {
+            parts.push(serde_json::json!({
+                "inline_data": {
+                    "mime_type": "image/png",
+                    "data": b64
+                }
+            }));
+        }
+        let mut contents: Vec<serde_json::Value> = Vec::new();
+        for (r, t) in &recent_history {
+            let role = if r == "user" { "user" } else { "model" };
+            contents.push(serde_json::json!({
+                "role": role,
+                "parts": [{ "text": t }]
+            }));
+        }
+        contents.push(serde_json::json!({
+            "role": "user",
+            "parts": parts
+        }));
+        let payload = serde_json::json!({
+            "system_instruction": {
+                "parts": [{ "text": sys_prompt }]
+            },
+            "contents": contents
+        });
+
+        match client
+            .post(&url)
+            .header("x-goog-api-key", resolved_key.as_str())
+            .json(&payload)
+            .send()
+            .await
+        {
+            Ok(resp) if resp.status().is_success() => {
+                if let Ok(json_data) = resp.json::<serde_json::Value>().await {
+                    let text = json_data["candidates"][0]["content"]["parts"][0]["text"]
+                        .as_str()
+                        .unwrap_or("")
+                        .to_string();
+                    let (reply, has_action, action_command, action_desc, action_token) =
+                        parse_action_from_text(&text);
+                    return Ok(AiResponse {
+                        reply,
+                        has_action,
+                        action_command,
+                        action_desc,
+                        action_token,
+                    });
+                }
+            }
+            Ok(resp) => {
+                return Err(format!(
+                    "Gemini API Hatası (HTTP {}): API anahtarını veya model adını kontrol edin.",
+                    resp.status()
+                ));
+            }
+            Err(e) => return Err(format!("Gemini bağlantı hatası: {}", e)),
+        }
+    }
+    // 3. OPENAI / GROQ / OPENROUTER / CUSTOM (SSRF ve Redirect Korumalı)
+    else {
+        let (url, default_model) = match prov.as_str() {
+            "openai" => (
+                "https://api.openai.com/v1/chat/completions".to_string(),
+                "gpt-4o-mini".to_string(),
+            ),
+            "groq" => (
+                "https://api.groq.com/openai/v1/chat/completions".to_string(),
+                "llama-3.3-70b-versatile".to_string(),
+            ),
+            "openrouter" => (
+                "https://openrouter.ai/api/v1/chat/completions".to_string(),
+                "anthropic/claude-3.5-sonnet".to_string(),
+            ),
+            _ => {
+                let custom_url = endpoint
+                    .unwrap_or_else(|| "http://127.0.0.1:8000/v1/chat/completions".to_string());
+                let validated_url = validate_ai_endpoint_url(&custom_url)?;
+                (validated_url, "default".to_string())
+            }
+        };
+        let ai_model = model.unwrap_or(default_model);
+
+        let mut req = client.post(&url);
+        if !resolved_key.is_empty() {
+            req = req.header("Authorization", format!("Bearer {}", resolved_key));
+        } else if prov != "custom" {
+            return Err(format!("{} API anahtarı tanımlanmadı. Lütfen API Ayarları panelinden anahtarınızı kaydedin.", prov.to_uppercase()));
+        }
+
+        let vision_b64 = if prov == "openai" || prov == "openrouter" {
+            img_b64.as_deref()
+        } else {
+            None
+        };
+        let user_content = if let Some(b64) = vision_b64 {
+            let data_url = format!("data:image/png;base64,{}", b64);
+            serde_json::json!([
+                {"type": "text", "text": prompt},
+                {"type": "image_url", "image_url": {"url": data_url}}
+            ])
+        } else {
+            serde_json::json!(prompt)
+        };
+
+        let mut messages = vec![serde_json::json!({"role": "system", "content": sys_prompt})];
+        for (r, t) in &recent_history {
+            let role = if r == "user" { "user" } else { "assistant" };
+            messages.push(serde_json::json!({"role": role, "content": t}));
+        }
+        messages.push(serde_json::json!({"role": "user", "content": user_content}));
+
+        let payload = serde_json::json!({
+            "model": ai_model,
+            "messages": messages,
+            "temperature": 0.3
+        });
+
+        match req.json(&payload).send().await {
+            Ok(resp) if resp.status().is_success() => {
+                if let Ok(json_data) = resp.json::<serde_json::Value>().await {
+                    let text = json_data["choices"][0]["message"]["content"]
+                        .as_str()
+                        .unwrap_or("")
+                        .to_string();
+                    let (reply, has_action, action_command, action_desc, action_token) =
+                        parse_action_from_text(&text);
+                    return Ok(AiResponse {
+                        reply,
+                        has_action,
+                        action_command,
+                        action_desc,
+                        action_token,
+                    });
+                }
+            }
+            Ok(resp) => {
+                return Err(format!(
+                    "API Servis Hatası (HTTP {}): API anahtarı veya servis adresi doğrulanamadı.",
+                    resp.status()
+                ));
+            }
+            Err(e) => {
+                if prov != "ollama" {
+                    return Err(format!(
+                        "{} servisine bağlanılamadı: {}",
+                        prov.to_uppercase(),
+                        e
+                    ));
+                }
+            }
+        }
+    }
+
+    // Yerel akıllı analiz modu (Fallback)
+    Ok(build_local_ai_diagnostic_response(&prompt, &mode))
+}
+
+#[tauri::command]
+pub async fn execute_agent_confirmed_action(command: String, token: String) -> Result<String, String> {
+    let cmd_trimmed = command.trim();
+    if !ALLOWED_AGENT_ACTIONS.contains(&cmd_trimmed) {
+        return Err("Güvenlik İlkesi İhlali: Bu eylem önceden onaylanmış güvenlik politikası listesinde yer almıyor.".to_string());
+    }
+
+    let token_valid = {
+        let mut pending = PENDING_AGENT_ACTION.lock().map_err(|e| e.to_string())?;
+        if let Some((stored_token, stored_cmd, created_at)) = pending.take() {
+            let is_match = stored_token == token.trim() && stored_cmd == cmd_trimmed;
+            let is_fresh = created_at.elapsed() <= Duration::from_secs(60);
+            is_match && is_fresh
+        } else {
+            false
+        }
+    };
+
+    if !token_valid {
+        return Err("Yetkilendirme Hatası: Eylem onay token'ı geçersiz, eşleşmiyor veya 60 saniyelik geçerlilik süresi dolmuş.".to_string());
+    }
+
+    run_terminal_command(command).await
+}
