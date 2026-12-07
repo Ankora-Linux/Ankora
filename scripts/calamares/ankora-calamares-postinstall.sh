@@ -27,21 +27,13 @@ if [ -n "$OTHER_USERS" ] && id ankora >/dev/null 2>&1; then
     deluser --remove-home ankora >/dev/null 2>&1 || userdel -r ankora >/dev/null 2>&1 || true
 fi
 
-# 5. KDE Modern Widget Paketi secildiyse widget yapilandirmasini etkinlestir, secilmediyse kapat
+# 5. Ankora KDE masaüstü bileşenlerini (/etc/ankora/kde-widgets.conf) varsayılan açık koru
 mkdir -p /etc/ankora
-if dpkg-query -W -f='${Status}\n' plasma-widgets-addons 2>/dev/null | grep -q "install ok installed"; then
-    cat << 'KDEW_ON' > /etc/ankora/kde-widgets.conf
-# Ankora Linux - Istege Bagli KDE Plasma 6 Masaustu Bilesenleri
+cat << 'KDEW_ON' > /etc/ankora/kde-widgets.conf
+# Ankora Linux - KDE Plasma 6 Masaustu Bilesenleri
 ANKORA_KDE_CLOCK_WIDGET=1
 ANKORA_KDE_NOWPLAYING_WIDGET=1
 KDEW_ON
-else
-    cat << 'KDEW_OFF' > /etc/ankora/kde-widgets.conf
-# Ankora Linux - Istege Bagli KDE Plasma 6 Masaustu Bilesenleri
-ANKORA_KDE_CLOCK_WIDGET=0
-ANKORA_KDE_NOWPLAYING_WIDGET=0
-KDEW_OFF
-fi
 chmod 0644 /etc/ankora/kde-widgets.conf
 
 # 6. Ankora marka kimligi (/etc/os-release, /etc/issue, /etc/issue.net)

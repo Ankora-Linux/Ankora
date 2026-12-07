@@ -1,19 +1,17 @@
 // ==============================================================================
 // Ankora Linux — KDE Plasma 6 Modern Rice Layout Script
-// - Sleek compact 36px docked bottom taskbar (Ankora Kickoff with curated
-//   favorites, FairyWren_Dark icontasks, Ankora AI bubble, systray, single-row
-//   clock, showdesktop)
-// - Optional top-left transparent desktop clock + date + weather widget
-//   (org.ankora.desktopclock)
-// - Optional floating Dynamic-Island-style now-playing widget right above dock
-//   (org.ankora.nowplaying)
-// - Applies Ankora mountain wallpaper to all desktops
+// - Sleek full-width 38px translucent bottom bar with centered pinned apps:
+//   Ankora Kickoff -> Spacer -> Centered icontasks -> Spacer -> AI bubble ->
+//   Compact systray -> Single-line HH:mm clock -> Show desktop
+// - Top-right transparent desktop clock + date + weather (org.ankora.desktopclock)
+// - Bottom-center Dynamic-Island-style media widget (org.ankora.nowplaying)
+// - Applies Ankora Zirve (Gece) mountain wallpaper to all desktops
 // ==============================================================================
 
 var enableClockWidget = (typeof ANKORA_ENABLE_CLOCK !== "undefined") ? !!ANKORA_ENABLE_CLOCK : true;
 var enableMediaWidget = (typeof ANKORA_ENABLE_MEDIA !== "undefined") ? !!ANKORA_ENABLE_MEDIA : true;
 var terminalDesktop = (typeof ANKORA_TERM_SVC !== "undefined" && ANKORA_TERM_SVC) ? ANKORA_TERM_SVC : "org.kde.konsole.desktop";
-var wallpaperPath = "/usr/share/backgrounds/ankora/wallpaper-mountain.jpg";
+var wallpaperPath = "/usr/share/backgrounds/ankora/wallpaper-kde-dark.png";
 
 function safeReload(obj) {
     if (obj && typeof obj.reloadConfig === "function") {
@@ -48,15 +46,13 @@ function configureKickoff(w) {
 
 function configureClock(w) {
     w.currentConfigGroup = ["Appearance"];
-    w.writeConfig("showDate", true);
-    w.writeConfig("dateFormat", "custom");
-    w.writeConfig("customDateFormat", "dd.MM.yyyy");
+    w.writeConfig("showDate", false);
     w.writeConfig("use24hFormat", 2);
-    w.writeConfig("dateDisplayFormat", "BesideTime");
+    w.writeConfig("autoFontAndSize", true);
     safeReload(w);
 }
 
-// 1. Configure sleek compact 36px docked bottom taskbar
+// 1. Configure sleek 38px full-width translucent bottom taskbar with centered tasks
 var allPanels = panels();
 var targetPanel = null;
 for (var i = 0; i < allPanels.length; i++) {
@@ -74,18 +70,13 @@ if (!targetPanel) {
 
 targetPanel.location = "bottom";
 targetPanel.alignment = "center";
-targetPanel.lengthMode = "fit";
+targetPanel.lengthMode = "fill";
 targetPanel.floating = false;
-targetPanel.height = 36;
+targetPanel.height = 38;
 targetPanel.hiding = "none";
-
-var pWidgets = targetPanel.widgets();
-var hasKickoff = false;
-var hasTasks = false;
-var hasBubble = false;
-var hasTray = false;
-var hasClock = false;
-var hasShowDesktop = false;
+try {
+    targetPanel.opacity = "translucent";
+} catch (e) {}
 
 var defaultPins = [
     "applications:brave-browser.desktop",
@@ -96,79 +87,55 @@ var defaultPins = [
     "applications:ankora-settings.desktop"
 ];
 
-for (var j = 0; j < pWidgets.length; j++) {
-    var w = pWidgets[j];
-    if (w.type === "org.kde.plasma.kickoff" || w.type === "org.kde.plasma.kicker") {
-        hasKickoff = true;
-        configureKickoff(w);
-    } else if (w.type === "org.kde.plasma.icontasks" || w.type === "org.kde.plasma.taskmanager") {
-        hasTasks = true;
-        w.currentConfigGroup = ["General"];
-        var cur = String(w.readConfig("launchers", "") || "");
-        var items = cur ? cur.split(",").filter(Boolean) : [];
-        for (var k = 0; k < defaultPins.length; k++) {
-            if (items.indexOf(defaultPins[k]) === -1) {
-                items.push(defaultPins[k]);
-            }
-        }
-        w.writeConfig("launchers", items.join(","));
-        w.writeConfig("groupedTaskVisualization", 2);
-        safeReload(w);
-    } else if (w.type === "org.kde.plasma.icon") {
-        w.currentConfigGroup = ["General"];
-        if (String(w.readConfig("url", "")).indexOf("ankora-ai-bubble") !== -1) {
-            hasBubble = true;
-        }
-    } else if (w.type === "org.kde.plasma.systemtray") {
-        hasTray = true;
-    } else if (w.type === "org.kde.plasma.digitalclock") {
-        hasClock = true;
-        configureClock(w);
-    } else if (w.type === "org.kde.plasma.showdesktop" || w.type === "org.kde.plasma.minimizeall") {
-        hasShowDesktop = true;
-    } else if (w.type === "org.kde.plasma.marginsseparator" || w.type === "org.kde.plasma.panelspacer") {
-        // Keep dock compact and fit-content
-        w.remove();
-    }
+// Clear existing stock panel widgets so ordering is deterministic and no dead launchers remain
+var existingWidgets = targetPanel.widgets();
+for (var rw = existingWidgets.length - 1; rw >= 0; rw--) {
+    existingWidgets[rw].remove();
 }
 
-if (!hasKickoff) {
-    var ko = targetPanel.addWidget("org.kde.plasma.kickoff");
-    if (ko) {
-        configureKickoff(ko);
-    }
-}
-if (!hasTasks) {
-    var tk = targetPanel.addWidget("org.kde.plasma.icontasks");
-    if (tk) {
-        tk.currentConfigGroup = ["General"];
-        tk.writeConfig("launchers", defaultPins.join(","));
-        tk.writeConfig("groupedTaskVisualization", 2);
-        safeReload(tk);
-    }
-}
-if (!hasBubble) {
-    var aiw = targetPanel.addWidget("org.kde.plasma.icon");
-    if (aiw) {
-        aiw.currentConfigGroup = ["General"];
-        aiw.writeConfig("url", "file:///usr/share/applications/ankora-ai-bubble.desktop");
-        safeReload(aiw);
-    }
-}
-if (!hasTray) {
-    targetPanel.addWidget("org.kde.plasma.systemtray");
-}
-if (!hasClock) {
-    var clk = targetPanel.addWidget("org.kde.plasma.digitalclock");
-    if (clk) {
-        configureClock(clk);
-    }
-}
-if (!hasShowDesktop) {
-    targetPanel.addWidget("org.kde.plasma.showdesktop");
+var ko = targetPanel.addWidget("org.kde.plasma.kickoff");
+if (ko) {
+    configureKickoff(ko);
 }
 
-// 2. Apply Ankora wallpaper and optional floating desktop widgets on primary desktop
+targetPanel.addWidget("org.kde.plasma.panelspacer");
+
+var tk = targetPanel.addWidget("org.kde.plasma.icontasks");
+if (tk) {
+    tk.currentConfigGroup = ["General"];
+    tk.writeConfig("launchers", defaultPins.join(","));
+    tk.writeConfig("iconSpacing", 1);
+    tk.writeConfig("fill", false);
+    tk.writeConfig("maxStripes", 1);
+    tk.writeConfig("groupedTaskVisualization", 2);
+    tk.writeConfig("showOnlyCurrentScreen", true);
+    safeReload(tk);
+}
+
+targetPanel.addWidget("org.kde.plasma.panelspacer");
+
+var aiw = targetPanel.addWidget("org.kde.plasma.icon");
+if (aiw) {
+    aiw.currentConfigGroup = ["General"];
+    aiw.writeConfig("url", "file:///usr/share/applications/ankora-ai-bubble.desktop");
+    safeReload(aiw);
+}
+
+var tray = targetPanel.addWidget("org.kde.plasma.systemtray");
+if (tray) {
+    tray.currentConfigGroup = ["General"];
+    tray.writeConfig("iconSize", 1);
+    safeReload(tray);
+}
+
+var clk = targetPanel.addWidget("org.kde.plasma.digitalclock");
+if (clk) {
+    configureClock(clk);
+}
+
+targetPanel.addWidget("org.kde.plasma.showdesktop");
+
+// 2. Apply Ankora Zirve (Gece) wallpaper and desktop widgets cleanly
 var allDesktops = desktops();
 for (var dIdx = 0; dIdx < allDesktops.length; dIdx++) {
     var desk = allDesktops[dIdx];
@@ -194,17 +161,20 @@ for (var dIdx = 0; dIdx < allDesktops.length; dIdx++) {
             }
         }
 
-        // Top-left transparent clock + date + weather widget
+        // Top-right transparent clock + date + weather widget (never overlaps top-left icons)
         if (enableClockWidget && !hasDesktopClock) {
-            desk.addWidget("org.ankora.desktopclock", 36, 28, 280, 210);
+            var cw = 260;
+            var ch = 196;
+            var cx = Math.max(240, sw - cw - 36);
+            desk.addWidget("org.ankora.desktopclock", cx, 28, cw, ch);
         }
 
         // Bottom-center floating Dynamic-Island-style media widget right above dock
         if (enableMediaWidget && !hasNowPlaying) {
-            var mw = 360;
-            var mh = 76;
+            var mw = 340;
+            var mh = 68;
             var mx = Math.round((sw - mw) / 2);
-            var my = Math.max(120, sh - mh - 52);
+            var my = Math.max(120, sh - mh - 56);
             desk.addWidget("org.ankora.nowplaying", mx, my, mw, mh);
         }
     }

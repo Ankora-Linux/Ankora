@@ -85,8 +85,13 @@
 
     ensureDesktopLayer(above, force = false) {
       if (document.body.classList.contains('standalone-app')) return;
+      const isLocked = typeof LockManager !== 'undefined' && Boolean(LockManager.isLocked);
+      const hasNative = Array.isArray(this.nativeWindows) && this.nativeWindows.length > 0;
+      if (!force && !isLocked && !hasNative) {
+        return;
+      }
       let want = Boolean(above);
-      if (typeof LockManager !== 'undefined' && LockManager.isLocked) {
+      if (isLocked) {
         want = true;
       }
       if (!force && this._isLayerAbove === want) return;
@@ -581,7 +586,7 @@
         TauriBridge.invoke('launch_calamares_installer', {})
           .then((launched) => {
             if (launched === true) {
-              this.ensureDesktopLayer(false);
+              if (this._isLayerAbove) this.ensureDesktopLayer(false);
               if (typeof ReportManager !== 'undefined' && typeof ReportManager.showToast === 'function') {
                 ReportManager.showToast('Calamares kurulum sihirbazı başlatılıyor.');
               }
@@ -975,7 +980,7 @@
         }
         const refresh = (ms) => setTimeout(() => this.refreshNativeWindows(true), ms);
         const activate = () => {
-          this.ensureDesktopLayer(false);
+          if (this._isLayerAbove) this.ensureDesktopLayer(false);
           TauriBridge.invoke('activate_native_window', { id: nw.id }).catch(() => {});
           refresh(250);
         };
@@ -1192,7 +1197,7 @@
         card.title = `${nw.title} (${nw.app_name})`;
         card.addEventListener('click', () => {
           this.closeOverview();
-          if (typeof WindowManager !== 'undefined' && WindowManager.ensureDesktopLayer) {
+          if (typeof WindowManager !== 'undefined' && WindowManager.ensureDesktopLayer && WindowManager._isLayerAbove) {
             WindowManager.ensureDesktopLayer(false);
           }
           TauriBridge.invoke('activate_native_window', { id: nw.id }).catch(() => {});

@@ -25,7 +25,7 @@
         - chromium-l10n
 
 - name: "Öğrenci Paketi"
-  description: "Ders, ödev ve belge çalışmaları için ofis, matematik, bilgi kartı ve PDF okuyucu araçları."
+  description: "Ders, ödev ve belge çalışmaları için ofis, matematik ve PDF okuyucu araçları."
   critical: false
   hidden: false
   selected: false
@@ -34,7 +34,6 @@
     - libreoffice
     - libreoffice-l10n-tr
     - geogebra
-    - anki
     - evince
 
 - name: "Geliştirici Paketi"

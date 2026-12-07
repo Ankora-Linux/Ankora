@@ -1,15 +1,13 @@
 #!/bin/sh
 # ==============================================================================
 # Ankora Linux — KDE Plasma 6 First-Boot Rice Initializer
-# 1. Applies Breeze Dark look-and-feel + KWin blur/translucency
-# 2. Forces FairyWren_Dark icon theme AFTER lookandfeel (using both
-#    plasma-apply-icontheme and kwriteconfig6 + cache clear + D-Bus notify)
-# 3. Applies Ankora wallpaper and evaluates ankora-kde-layout.js (floating
-#    Mac-style pill dock + optional top-left clock & Dynamic-Island media)
+# Static configs (kdeglobals, plasmarc, kwinrc, breezerc) are pre-baked in
+# /etc/skel/.config and /home/ankora/.config during ISO build.
+# This script waits for plasmashell and evaluates ankora-kde-layout.js ONCE
+# cleanly so the screen never flickers on first login.
 # ==============================================================================
 
 STAMP="$HOME/.config/ankora-kde-init.done"
-WP="/usr/share/backgrounds/ankora/wallpaper-mountain.jpg"
 JS_FILE="/usr/share/ayaz/ankora-kde-layout.js"
 WIDGET_CONF="/etc/ankora/kde-widgets.conf"
 [ -f "$STAMP" ] && exit 0
@@ -32,63 +30,6 @@ if [ ! -d "/usr/share/plasma/plasmoids/org.ankora.nowplaying" ] \
     ANKORA_KDE_NOWPLAYING_WIDGET=0
 fi
 
-# Wait for plasmashell to register on the session D-Bus
-_try=0
-while [ "$_try" -lt 60 ]; do
-    if qdbus6 org.kde.plasmashell /PlasmaShell >/dev/null 2>&1 \
-       || qdbus-qt6 org.kde.plasmashell /PlasmaShell >/dev/null 2>&1 \
-       || qdbus org.kde.plasmashell /PlasmaShell >/dev/null 2>&1 \
-       || gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
-            --method org.freedesktop.DBus.NameHasOwner org.kde.plasmashell 2>/dev/null | grep -q true; then
-        break
-    fi
-    _try=$((_try + 1))
-    sleep 0.3
-done
-sleep 0.3
-
-# Choose available dark icon theme (prefer FairyWren_Dark)
-ICON_THEME="FairyWren_Dark"
-if [ ! -d "/usr/share/icons/$ICON_THEME" ]; then
-    if [ -d "/usr/share/icons/Papirus-Dark" ]; then
-        ICON_THEME="Papirus-Dark"
-    else
-        ICON_THEME="breeze-dark"
-    fi
-fi
-
-# 1. Apply Breeze Dark look-and-feel FIRST (note: this resets Icons/Theme to breeze-dark)
-if command -v plasma-apply-lookandfeel >/dev/null 2>&1; then
-    plasma-apply-lookandfeel -a org.kde.breezedark.desktop 2>/dev/null || true
-    # Allow Plasma shell to settle after asynchronous look-and-feel reconfiguration
-    sleep 1.5
-fi
-
-# 2. Force FairyWren_Dark icon theme AFTER look-and-feel + flush KIconLoader cache
-if command -v plasma-apply-icontheme >/dev/null 2>&1; then
-    plasma-apply-icontheme "$ICON_THEME" 2>/dev/null || true
-fi
-KWC=""
-if command -v kwriteconfig6 >/dev/null 2>&1; then
-    KWC="kwriteconfig6"
-elif command -v kwriteconfig5 >/dev/null 2>&1; then
-    KWC="kwriteconfig5"
-fi
-if [ -n "$KWC" ]; then
-    "$KWC" --file kdeglobals --group Icons --key Theme "$ICON_THEME" 2>/dev/null || true
-    "$KWC" --file kdeglobals --group General --key ColorScheme "BreezeDark" 2>/dev/null || true
-    "$KWC" --file plasmarc --group Theme --key name "breeze-dark" 2>/dev/null || true
-    "$KWC" --file kwinrc --group Plugins --key blurEnabled true 2>/dev/null || true
-    "$KWC" --file kwinrc --group Plugins --key contrastEnabled true 2>/dev/null || true
-    "$KWC" --file kwinrc --group Plugins --key translucencyEnabled true 2>/dev/null || true
-    "$KWC" --file kwinrc --group Effect-blur --key BlurStrength 10 2>/dev/null || true
-    "$KWC" --file kwinrc --group Effect-blur --key NoiseStrength 2 2>/dev/null || true
-    "$KWC" --file kwinrc --group org.kde.kdecoration2 --key BorderSize None 2>/dev/null || true
-fi
-
-rm -f "$HOME/.cache/icon-cache.kcache" 2>/dev/null || true
-
-# Notify running KDE processes of icon theme & KWin reconfiguration
 QDBUS_BIN=""
 for _qb in qdbus6 qdbus-qt6 qdbus; do
     if command -v "$_qb" >/dev/null 2>&1; then
@@ -96,19 +37,22 @@ for _qb in qdbus6 qdbus-qt6 qdbus; do
         break
     fi
 done
-if [ -n "$QDBUS_BIN" ]; then
-    "$QDBUS_BIN" org.kde.KWin /KWin reconfigure 2>/dev/null || true
-fi
-if command -v dbus-send >/dev/null 2>&1; then
-    dbus-send --type=signal /KGlobalSettings org.kde.KGlobalSettings.notifyChange int32:4 int32:0 2>/dev/null || true
-fi
 
-# 3. Apply Ankora wallpaper
-if [ -f "$WP" ] && command -v plasma-apply-wallpaperimage >/dev/null 2>&1; then
-    plasma-apply-wallpaperimage "$WP" 2>/dev/null || true
-fi
+# Wait for plasmashell to register on the session D-Bus
+_try=0
+while [ "$_try" -lt 60 ]; do
+    if { [ -n "$QDBUS_BIN" ] && "$QDBUS_BIN" org.kde.plasmashell /PlasmaShell >/dev/null 2>&1; } \
+       || gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+            --method org.freedesktop.DBus.NameHasOwner org.kde.plasmashell 2>/dev/null | grep -q true; then
+        break
+    fi
+    _try=$((_try + 1))
+    sleep 0.3
+done
+# Brief settle so desktop containments are registered before evaluateScript
+sleep 0.5
 
-# 4. Evaluate Plasma 6 JS layout (compact bottom dock + optional desktop clock & now-playing)
+# Evaluate Plasma 6 JS layout once (panel, centered tasks, wallpaper & widgets)
 LOG_FILE="$HOME/.cache/ankora-kde-firstboot.log"
 mkdir -p "$HOME/.cache"
 EVAL_OK=1

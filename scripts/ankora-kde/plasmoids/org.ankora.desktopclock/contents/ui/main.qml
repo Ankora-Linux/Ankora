@@ -87,12 +87,13 @@ PlasmoidItem {
         implicitHeight: 196
 
         ColumnLayout {
-            anchors.left: parent.left
+            anchors.right: parent.right
             anchors.top: parent.top
             spacing: 4
 
             // Line 1: Thin large clock (e.g. 0:52)
             Text {
+                Layout.alignment: Qt.AlignRight
                 text: root.now.getHours() + ":" + root.pad2(root.now.getMinutes())
                 font.family: "Inter"
                 font.pixelSize: 52
@@ -105,6 +106,7 @@ PlasmoidItem {
 
             // Line 2: Thin date (dd/MM) + muted Turkish weekday
             RowLayout {
+                Layout.alignment: Qt.AlignRight
                 spacing: 8
 
                 Text {
@@ -134,6 +136,7 @@ PlasmoidItem {
 
             // Line 3: Temperature + clean weather icon
             RowLayout {
+                Layout.alignment: Qt.AlignRight
                 visible: Plasmoid.configuration.showWeather && root.weatherReady
                 spacing: 10
                 Layout.topMargin: 2

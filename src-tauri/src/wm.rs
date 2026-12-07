@@ -299,10 +299,31 @@ pub(crate) fn detect_primary_screen_dimensions() -> Option<(u32, u32)> {
 mod x11_lock {
     use std::ffi::{c_char, c_int, c_long, c_uchar, c_uint, c_ulong, c_void};
 
+    #[repr(C)]
+    #[derive(Copy, Clone)]
+    struct XClientMessageEvent {
+        event_type: c_int,
+        serial: c_ulong,
+        send_event: c_int,
+        display: *mut c_void,
+        window: c_ulong,
+        message_type: c_ulong,
+        format: c_int,
+        data: [c_long; 5],
+    }
+
+    #[repr(C)]
+    union XEvent {
+        event_type: c_int,
+        xclient: XClientMessageEvent,
+        pad: [c_long; 24],
+    }
+
     #[link(name = "X11")]
     extern "C" {
         fn XOpenDisplay(display_name: *const c_char) -> *mut c_void;
         fn XCloseDisplay(display: *mut c_void) -> c_int;
+        fn XDefaultRootWindow(display: *mut c_void) -> c_ulong;
         fn XInternAtom(
             display: *mut c_void,
             atom_name: *const c_char,
@@ -332,6 +353,13 @@ mod x11_lock {
             bytes_after_return: *mut c_ulong,
             prop_return: *mut *mut c_uchar,
         ) -> c_int;
+        fn XSendEvent(
+            display: *mut c_void,
+            w: c_ulong,
+            propagate: c_int,
+            event_mask: c_long,
+            event_send: *mut XEvent,
+        ) -> c_int;
         fn XFree(data: *mut c_void) -> c_int;
         fn XFlush(display: *mut c_void) -> c_int;
         fn XMoveWindow(display: *mut c_void, w: c_ulong, x: c_int, y: c_int) -> c_int;
@@ -346,8 +374,13 @@ mod x11_lock {
     }
 
     const PROP_MODE_REPLACE: c_int = 0;
+    const XA_ATOM: c_ulong = 4;
     const XA_WM_NORMAL_HINTS: c_ulong = 40;
     const XA_WM_SIZE_HINTS: c_ulong = 41;
+    const CLIENT_MESSAGE: c_int = 33;
+    const SUBSTRUCTURE_NOTIFY_MASK: c_long = 1 << 19;
+    const SUBSTRUCTURE_REDIRECT_MASK: c_long = 1 << 20;
+    const NET_WM_STATE_ADD: c_long = 1;
     const MWM_HINTS_FUNCTIONS: c_ulong = 1;
     const MWM_HINTS_DECORATIONS: c_ulong = 2;
     const MWM_FUNC_ALL: c_ulong = 1;
@@ -542,6 +575,116 @@ mod x11_lock {
             }
             XFlush(dpy);
             XCloseDisplay(dpy);
+        }
+    }
+
+    pub fn ayaz_has_wm_state(win_id_hex: &str, state_atom_name: &[u8]) -> Option<bool> {
+        let xid = parse_xid(win_id_hex)?;
+        unsafe {
+            let dpy = XOpenDisplay(std::ptr::null());
+            if dpy.is_null() {
+                return None;
+            }
+            let wm_state_atom =
+                XInternAtom(dpy, b"_NET_WM_STATE\0".as_ptr().cast::<c_char>(), 1);
+            let target_atom = XInternAtom(dpy, state_atom_name.as_ptr().cast::<c_char>(), 1);
+            let res = if wm_state_atom != 0 && target_atom != 0 {
+                let mut actual_type: c_ulong = 0;
+                let mut actual_format: c_int = 0;
+                let mut nitems: c_ulong = 0;
+                let mut bytes_after: c_ulong = 0;
+                let mut raw: *mut c_uchar = std::ptr::null_mut();
+                let status = XGetWindowProperty(
+                    dpy,
+                    xid,
+                    wm_state_atom,
+                    0,
+                    32,
+                    0,
+                    XA_ATOM,
+                    &mut actual_type,
+                    &mut actual_format,
+                    &mut nitems,
+                    &mut bytes_after,
+                    &mut raw,
+                );
+                let found = if status == 0 && !raw.is_null() && actual_format == 32 {
+                    let ptr = raw.cast::<c_ulong>();
+                    let mut matched = false;
+                    for i in 0..(nitems as usize) {
+                        if std::ptr::read_unaligned(ptr.add(i)) == target_atom {
+                            matched = true;
+                            break;
+                        }
+                    }
+                    Some(matched)
+                } else {
+                    None
+                };
+                if !raw.is_null() {
+                    XFree(raw.cast::<c_void>());
+                }
+                found
+            } else {
+                None
+            };
+            XCloseDisplay(dpy);
+            res
+        }
+    }
+
+    pub fn set_ayaz_wm_layer(win_id_hex: &str, above: bool, dims: Option<(u32, u32)>) -> bool {
+        let Some(xid) = parse_xid(win_id_hex) else {
+            return false;
+        };
+        let target_name: &[u8] = if above {
+            b"_NET_WM_STATE_ABOVE\0"
+        } else {
+            b"_NET_WM_STATE_BELOW\0"
+        };
+        unsafe {
+            let dpy = XOpenDisplay(std::ptr::null());
+            if dpy.is_null() {
+                return false;
+            }
+            let wm_state_atom =
+                XInternAtom(dpy, b"_NET_WM_STATE\0".as_ptr().cast::<c_char>(), 0);
+            let target_atom = XInternAtom(dpy, target_name.as_ptr().cast::<c_char>(), 0);
+            let ok = if wm_state_atom != 0 && target_atom != 0 {
+                let root = XDefaultRootWindow(dpy);
+                let mut ev = XEvent {
+                    xclient: XClientMessageEvent {
+                        event_type: CLIENT_MESSAGE,
+                        serial: 0,
+                        send_event: 1,
+                        display: dpy,
+                        window: xid,
+                        message_type: wm_state_atom,
+                        format: 32,
+                        data: [NET_WM_STATE_ADD, target_atom as c_long, 0, 2, 0],
+                    },
+                };
+                XSendEvent(
+                    dpy,
+                    root,
+                    0,
+                    SUBSTRUCTURE_REDIRECT_MASK | SUBSTRUCTURE_NOTIFY_MASK,
+                    &mut ev,
+                );
+                if let Some((w, h)) =
+                    dims.filter(|(w, h)| *w > 0 && *h > 0 && *w <= 4096 && *h <= 4096)
+                {
+                    XMoveResizeWindow(dpy, xid, 0, 0, w as c_uint, h as c_uint);
+                } else {
+                    XMoveWindow(dpy, xid, 0, 0);
+                }
+                XFlush(dpy);
+                true
+            } else {
+                false
+            };
+            XCloseDisplay(dpy);
+            ok
         }
     }
 }
@@ -748,28 +891,45 @@ fn snap_ayaz_origin_immediately(win_id: &str) {
 #[cfg(target_os = "linux")]
 pub(crate) fn raise_ayaz_window() {
     // Openbox _NET_WM_STATE_ABOVE uygularken BELOW bayrağını tek atomik geçişte
-    // kendisi kaldırır; öncesinde remove,below çalıştırmak pencereyi geçici olarak
-    // NORMAL katmanının en altına düşürüp sıçrama yaratıyordu.
+    // kendisi kaldırır; zaten ABOVE katmanındaysa X11 geçişi tamamen atlanır.
+    let dims = LAST_AYAZ_SCREEN_DIMS
+        .lock()
+        .ok()
+        .and_then(|g| *g)
+        .or_else(detect_primary_screen_dimensions);
     if let Some(win_id) = find_ayaz_window_id() {
-        let _ = Command::new("wmctrl")
-            .args(["-i", "-r", &win_id, "-b", "add,above"])
-            .output();
-        let _ = Command::new("wmctrl").args(["-i", "-a", &win_id]).output();
+        if x11_lock::ayaz_has_wm_state(&win_id, b"_NET_WM_STATE_ABOVE\0") == Some(true) {
+            return;
+        }
+        if !x11_lock::set_ayaz_wm_layer(&win_id, true, dims) {
+            let _ = Command::new("wmctrl")
+                .args(["-i", "-r", &win_id, "-b", "add,above"])
+                .output();
+        }
         snap_ayaz_origin_immediately(&win_id);
     } else {
         let _ = Command::new("wmctrl")
             .args(["-r", "Ayaz · Ankora", "-b", "add,above"])
             .output();
-        let _ = Command::new("wmctrl").args(["-a", "Ayaz · Ankora"]).output();
     }
 }
 
 #[cfg(target_os = "linux")]
 pub(crate) fn lower_ayaz_window() {
+    let dims = LAST_AYAZ_SCREEN_DIMS
+        .lock()
+        .ok()
+        .and_then(|g| *g)
+        .or_else(detect_primary_screen_dimensions);
     if let Some(win_id) = find_ayaz_window_id() {
-        let _ = Command::new("wmctrl")
-            .args(["-i", "-r", &win_id, "-b", "add,below"])
-            .output();
+        if x11_lock::ayaz_has_wm_state(&win_id, b"_NET_WM_STATE_BELOW\0") == Some(true) {
+            return;
+        }
+        if !x11_lock::set_ayaz_wm_layer(&win_id, false, dims) {
+            let _ = Command::new("wmctrl")
+                .args(["-i", "-r", &win_id, "-b", "add,below"])
+                .output();
+        }
         snap_ayaz_origin_immediately(&win_id);
     } else {
         let _ = Command::new("wmctrl")
@@ -1112,11 +1272,13 @@ pub async fn set_openbox_margins(top: u32, bottom: u32) -> Result<bool, String> 
                                 "<margins>\n    <top>{}</top>\n    <bottom>{}</bottom>\n    <left>0</left>\n    <right>0</right>\n  </margins>",
                                 clamped_top, clamped_bottom
                             );
-                            content.replace_range(m_start..m_end, &block);
-                            let _ = fs::write(&rc_path, content);
-                            let _ = Command::new("openbox").arg("--reconfigure").output();
-                            if let Some(win_id) = find_ayaz_window_id() {
-                                snap_ayaz_origin_immediately(&win_id);
+                            if &content[m_start..m_end] != block {
+                                content.replace_range(m_start..m_end, &block);
+                                let _ = fs::write(&rc_path, content);
+                                let _ = Command::new("openbox").arg("--reconfigure").output();
+                                if let Some(win_id) = find_ayaz_window_id() {
+                                    snap_ayaz_origin_immediately(&win_id);
+                                }
                             }
                         }
                     }

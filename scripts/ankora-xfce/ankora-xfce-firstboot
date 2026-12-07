@@ -108,11 +108,18 @@ if [ "$NEED_PANEL_RESTART" = "1" ] && command -v xfce4-panel >/dev/null 2>&1; th
 fi
 
 # ------------------------------------------------------------------------------
-# 3. Apply Ankora wallpaper on ALL monitors & workspaces
+# 3. Apply Ankora wallpaper on ALL monitors & workspaces (only reload if changed)
 # ------------------------------------------------------------------------------
 if [ -f "$WP" ]; then
-    xfconf-query -c xfce4-desktop -p /backdrop/single-workspace-mode --create -t bool -s true 2>/dev/null || true
-    xfconf-query -c xfce4-desktop -p /backdrop/single-workspace-number --create -t int -s 0 2>/dev/null || true
+    NEED_WP_RELOAD=0
+    if [ "$(xfconf-query -c xfce4-desktop -p /backdrop/single-workspace-mode 2>/dev/null || true)" != "true" ]; then
+        xfconf-query -c xfce4-desktop -p /backdrop/single-workspace-mode --create -t bool -s true 2>/dev/null || true
+        NEED_WP_RELOAD=1
+    fi
+    if [ "$(xfconf-query -c xfce4-desktop -p /backdrop/single-workspace-number 2>/dev/null || true)" != "0" ]; then
+        xfconf-query -c xfce4-desktop -p /backdrop/single-workspace-number --create -t int -s 0 2>/dev/null || true
+        NEED_WP_RELOAD=1
+    fi
 
     # Collect connected XRandR outputs plus monitor0 fallback
     MONITORS="0"
@@ -122,20 +129,28 @@ if [ -f "$WP" ]; then
         done
     fi
 
-    # Apply to every discovered monitor
+    # Apply to every discovered monitor only when differing from $WP
     for _mon in $MONITORS; do
         _base="/backdrop/screen0/monitor${_mon}/workspace0"
-        xfconf-query -c xfce4-desktop -p "${_base}/color-style" --create -t int -s 0 2>/dev/null || true
-        xfconf-query -c xfce4-desktop -p "${_base}/image-style" --create -t int -s 5 2>/dev/null || true
-        xfconf-query -c xfce4-desktop -p "${_base}/last-image" --create -t string -s "$WP" 2>/dev/null || true
+        _cur_wp="$(xfconf-query -c xfce4-desktop -p "${_base}/last-image" 2>/dev/null || true)"
+        if [ "$_cur_wp" != "$WP" ]; then
+            xfconf-query -c xfce4-desktop -p "${_base}/color-style" --create -t int -s 0 2>/dev/null || true
+            xfconf-query -c xfce4-desktop -p "${_base}/image-style" --create -t int -s 5 2>/dev/null || true
+            xfconf-query -c xfce4-desktop -p "${_base}/last-image" --create -t string -s "$WP" 2>/dev/null || true
+            NEED_WP_RELOAD=1
+        fi
     done
 
     # Also update any pre-existing /last-image properties registered by xfdesktop
     for _prop in $(xfconf-query -c xfce4-desktop -l 2>/dev/null | grep -E '/last-image$' || true); do
-        xfconf-query -c xfce4-desktop -p "$_prop" -s "$WP" 2>/dev/null || true
+        _cur_prop="$(xfconf-query -c xfce4-desktop -p "$_prop" 2>/dev/null || true)"
+        if [ "$_cur_prop" != "$WP" ]; then
+            xfconf-query -c xfce4-desktop -p "$_prop" -s "$WP" 2>/dev/null || true
+            NEED_WP_RELOAD=1
+        fi
     done
 
-    if command -v xfdesktop >/dev/null 2>&1; then
+    if [ "$NEED_WP_RELOAD" = "1" ] && command -v xfdesktop >/dev/null 2>&1; then
         xfdesktop --reload >/dev/null 2>&1 || true
     fi
 fi

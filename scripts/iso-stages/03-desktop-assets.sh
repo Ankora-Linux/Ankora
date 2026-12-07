@@ -291,18 +291,21 @@ unset _wp
 # Tüm Ayaz duvar kağıtlarını Xfce (/usr/share/backgrounds/xfce) ve KDE Plasma 6 (/usr/share/wallpapers) içine paylaş
 if [ "$ANKORA_DE" != "ayaz" ]; then
     mkdir -p "$CHROOT_DIR/usr/share/backgrounds/xfce" "$CHROOT_DIR/usr/share/wallpapers"
-    for _wp_file in "$CHROOT_DIR/usr/share/backgrounds/ankora/"*.jpg "$CHROOT_DIR/usr/share/backgrounds/ankora/"*.svg; do
+    for _wp_file in "$CHROOT_DIR/usr/share/backgrounds/ankora/"*.jpg "$CHROOT_DIR/usr/share/backgrounds/ankora/"*.png "$CHROOT_DIR/usr/share/backgrounds/ankora/"*.svg; do
         [ -f "$_wp_file" ] || continue
         _wp_base="$(basename "$_wp_file")"
         ln -sf "/usr/share/backgrounds/ankora/${_wp_base}" "$CHROOT_DIR/usr/share/backgrounds/xfce/${_wp_base}" 2>/dev/null || true
     done
-    for _wp_file in "$CHROOT_DIR/usr/share/backgrounds/ankora/"*.jpg; do
+    for _wp_file in "$CHROOT_DIR/usr/share/backgrounds/ankora/"*.jpg "$CHROOT_DIR/usr/share/backgrounds/ankora/"*.png; do
         [ -f "$_wp_file" ] || continue
         _wp_base="$(basename "$_wp_file")"
-        _wp_slug="${_wp_base%.jpg}"
+        _wp_ext="${_wp_base##*.}"
+        _wp_slug="${_wp_base%.${_wp_ext}}"
         _wp_slug="${_wp_slug#wallpaper-}"
         case "$_wp_slug" in
             mountain) _wp_name="Ankora Dag" ;;
+            kde-dark) _wp_name="Ankora Zirve Gece" ; _wp_id="Ankora-Zirve-Gece" ;;
+            kde-light) _wp_name="Ankora Zirve Gunduz" ; _wp_id="Ankora-Zirve-Gunduz" ;;
             arduvaz) _wp_name="Ankora Arduvaz" ;;
             arduvaz-acik) _wp_name="Ankora Arduvaz Acik" ;;
             bakir) _wp_name="Ankora Bakir" ;;
@@ -315,21 +318,41 @@ if [ "$ANKORA_DE" != "ayaz" ]; then
             sonbahar-sisi) _wp_name="Ankora Sonbahar Sisi" ;;
             *) _wp_name="Ankora ${_wp_slug}" ;;
         esac
-        _pkg_dir="$CHROOT_DIR/usr/share/wallpapers/Ankora-${_wp_slug}"
+        case "$_wp_slug" in
+            kde-dark|kde-light) ;;
+            *) _wp_id="Ankora-${_wp_slug}" ;;
+        esac
+        _pkg_dir="$CHROOT_DIR/usr/share/wallpapers/${_wp_id}"
         mkdir -p "$_pkg_dir/contents/images"
-        ln -sf "/usr/share/backgrounds/ankora/${_wp_base}" "$_pkg_dir/contents/images/1920x1080.jpg"
+        ln -sf "/usr/share/backgrounds/ankora/${_wp_base}" "$_pkg_dir/contents/images/1920x1080.${_wp_ext}"
         cat << KDEMETA > "$_pkg_dir/metadata.json"
 {
   "KPlugin": {
     "Authors": [{"Name": "Ankora Linux"}],
-    "Id": "Ankora-${_wp_slug}",
+    "Id": "${_wp_id}",
     "License": "CC-BY-SA-4.0",
     "Name": "${_wp_name}"
   }
 }
 KDEMETA
     done
-    unset _wp_file _wp_base _wp_slug _wp_name _pkg_dir
+    if [ -f "$CHROOT_DIR/usr/share/backgrounds/ankora/wallpaper-kde-dark.png" ] && [ -f "$CHROOT_DIR/usr/share/backgrounds/ankora/wallpaper-kde-light.png" ]; then
+        _pkg_dir="$CHROOT_DIR/usr/share/wallpapers/Ankora-Zirve"
+        mkdir -p "$_pkg_dir/contents/images" "$_pkg_dir/contents/images_dark"
+        ln -sf "/usr/share/backgrounds/ankora/wallpaper-kde-light.png" "$_pkg_dir/contents/images/1920x1080.png"
+        ln -sf "/usr/share/backgrounds/ankora/wallpaper-kde-dark.png" "$_pkg_dir/contents/images_dark/1920x1080.png"
+        cat << 'KDEMETA_DUAL' > "$_pkg_dir/metadata.json"
+{
+  "KPlugin": {
+    "Authors": [{"Name": "Ankora Linux"}],
+    "Id": "Ankora-Zirve",
+    "License": "CC-BY-SA-4.0",
+    "Name": "Ankora Zirve (Gece/Gündüz)"
+  }
+}
+KDEMETA_DUAL
+    fi
+    unset _wp_file _wp_base _wp_ext _wp_slug _wp_name _wp_id _pkg_dir
 
     # Gereksiz / çift başlıkları ve aynı işi yapan fazlalık menü kısayollarını temizle
     _ank_set_desktop_kv() {

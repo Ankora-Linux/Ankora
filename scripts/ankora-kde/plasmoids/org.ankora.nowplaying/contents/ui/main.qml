@@ -13,13 +13,12 @@ PlasmoidItem {
 
     Mpris.Mpris2Model {
         id: mprisModel
-        multiplexerEnabled: true
     }
 
     readonly property var player: mprisModel.currentPlayer
     readonly property string trackTitle: (player && player.track) ? String(player.track) : ""
     readonly property string trackArtist: (player && player.artist) ? String(player.artist) : ""
-    readonly property bool isPlaying: player ? (player.playbackStatus === Mpris.PlaybackStatus.Playing) : false
+    readonly property bool isPlaying: player ? (player.playbackStatus === (Mpris.PlaybackStatus ? Mpris.PlaybackStatus.Playing : 0)) : false
     readonly property bool hasMedia: trackTitle.length > 0
     readonly property bool isEditing: Boolean(Plasmoid.containment && Plasmoid.containment.corona && Plasmoid.containment.corona.editMode)
 
@@ -124,7 +123,7 @@ PlasmoidItem {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: if (root.player) root.player.Previous()
+                            onClicked: if (root.player && typeof root.player.Previous === "function") root.player.Previous()
                         }
                     }
 
@@ -138,7 +137,7 @@ PlasmoidItem {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: if (root.player) root.player.PlayPause()
+                            onClicked: if (root.player && typeof root.player.PlayPause === "function") root.player.PlayPause()
                         }
                     }
 
@@ -152,7 +151,7 @@ PlasmoidItem {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: if (root.player) root.player.Next()
+                            onClicked: if (root.player && typeof root.player.Next === "function") root.player.Next()
                         }
                     }
                 }
