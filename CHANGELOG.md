@@ -1,25 +1,31 @@
 # Ankora Linux: Sürüm Notları
 
 
-## 5.0.0 (2026-11-24)
+## 5.0.0 (2026-12-10)
+
+### Çoklu Masaüstü Ortamı, Kilit Ekranı ve Calamares Kurulum
+- **Üç Masaüstü Seçeneği (`ANKORA_DE=all`):** Varsayılan **Ayaz DE** ile birlikte tam yapılandırılmış **KDE Plasma 6** ve **Xfce** oturumları canlı ISO ve kurulu sistem için tek imajda birleştirildi.
+- **LightDM Giriş ve Kilit Ekranı:** Tüm masaüstü oturumlarında (`Ayaz`, `Plasma`, `Xfce`) birleşik LightDM giriş ve kilit ekranı yapılandırıldı (`scripts/ankora-lightdm/`).
+- **Calamares Varsayılan Kurucu (`scripts/calamares/`):** Sistem kurucusu olarak Calamares varsayılan hale getirildi; Devuan Excalibur / SysVinit için `initramfs.conf`, doğrulanmış `netinstall-groups.yaml`, düzeltilmiş masaüstü başlatıcı ortam aktarımı (`ankora-install.desktop`) ve kurulum sonrası temizlik/kimlik betiği (`ankora-calamares-postinstall.sh`) eklendi.
+
+### KDE Plasma 6, AyazDE ve Xfce İyileştirmeleri
+- **KDE Plasma 6 Görsel ve Bileşen Düzeltmeleri:** Yeni gece/gündüz **Ankora Zirve** duvar kağıtları (`wallpaper-kde-dark.png`, `wallpaper-kde-light.png`) eklendi; alt görev çubuğu 38 px tam genişlikte ortalanmış yarı saydam düzene geçirildi; masaüstü saati (`org.ankora.desktopclock`) simgelerle çakışmaması için sağ üst köşeye hizalandı; Plasma 6.3 ile uyumsuz `multiplexerEnabled` hatası (`org.ankora.nowplaying`) giderildi ve ilk açılış ekran göz kırpması tek atomik düzen yüklemesiyle kaldırıldı.
+- **AyazDE X11 Katman Sıçraması Giderildi:** Harici X11 penceresi yokken dahili pencere işlemlerinde gereksiz `set_desktop_layer` geçişi devre dışı bırakıldı (`src/js/wm.js`); arka uçta doğrudan Xlib `_NET_WM_STATE` okuma ve atomik katman geçişi (`src-tauri/src/wm.rs`) uygulandı.
+- **Xfce Panel ve Açılış:** Alt panel 40 px yüksekliğe inceltildi; ilk açılışta gereksiz `xfdesktop --reload` yenilemesi kaldırıldı.
 
 ### 4 Çekirdek Anti-Slop Masaüstü Mimarisi ve Varsayılan Yüz 3 · Bostan
 - **Yeni Varsayılan Masaüstü (Yüz 3 · Bostan):** Açık keten/adaçayı paleti (`#eef1e2` / `#f8f7ef` / `#3b7230`), 36 px üst çubuk (gerçek `logo.svg`, çalışma alanları, aktif pencere başlığı, Wi-Fi/Ses/Ayarlar/Saat) ve alt kapsül dock ile ilk açılış varsayılanı olarak ayarlandı.
 - **4 Prototip Yüz Hizalaması + Korunan 4.7 Klasik Seçeneği:** **Yüz 1 · Arduvaz** (sol hizalı 38 px mat görev çubuğu), **Yüz 2 · Bakır** (sıcak grafit ve `#d1794f` bakır vurgu), **Yüz 3 · Bostan** (varsayılan) ve **Yüz 8 · Cıvata** (teknik kâğıt kontür ve tam genişlikli alt monospaced şerit) prototiplerle birebir hizalandı; önceki 4.7 Klasik görünüm isteğe bağlı seçenek olarak korundu.
 - **Tüm Yüzlere Uyumlu Ankora AI Konuşma Balonu:** Sağ alt köşeye her yüzün kendi tasarım diline uyan kompakt **Ankora AI** konuşma balonu eklendi; tek tıkla mini sohbet penceresini açar ve doğrudan etkileşimli eylem onay kartlarını gösterir.
 
-### Ankora AI ve Ajan Motoru Yükseltmesi
-- **Masaüstü Ajan Eylemleri:** Ankora AI artık yerel komutlarla yerleşik uygulamaları açabilir (`"Terminali aç"`, `"Hesap makinesini aç"`, `"Mağazayı aç"` vb.), masaüstü yüz/tema geçişi yapabilir (`"Bakır yüzüne geç"`, `"Açık moda geç"`), gece ışığını yönetebilir, görev/hatırlatıcı ekleyebilir ve tek adımlı veya çok adımlı mağaza kurulum planı üretebilir (`"VLC kur"`).
-- **Çok Turlu Bağlam ve Uyumlu Komut İzin Listesi:** Rust arka ucu (`query_local_ai`) Ollama, Google Gemini (`gemini-2.5-flash`), OpenAI, Groq ve OpenRouter çağrılarına son 6 konuşma turunu aktarır; `df -h /`, `swapon --show` ve `ip -br addr` komutları `EXACT_ALLOWED_COMMANDS` ile `ALLOWED_AGENT_ACTIONS` listelerinde eşitlendi ve tek kullanımlık kriptografik onay jetonu akışı korundu.
+### Ankora AI, Ekosistem ve Mağaza (561 Paket)
+- **Masaüstü Ajan Eylemleri:** Ankora AI yerel komutlarla yerleşik uygulamaları açabilir, masaüstü yüz/tema geçişi yapabilir, gece ışığını yönetebilir, görev ekleyebilir ve mağaza kurulum planı üretebilir (`query_local_ai`, son 6 tur bağlam ve tek kullanımlık kriptografik onay jetonu).
+- **20 Yerleşik Uygulama ve Ekosistem:** İlk Açılış Sihirbazı (`win-welcome`), Telefon Bağlantısı (`win-phone-connect`), Web Uygulama Mağazası (`win-webapp-store`), Oyun & Windows Uyumluluk Merkezi (`win-gaming-hub`) eklendi; tüm açık tema kontrast ve büyütülmüş pencere kenarlık sorunları giderildi.
+- **Yazılım Merkezi (561 Paket):** Devuan APT ve Flathub kaynaklarından doğrulanan 561 paket ile tam mağaza kataloğu doğrulandı.
 
-### 20 Yerleşik Uygulama Kontrast ve Kalite Denetimi
-- Dosyalar, Yazılım Merkezi (detay katmanı dahil), USB & ISO Yazıcı (`win-flasher`), Paket Yükleyici (`win-pkg-installer`), Sistem Raporu (`win-report`), Güncelleyici (`win-updater`), Ekran Görüntüsü (`win-screenshot`), Spotlight, Bildirim Merkezi ve Ayarlar alt panellerindeki tüm açık tema kontrast, `z-index` ve büyütülmüş pencere kenarlık sorunları giderildi.
-
-### Son Kullanıcı Ekosistem ve Uyumluluk Özellikleri
-- **İlk Açılış Hoş Geldin Sihirbazı (OOBE):** `win-welcome` penceresine 4 adımlı kurulum akışı eklendi (Yüz/Tema seçimi, Wi-Fi tarama ve bağlantı, Windows'tan geçenler için tek tıkla başlangıç paketi kurulumu, Ekosistem özeti).
-- **Telefon Bağlantısı (KDE Connect):** `win-phone-connect` penceresiyle bildirim eşitleme, ortak pano, metin/dosya gönderme, telefonu çaldırma ve sunum kumandası desteği eklendi.
-- **Ankora Web Mağazası (WebApp):** `win-webapp-store` penceresiyle Instagram, WhatsApp Web, YouTube, EBA veya herhangi bir `http/https` web sitesini izole tarayıcı profili, `.desktop` menü kaydı ve masaüstü kısayoluyla tek tıkta kurup yönetme desteği eklendi (`webapp_list`, `webapp_install`, `webapp_remove`, `webapp_launch`).
-- **Oyun & Windows Uyumluluk Merkezi:** `win-gaming-hub` ile Steam (Proton), Heroic, Lutris, Bottles, Wine, Winetricks, GameMode, Vulkan araçları ve temel Windows yazı tipleri tek ekranda profil tabanlı kuruluma bağlandı.
+### Mimari, Güvenlik ve Doğrulama
+- **Rust ve ISO Modülerleştirme:** `src-tauri/src/` 13 modüle, ISO üretim hattı 4 aşamalı betik yapısına (`scripts/iso-stages/`) ayrıldı; `safeHtml` / `trustedHtml` ile XSS koruması sıkılaştırıldı, `tokio` özellikleri asgari düzeye indirildi.
+- **Bağımlılık ve CI Sertleştirmesi:** `serde_json 1.0.157` ve `sha2 0.11.3` sürümlerine güncellendi (`cargo audit` 0 açık, `npm audit --omit=dev` 0 açık); `cargo test`, `shellcheck` ve QEMU BIOS+UEFI önyükleme doğrulaması eklendi.
 
 
 ## 4.7.0 "Bora" (2026-11-16)
