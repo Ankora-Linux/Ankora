@@ -1492,7 +1492,7 @@
         document.querySelectorAll('#tele-mem').forEach(el => {
           el.textContent = `${(tele.memory_used_mb / 1024).toFixed(1)} / ${(tele.memory_total_mb / 1024).toFixed(1)} GB`;
         });
-        const currentVer = (typeof UpdaterManager !== 'undefined' && UpdaterManager.currentVersion) ? UpdaterManager.currentVersion : '5.0.0';
+        const currentVer = (typeof UpdaterManager !== 'undefined' && UpdaterManager.currentVersion) ? UpdaterManager.currentVersion : '5.0.1';
         document.querySelectorAll('#tele-de').forEach(el => el.textContent = `Ayaz DE ${currentVer}`);
         document.querySelectorAll('#tele-iso').forEach(el => el.textContent = `ankora-linux-${currentVer}-ayaz-amd64.iso`);
       } catch (e) {}

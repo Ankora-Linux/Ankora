@@ -5,7 +5,7 @@
 # 2. Enforces tear-free xfwm4 vblank_mode (xpresent, or off on llvmpipe) &
 #    disables dock shadows to prevent top-of-screen visual corruption
 # 3. Eliminates any phantom/duplicate top panel (panel-0, panel-2, etc.) and
-#    anchors panel-1 cleanly to full-width bottom edge (p=12;x=0;y=0)
+#    anchors panel-1 cleanly to full-width bottom edge (p=8;x=0;y=0)
 # 4. Applies Ankora wallpaper across ALL connected monitors & workspaces
 # ==============================================================================
 
@@ -87,16 +87,18 @@ if [ "$_cur_panels" != "1" ]; then
     NEED_PANEL_RESTART=1
 fi
 
-# Anchor panel-1 cleanly to full-width bottom edge (p=12 = SNAP_POSITION_S)
+# Anchor panel-1 cleanly to full-width bottom edge (p=8 = SNAP_POSITION_SW)
 _cur_pos="$(xfconf-query -c xfce4-panel -p /panels/panel-1/position 2>/dev/null || true)"
 case "$_cur_pos" in
-    p=12\;*) ;;
+    p=8\;*) ;;
     *)
-        xfconf-query -c xfce4-panel -p /panels/panel-1/position --create -t string -s "p=12;x=0;y=0" 2>/dev/null || true
+        xfconf-query -c xfce4-panel -p /panels/panel-1/position --create -t string -s "p=8;x=0;y=0" 2>/dev/null || true
         NEED_PANEL_RESTART=1
         ;;
 esac
 xfconf-query -c xfce4-panel -p /panels/panel-1/position-locked --create -t bool -s true 2>/dev/null || true
+xfconf-query -c xfce4-panel -p /panels/panel-1/disable-struts --create -t bool -s false 2>/dev/null || true
+xfconf-query -c xfce4-panel -p /panels/panel-1/size --create -t uint -s 44 2>/dev/null || true
 xfconf-query -c xfce4-panel -p /panels/panel-1/mode --create -t uint -s 0 2>/dev/null || true
 xfconf-query -c xfce4-panel -p /panels/panel-1/length --create -t uint -s 100 2>/dev/null || true
 xfconf-query -c xfce4-panel -p /panels/panel-1/length-adjust --create -t bool -s false 2>/dev/null || true

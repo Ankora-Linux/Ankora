@@ -1,6 +1,19 @@
 # Ankora Linux: Sürüm Notları
 
 
+## 5.0.1 (2026-12-11)
+
+### Calamares Önyükleyici (GRUB) Kurulum Düzeltmesi
+- **Hedef Chroot Bağları (`mount.conf` & `umount.conf`):** Calamares'in kurulum sırasında `/proc`, `/sys`, `/dev`, `/dev/pts`, `/run`, `/run/udev` ve UEFI ortamlarında `efivarfs` (`/sys/firmware/efi/efivars`) dizinlerini `/target` içine bağlaması sağlandı (`scripts/calamares/modules/mount.conf`).
+- **GRUB Tema ve Yapılandırma Ön Yerleştirmesi (`theme.txt` / `00_header`):** `bootloader` modülü çalışmadan önce `/boot/grub/themes/ankora/theme.txt`, `/boot/grub/fonts/unicode.pf2` ve `/etc/default/grub` dosyalarının hedef kökte hazır olması sağlandı (`scripts/iso-stages/03-desktop-assets.sh`).
+- **UEFI NVRAM ve BIOS Dayanıklılığı (`ankora-grub-install`, `ankora-grub-mkconfig`):** NVRAM'i dolu veya salt okunur anakartlarda `efibootmgr` hatası kurulumu yarıda kesmeden `--no-nvram` + `--removable` (`/EFI/BOOT/BOOTX64.EFI`) yedeğine düşer; BIOS kurulumlarında bölüm yerine ana diski algılar; `grub-mkconfig` sırasında olası tema veya `os-prober` hatalarını güvenle yönetir.
+- **Kurulum Sonrası Canlı Paket Temizliği (`ankora-calamares-postinstall.sh`):** Kurulu sistemden `live-boot` / `live-config` paketleri kaldırılır, `initramfs` ve `/boot/grub/grub.cfg` yeniden üretilir.
+
+### Xfce ve LightDM İyileştirmeleri
+- **Xfce Alt Panel Konum Düzeltmesi:** Alt panel konumu `p=12;x=0;y=0` yerine kararlı `p=8;x=0;y=0` (`SNAP_POSITION_SW`) değerine geçirildi, panel yüksekliği `44 px` ve `disable-struts=false` olarak güncellendi, monitör alt çerçevesine taşmayı önlemek için GTK3 düğme alt boşluğu (`margin-bottom: 5px`) eklendi (`scripts/ankora-xfce/xfce4-panel.xml`, `scripts/ankora-xfce/ankora-xfce-firstboot`, `scripts/iso-stages/03-desktop-assets.sh`).
+- **LightDM Oturum Seçici Temizliği:** Karşılığı olmayan Wayland oturumları ve ham Openbox girdisi gizlenerek giriş menüsünde yalnızca çalışan masaüstü oturumları (`Ayaz`, `Plasma (X11)`, `Xfce Oturumu`) bırakıldı.
+
+
 ## 5.0.0 (2026-12-10)
 
 ### Çoklu Masaüstü Ortamı, Kilit Ekranı ve Calamares Kurulum

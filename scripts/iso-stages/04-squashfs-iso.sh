@@ -62,7 +62,7 @@ echo "[MANIFEST] Sistem künyesi yazılıyor..."
 AYAZ_VERSION=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$ROOT_DIR/src-tauri/tauri.conf.json")
 AYAZ_VERSION="${AYAZ_VERSION%%$'\n'*}"
 if [ -z "$AYAZ_VERSION" ]; then
-    AYAZ_VERSION="5.0.0"
+    AYAZ_VERSION="5.0.1"
 fi
 GIT_REV="bilinmiyor"
 if command -v git >/dev/null 2>&1; then

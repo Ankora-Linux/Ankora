@@ -37,10 +37,10 @@ KDEW_ON
 chmod 0644 /etc/ankora/kde-widgets.conf
 
 # 6. Ankora marka kimligi (/etc/os-release, /etc/issue, /etc/issue.net)
-ANKORA_VER="5.0.0"
+ANKORA_VER="5.0.1"
 if [ -f /etc/ankora/version ]; then
     ANKORA_VER=$(tr -d '[:space:]' < /etc/ankora/version)
-    [ -n "$ANKORA_VER" ] || ANKORA_VER="5.0.0"
+    [ -n "$ANKORA_VER" ] || ANKORA_VER="5.0.1"
 fi
 cat << OSREL > /etc/os-release
 PRETTY_NAME="Ankora Linux ${ANKORA_VER} (Bora)"
@@ -59,7 +59,10 @@ printf 'Ankora Linux %s (Bora) \\n \\l\n\n' "$ANKORA_VER" > /etc/issue
 printf 'Ankora Linux %s (Bora)\n' "$ANKORA_VER" > /etc/issue.net
 chmod 0644 /etc/issue /etc/issue.net
 
-# 7. Ankora GRUB temasi ve Plymouth temasi
+# 7. Canli sistem paketlerini temizle, Ankora GRUB/Plymouth temasi ve initramfs yenile
+dpkg --purge live-boot live-boot-initramfs-tools live-config live-config-sysvinit 2>/dev/null || true
+rm -f /etc/rcS.d/S*live-config* /etc/init.d/live-config* 2>/dev/null || true
+
 if [ -f /usr/share/ayaz/grub-theme-ankora/theme.txt ]; then
     mkdir -p /boot/grub/themes/ankora
     cp -f /usr/share/ayaz/grub-theme-ankora/theme.txt /boot/grub/themes/ankora/theme.txt
@@ -74,7 +77,12 @@ fi
 if command -v plymouth-set-default-theme >/dev/null 2>&1; then
     plymouth-set-default-theme ankora >/dev/null 2>&1 || true
 fi
-if command -v update-grub >/dev/null 2>&1; then
+if command -v update-initramfs >/dev/null 2>&1; then
+    update-initramfs -u -k all >/dev/null 2>&1 || true
+fi
+if [ -x /usr/local/sbin/ankora-grub-mkconfig ]; then
+    /usr/local/sbin/ankora-grub-mkconfig -o /boot/grub/grub.cfg >/dev/null 2>&1 || true
+elif command -v update-grub >/dev/null 2>&1; then
     update-grub >/dev/null 2>&1 || true
 fi
 

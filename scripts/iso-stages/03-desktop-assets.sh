@@ -46,10 +46,23 @@ chmod 0644 "$CHROOT_DIR/etc/ankora/version"
 mkdir -p "$CHROOT_DIR/etc/xdg/openbox" "$CHROOT_DIR/usr/share/ayaz" "$CHROOT_DIR/etc/skel/.config/openbox" "$CHROOT_DIR/home/ankora/.config/openbox"
 cp "$ROOT_DIR/scripts/openbox-rc.xml" "$CHROOT_DIR/etc/xdg/openbox/rc.xml" || true
 # Ankora önyükleyici ve açılış temaları (canlı sistem + kurulum hedefi için
-# /usr/share/ayaz altında; kurulum aracı buradan /target altına taşır).
-mkdir -p "$CHROOT_DIR/usr/share/ayaz/grub-theme-ankora" "$CHROOT_DIR/usr/share/ayaz/plymouth-theme-ankora"
+# /usr/share/ayaz altında; ayrıca Calamares bootloader aşaması grubcfg'den
+# hemen sonra çalıştığı için /boot/grub/themes/ankora ve /etc/default/grub
+# chroot içine önceden yerleştirilir).
+mkdir -p "$CHROOT_DIR/usr/share/ayaz/grub-theme-ankora" "$CHROOT_DIR/usr/share/ayaz/plymouth-theme-ankora" \
+    "$CHROOT_DIR/boot/grub/themes/ankora" "$CHROOT_DIR/boot/grub/fonts"
 cp "$ROOT_DIR/scripts/grub-theme-ankora/theme.txt" "$CHROOT_DIR/usr/share/ayaz/grub-theme-ankora/theme.txt" || true
+cp "$ROOT_DIR/scripts/grub-theme-ankora/theme.txt" "$CHROOT_DIR/boot/grub/themes/ankora/theme.txt" || true
+for _gfont in "$CHROOT_DIR/usr/share/grub/unicode.pf2" "$CHROOT_DIR/usr/share/grub/fonts/unicode.pf2" /usr/share/grub/unicode.pf2 /usr/share/grub/fonts/unicode.pf2; do
+    if [ -f "$_gfont" ]; then
+        cp -f "$_gfont" "$CHROOT_DIR/boot/grub/fonts/unicode.pf2" || true
+        break
+    fi
+done
+unset _gfont
 cp "$ROOT_DIR/scripts/ankora-grub-default" "$CHROOT_DIR/usr/share/ayaz/ankora-grub-default" || true
+cp "$ROOT_DIR/scripts/ankora-grub-default" "$CHROOT_DIR/etc/default/grub" || true
+chmod 0644 "$CHROOT_DIR/boot/grub/themes/ankora/theme.txt" "$CHROOT_DIR/etc/default/grub" 2>/dev/null || true
 cp "$ROOT_DIR/scripts/plymouth-theme-ankora/ankora.plymouth" "$CHROOT_DIR/usr/share/ayaz/plymouth-theme-ankora/ankora.plymouth" || true
 cp "$ROOT_DIR/scripts/plymouth-theme-ankora/ankora.script" "$CHROOT_DIR/usr/share/ayaz/plymouth-theme-ankora/ankora.script" || true
 cp "$ROOT_DIR/assets/logo.png" "$CHROOT_DIR/usr/share/ayaz/plymouth-theme-ankora/logo.png" 2>/dev/null || true
@@ -82,10 +95,32 @@ if [ -d "$ROOT_DIR/scripts/calamares" ]; then
     cp -f "$ROOT_DIR/src/wallpaper-karli-safak.jpg" "$CHROOT_DIR/etc/calamares/branding/ankora/slide-4.jpg" 2>/dev/null || true
     cp -f "$ROOT_DIR/src/wallpaper-gece-yolu.jpg" "$CHROOT_DIR/etc/calamares/branding/ankora/slide-5.jpg" 2>/dev/null || true
 
+    mkdir -p "$CHROOT_DIR/usr/local/sbin"
     if [ -f "$ROOT_DIR/scripts/calamares/ankora-calamares-postinstall.sh" ]; then
         install -m 0755 "$ROOT_DIR/scripts/calamares/ankora-calamares-postinstall.sh" \
             "$CHROOT_DIR/usr/local/bin/ankora-calamares-postinstall"
     fi
+    if [ -f "$ROOT_DIR/scripts/calamares/ankora-grub-install.sh" ]; then
+        install -m 0755 "$ROOT_DIR/scripts/calamares/ankora-grub-install.sh" \
+            "$CHROOT_DIR/usr/local/sbin/ankora-grub-install"
+    fi
+    if [ -f "$ROOT_DIR/scripts/calamares/ankora-grub-mkconfig.sh" ]; then
+        install -m 0755 "$ROOT_DIR/scripts/calamares/ankora-grub-mkconfig.sh" \
+            "$CHROOT_DIR/usr/local/sbin/ankora-grub-mkconfig"
+    fi
+
+    for _cal_req in \
+        "$CHROOT_DIR/etc/calamares/modules/mount.conf" \
+        "$CHROOT_DIR/usr/local/sbin/ankora-grub-install" \
+        "$CHROOT_DIR/usr/local/sbin/ankora-grub-mkconfig" \
+        "$CHROOT_DIR/boot/grub/themes/ankora/theme.txt" \
+        "$CHROOT_DIR/etc/default/grub"; do
+        if [ ! -f "$_cal_req" ]; then
+            echo "[HATA] Calamares önyükleyici doğrulaması başarısız; eksik dosya: $_cal_req" >&2
+            exit 1
+        fi
+    done
+    unset _cal_req
 
     if [ -f "$ROOT_DIR/scripts/calamares/ankora-install.desktop" ]; then
         mkdir -p "$CHROOT_DIR/usr/share/applications" "$CHROOT_DIR/home/ankora/Masaüstü"
@@ -434,7 +469,33 @@ gtk-xft-hintstyle=hintfull
 gtk-xft-rgba=rgb
 GTKINI
         cp "$_cfg_root/gtk-3.0/settings.ini" "$_cfg_root/gtk-4.0/settings.ini"
+        cat << 'XFCE_GTKCSS' > "$_cfg_root/gtk-3.0/gtk.css"
+/* Ankora Linux - Xfce alt panel hiza ve alt kenar boşluğu dengelemesi */
+.xfce4-panel,
+window.xfce4-panel {
+  background-color: rgba(15, 23, 42, 0.94);
+  border-top: 1px solid rgba(255, 255, 255, 0.10);
+}
+.xfce4-panel button,
+.xfce4-panel #clock-button,
+.xfce4-panel #whiskermenu-button {
+  margin-top: 2px;
+  margin-bottom: 5px;
+  padding: 2px 6px;
+  border-radius: 8px;
+}
+XFCE_GTKCSS
     done
+
+    # LightDM oturum seçicisini temizle (karşılığı olmayan Wayland ve Openbox ham girdilerini kaldır)
+    rm -f "$CHROOT_DIR/usr/share/xsessions/openbox.desktop" \
+          "$CHROOT_DIR/usr/share/xsessions/openbox-kde.desktop" 2>/dev/null || true
+    if [ ! -x "$CHROOT_DIR/usr/bin/kwin_wayland" ]; then
+        rm -f "$CHROOT_DIR/usr/share/wayland-sessions/plasma"*.desktop 2>/dev/null || true
+    fi
+    if [ ! -x "$CHROOT_DIR/usr/bin/labwc" ]; then
+        rm -f "$CHROOT_DIR/usr/share/wayland-sessions/xfce"*.desktop 2>/dev/null || true
+    fi
 
     # Modern Pardus tarzı tam ekran cam efektli LightDM oturum seçici (scripts/ankora-lightdm/)
     mkdir -p "$CHROOT_DIR/etc/lightdm/lightdm-gtk-greeter.conf.d"
@@ -564,6 +625,8 @@ for f in \
     "$CHROOT_DIR/usr/local/bin/ankora-xfce-firstboot" \
     "$CHROOT_DIR/usr/local/bin/ankora-kde-firstboot" \
     "$CHROOT_DIR/usr/local/bin/ankora-calamares-postinstall" \
+    "$CHROOT_DIR/usr/local/sbin/ankora-grub-install" \
+    "$CHROOT_DIR/usr/local/sbin/ankora-grub-mkconfig" \
     "$CHROOT_DIR/etc/ankora/kde-widgets.conf" \
     "$CHROOT_DIR/usr/share/ayaz/ankora-kde-layout.js" \
     "$CHROOT_DIR/etc/lightdm/lightdm.conf.d/50-ankora.conf" \

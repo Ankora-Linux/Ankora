@@ -845,7 +845,7 @@ fn execute_system_installation_blocking(
         // ZRAM Takas Servisi
         let _ = root_write(
             "/target/etc/default/rcS",
-            "# Ankora Linux 5.0.0 Hızlı Paralel Açılış\nCONCURRENCY=makefile\nUTC=yes\nVERBOSE=no\nFSCKFIX=no\n",
+            "# Ankora Linux 5.0.1 Hızlı Paralel Açılış\nCONCURRENCY=makefile\nUTC=yes\nVERBOSE=no\nFSCKFIX=no\n",
         );
         let _ = root_write(
             "/target/etc/sysctl.d/99-zram.conf",

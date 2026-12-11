@@ -404,6 +404,19 @@ def main():
               and "getWorkArea(" in app_js
               and "--workarea-top" in css
               and "--workarea-top" in faces_css)
+        mount_conf = (ROOT / "scripts/calamares/modules/mount.conf").read_text(encoding="utf-8")
+        boot_conf = (ROOT / "scripts/calamares/modules/bootloader.conf").read_text(encoding="utf-8")
+        grub_inst = (ROOT / "scripts/calamares/ankora-grub-install.sh").read_text(encoding="utf-8")
+        grub_mkc = (ROOT / "scripts/calamares/ankora-grub-mkconfig.sh").read_text(encoding="utf-8")
+        xfce_panel = (ROOT / "scripts/ankora-xfce/xfce4-panel.xml").read_text(encoding="utf-8")
+        check("calamares: mount.conf (efivarfs + extraMounts) ve GRUB sarmalayıcılar",
+              "extraMounts:" in mount_conf and "efivarfs" in mount_conf
+              and "/usr/local/sbin/ankora-grub-install" in boot_conf
+              and "/usr/local/sbin/ankora-grub-mkconfig" in boot_conf
+              and "--removable" in grub_inst and "GRUB_THEME=" in grub_mkc
+              and "/boot/grub/themes/ankora/theme.txt" in iso)
+        check("xfce: alt panel çapa p=8;x=0;y=0 ve disable-struts",
+              "p=8;x=0;y=0" in xfce_panel and "disable-struts" in xfce_panel)
     except Exception as e:
         check("apt3 ve 60fps render denetimleri", False, str(e)[:200])
 
