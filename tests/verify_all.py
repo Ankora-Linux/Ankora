@@ -417,6 +417,13 @@ def main():
               and "/boot/grub/themes/ankora/theme.txt" in iso)
         check("xfce: alt panel çapa p=8;x=0;y=0 ve disable-struts",
               "p=8;x=0;y=0" in xfce_panel and "disable-struts" in xfce_panel)
+        dm_conf = (ROOT / "scripts/calamares/modules/displaymanager.conf").read_text(encoding="utf-8")
+        postinst = (ROOT / "scripts/calamares/ankora-calamares-postinstall.sh").read_text(encoding="utf-8")
+        check("calamares: displaymanager varsayılan Ayaz oturumu ve autologin koruması",
+              "defaultDesktopEnvironment:" in dm_conf
+              and 'desktopFile: "ayaz"' in dm_conf
+              and "autologin-session=" in postinst
+              and "sudo -n plymouth" in (ROOT / "scripts/ayaz-session").read_text(encoding="utf-8"))
     except Exception as e:
         check("apt3 ve 60fps render denetimleri", False, str(e)[:200])
 

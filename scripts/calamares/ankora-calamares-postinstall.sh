@@ -5,10 +5,65 @@ set -e
 # 1. Canli oturuma ozel parolasiz sudo kuralini kaldir
 rm -f /etc/sudoers.d/ankora
 
-# 2. Canli oturum otomatik girisini kaldir (kurulu sistemde LightDM giris ekrani acilir)
+# 2. Canli oturum otomatik girisini temizle ve LightDM oturumunu dogrula
+# KRITIK: LightDM /etc/lightdm/lightdm.conf dosyasini lightdm.conf.d/*.conf'tan
+# SONRA okur. Calamares displaymanager modulu lightdm.conf icine var olmayan bir
+# oturum (orn. plasma / openbox) yazarsa otomatik veya normal giris siyah ekranda kalir.
+TARGET_SESSION="ayaz"
+if [ ! -f /usr/share/xsessions/ayaz.desktop ]; then
+    if [ -f /usr/share/xsessions/xfce.desktop ]; then
+        TARGET_SESSION="xfce"
+    elif [ -f /usr/share/xsessions/plasmax11.desktop ]; then
+        TARGET_SESSION="plasmax11"
+    fi
+fi
+
 if [ -f /etc/lightdm/lightdm.conf.d/50-ankora.conf ]; then
     sed -i -E '/^(autologin-user|autologin-user-timeout|autologin-session)=/d' \
         /etc/lightdm/lightdm.conf.d/50-ankora.conf 2>/dev/null || true
+    if grep -q '^user-session=' /etc/lightdm/lightdm.conf.d/50-ankora.conf 2>/dev/null; then
+        sed -i -E "s|^user-session=.*|user-session=${TARGET_SESSION}|" \
+            /etc/lightdm/lightdm.conf.d/50-ankora.conf 2>/dev/null || true
+    else
+        echo "user-session=${TARGET_SESSION}" >> /etc/lightdm/lightdm.conf.d/50-ankora.conf
+    fi
+fi
+
+if [ -f /etc/lightdm/lightdm.conf ]; then
+    # Canli kullanici 'ankora' kalintisi varsa kaldir
+    sed -i -E '/^[[:space:]]*autologin-user[[:space:]]*=[[:space:]]*ankora[[:space:]]*$/d' \
+        /etc/lightdm/lightdm.conf 2>/dev/null || true
+
+    # lightdm.conf icindeki user-session degerini gecerli oturuma sabitle
+    if grep -qE '^[[:space:]]*user-session[[:space:]]*=' /etc/lightdm/lightdm.conf 2>/dev/null; then
+        sed -i -E "s|^[[:space:]]*user-session[[:space:]]*=.*|user-session=${TARGET_SESSION}|" \
+            /etc/lightdm/lightdm.conf 2>/dev/null || true
+    fi
+
+    # Kullanici Calamares'te "Sifre sormasin" (autologin) sectiyse autologin-session ve grubu garantiye al
+    AUTOLOGIN_U=$(sed -n -E 's|^[[:space:]]*autologin-user[[:space:]]*=[[:space:]]*([^[:space:]#]+).*|\1|p' \
+        /etc/lightdm/lightdm.conf 2>/dev/null | head -n 1 || true)
+    if [ -n "$AUTOLOGIN_U" ] && id "$AUTOLOGIN_U" >/dev/null 2>&1; then
+        getent group autologin >/dev/null 2>&1 || groupadd -r autologin 2>/dev/null || true
+        usermod -aG autologin "$AUTOLOGIN_U" 2>/dev/null || true
+        if grep -qE '^[[:space:]]*autologin-session[[:space:]]*=' /etc/lightdm/lightdm.conf 2>/dev/null; then
+            sed -i -E "s|^[[:space:]]*autologin-session[[:space:]]*=.*|autologin-session=${TARGET_SESSION}|" \
+                /etc/lightdm/lightdm.conf 2>/dev/null || true
+        else
+            sed -i -E "/^[[:space:]]*autologin-user[[:space:]]*=/a autologin-session=${TARGET_SESSION}" \
+                /etc/lightdm/lightdm.conf 2>/dev/null || true
+        fi
+        if ! grep -qE '^[[:space:]]*autologin-user-timeout[[:space:]]*=' /etc/lightdm/lightdm.conf 2>/dev/null; then
+            sed -i -E '/^[[:space:]]*autologin-user[[:space:]]*=/a autologin-user-timeout=0' \
+                /etc/lightdm/lightdm.conf 2>/dev/null || true
+        fi
+    fi
+fi
+
+# /var/lib/ankora dizinini kurulu kullanici (sudo grubu) icin erisilebilir yap
+if [ -d /var/lib/ankora ]; then
+    chown root:sudo /var/lib/ankora 2>/dev/null || true
+    chmod 0770 /var/lib/ankora 2>/dev/null || true
 fi
 
 # Ayaz-only tty1 getty autologin varsa normal getty'ye dondur
@@ -37,10 +92,10 @@ KDEW_ON
 chmod 0644 /etc/ankora/kde-widgets.conf
 
 # 6. Ankora marka kimligi (/etc/os-release, /etc/issue, /etc/issue.net)
-ANKORA_VER="5.0.1"
+ANKORA_VER="5.0.2"
 if [ -f /etc/ankora/version ]; then
     ANKORA_VER=$(tr -d '[:space:]' < /etc/ankora/version)
-    [ -n "$ANKORA_VER" ] || ANKORA_VER="5.0.1"
+    [ -n "$ANKORA_VER" ] || ANKORA_VER="5.0.2"
 fi
 cat << OSREL > /etc/os-release
 PRETTY_NAME="Ankora Linux ${ANKORA_VER} (Bora)"

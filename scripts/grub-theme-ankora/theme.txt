@@ -24,7 +24,7 @@ terminal-font: "unicode"
     left = 0
     width = 100%
     align = "center"
-    text = "Ankora Linux 5.0.1  •  Bora  •  Ayaz DE / KDE / Xfce"
+    text = "Ankora Linux 5.0.2  •  Bora  •  Ayaz DE / KDE / Xfce"
     color = "#64748b"
     font = "unicode"
 }

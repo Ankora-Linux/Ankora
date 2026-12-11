@@ -1,6 +1,14 @@
 # Ankora Linux: Sürüm Notları
 
 
+## 5.0.2 (2026-12-11)
+
+### Calamares Otomatik Giriş ve LightDM Siyah Ekran Düzeltmesi
+- **Calamares Varsayılan Masaüstü Tanımı (`displaymanager.conf`):** `defaultDesktopEnvironment` (`ayaz` / `/usr/bin/ayaz-session`) eklendi; Calamares'in `/etc/lightdm/lightdm.conf` içine var olmayan `plasma` veya kaldırılmış `openbox` oturumunu yazıp açılış sonrası siyah ekrana düşürmesi engellendi.
+- **Kurulum Sonrası LightDM ve `autologin` Doğrulaması (`ankora-calamares-postinstall.sh`):** Kurulumda "Şifre sormasın" (otomatik giriş) seçildiğinde kullanıcı `autologin` grubuna eklenir, `/etc/lightdm/lightdm.conf` ve `50-ankora.conf` içinde `user-session` ile `autologin-session` değerleri geçerli oturuma (`ayaz` / `xfce` / `plasmax11`) sabitlenir ve `/var/lib/ankora` izinleri (`root:sudo`, `0770`) ayarlanır.
+- **Plymouth Geçiş Güvenliği (`scripts/ayaz-session`):** Etkileşimli parola beklememesi için `sudo plymouth quit` çağrısı `sudo -n plymouth quit` olarak güncellendi.
+
+
 ## 5.0.1 (2026-12-11)
 
 ### Calamares Önyükleyici (GRUB) Kurulum Düzeltmesi
