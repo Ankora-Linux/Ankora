@@ -21,7 +21,7 @@ CHROOT_DIR="$WORK_DIR/chroot"
 IMAGE_DIR="$WORK_DIR/image"
 DEVUAN_MIRROR="${DEVUAN_SNAPSHOT_URL:-${DEVUAN_MIRROR:-https://pkgmaster.devuan.org/merged}}"
 DEVUAN_SUITE="excalibur"
-ANKORA_DE="${ANKORA_DE:-all}"
+ANKORA_DE="${ANKORA_DE:-ayaz}"
 ANKORA_WORKSHOP="${ANKORA_WORKSHOP:-0}"
 
 # Tek sürüm kaynağı: src-tauri/tauri.conf.json (devrik: VERSION).
@@ -31,7 +31,7 @@ AYAZ_VERSION=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$ROOT_DIR/src-tauri/
 if [ -z "$AYAZ_VERSION" ] && [ -f "$ROOT_DIR/VERSION" ]; then
     AYAZ_VERSION=$(tr -d '[:space:]' < "$ROOT_DIR/VERSION")
 fi
-[ -z "$AYAZ_VERSION" ] && AYAZ_VERSION="5.0.2"
+[ -z "$AYAZ_VERSION" ] && AYAZ_VERSION="5.0.5"
 
 if [ "$ANKORA_WORKSHOP" = "1" ]; then
     ISO_NAME="ankora-linux-${AYAZ_VERSION}-${ANKORA_DE}-workshop-amd64.iso"

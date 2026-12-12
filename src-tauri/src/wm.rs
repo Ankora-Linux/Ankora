@@ -21,6 +21,7 @@ pub struct NativeWindowInfo {
     pub app_name: String,
     pub wm_class: String,
     pub is_active: bool,
+    pub is_minimized: bool,
 }
 
 #[tauri::command]
@@ -83,6 +84,11 @@ pub async fn get_native_windows() -> Result<Vec<NativeWindowInfo>, String> {
                     || lower_class.contains("nautilus-desktop")
                     || lower_class.contains("nemo-desktop")
                     || lower_class.contains("pcmanfm-desktop")
+                    || lower_class.contains("lxpolkit")
+                    || lower_class.contains("light-locker")
+                    || lower_class.contains("xsettingsd")
+                    || lower_class.contains("onboard")
+                    || lower_class.contains("xfce4-notifyd")
                     || has_exact_desktop
                     || lower_title.contains("ayaz · ankora")
                     || lower_title.contains("ayaz — ankora")
@@ -94,6 +100,8 @@ pub async fn get_native_windows() -> Result<Vec<NativeWindowInfo>, String> {
                 let app_name = wm_class.split('.').last().unwrap_or(wm_class).to_string();
                 let cur_num = u64::from_str_radix(win_id.trim_start_matches("0x"), 16).ok();
                 let is_active = active_num.is_some() && cur_num == active_num;
+                let is_minimized =
+                    x11_lock::ayaz_has_wm_state(&parts[0], b"_NET_WM_STATE_HIDDEN\0") == Some(true);
 
                 windows.push(NativeWindowInfo {
                     id: parts[0].to_string(),
@@ -101,6 +109,7 @@ pub async fn get_native_windows() -> Result<Vec<NativeWindowInfo>, String> {
                     app_name,
                     wm_class: wm_class.to_string(),
                     is_active,
+                    is_minimized,
                 });
             }
             Ok(windows)
@@ -371,6 +380,16 @@ mod x11_lock {
             width: c_uint,
             height: c_uint,
         ) -> c_int;
+        fn XTranslateCoordinates(
+            display: *mut c_void,
+            src_w: c_ulong,
+            dest_w: c_ulong,
+            src_x: c_int,
+            src_y: c_int,
+            dest_x_return: *mut c_int,
+            dest_y_return: *mut c_int,
+            child_return: *mut c_ulong,
+        ) -> c_int;
     }
 
     const PROP_MODE_REPLACE: c_int = 0;
@@ -559,6 +578,36 @@ mod x11_lock {
         }
     }
 
+    pub fn get_ayaz_origin(win_id_hex: &str) -> Option<(i32, i32)> {
+        let xid = parse_xid(win_id_hex)?;
+        unsafe {
+            let dpy = XOpenDisplay(std::ptr::null());
+            if dpy.is_null() {
+                return None;
+            }
+            let root = XDefaultRootWindow(dpy);
+            let mut dest_x: c_int = 0;
+            let mut dest_y: c_int = 0;
+            let mut child: c_ulong = 0;
+            let ok = XTranslateCoordinates(
+                dpy,
+                xid,
+                root,
+                0,
+                0,
+                &mut dest_x,
+                &mut dest_y,
+                &mut child,
+            );
+            XCloseDisplay(dpy);
+            if ok != 0 {
+                Some((dest_x as i32, dest_y as i32))
+            } else {
+                None
+            }
+        }
+    }
+
     pub fn force_ayaz_origin(win_id_hex: &str, dims: Option<(u32, u32)>) {
         let Some(xid) = parse_xid(win_id_hex) else {
             return;
@@ -671,12 +720,27 @@ mod x11_lock {
                     SUBSTRUCTURE_REDIRECT_MASK | SUBSTRUCTURE_NOTIFY_MASK,
                     &mut ev,
                 );
-                if let Some((w, h)) =
-                    dims.filter(|(w, h)| *w > 0 && *h > 0 && *w <= 4096 && *h <= 4096)
-                {
-                    XMoveResizeWindow(dpy, xid, 0, 0, w as c_uint, h as c_uint);
-                } else {
-                    XMoveWindow(dpy, xid, 0, 0);
+                let mut dest_x: c_int = 0;
+                let mut dest_y: c_int = 0;
+                let mut child: c_ulong = 0;
+                let translated = XTranslateCoordinates(
+                    dpy,
+                    xid,
+                    root,
+                    0,
+                    0,
+                    &mut dest_x,
+                    &mut dest_y,
+                    &mut child,
+                );
+                if translated == 0 || dest_x.abs() > 1 || dest_y.abs() > 1 {
+                    if let Some((w, h)) =
+                        dims.filter(|(w, h)| *w > 0 && *h > 0 && *w <= 4096 && *h <= 4096)
+                    {
+                        XMoveResizeWindow(dpy, xid, 0, 0, w as c_uint, h as c_uint);
+                    } else {
+                        XMoveWindow(dpy, xid, 0, 0);
+                    }
                 }
                 XFlush(dpy);
                 true
@@ -855,14 +919,14 @@ pub(crate) fn spawn_ayaz_geometry_guardian(app: tauri::AppHandle) {
             }
         }
         loop {
-            std::thread::sleep(Duration::from_millis(4000));
+            std::thread::sleep(Duration::from_millis(15000));
             let Some(win) = app.get_webview_window("main") else {
                 break;
             };
             if win.is_minimized().unwrap_or(false) {
                 continue;
             }
-            if ayaz_window_needs_repin(&win, true) {
+            if ayaz_window_needs_repin(&win, false) {
                 pin_ayaz_window_with_app(&app);
             } else {
                 let dims = win
@@ -878,13 +942,17 @@ pub(crate) fn spawn_ayaz_geometry_guardian(app: tauri::AppHandle) {
 
 #[cfg(target_os = "linux")]
 fn snap_ayaz_origin_immediately(win_id: &str) {
+    std::thread::sleep(Duration::from_millis(15));
+    if let Some((x, y)) = x11_lock::get_ayaz_origin(win_id) {
+        if x.abs() <= 1 && y.abs() <= 1 {
+            return;
+        }
+    }
     let dims = LAST_AYAZ_SCREEN_DIMS
         .lock()
         .ok()
         .and_then(|g| *g)
         .or_else(detect_primary_screen_dimensions);
-    x11_lock::force_ayaz_origin(win_id, dims);
-    std::thread::sleep(Duration::from_millis(25));
     x11_lock::force_ayaz_origin(win_id, dims);
 }
 

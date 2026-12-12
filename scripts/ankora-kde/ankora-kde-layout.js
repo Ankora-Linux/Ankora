@@ -29,6 +29,7 @@ function configureKickoff(w) {
         "org.kde.dolphin.desktop",
         terminalDesktop,
         "ankora-store.desktop",
+        "ankora-taskmgr.desktop",
         "ankora-ai.desktop",
         "ankora-settings.desktop",
         "systemsettings.desktop"
@@ -83,6 +84,7 @@ var defaultPins = [
     "applications:org.kde.dolphin.desktop",
     "applications:" + terminalDesktop,
     "applications:ankora-store.desktop",
+    "applications:ankora-taskmgr.desktop",
     "applications:ankora-ai.desktop",
     "applications:ankora-settings.desktop"
 ];

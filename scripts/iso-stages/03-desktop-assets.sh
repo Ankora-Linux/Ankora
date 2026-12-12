@@ -284,6 +284,10 @@ if [ -f "$ROOT_DIR/assets/ankora-ai.svg" ]; then
     cp "$ROOT_DIR/assets/ankora-ai.svg" "$CHROOT_DIR/usr/share/pixmaps/ankora-ai.svg" 2>/dev/null || true
     cp "$ROOT_DIR/assets/ankora-ai.svg" "$CHROOT_DIR/usr/share/icons/hicolor/scalable/apps/ankora-ai.svg" 2>/dev/null || true
 fi
+if [ -f "$ROOT_DIR/src/icons/linux/taskmgr.svg" ]; then
+    cp "$ROOT_DIR/src/icons/linux/taskmgr.svg" "$CHROOT_DIR/usr/share/pixmaps/ankora-taskmgr.svg" 2>/dev/null || true
+    cp "$ROOT_DIR/src/icons/linux/taskmgr.svg" "$CHROOT_DIR/usr/share/icons/hicolor/scalable/apps/ankora-taskmgr.svg" 2>/dev/null || true
+fi
 if [ ! -f "$CHROOT_DIR/usr/share/applications/ankora-ai-bubble.desktop" ]; then
     cat << 'AIBUBD' > "$CHROOT_DIR/usr/share/applications/ankora-ai-bubble.desktop"
 [Desktop Entry]
@@ -317,6 +321,22 @@ NotShowIn=Ayaz;
 StartupWMClass=ayaz-de
 AIFULLD
     chmod 0644 "$CHROOT_DIR/usr/share/applications/ankora-ai.desktop"
+fi
+if [ ! -f "$CHROOT_DIR/usr/share/applications/ankora-taskmgr.desktop" ]; then
+    cat << 'TASKMGRD' > "$CHROOT_DIR/usr/share/applications/ankora-taskmgr.desktop"
+[Desktop Entry]
+Name=Ankora Görev Yöneticisi
+Comment=RAM, CPU, disk ve çalışan işlemleri izle
+Exec=/usr/bin/ayaz-de --app=taskmgr
+TryExec=/usr/bin/ayaz-de
+Icon=ankora-taskmgr
+Terminal=false
+Type=Application
+Categories=System;Monitor;
+NotShowIn=Ayaz;
+StartupWMClass=ayaz-de
+TASKMGRD
+    chmod 0644 "$CHROOT_DIR/usr/share/applications/ankora-taskmgr.desktop"
 fi
 for _wp in "$ROOT_DIR/assets/"wallpaper* "$ROOT_DIR/src/"wallpaper*.jpg "$ROOT_DIR/src/"wallpaper*.svg; do
     [ -f "$_wp" ] && cp "$_wp" "$CHROOT_DIR/usr/share/backgrounds/ankora/" 2>/dev/null || true
@@ -429,33 +449,34 @@ fi
 
 # -----------------------------------------------------------------------
 # HAZIR MODERN ANKORA XFCE / KDE / LIGHTDM VARSAYILAN PROFİLLERİ
+# (Varsayılan AyazDE ISO'sunda da yerleştirilir; Calamares'ten Xfce/KDE
+#  seçildiğinde ilk girişte özelleştirilmiş Ankora görünümü otomatik açılır.)
 # -----------------------------------------------------------------------
-if [ "$ANKORA_DE" != "ayaz" ]; then
-    ANKORA_WP="/usr/share/backgrounds/ankora/wallpaper-mountain.jpg"
-    GTK_DARK_THEME="Adwaita-dark"
-    if [ -d "$CHROOT_DIR/usr/share/themes/Arc-Dark" ]; then
-        GTK_DARK_THEME="Arc-Dark"
-    elif [ -d "$CHROOT_DIR/usr/share/themes/Greybird-dark" ]; then
-        GTK_DARK_THEME="Greybird-dark"
-    fi
-    XFWM_THEME="Default-hdpi"
-    if [ -d "$CHROOT_DIR/usr/share/themes/Arc-Dark/xfwm4" ]; then
-        XFWM_THEME="Arc-Dark"
-    elif [ -d "$CHROOT_DIR/usr/share/themes/Greybird-dark/xfwm4" ]; then
-        XFWM_THEME="Greybird-dark"
-    fi
-    if [ -d "$CHROOT_DIR/usr/share/icons/FairyWren_Dark" ]; then
-        ICON_THEME="FairyWren_Dark"
-    elif [ -d "$CHROOT_DIR/usr/share/icons/Papirus-Dark" ]; then
-        ICON_THEME="Papirus-Dark"
-    else
-        ICON_THEME="hicolor"
-    fi
+ANKORA_WP="/usr/share/backgrounds/ankora/wallpaper-mountain.jpg"
+GTK_DARK_THEME="Adwaita-dark"
+if [ -d "$CHROOT_DIR/usr/share/themes/Arc-Dark" ]; then
+    GTK_DARK_THEME="Arc-Dark"
+elif [ -d "$CHROOT_DIR/usr/share/themes/Greybird-dark" ]; then
+    GTK_DARK_THEME="Greybird-dark"
+fi
+XFWM_THEME="Default-hdpi"
+if [ -d "$CHROOT_DIR/usr/share/themes/Arc-Dark/xfwm4" ]; then
+    XFWM_THEME="Arc-Dark"
+elif [ -d "$CHROOT_DIR/usr/share/themes/Greybird-dark/xfwm4" ]; then
+    XFWM_THEME="Greybird-dark"
+fi
+if [ -d "$CHROOT_DIR/usr/share/icons/FairyWren_Dark" ]; then
+    ICON_THEME="FairyWren_Dark"
+elif [ -d "$CHROOT_DIR/usr/share/icons/Papirus-Dark" ]; then
+    ICON_THEME="Papirus-Dark"
+else
+    ICON_THEME="hicolor"
+fi
 
-    # Ortak GTK3/GTK4 koyu modern tema ayarları
-    for _cfg_root in "$CHROOT_DIR/etc/skel/.config" "$CHROOT_DIR/home/ankora/.config"; do
-        mkdir -p "$_cfg_root/gtk-3.0" "$_cfg_root/gtk-4.0"
-        cat << GTKINI > "$_cfg_root/gtk-3.0/settings.ini"
+# Ortak GTK3/GTK4 koyu modern tema ayarları
+for _cfg_root in "$CHROOT_DIR/etc/skel/.config" "$CHROOT_DIR/home/ankora/.config"; do
+    mkdir -p "$_cfg_root/gtk-3.0" "$_cfg_root/gtk-4.0"
+    cat << GTKINI > "$_cfg_root/gtk-3.0/settings.ini"
 [Settings]
 gtk-theme-name=${GTK_DARK_THEME}
 gtk-icon-theme-name=${ICON_THEME}
@@ -468,8 +489,8 @@ gtk-xft-hinting=1
 gtk-xft-hintstyle=hintfull
 gtk-xft-rgba=rgb
 GTKINI
-        cp "$_cfg_root/gtk-3.0/settings.ini" "$_cfg_root/gtk-4.0/settings.ini"
-        cat << 'XFCE_GTKCSS' > "$_cfg_root/gtk-3.0/gtk.css"
+    cp "$_cfg_root/gtk-3.0/settings.ini" "$_cfg_root/gtk-4.0/settings.ini"
+    cat << 'XFCE_GTKCSS' > "$_cfg_root/gtk-3.0/gtk.css"
 /* Ankora Linux - Xfce alt panel hiza ve alt kenar boşluğu dengelemesi */
 .xfce4-panel,
 window.xfce4-panel {
@@ -485,71 +506,69 @@ window.xfce4-panel {
   border-radius: 8px;
 }
 XFCE_GTKCSS
-    done
+done
 
-    # LightDM oturum seçicisini temizle (karşılığı olmayan Wayland ve Openbox ham girdilerini kaldır)
-    rm -f "$CHROOT_DIR/usr/share/xsessions/openbox.desktop" \
-          "$CHROOT_DIR/usr/share/xsessions/openbox-kde.desktop" 2>/dev/null || true
-    if [ ! -x "$CHROOT_DIR/usr/bin/kwin_wayland" ]; then
-        rm -f "$CHROOT_DIR/usr/share/wayland-sessions/plasma"*.desktop 2>/dev/null || true
-    fi
-    if [ ! -x "$CHROOT_DIR/usr/bin/labwc" ]; then
-        rm -f "$CHROOT_DIR/usr/share/wayland-sessions/xfce"*.desktop 2>/dev/null || true
-    fi
+# LightDM oturum seçicisini temizle (karşılığı olmayan Wayland ve Openbox ham girdilerini kaldır)
+rm -f "$CHROOT_DIR/usr/share/xsessions/openbox.desktop" \
+      "$CHROOT_DIR/usr/share/xsessions/openbox-kde.desktop" 2>/dev/null || true
+if [ ! -x "$CHROOT_DIR/usr/bin/kwin_wayland" ]; then
+    rm -f "$CHROOT_DIR/usr/share/wayland-sessions/plasma"*.desktop 2>/dev/null || true
+fi
+if [ ! -x "$CHROOT_DIR/usr/bin/labwc" ]; then
+    rm -f "$CHROOT_DIR/usr/share/wayland-sessions/xfce"*.desktop 2>/dev/null || true
+fi
 
-    # Modern Pardus tarzı tam ekran cam efektli LightDM oturum seçici (scripts/ankora-lightdm/)
-    mkdir -p "$CHROOT_DIR/etc/lightdm/lightdm-gtk-greeter.conf.d"
-    LDM_HOME="$(chroot "$CHROOT_DIR" getent passwd lightdm 2>/dev/null | cut -d: -f6 || true)"
-    [ -n "$LDM_HOME" ] || LDM_HOME="/var/lib/lightdm"
-    mkdir -p "${CHROOT_DIR}${LDM_HOME}/.config/gtk-3.0"
-    if [ -d "$ROOT_DIR/scripts/ankora-lightdm" ]; then
-        cp --remove-destination "$ROOT_DIR/scripts/ankora-lightdm/50-ankora.conf" "$CHROOT_DIR/etc/lightdm/lightdm-gtk-greeter.conf.d/50-ankora.conf"
-        cp --remove-destination "$ROOT_DIR/scripts/ankora-lightdm/settings.ini" "${CHROOT_DIR}${LDM_HOME}/.config/gtk-3.0/settings.ini"
-        cp --remove-destination "$ROOT_DIR/scripts/ankora-lightdm/gtk.css" "${CHROOT_DIR}${LDM_HOME}/.config/gtk-3.0/gtk.css"
-    fi
-    # Önbellekte eski sanal klavye / greeter durumu kalmasın
-    rm -f "${CHROOT_DIR}${LDM_HOME}/.cache/lightdm-gtk-greeter/state" 2>/dev/null || true
-    chmod 0644 "$CHROOT_DIR/etc/lightdm/lightdm-gtk-greeter.conf.d/50-ankora.conf" \
-        "${CHROOT_DIR}${LDM_HOME}/.config/gtk-3.0/settings.ini" \
-        "${CHROOT_DIR}${LDM_HOME}/.config/gtk-3.0/gtk.css" 2>/dev/null || true
-    if chroot "$CHROOT_DIR" id lightdm >/dev/null 2>&1; then
-        chroot "$CHROOT_DIR" chown -R lightdm:lightdm "${LDM_HOME}/.config" 2>/dev/null || true
-    fi
+# Modern Pardus tarzı tam ekran cam efektli LightDM oturum seçici (scripts/ankora-lightdm/)
+mkdir -p "$CHROOT_DIR/etc/lightdm/lightdm-gtk-greeter.conf.d"
+LDM_HOME="$(chroot "$CHROOT_DIR" getent passwd lightdm 2>/dev/null | cut -d: -f6 || true)"
+[ -n "$LDM_HOME" ] || LDM_HOME="/var/lib/lightdm"
+mkdir -p "${CHROOT_DIR}${LDM_HOME}/.config/gtk-3.0"
+if [ -d "$ROOT_DIR/scripts/ankora-lightdm" ]; then
+    cp --remove-destination "$ROOT_DIR/scripts/ankora-lightdm/50-ankora.conf" "$CHROOT_DIR/etc/lightdm/lightdm-gtk-greeter.conf.d/50-ankora.conf"
+    cp --remove-destination "$ROOT_DIR/scripts/ankora-lightdm/settings.ini" "${CHROOT_DIR}${LDM_HOME}/.config/gtk-3.0/settings.ini"
+    cp --remove-destination "$ROOT_DIR/scripts/ankora-lightdm/gtk.css" "${CHROOT_DIR}${LDM_HOME}/.config/gtk-3.0/gtk.css"
+fi
+# Önbellekte eski sanal klavye / greeter durumu kalmasın
+rm -f "${CHROOT_DIR}${LDM_HOME}/.cache/lightdm-gtk-greeter/state" 2>/dev/null || true
+chmod 0644 "$CHROOT_DIR/etc/lightdm/lightdm-gtk-greeter.conf.d/50-ankora.conf" \
+    "${CHROOT_DIR}${LDM_HOME}/.config/gtk-3.0/settings.ini" \
+    "${CHROOT_DIR}${LDM_HOME}/.config/gtk-3.0/gtk.css" 2>/dev/null || true
+if chroot "$CHROOT_DIR" id lightdm >/dev/null 2>&1; then
+    chroot "$CHROOT_DIR" chown -R lightdm:lightdm "${LDM_HOME}/.config" 2>/dev/null || true
+fi
 
-    if [ "$ANKORA_DE" = "xfce" ] || [ "$ANKORA_DE" = "all" ]; then
-        echo "[DE] Modern Ankora Xfce varsayılan yapılandırması yerleştiriliyor (scripts/ankora-xfce/, Tema: ${GTK_DARK_THEME}, İkon: ${ICON_THEME})..."
-        mkdir -p "$CHROOT_DIR/etc/xdg/xfce4/panel" "$CHROOT_DIR/etc/xdg/xfce4/xfconf/xfce-perchannel-xml"
-        if [ -d "$ROOT_DIR/scripts/ankora-xfce" ]; then
-            for _xf_xml in xfce4-panel.xml xsettings.xml xfwm4.xml xfce4-desktop.xml; do
-                if [ -f "$ROOT_DIR/scripts/ankora-xfce/${_xf_xml}" ]; then
-                    rm -f "$CHROOT_DIR/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/${_xf_xml}"
-                    cp --remove-destination "$ROOT_DIR/scripts/ankora-xfce/${_xf_xml}" \
-                        "$CHROOT_DIR/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/${_xf_xml}"
-                fi
-            done
-            rm -f "$CHROOT_DIR/etc/xdg/xfce4/panel/default.xml"
-            cp --remove-destination "$ROOT_DIR/scripts/ankora-xfce/xfce4-panel.xml" "$CHROOT_DIR/etc/xdg/xfce4/panel/default.xml"
-            if [ -d "$CHROOT_DIR/usr/share/xfce4/panel" ] || [ -L "$CHROOT_DIR/usr/share/xfce4/panel/default.xml" ]; then
-                rm -f "$CHROOT_DIR/usr/share/xfce4/panel/default.xml"
-                cp --remove-destination "$ROOT_DIR/scripts/ankora-xfce/xfce4-panel.xml" "$CHROOT_DIR/usr/share/xfce4/panel/default.xml" 2>/dev/null || true
-            fi
-            for _cfg_root in "$CHROOT_DIR/etc/skel/.config" "$CHROOT_DIR/home/ankora/.config"; do
-                mkdir -p "$_cfg_root/xfce4/xfconf/xfce-perchannel-xml" "$_cfg_root/xfce4/panel" "$_cfg_root/xfce4/panel/launcher-8"
-                for _xf_xml in xfce4-panel.xml xsettings.xml xfwm4.xml xfce4-desktop.xml; do
-                    if [ -f "$ROOT_DIR/scripts/ankora-xfce/${_xf_xml}" ]; then
-                        rm -f "$_cfg_root/xfce4/xfconf/xfce-perchannel-xml/${_xf_xml}"
-                        cp --remove-destination "$ROOT_DIR/scripts/ankora-xfce/${_xf_xml}" \
-                            "$_cfg_root/xfce4/xfconf/xfce-perchannel-xml/${_xf_xml}"
-                    fi
-                done
-                cp --remove-destination "$ROOT_DIR/scripts/ankora-xfce/whiskermenu-1.rc" "$_cfg_root/xfce4/panel/whiskermenu-1.rc"
-                cp --remove-destination "$CHROOT_DIR/usr/share/applications/ankora-ai-bubble.desktop" "$_cfg_root/xfce4/panel/launcher-8/ankora-ai-bubble.desktop" 2>/dev/null || true
-            done
-            unset _xf_xml
-            install -m 0755 "$ROOT_DIR/scripts/ankora-xfce/ankora-xfce-firstboot" "$CHROOT_DIR/usr/local/bin/ankora-xfce-firstboot"
+if [ -d "$ROOT_DIR/scripts/ankora-xfce" ]; then
+    echo "[DE] Modern Ankora Xfce varsayılan yapılandırması yerleştiriliyor (scripts/ankora-xfce/, Tema: ${GTK_DARK_THEME}, İkon: ${ICON_THEME})..."
+    mkdir -p "$CHROOT_DIR/etc/xdg/xfce4/panel" "$CHROOT_DIR/etc/xdg/xfce4/xfconf/xfce-perchannel-xml"
+    for _xf_xml in xfce4-panel.xml xsettings.xml xfwm4.xml xfce4-desktop.xml; do
+        if [ -f "$ROOT_DIR/scripts/ankora-xfce/${_xf_xml}" ]; then
+            rm -f "$CHROOT_DIR/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/${_xf_xml}"
+            cp --remove-destination "$ROOT_DIR/scripts/ankora-xfce/${_xf_xml}" \
+                "$CHROOT_DIR/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/${_xf_xml}"
         fi
-        mkdir -p "$CHROOT_DIR/etc/xdg/autostart"
-        cat << 'XFFBD' > "$CHROOT_DIR/etc/xdg/autostart/ankora-xfce-firstboot.desktop"
+    done
+    rm -f "$CHROOT_DIR/etc/xdg/xfce4/panel/default.xml"
+    cp --remove-destination "$ROOT_DIR/scripts/ankora-xfce/xfce4-panel.xml" "$CHROOT_DIR/etc/xdg/xfce4/panel/default.xml"
+    if [ -d "$CHROOT_DIR/usr/share/xfce4/panel" ] || [ -L "$CHROOT_DIR/usr/share/xfce4/panel/default.xml" ]; then
+        rm -f "$CHROOT_DIR/usr/share/xfce4/panel/default.xml"
+        cp --remove-destination "$ROOT_DIR/scripts/ankora-xfce/xfce4-panel.xml" "$CHROOT_DIR/usr/share/xfce4/panel/default.xml" 2>/dev/null || true
+    fi
+    for _cfg_root in "$CHROOT_DIR/etc/skel/.config" "$CHROOT_DIR/home/ankora/.config"; do
+        mkdir -p "$_cfg_root/xfce4/xfconf/xfce-perchannel-xml" "$_cfg_root/xfce4/panel" "$_cfg_root/xfce4/panel/launcher-8"
+        for _xf_xml in xfce4-panel.xml xsettings.xml xfwm4.xml xfce4-desktop.xml; do
+            if [ -f "$ROOT_DIR/scripts/ankora-xfce/${_xf_xml}" ]; then
+                rm -f "$_cfg_root/xfce4/xfconf/xfce-perchannel-xml/${_xf_xml}"
+                cp --remove-destination "$ROOT_DIR/scripts/ankora-xfce/${_xf_xml}" \
+                    "$_cfg_root/xfce4/xfconf/xfce-perchannel-xml/${_xf_xml}"
+            fi
+        done
+        cp --remove-destination "$ROOT_DIR/scripts/ankora-xfce/whiskermenu-1.rc" "$_cfg_root/xfce4/panel/whiskermenu-1.rc"
+        cp --remove-destination "$CHROOT_DIR/usr/share/applications/ankora-ai-bubble.desktop" "$_cfg_root/xfce4/panel/launcher-8/ankora-ai-bubble.desktop" 2>/dev/null || true
+    done
+    unset _xf_xml
+    install -m 0755 "$ROOT_DIR/scripts/ankora-xfce/ankora-xfce-firstboot" "$CHROOT_DIR/usr/local/bin/ankora-xfce-firstboot"
+    mkdir -p "$CHROOT_DIR/etc/xdg/autostart"
+    cat << 'XFFBD' > "$CHROOT_DIR/etc/xdg/autostart/ankora-xfce-firstboot.desktop"
 [Desktop Entry]
 Type=Application
 Name=Ankora Xfce İlk Kurulum
@@ -557,38 +576,36 @@ Exec=/usr/local/bin/ankora-xfce-firstboot
 OnlyShowIn=XFCE;
 X-GNOME-Autostart-enabled=true
 XFFBD
-        chmod 0644 "$CHROOT_DIR/etc/xdg/autostart/ankora-xfce-firstboot.desktop"
-    fi
+    chmod 0644 "$CHROOT_DIR/etc/xdg/autostart/ankora-xfce-firstboot.desktop"
+fi
 
-    if [ "$ANKORA_DE" = "kde" ] || [ "$ANKORA_DE" = "all" ]; then
-        echo "[DE] Modern Ankora KDE Plasma 6 varsayılan yapılandırması yerleştiriliyor (scripts/ankora-kde/, Breeze Dark + Compact Dock + ${ICON_THEME})..."
-        if [ -d "$ROOT_DIR/scripts/ankora-kde" ]; then
-            for _cfg_root in "$CHROOT_DIR/etc/skel/.config" "$CHROOT_DIR/home/ankora/.config"; do
-                mkdir -p "$_cfg_root"
-                for _kde_rc in kdeglobals plasmarc kwinrc breezerc; do
-                    if [ -f "$ROOT_DIR/scripts/ankora-kde/${_kde_rc}" ]; then
-                        cp -f "$ROOT_DIR/scripts/ankora-kde/${_kde_rc}" "$_cfg_root/${_kde_rc}"
-                    fi
-                done
-                if [ "$ANKORA_DE" = "all" ] && [ ! -f "$CHROOT_DIR/usr/share/applications/org.kde.konsole.desktop" ] && [ -f "$_cfg_root/kdeglobals" ]; then
-                    sed -i 's|^TerminalApplication=.*|TerminalApplication=xfce4-terminal|' "$_cfg_root/kdeglobals" 2>/dev/null || true
-                    sed -i 's|^TerminalService=.*|TerminalService=xfce4-terminal.desktop|' "$_cfg_root/kdeglobals" 2>/dev/null || true
-                fi
-            done
-            unset _kde_rc
-            mkdir -p "$CHROOT_DIR/etc/ankora" "$CHROOT_DIR/usr/share/ayaz" "$CHROOT_DIR/usr/share/plasma/plasmoids"
-            cp -f "$ROOT_DIR/scripts/ankora-kde/kde-widgets.conf" "$CHROOT_DIR/etc/ankora/kde-widgets.conf"
-            chmod 0644 "$CHROOT_DIR/etc/ankora/kde-widgets.conf"
-            cp -f "$ROOT_DIR/scripts/ankora-kde/ankora-kde-layout.js" "$CHROOT_DIR/usr/share/ayaz/ankora-kde-layout.js"
-            chmod 0644 "$CHROOT_DIR/usr/share/ayaz/ankora-kde-layout.js"
-            install -m 0755 "$ROOT_DIR/scripts/ankora-kde/ankora-kde-firstboot" "$CHROOT_DIR/usr/local/bin/ankora-kde-firstboot"
-            if [ -d "$ROOT_DIR/scripts/ankora-kde/plasmoids" ]; then
-                cp -rf "$ROOT_DIR/scripts/ankora-kde/plasmoids/"* "$CHROOT_DIR/usr/share/plasma/plasmoids/" 2>/dev/null || true
-                chmod -R a+rX "$CHROOT_DIR/usr/share/plasma/plasmoids" 2>/dev/null || true
+if [ -d "$ROOT_DIR/scripts/ankora-kde" ]; then
+    echo "[DE] Modern Ankora KDE Plasma 6 varsayılan yapılandırması yerleştiriliyor (scripts/ankora-kde/, Breeze Dark + Compact Dock + ${ICON_THEME})..."
+    for _cfg_root in "$CHROOT_DIR/etc/skel/.config" "$CHROOT_DIR/home/ankora/.config"; do
+        mkdir -p "$_cfg_root"
+        for _kde_rc in kdeglobals plasmarc kwinrc breezerc; do
+            if [ -f "$ROOT_DIR/scripts/ankora-kde/${_kde_rc}" ]; then
+                cp -f "$ROOT_DIR/scripts/ankora-kde/${_kde_rc}" "$_cfg_root/${_kde_rc}"
             fi
+        done
+        if [ "$ANKORA_DE" = "all" ] && [ ! -f "$CHROOT_DIR/usr/share/applications/org.kde.konsole.desktop" ] && [ -f "$_cfg_root/kdeglobals" ]; then
+            sed -i 's|^TerminalApplication=.*|TerminalApplication=xfce4-terminal|' "$_cfg_root/kdeglobals" 2>/dev/null || true
+            sed -i 's|^TerminalService=.*|TerminalService=xfce4-terminal.desktop|' "$_cfg_root/kdeglobals" 2>/dev/null || true
         fi
-        mkdir -p "$CHROOT_DIR/etc/xdg/autostart"
-        cat << 'KDEFBD' > "$CHROOT_DIR/etc/xdg/autostart/ankora-kde-firstboot.desktop"
+    done
+    unset _kde_rc
+    mkdir -p "$CHROOT_DIR/etc/ankora" "$CHROOT_DIR/usr/share/ayaz" "$CHROOT_DIR/usr/share/plasma/plasmoids"
+    cp -f "$ROOT_DIR/scripts/ankora-kde/kde-widgets.conf" "$CHROOT_DIR/etc/ankora/kde-widgets.conf"
+    chmod 0644 "$CHROOT_DIR/etc/ankora/kde-widgets.conf"
+    cp -f "$ROOT_DIR/scripts/ankora-kde/ankora-kde-layout.js" "$CHROOT_DIR/usr/share/ayaz/ankora-kde-layout.js"
+    chmod 0644 "$CHROOT_DIR/usr/share/ayaz/ankora-kde-layout.js"
+    install -m 0755 "$ROOT_DIR/scripts/ankora-kde/ankora-kde-firstboot" "$CHROOT_DIR/usr/local/bin/ankora-kde-firstboot"
+    if [ -d "$ROOT_DIR/scripts/ankora-kde/plasmoids" ]; then
+        cp -rf "$ROOT_DIR/scripts/ankora-kde/plasmoids/"* "$CHROOT_DIR/usr/share/plasma/plasmoids/" 2>/dev/null || true
+        chmod -R a+rX "$CHROOT_DIR/usr/share/plasma/plasmoids" 2>/dev/null || true
+    fi
+    mkdir -p "$CHROOT_DIR/etc/xdg/autostart"
+    cat << 'KDEFBD' > "$CHROOT_DIR/etc/xdg/autostart/ankora-kde-firstboot.desktop"
 [Desktop Entry]
 Type=Application
 Name=Ankora KDE İlk Kurulum
@@ -596,12 +613,11 @@ Exec=/usr/local/bin/ankora-kde-firstboot
 OnlyShowIn=KDE;
 X-GNOME-Autostart-enabled=true
 KDEFBD
-        chmod 0644 "$CHROOT_DIR/etc/xdg/autostart/ankora-kde-firstboot.desktop"
-    fi
-
-    chown -R 1000:1000 "$CHROOT_DIR/home/ankora/.config" 2>/dev/null || true
-    unset ANKORA_WP GTK_DARK_THEME XFWM_THEME ICON_THEME LDM_HOME _cfg_root
+    chmod 0644 "$CHROOT_DIR/etc/xdg/autostart/ankora-kde-firstboot.desktop"
 fi
+
+chown -R 1000:1000 "$CHROOT_DIR/home/ankora/.config" 2>/dev/null || true
+unset ANKORA_WP GTK_DARK_THEME XFWM_THEME ICON_THEME LDM_HOME _cfg_root
 
 # Windows CRLF → Unix LF dönüşümü (sudoers \r görürse syntax error verir)
 echo "[BİLGİ] Windows satır sonları (CRLF) temizleniyor..."

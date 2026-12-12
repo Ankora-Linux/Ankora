@@ -1435,205 +1435,214 @@ pub struct AudioDevicesResult {
 }
 
 #[tauri::command]
-pub fn get_audio_devices() -> Result<AudioDevicesResult, String> {
-    #[cfg(target_os = "linux")]
-    {
-        let mut sinks = Vec::new();
-        let mut sources = Vec::new();
-        let default_sink = Command::new("pactl")
-            .args(["get-default-sink"])
-            .output()
-            .ok()
-            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-            .unwrap_or_default();
-        let default_source = Command::new("pactl")
-            .args(["get-default-source"])
-            .output()
-            .ok()
-            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-            .unwrap_or_default();
+pub async fn get_audio_devices() -> Result<AudioDevicesResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "linux")]
+        {
+            let mut sinks = Vec::new();
+            let mut sources = Vec::new();
+            let default_sink = Command::new("pactl")
+                .args(["get-default-sink"])
+                .output()
+                .ok()
+                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+                .unwrap_or_default();
+            let default_source = Command::new("pactl")
+                .args(["get-default-source"])
+                .output()
+                .ok()
+                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+                .unwrap_or_default();
 
-        if let Ok(out) = Command::new("pactl").args(["list", "sinks"]).output() {
-            let text = String::from_utf8_lossy(&out.stdout);
-            let mut cur_name = String::new();
-            let mut cur_desc = String::new();
-            for line in text.lines() {
-                let trimmed = line.trim();
-                if trimmed.starts_with("Name: ") {
-                    cur_name = trimmed
-                        .strip_prefix("Name: ")
-                        .unwrap_or("")
-                        .trim()
-                        .to_string();
-                } else if trimmed.starts_with("Description: ") {
-                    cur_desc = trimmed
-                        .strip_prefix("Description: ")
-                        .unwrap_or("")
-                        .trim()
-                        .to_string();
-                } else if trimmed.starts_with("Sink #") || trimmed.is_empty() {
-                    if !cur_name.is_empty() {
-                        let is_def = cur_name == default_sink;
-                        sinks.push(AudioDeviceItem {
-                            id: cur_name.clone(),
-                            name: cur_name.clone(),
-                            description: if cur_desc.is_empty() {
-                                cur_name.clone()
-                            } else {
-                                cur_desc.clone()
-                            },
-                            is_default: is_def,
-                        });
-                        cur_name.clear();
-                        cur_desc.clear();
+            if let Ok(out) = Command::new("pactl").args(["list", "sinks"]).output() {
+                let text = String::from_utf8_lossy(&out.stdout);
+                let mut cur_name = String::new();
+                let mut cur_desc = String::new();
+                for line in text.lines() {
+                    let trimmed = line.trim();
+                    if trimmed.starts_with("Name: ") {
+                        cur_name = trimmed
+                            .strip_prefix("Name: ")
+                            .unwrap_or("")
+                            .trim()
+                            .to_string();
+                    } else if trimmed.starts_with("Description: ") {
+                        cur_desc = trimmed
+                            .strip_prefix("Description: ")
+                            .unwrap_or("")
+                            .trim()
+                            .to_string();
+                    } else if trimmed.starts_with("Sink #") || trimmed.is_empty() {
+                        if !cur_name.is_empty() {
+                            let is_def = cur_name == default_sink;
+                            sinks.push(AudioDeviceItem {
+                                id: cur_name.clone(),
+                                name: cur_name.clone(),
+                                description: if cur_desc.is_empty() {
+                                    cur_name.clone()
+                                } else {
+                                    cur_desc.clone()
+                                },
+                                is_default: is_def,
+                            });
+                            cur_name.clear();
+                            cur_desc.clear();
+                        }
                     }
                 }
+                if !cur_name.is_empty() {
+                    let is_def = cur_name == default_sink;
+                    sinks.push(AudioDeviceItem {
+                        id: cur_name.clone(),
+                        name: cur_name.clone(),
+                        description: if cur_desc.is_empty() {
+                            cur_name.clone()
+                        } else {
+                            cur_desc
+                        },
+                        is_default: is_def,
+                    });
+                }
             }
-            if !cur_name.is_empty() {
-                let is_def = cur_name == default_sink;
+
+            if let Ok(out) = Command::new("pactl").args(["list", "sources"]).output() {
+                let text = String::from_utf8_lossy(&out.stdout);
+                let mut cur_name = String::new();
+                let mut cur_desc = String::new();
+                for line in text.lines() {
+                    let trimmed = line.trim();
+                    if trimmed.starts_with("Name: ") {
+                        cur_name = trimmed
+                            .strip_prefix("Name: ")
+                            .unwrap_or("")
+                            .trim()
+                            .to_string();
+                    } else if trimmed.starts_with("Description: ") {
+                        cur_desc = trimmed
+                            .strip_prefix("Description: ")
+                            .unwrap_or("")
+                            .trim()
+                            .to_string();
+                    } else if trimmed.starts_with("Source #") || trimmed.is_empty() {
+                        if !cur_name.is_empty() {
+                            let is_def = cur_name == default_source;
+                            sources.push(AudioDeviceItem {
+                                id: cur_name.clone(),
+                                name: cur_name.clone(),
+                                description: if cur_desc.is_empty() {
+                                    cur_name.clone()
+                                } else {
+                                    cur_desc.clone()
+                                },
+                                is_default: is_def,
+                            });
+                            cur_name.clear();
+                            cur_desc.clear();
+                        }
+                    }
+                }
+                if !cur_name.is_empty() {
+                    let is_def = cur_name == default_source;
+                    sources.push(AudioDeviceItem {
+                        id: cur_name.clone(),
+                        name: cur_name.clone(),
+                        description: if cur_desc.is_empty() {
+                            cur_name.clone()
+                        } else {
+                            cur_desc
+                        },
+                        is_default: is_def,
+                    });
+                }
+            }
+
+            if sinks.is_empty() {
                 sinks.push(AudioDeviceItem {
-                    id: cur_name.clone(),
-                    name: cur_name.clone(),
-                    description: if cur_desc.is_empty() {
-                        cur_name.clone()
-                    } else {
-                        cur_desc
-                    },
-                    is_default: is_def,
+                    id: "default_speaker".to_string(),
+                    name: "Dahili Hoparlör".to_string(),
+                    description: "Sistem Varsayılan Ses Çıkışı".to_string(),
+                    is_default: true,
                 });
             }
-        }
-
-        if let Ok(out) = Command::new("pactl").args(["list", "sources"]).output() {
-            let text = String::from_utf8_lossy(&out.stdout);
-            let mut cur_name = String::new();
-            let mut cur_desc = String::new();
-            for line in text.lines() {
-                let trimmed = line.trim();
-                if trimmed.starts_with("Name: ") {
-                    cur_name = trimmed
-                        .strip_prefix("Name: ")
-                        .unwrap_or("")
-                        .trim()
-                        .to_string();
-                } else if trimmed.starts_with("Description: ") {
-                    cur_desc = trimmed
-                        .strip_prefix("Description: ")
-                        .unwrap_or("")
-                        .trim()
-                        .to_string();
-                } else if trimmed.starts_with("Source #") || trimmed.is_empty() {
-                    if !cur_name.is_empty() {
-                        let is_def = cur_name == default_source;
-                        sources.push(AudioDeviceItem {
-                            id: cur_name.clone(),
-                            name: cur_name.clone(),
-                            description: if cur_desc.is_empty() {
-                                cur_name.clone()
-                            } else {
-                                cur_desc.clone()
-                            },
-                            is_default: is_def,
-                        });
-                        cur_name.clear();
-                        cur_desc.clear();
-                    }
-                }
-            }
-            if !cur_name.is_empty() {
-                let is_def = cur_name == default_source;
+            if sources.is_empty() {
                 sources.push(AudioDeviceItem {
-                    id: cur_name.clone(),
-                    name: cur_name.clone(),
-                    description: if cur_desc.is_empty() {
-                        cur_name.clone()
-                    } else {
-                        cur_desc
-                    },
-                    is_default: is_def,
+                    id: "default_mic".to_string(),
+                    name: "Dahili Mikrofon".to_string(),
+                    description: "Sistem Varsayılan Girişi".to_string(),
+                    is_default: true,
                 });
             }
-        }
 
-        if sinks.is_empty() {
-            sinks.push(AudioDeviceItem {
-                id: "default_speaker".to_string(),
-                name: "Dahili Hoparlör".to_string(),
-                description: "Sistem Varsayılan Ses Çıkışı".to_string(),
-                is_default: true,
-            });
+            Ok(AudioDevicesResult {
+                sinks,
+                sources,
+                default_sink,
+                default_source,
+            })
         }
-        if sources.is_empty() {
-            sources.push(AudioDeviceItem {
-                id: "default_mic".to_string(),
-                name: "Dahili Mikrofon".to_string(),
-                description: "Sistem Varsayılan Girişi".to_string(),
-                is_default: true,
-            });
+        #[cfg(not(target_os = "linux"))]
+        {
+            Ok(AudioDevicesResult {
+                sinks: vec![AudioDeviceItem {
+                    id: "default_speaker".to_string(),
+                    name: "Dahili Hoparlör".to_string(),
+                    description: "Sistem Varsayılan Ses Çıkışı".to_string(),
+                    is_default: true,
+                }],
+                sources: vec![AudioDeviceItem {
+                    id: "default_mic".to_string(),
+                    name: "Dahili Mikrofon".to_string(),
+                    description: "Sistem Varsayılan Girişi".to_string(),
+                    is_default: true,
+                }],
+                default_sink: "default_speaker".to_string(),
+                default_source: "default_mic".to_string(),
+            })
         }
-
-        Ok(AudioDevicesResult {
-            sinks,
-            sources,
-            default_sink,
-            default_source,
-        })
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        Ok(AudioDevicesResult {
-            sinks: vec![AudioDeviceItem {
-                id: "default_speaker".to_string(),
-                name: "Dahili Hoparlör".to_string(),
-                description: "Sistem Varsayılan Ses Çıkışı".to_string(),
-                is_default: true,
-            }],
-            sources: vec![AudioDeviceItem {
-                id: "default_mic".to_string(),
-                name: "Dahili Mikrofon".to_string(),
-                description: "Sistem Varsayılan Girişi".to_string(),
-                is_default: true,
-            }],
-            default_sink: "default_speaker".to_string(),
-            default_source: "default_mic".to_string(),
-        })
-    }
+    })
+    .await
+    .map_err(|e| format!("Ses aygıtları okunamadı: {}", e))?
 }
 
 #[tauri::command]
-pub fn set_default_audio_device(
+pub async fn set_default_audio_device(
     kind: Option<String>,
     deviceName: Option<String>,
     name: Option<String>,
     isSink: Option<bool>,
 ) -> Result<bool, String> {
-    let dev = deviceName.or(name).unwrap_or_default();
-    if dev.is_empty() {
-        return Err("Aygıt adı belirtilmedi.".into());
-    }
-    let is_source = kind.as_deref() == Some("source") || isSink == Some(false);
-    #[cfg(target_os = "linux")]
-    {
-        let arg = if is_source {
-            "set-default-source"
-        } else {
-            "set-default-sink"
-        };
-        let out = Command::new("pactl").args([arg, &dev]).output();
-        match out {
-            Ok(o) if o.status.success() => Ok(true),
-            Ok(o) => Err(format!(
-                "Aygıt değiştirilemedi: {}",
-                String::from_utf8_lossy(&o.stderr)
-            )),
-            Err(e) => Err(format!("pactl komutu çalıştırılamadı: {}", e)),
+    tauri::async_runtime::spawn_blocking(move || {
+        let dev = deviceName.or(name).unwrap_or_default();
+        if dev.is_empty() {
+            return Err("Aygıt adı belirtilmedi.".into());
         }
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        let _ = dev;
-        Ok(true)
-    }
+        let is_source = kind.as_deref() == Some("source") || isSink == Some(false);
+        #[cfg(target_os = "linux")]
+        {
+            let arg = if is_source {
+                "set-default-source"
+            } else {
+                "set-default-sink"
+            };
+            let out = Command::new("pactl").args([arg, &dev]).output();
+            match out {
+                Ok(o) if o.status.success() => Ok(true),
+                Ok(o) => Err(format!(
+                    "Aygıt değiştirilemedi: {}",
+                    String::from_utf8_lossy(&o.stderr)
+                )),
+                Err(e) => Err(format!("pactl komutu çalıştırılamadı: {}", e)),
+            }
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = dev;
+            let _ = is_source;
+            Ok(true)
+        }
+    })
+    .await
+    .map_err(|e| format!("Ses aygıtı değiştirilemedi: {}", e))?
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1652,169 +1661,189 @@ pub struct BluetoothStatusResult {
 }
 
 #[tauri::command]
-pub fn get_bluetooth_status() -> Result<BluetoothStatusResult, String> {
-    #[cfg(target_os = "linux")]
-    {
-        let mut is_available = false;
-        let mut is_powered = false;
-        let mut devices = Vec::new();
-
-        if let Ok(out) = Command::new("timeout")
-            .args(["1.5", "bluetoothctl", "show"])
-            .output()
+pub async fn get_bluetooth_status() -> Result<BluetoothStatusResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "linux")]
         {
-            let text = String::from_utf8_lossy(&out.stdout);
-            if !text.is_empty() && !text.contains("No default controller available") {
-                is_available = true;
-                if text.contains("Powered: yes") {
-                    is_powered = true;
-                }
-            }
-        }
+            let mut is_available = false;
+            let mut is_powered = false;
+            let mut devices = Vec::new();
 
-        if is_available {
             if let Ok(out) = Command::new("timeout")
-                .args(["1.5", "bluetoothctl", "devices"])
+                .args(["1.5", "bluetoothctl", "show"])
                 .output()
             {
                 let text = String::from_utf8_lossy(&out.stdout);
-                for line in text.lines() {
-                    let parts: Vec<&str> = line.split_whitespace().collect();
-                    if parts.len() >= 3 && parts[0] == "Device" {
-                        let address = parts[1].to_string();
-                        let name = parts[2..].join(" ");
-                        let is_conn = line.contains("(connected)");
-                        devices.push(BluetoothDeviceItem {
-                            address,
-                            name,
-                            is_connected: is_conn,
-                            is_paired: true,
-                        });
+                if !text.is_empty() && !text.contains("No default controller available") {
+                    is_available = true;
+                    if text.contains("Powered: yes") {
+                        is_powered = true;
                     }
                 }
             }
-        }
 
-        Ok(BluetoothStatusResult {
-            is_available,
-            is_powered,
-            devices,
-        })
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        Ok(BluetoothStatusResult {
-            is_available: false,
-            is_powered: false,
-            devices: Vec::new(),
-        })
-    }
+            if is_available {
+                if let Ok(out) = Command::new("timeout")
+                    .args(["1.5", "bluetoothctl", "devices"])
+                    .output()
+                {
+                    let text = String::from_utf8_lossy(&out.stdout);
+                    for line in text.lines() {
+                        let parts: Vec<&str> = line.split_whitespace().collect();
+                        if parts.len() >= 3 && parts[0] == "Device" {
+                            let address = parts[1].to_string();
+                            let name = parts[2..].join(" ");
+                            let is_conn = line.contains("(connected)");
+                            devices.push(BluetoothDeviceItem {
+                                address,
+                                name,
+                                is_connected: is_conn,
+                                is_paired: true,
+                            });
+                        }
+                    }
+                }
+            }
+
+            Ok(BluetoothStatusResult {
+                is_available,
+                is_powered,
+                devices,
+            })
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            Ok(BluetoothStatusResult {
+                is_available: false,
+                is_powered: false,
+                devices: Vec::new(),
+            })
+        }
+    })
+    .await
+    .map_err(|e| format!("Bluetooth durumu okunamadı: {}", e))?
 }
 
 #[tauri::command]
-pub fn toggle_bluetooth(powered: Option<bool>, enable: Option<bool>) -> Result<bool, String> {
-    let state = powered.or(enable).unwrap_or(true);
-    #[cfg(target_os = "linux")]
-    {
-        let val = if state { "on" } else { "off" };
-        let bt_out = Command::new("timeout")
-            .args(["2", "bluetoothctl", "power", val])
-            .output();
-        let rf_out = Command::new("rfkill")
-            .args([if state { "unblock" } else { "block" }, "bluetooth"])
-            .output();
-        let bt_ok = bt_out.as_ref().map(|o| {
-            let txt = format!(
-                "{}{}",
-                String::from_utf8_lossy(&o.stdout),
-                String::from_utf8_lossy(&o.stderr)
-            )
-            .to_lowercase();
-            o.status.success() && !txt.contains("no default controller")
-        }).unwrap_or(false);
-        let rf_ok = rf_out.as_ref().map(|o| o.status.success()).unwrap_or(false);
-        if bt_ok || rf_ok {
-            Ok(state)
-        } else {
-            Err("Bluetooth adaptörü bulunamadı veya güç durumu değiştirilemedi.".to_string())
-        }
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        Ok(state)
-    }
-}
-
-#[tauri::command]
-pub fn scan_bluetooth(enable: Option<bool>) -> Result<bool, String> {
-    let state = enable.unwrap_or(true);
-    #[cfg(target_os = "linux")]
-    {
-        let val = if state { "on" } else { "off" };
-        let out = Command::new("timeout")
-            .args(["2", "bluetoothctl", "scan", val])
-            .output()
-            .map_err(|e| format!("bluetoothctl çalıştırılamadı: {}", e))?;
-        let combined = format!(
-            "{}\n{}",
-            String::from_utf8_lossy(&out.stdout),
-            String::from_utf8_lossy(&out.stderr)
-        );
-        if !out.status.success() || combined.to_lowercase().contains("no default controller") {
-            let detail = combined.trim();
-            return Err(if detail.is_empty() {
-                "Bluetooth taraması başlatılamadı (adaptör yok veya kapalı).".to_string()
+pub async fn toggle_bluetooth(powered: Option<bool>, enable: Option<bool>) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = powered.or(enable).unwrap_or(true);
+        #[cfg(target_os = "linux")]
+        {
+            let val = if state { "on" } else { "off" };
+            let bt_out = Command::new("timeout")
+                .args(["2", "bluetoothctl", "power", val])
+                .output();
+            let rf_out = Command::new("rfkill")
+                .args([if state { "unblock" } else { "block" }, "bluetooth"])
+                .output();
+            let bt_ok = bt_out.as_ref().map(|o| {
+                let txt = format!(
+                    "{}{}",
+                    String::from_utf8_lossy(&o.stdout),
+                    String::from_utf8_lossy(&o.stderr)
+                )
+                .to_lowercase();
+                o.status.success() && !txt.contains("no default controller")
+            }).unwrap_or(false);
+            let rf_ok = rf_out.as_ref().map(|o| o.status.success()).unwrap_or(false);
+            if bt_ok || rf_ok {
+                Ok(state)
             } else {
-                format!("Bluetooth taraması başarısız: {}", detail)
-            });
+                Err("Bluetooth adaptörü bulunamadı veya güç durumu değiştirilemedi.".to_string())
+            }
         }
-        Ok(state)
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        Ok(state)
-    }
+        #[cfg(not(target_os = "linux"))]
+        {
+            Ok(state)
+        }
+    })
+    .await
+    .map_err(|e| format!("Bluetooth durumu değiştirilemedi: {}", e))?
 }
 
 #[tauri::command]
-pub fn connect_bluetooth_device(address: String) -> Result<String, String> {
-    #[cfg(target_os = "linux")]
-    {
-        let out = Command::new("timeout")
-            .args(["5", "bluetoothctl", "connect", &address])
-            .output();
-        match out {
-            Ok(o) if o.status.success() => Ok(format!("{} aygıtına bağlanıldı.", address)),
-            Ok(o) => Err(format!(
-                "Bağlantı hatası: {}",
-                String::from_utf8_lossy(&o.stderr)
-            )),
-            Err(e) => Err(format!("Komut hatası: {}", e)),
+pub async fn scan_bluetooth(enable: Option<bool>) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = enable.unwrap_or(true);
+        #[cfg(target_os = "linux")]
+        {
+            let val = if state { "on" } else { "off" };
+            let out = Command::new("timeout")
+                .args(["2", "bluetoothctl", "scan", val])
+                .output()
+                .map_err(|e| format!("bluetoothctl çalıştırılamadı: {}", e))?;
+            let combined = format!(
+                "{}\n{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            );
+            if !out.status.success() || combined.to_lowercase().contains("no default controller") {
+                let detail = combined.trim();
+                return Err(if detail.is_empty() {
+                    "Bluetooth taraması başlatılamadı (adaptör yok veya kapalı).".to_string()
+                } else {
+                    format!("Bluetooth taraması başarısız: {}", detail)
+                });
+            }
+            Ok(state)
         }
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        Ok(format!("{} aygıtına bağlanıldı (Simüle).", address))
-    }
+        #[cfg(not(target_os = "linux"))]
+        {
+            Ok(state)
+        }
+    })
+    .await
+    .map_err(|e| format!("Bluetooth taraması başarısız: {}", e))?
 }
 
 #[tauri::command]
-pub fn disconnect_bluetooth_device(address: String) -> Result<String, String> {
-    #[cfg(target_os = "linux")]
-    {
-        let out = Command::new("timeout")
-            .args(["3", "bluetoothctl", "disconnect", &address])
-            .output();
-        match out {
-            Ok(o) if o.status.success() => Ok(format!("{} bağlantısı kesildi.", address)),
-            Ok(o) => Err(format!("Hata: {}", String::from_utf8_lossy(&o.stderr))),
-            Err(e) => Err(format!("Komut hatası: {}", e)),
+pub async fn connect_bluetooth_device(address: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "linux")]
+        {
+            let out = Command::new("timeout")
+                .args(["5", "bluetoothctl", "connect", &address])
+                .output();
+            match out {
+                Ok(o) if o.status.success() => Ok(format!("{} aygıtına bağlanıldı.", address)),
+                Ok(o) => Err(format!(
+                    "Bağlantı hatası: {}",
+                    String::from_utf8_lossy(&o.stderr)
+                )),
+                Err(e) => Err(format!("Komut hatası: {}", e)),
+            }
         }
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        Ok(format!("{} bağlantısı kesildi (Simüle).", address))
-    }
+        #[cfg(not(target_os = "linux"))]
+        {
+            Ok(format!("{} aygıtına bağlanıldı (Simüle).", address))
+        }
+    })
+    .await
+    .map_err(|e| format!("Bluetooth bağlantısı başarısız: {}", e))?
+}
+
+#[tauri::command]
+pub async fn disconnect_bluetooth_device(address: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "linux")]
+        {
+            let out = Command::new("timeout")
+                .args(["3", "bluetoothctl", "disconnect", &address])
+                .output();
+            match out {
+                Ok(o) if o.status.success() => Ok(format!("{} bağlantısı kesildi.", address)),
+                Ok(o) => Err(format!("Hata: {}", String::from_utf8_lossy(&o.stderr))),
+                Err(e) => Err(format!("Komut hatası: {}", e)),
+            }
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            Ok(format!("{} bağlantısı kesildi (Simüle).", address))
+        }
+    })
+    .await
+    .map_err(|e| format!("Bluetooth bağlantısı kesilemedi: {}", e))?
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

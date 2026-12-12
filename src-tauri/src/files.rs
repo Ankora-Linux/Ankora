@@ -1594,27 +1594,31 @@ fn users_get_name(uid: u32) -> Option<String> {
 // Özellikler penceresi "kapasite / kullanım" satırı: dosyanın üstündeki dosya
 // sisteminin istatistiği (df -PLB1).
 #[tauri::command]
-pub fn path_fs_usage(path: String) -> Result<serde_json::Value, String> {
-    let p = path_sanitize_input(&path)?;
-    let out = Command::new("df")
-        .args(["-PLB1", &p.to_string_lossy().to_string()])
-        .output()
-        .map_err(|e| e.to_string())?;
-    let text = String::from_utf8_lossy(&out.stdout);
-    let mut total = 0u64;
-    let mut used = 0u64;
-    if let Some(line) = text.lines().nth(1) {
-        let parts: Vec<&str> = line.split_whitespace().collect();
-        if parts.len() >= 4 {
-            total = parts[1].parse().unwrap_or(0);
-            used = parts[2].parse().unwrap_or(0);
+pub async fn path_fs_usage(path: String) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let p = path_sanitize_input(&path)?;
+        let out = Command::new("df")
+            .args(["-PLB1", &p.to_string_lossy().to_string()])
+            .output()
+            .map_err(|e| e.to_string())?;
+        let text = String::from_utf8_lossy(&out.stdout);
+        let mut total = 0u64;
+        let mut used = 0u64;
+        if let Some(line) = text.lines().nth(1) {
+            let parts: Vec<&str> = line.split_whitespace().collect();
+            if parts.len() >= 4 {
+                total = parts[1].parse().unwrap_or(0);
+                used = parts[2].parse().unwrap_or(0);
+            }
         }
-    }
-    Ok(serde_json::json!({
-        "total": total,
-        "used": used,
-        "free": total.saturating_sub(used),
-    }))
+        Ok(serde_json::json!({
+            "total": total,
+            "used": used,
+            "free": total.saturating_sub(used),
+        }))
+    })
+    .await
+    .map_err(|e| format!("Disk kullanımı okunamadı: {}", e))?
 }
 
 #[tauri::command]
@@ -1923,88 +1927,90 @@ pub struct OpenWithAppInfo {
 }
 
 #[tauri::command]
-pub fn get_open_with_apps(file_path: String) -> Result<Vec<OpenWithAppInfo>, String> {
-    let mut apps = Vec::new();
-    let p = Path::new(&file_path);
-    if !p.exists() {
-        return Err("Dosya bulunamadı".into());
-    }
+pub async fn get_open_with_apps(file_path: String) -> Result<Vec<OpenWithAppInfo>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut apps = Vec::new();
+        let p = Path::new(&file_path);
+        if !p.exists() {
+            return Err("Dosya bulunamadı".into());
+        }
 
-    #[cfg(target_os = "linux")]
-    {
-        let mime_out = Command::new("xdg-mime")
-            .args(["query", "filetype", &file_path])
-            .output();
-        let mime_type = match mime_out {
-            Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).trim().to_string(),
-            _ => String::new(),
-        };
+        #[cfg(target_os = "linux")]
+        {
+            let mime_out = Command::new("xdg-mime")
+                .args(["query", "filetype", &file_path])
+                .output();
+            let mime_type = match mime_out {
+                Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).trim().to_string(),
+                _ => String::new(),
+            };
 
-        let def_app_out = Command::new("xdg-mime")
-            .args(["query", "default", &mime_type])
-            .output();
-        let def_app = match def_app_out {
-            Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).trim().to_string(),
-            _ => String::new(),
-        };
+            let def_app_out = Command::new("xdg-mime")
+                .args(["query", "default", &mime_type])
+                .output();
+            let def_app = match def_app_out {
+                Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).trim().to_string(),
+                _ => String::new(),
+            };
 
-        let app_dirs = ["/usr/share/applications", "/usr/local/share/applications"];
+            let app_dirs = ["/usr/share/applications", "/usr/local/share/applications"];
 
-        for d in app_dirs {
-            let dir_path = Path::new(d);
-            if let Ok(entries) = fs::read_dir(dir_path) {
-                for entry in entries.flatten() {
-                    let ep = entry.path();
-                    if ep.extension().and_then(|s| s.to_str()) == Some("desktop") {
-                        if let Ok(content) = fs::read_to_string(&ep) {
-                            let matches_mime = if !mime_type.is_empty() {
-                                content
-                                    .lines()
-                                    .any(|l| l.starts_with("MimeType=") && l.contains(&mime_type))
-                            } else {
-                                false
-                            };
+            for d in app_dirs {
+                let dir_path = Path::new(d);
+                if let Ok(entries) = fs::read_dir(dir_path) {
+                    for entry in entries.flatten() {
+                        let ep = entry.path();
+                        if ep.extension().and_then(|s| s.to_str()) == Some("desktop") {
+                            if let Ok(content) = fs::read_to_string(&ep) {
+                                let matches_mime = if !mime_type.is_empty() {
+                                    content
+                                        .lines()
+                                        .any(|l| l.starts_with("MimeType=") && l.contains(&mime_type))
+                                } else {
+                                    false
+                                };
 
-                            let file_name = ep
-                                .file_name()
-                                .unwrap_or_default()
-                                .to_string_lossy()
-                                .to_string();
-                            let is_default = !def_app.is_empty() && file_name == def_app;
+                                let file_name = ep
+                                    .file_name()
+                                    .unwrap_or_default()
+                                    .to_string_lossy()
+                                    .to_string();
+                                let is_default = !def_app.is_empty() && file_name == def_app;
 
-                            if matches_mime || is_default {
-                                let mut name = String::new();
-                                let mut exec = String::new();
-                                let mut icon = String::new();
-                                let mut nodisplay = false;
+                                if matches_mime || is_default {
+                                    let mut name = String::new();
+                                    let mut exec = String::new();
+                                    let mut icon = String::new();
+                                    let mut nodisplay = false;
 
-                                for l in content.lines() {
-                                    if l.starts_with("Name=") && name.is_empty() {
-                                        name = l.trim_start_matches("Name=").to_string();
-                                    } else if l.starts_with("Exec=") && exec.is_empty() {
-                                        exec = l.trim_start_matches("Exec=").to_string();
-                                        exec = exec
-                                            .replace("%f", "")
-                                            .replace("%F", "")
-                                            .replace("%u", "")
-                                            .replace("%U", "")
-                                            .trim()
-                                            .to_string();
-                                    } else if l.starts_with("Icon=") && icon.is_empty() {
-                                        icon = l.trim_start_matches("Icon=").to_string();
-                                    } else if l == "NoDisplay=true" {
-                                        nodisplay = true;
+                                    for l in content.lines() {
+                                        if l.starts_with("Name=") && name.is_empty() {
+                                            name = l.trim_start_matches("Name=").to_string();
+                                        } else if l.starts_with("Exec=") && exec.is_empty() {
+                                            exec = l.trim_start_matches("Exec=").to_string();
+                                            exec = exec
+                                                .replace("%f", "")
+                                                .replace("%F", "")
+                                                .replace("%u", "")
+                                                .replace("%U", "")
+                                                .trim()
+                                                .to_string();
+                                        } else if l.starts_with("Icon=") && icon.is_empty() {
+                                            icon = l.trim_start_matches("Icon=").to_string();
+                                        } else if l == "NoDisplay=true" {
+                                            nodisplay = true;
+                                        }
                                     }
-                                }
 
-                                if !nodisplay && !name.is_empty() && !exec.is_empty() {
-                                    apps.push(OpenWithAppInfo {
-                                        id: file_name,
-                                        name,
-                                        exec,
-                                        icon,
-                                        is_default,
-                                    });
+                                    if !nodisplay && !name.is_empty() && !exec.is_empty() {
+                                        apps.push(OpenWithAppInfo {
+                                            id: file_name,
+                                            name,
+                                            exec,
+                                            icon,
+                                            is_default,
+                                        });
+                                    }
                                 }
                             }
                         }
@@ -2012,7 +2018,9 @@ pub fn get_open_with_apps(file_path: String) -> Result<Vec<OpenWithAppInfo>, Str
                 }
             }
         }
-    }
 
-    Ok(apps)
+        Ok(apps)
+    })
+    .await
+    .map_err(|e| format!("Birlikte aç uygulamaları okunamadı: {}", e))?
 }

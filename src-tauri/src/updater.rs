@@ -523,8 +523,12 @@ pub async fn download_and_apply_de_update(
                 helper_args_owned.push(ev.to_string());
             }
         }
-        let helper_arg_refs: Vec<&str> = helper_args_owned.iter().map(|s| s.as_str()).collect();
-        let install_out = root_command("/usr/local/bin/ayaz-update-helper", &helper_arg_refs);
+        let install_out = tauri::async_runtime::spawn_blocking(move || {
+            let helper_arg_refs: Vec<&str> = helper_args_owned.iter().map(|s| s.as_str()).collect();
+            root_command("/usr/local/bin/ayaz-update-helper", &helper_arg_refs)
+        })
+        .await
+        .map_err(|e| format!("Kurulum yardımcısı iş parçacığı hatası: {}", e))?;
 
         let ver_label = expected_version
             .as_deref()

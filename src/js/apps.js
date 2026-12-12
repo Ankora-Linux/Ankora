@@ -396,6 +396,10 @@
           }
         });
         observer.observe(winTaskmgr, { attributes: true, attributeFilter: ['class'] });
+        if (winTaskmgr.classList.contains('open') && !this.timer) {
+          this.timer = setInterval(() => this.tick(), 2500);
+          this.tick();
+        }
       }
     },
 
@@ -1253,7 +1257,7 @@
 
       // DOM ve Bellek Temizliği
       // 1. Terminal çıktı satırlarını 50 satıra indir
-      if (Terminal && Terminal.logs) {
+      if (typeof Terminal !== 'undefined' && Terminal && Terminal.logs) {
         while (Terminal.logs.children.length > 50) {
           Terminal.logs.removeChild(Terminal.logs.firstChild);
         }
@@ -1261,17 +1265,17 @@
 
       // 2. Ofis penceresi kapalıysa iframe'i boşalt
       const winOffice = document.getElementById('win-office');
-      if (winOffice && !winOffice.classList.contains('open')) {
+      if (winOffice && !winOffice.classList.contains('open') && typeof OfficeManager !== 'undefined') {
         OfficeManager.clearFrame();
       }
 
       // 3. AI mesaj listesini hafiflet
-      if (AIAgent && AIAgent.feed) {
+      if (typeof AIAgent !== 'undefined' && AIAgent && AIAgent.feed) {
         while (AIAgent.feed.children.length > 15) {
           AIAgent.feed.removeChild(AIAgent.feed.firstChild);
         }
       }
-      if (AIAgent && AIAgent.miniFeed) {
+      if (typeof AIAgent !== 'undefined' && AIAgent && AIAgent.miniFeed) {
         while (AIAgent.miniFeed.children.length > 15) {
           AIAgent.miniFeed.removeChild(AIAgent.miniFeed.firstChild);
         }
@@ -1283,7 +1287,12 @@
         if (res && res.freed_mb) freedMb = res.freed_mb;
       } catch (e) {}
 
-      Terminal.log(`[BELLEK] Sistem ve uygulama önbellekleri boşaltıldı. Yaklaşık ${freedMb} MB bellek serbest bırakıldı.`, 'success');
+      if (typeof Terminal !== 'undefined' && Terminal.log) {
+        Terminal.log(`[BELLEK] Sistem ve uygulama önbellekleri boşaltıldı. Yaklaşık ${freedMb} MB bellek serbest bırakıldı.`, 'success');
+      }
+      if (typeof ReportManager !== 'undefined' && ReportManager.showToast) {
+        ReportManager.showToast(`Bellek temizlendi (yaklaşık ${freedMb} MB serbest bırakıldı).`);
+      }
 
       if (btnCleanRam) {
         btnCleanRam.textContent = `Temizlendi (${freedMb} MB) ✓`;

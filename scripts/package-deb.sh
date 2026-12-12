@@ -131,6 +131,10 @@ if [ -f "$ROOT_DIR/assets/ankora-ai.svg" ]; then
     install -m 0644 "$ROOT_DIR/assets/ankora-ai.svg" "$STAGE_ROOT/usr/share/icons/hicolor/scalable/apps/ankora-ai.svg"
     install -m 0644 "$ROOT_DIR/assets/ankora-ai.svg" "$STAGE_ROOT/usr/share/pixmaps/ankora-ai.svg"
 fi
+if [ -f "$ROOT_DIR/src/icons/linux/taskmgr.svg" ]; then
+    install -m 0644 "$ROOT_DIR/src/icons/linux/taskmgr.svg" "$STAGE_ROOT/usr/share/icons/hicolor/scalable/apps/ankora-taskmgr.svg"
+    install -m 0644 "$ROOT_DIR/src/icons/linux/taskmgr.svg" "$STAGE_ROOT/usr/share/pixmaps/ankora-taskmgr.svg"
+fi
 
 # Bağımsız Ankora uygulama kısayolları (Xfce & KDE menüleri için; Ayaz içinde gizli)
 write_app_desktop() {
@@ -157,6 +161,7 @@ write_app_desktop "phone-connect" "Telefon Bağlantısı (KDE Connect)" "Android
 write_app_desktop "updater" "Ankora Güncelleyici" "Sistem ve masaüstü güncellemeleri" "System;" "ayaz-de"
 write_app_desktop "welcome" "Ankora Karşılayıcı" "İlk kurulum ve masaüstü rehberi" "System;Utility;" "ayaz-de"
 write_app_desktop "flasher" "Ankora USB Yazdırıcı" "ISO kalıplarını USB belleğe yaz" "System;Utility;" "ayaz-de"
+write_app_desktop "taskmgr" "Ankora Görev Yöneticisi" "RAM, CPU, disk ve çalışan işlemleri izle" "System;Monitor;" "ankora-taskmgr"
 write_app_desktop "ai" "Ankora AI Asistan" "Yapay zeka asistanı ve sistem yardımcısı" "Utility;Network;" "ankora-ai"
 
 # Xfce ve KDE'de kurulum aracı Calamares'e yönlenir; Calamares yoksa Ayaz kurulumu yedek çalışır

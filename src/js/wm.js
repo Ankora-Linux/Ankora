@@ -86,7 +86,7 @@
     ensureDesktopLayer(above, force = false) {
       if (document.body.classList.contains('standalone-app')) return;
       const isLocked = typeof LockManager !== 'undefined' && Boolean(LockManager.isLocked);
-      const hasNative = Array.isArray(this.nativeWindows) && this.nativeWindows.length > 0;
+      const hasNative = Array.isArray(this.nativeWindows) && this.nativeWindows.some(nw => !nw.is_minimized);
       if (!force && !isLocked && !hasNative) {
         return;
       }
@@ -130,7 +130,7 @@
         if (!document.hidden && !document.body.classList.contains('is-dragging') && !(window.LockManager && window.LockManager.isLocked)) {
           this.refreshNativeWindows();
         }
-      }, 3500);
+      }, 5000);
       this.refreshNativeWindows();
 
       const wp = document.getElementById('desktop-wallpaper');
@@ -697,7 +697,7 @@
             this.detached.set(win.id, { el: win, cont, next: win.nextSibling });
             win.remove();
             this.syncTabs();
-          }, 30 * 1000);
+          }, 10 * 1000);
         }
       } catch (err) {
         console.warn('[WindowManager.close]', err);
@@ -1056,8 +1056,8 @@
       try {
         const wins = await TauriBridge.invoke('get_native_windows');
         if (Array.isArray(wins)) {
-          const prevSig = (this.nativeWindows || []).map(w => `${w.id}:${w.is_active}:${w.title}`).join('|');
-          const newSig = wins.map(w => `${w.id}:${w.is_active}:${w.title}`).join('|');
+          const prevSig = (this.nativeWindows || []).map(w => `${w.id}:${w.is_active}:${Boolean(w.is_minimized)}:${w.title}`).join('|');
+          const newSig = wins.map(w => `${w.id}:${w.is_active}:${Boolean(w.is_minimized)}:${w.title}`).join('|');
           if (force || prevSig !== newSig) {
             this.nativeWindows = wins;
             this.syncTabs();

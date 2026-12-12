@@ -10,12 +10,22 @@ rm -f /etc/sudoers.d/ankora
 # SONRA okur. Calamares displaymanager modulu lightdm.conf icine var olmayan bir
 # oturum (orn. plasma / openbox) yazarsa otomatik veya normal giris siyah ekranda kalir.
 TARGET_SESSION="ayaz"
-if [ ! -f /usr/share/xsessions/ayaz.desktop ]; then
-    if [ -f /usr/share/xsessions/xfce.desktop ]; then
-        TARGET_SESSION="xfce"
-    elif [ -f /usr/share/xsessions/plasmax11.desktop ]; then
-        TARGET_SESSION="plasmax11"
-    fi
+if [ -f /usr/share/xsessions/plasmax11.desktop ]; then
+    TARGET_SESSION="plasmax11"
+elif [ -f /usr/share/xsessions/plasma.desktop ]; then
+    TARGET_SESSION="plasma"
+elif [ -f /usr/share/xsessions/xfce.desktop ]; then
+    TARGET_SESSION="xfce"
+fi
+
+# Karşılığı olmayan ham openbox ve Wayland oturumlarını LightDM listesinden gizle
+rm -f /usr/share/xsessions/openbox.desktop \
+      /usr/share/xsessions/openbox-kde.desktop 2>/dev/null || true
+if [ ! -x /usr/bin/kwin_wayland ]; then
+    rm -f /usr/share/wayland-sessions/plasma*.desktop 2>/dev/null || true
+fi
+if [ ! -x /usr/bin/labwc ]; then
+    rm -f /usr/share/wayland-sessions/xfce*.desktop 2>/dev/null || true
 fi
 
 if [ -f /etc/lightdm/lightdm.conf.d/50-ankora.conf ]; then
@@ -60,6 +70,21 @@ if [ -f /etc/lightdm/lightdm.conf ]; then
     fi
 fi
 
+# 2b. SDDM kalıntılarını temizle ve LightDM'i varsayılan görüntü yöneticisi olarak garantile
+if dpkg -s sddm >/dev/null 2>&1; then
+    apt-get purge -y --auto-remove sddm 'sddm-theme-*' 2>/dev/null || true
+fi
+if [ -f /etc/init.d/sddm ]; then
+    update-rc.d -f sddm remove 2>/dev/null || true
+    rm -f /etc/init.d/sddm
+fi
+rm -rf /etc/sddm.conf /etc/sddm.conf.d 2>/dev/null || true
+if [ -x /usr/sbin/lightdm ]; then
+    mkdir -p /etc/X11
+    echo "/usr/sbin/lightdm" > /etc/X11/default-display-manager
+    chmod 0644 /etc/X11/default-display-manager
+fi
+
 # /var/lib/ankora dizinini kurulu kullanici (sudo grubu) icin erisilebilir yap
 if [ -d /var/lib/ankora ]; then
     chown root:sudo /var/lib/ankora 2>/dev/null || true
@@ -92,10 +117,10 @@ KDEW_ON
 chmod 0644 /etc/ankora/kde-widgets.conf
 
 # 6. Ankora marka kimligi (/etc/os-release, /etc/issue, /etc/issue.net)
-ANKORA_VER="5.0.2"
+ANKORA_VER="5.0.5"
 if [ -f /etc/ankora/version ]; then
     ANKORA_VER=$(tr -d '[:space:]' < /etc/ankora/version)
-    [ -n "$ANKORA_VER" ] || ANKORA_VER="5.0.2"
+    [ -n "$ANKORA_VER" ] || ANKORA_VER="5.0.5"
 fi
 cat << OSREL > /etc/os-release
 PRETTY_NAME="Ankora Linux ${ANKORA_VER} (Bora)"

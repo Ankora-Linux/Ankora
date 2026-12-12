@@ -1,4 +1,60 @@
 ---
+- name: "Masaüstü Ortamı Seçimi"
+  description: "AyazDE varsayılan masaüstü olarak sistemde hazır gelir. İsterseniz özelleştirilmiş Ankora Xfce veya KDE Plasma 6 ortamlarını ek olarak kurup varsayılan yapabilirsiniz."
+  critical: false
+  hidden: false
+  selected: false
+  expanded: true
+  subgroups:
+    - name: "AyazDE (Varsayılan, Kurulu Gelir)"
+      description: "Düşük bellek tüketimli yerleşik Ankora masaüstü ortamı."
+      selected: false
+      packages: []
+    - name: "Ankora Xfce Masaüstü (Özelleştirilmiş)"
+      description: "Alt panel, Whisker menü, koyu tema ve Ayaz araçlarıyla hazır Xfce oturumu."
+      selected: false
+      packages:
+        - xfce4
+        - xfce4-panel
+        - xfce4-whiskermenu-plugin
+        - xfce4-pulseaudio-plugin
+        - xfce4-terminal
+        - xfce4-notifyd
+        - xfce4-power-manager
+        - xfce4-screenshooter
+        - mousepad
+        - ristretto
+        - xfce4-clipman-plugin
+        - network-manager-gnome
+        - thunar-archive-plugin
+        - libgarcon-common
+        - libgarcon-1-0
+        - libgarcon-gtk3-1-0
+        - librsvg2-common
+        - adwaita-icon-theme
+        - arc-theme
+    - name: "Ankora KDE Plasma 6 Masaüstü (Özelleştirilmiş)"
+      description: "Breeze Dark, LightDM ve Ankora saat/medya bileşenleriyle hazır Plasma 6 (X11) oturumu."
+      selected: false
+      packages:
+        - kde-plasma-desktop
+        - plasma-workspace
+        - kwin-x11
+        - plasma-nm
+        - plasma-pa
+        - xdg-desktop-portal-kde
+        - dolphin
+        - ark
+        - systemsettings
+        - breeze-gtk-theme
+        - breeze-icon-theme
+        - konsole
+        - gwenview
+        - qdbus-qt6
+        - libkf6config-bin
+        - qml6-module-qtquick-layouts
+        - qml6-module-org-kde-kirigami
+
 - name: "Tarayıcı Seçimi"
   description: "Brave varsayılan tarayıcı olarak kurulu gelir. İsterseniz ek tarayıcılar seçebilirsiniz; hiçbirini seçmezseniz sade sistem kurulur."
   critical: false

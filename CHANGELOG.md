@@ -1,6 +1,17 @@
 # Ankora Linux: Sürüm Notları
 
 
+## [5.0.5] - 2026-12-12
+
+### Kararlılık, Bellek, LightDM ve Calamares Masaüstü Seçimi
+- **AyazDE Katman Sıçraması ve Donma Önlemleri (`src-tauri/src/wm.rs`, `src/js/wm.js`):** X11 pencere kökeni kontrolü (`XTranslateCoordinates`) eklendi; pencere zaten `(0,0)` konumundayken gereksiz yeniden konumlandırma engellendi. Yardımcı arka plan pencereleri harici uygulama sayımından çıkarıldı, katman kontrolü yalnızca görünür pencerelere indirildi, geometri bekçisi 15 saniyeye çekildi ve `xrandr` çağrısı rutin döngüden kaldırıldı.
+- **Oturum Kilitlenmesi ve Arka Plan Komutları (`scripts/ayaz-session`, `system.rs`, `files.rs`, `updater.rs`):** Otomatik boşta ekran kilitleme tetikleyen `light-locker` başlangıcı kaldırıldı; ses, Bluetooth, disk kullanımı, birlikte aç ve güncelleme yardımcısı çalıştıran komutlar UI iş parçacığını bloklamaması için `spawn_blocking` içine taşındı.
+- **Tek Görüntü Yöneticisi LightDM ve SDDM Yasağı (`02-chroot-setup.sh`, `ankora-calamares-postinstall.sh`):** `/etc/apt/preferences.d/99-no-sddm` ile SDDM kurulumu engellendi, varsa SDDM kalıntıları temizlendi ve yalnızca LightDM doğrulandı.
+- **Görev Yöneticisi Çoklu Masaüstü Desteği (`package-deb.sh`, `03-desktop-assets.sh`, Xfce/KDE):** `ankora-taskmgr.desktop` ve simgesi paketlendi; Xfce Whisker menü ve KDE Kickoff/görev çubuğu sabitlerine eklendi.
+- **Düşük Bellek İyileştirmeleri (`ayaz-session`, `xinitrc`, `wm.js`, `02-chroot-setup.sh`):** `JSC_useDFGJIT=0` ve `JSC_maxPerThreadStackUsage=524288` eklendi, kapalı pencerelerin DOM boşaltma süresi 10 saniyeye indirildi, `cups-browsed` devre dışı bırakıldı ve `vm.min_free_kbytes = 32768` uygulandı.
+- **Varsayılan AyazDE ISO ve Calamares Masaüstü Seçimi (`build-iso.sh`, `netinstall-groups.yaml`, `ankora-calamares-postinstall.sh`):** Varsayılan ISO artık AyazDE + LightDM ile açılır; kurulumda Calamares üzerinden isteğe bağlı özelleştirilmiş Ankora Xfce veya KDE Plasma 6 seçilip varsayılan oturum yapılabilir.
+
+
 ## 5.0.2 (2026-12-11)
 
 ### Calamares Otomatik Giriş ve LightDM Siyah Ekran Düzeltmesi
