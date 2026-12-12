@@ -1,6 +1,7 @@
 #!/bin/sh
 # Ankora Linux 5.0 (Bora) - Calamares kurulum sonrasi temizlik ve profil yapilandirmasi
 set -e
+export DEBIAN_FRONTEND=noninteractive
 
 # 1. Canli oturuma ozel parolasiz sudo kuralini kaldir
 rm -f /etc/sudoers.d/ankora
@@ -70,9 +71,25 @@ if [ -f /etc/lightdm/lightdm.conf ]; then
     fi
 fi
 
+# Xfce kurulduysa sablon yapilandirmalarini /etc/xdg/xfce4 altina yerlestir
+if [ -f /usr/share/xsessions/xfce.desktop ] && [ -d /usr/share/ankora/xfce ]; then
+    mkdir -p /etc/xdg/xfce4/panel /etc/xdg/xfce4/xfconf/xfce-perchannel-xml
+    for _xf_xml in xfce4-panel.xml xsettings.xml xfwm4.xml xfce4-desktop.xml; do
+        if [ -f "/usr/share/ankora/xfce/${_xf_xml}" ]; then
+            cp -f "/usr/share/ankora/xfce/${_xf_xml}" "/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/${_xf_xml}" 2>/dev/null || true
+        fi
+    done
+    if [ -f /usr/share/ankora/xfce/xfce4-panel.xml ]; then
+        cp -f /usr/share/ankora/xfce/xfce4-panel.xml /etc/xdg/xfce4/panel/default.xml 2>/dev/null || true
+        if [ -d /usr/share/xfce4/panel ]; then
+            cp -f /usr/share/ankora/xfce/xfce4-panel.xml /usr/share/xfce4/panel/default.xml 2>/dev/null || true
+        fi
+    fi
+fi
+
 # 2b. SDDM kalıntılarını temizle ve LightDM'i varsayılan görüntü yöneticisi olarak garantile
 if dpkg -s sddm >/dev/null 2>&1; then
-    apt-get purge -y --auto-remove sddm 'sddm-theme-*' 2>/dev/null || true
+    DEBIAN_FRONTEND=noninteractive apt-get purge -y --no-install-recommends --auto-remove sddm 'sddm-theme-*' 2>/dev/null || true
 fi
 if [ -f /etc/init.d/sddm ]; then
     update-rc.d -f sddm remove 2>/dev/null || true

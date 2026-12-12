@@ -1171,9 +1171,17 @@ LEGACY_COMMENT
 
 cat << 'APTNET' > /etc/apt/apt.conf.d/03-ankora-network
 DPkg::Lock::Timeout "30";
+DPkg::Options {
+   "--force-confdef";
+   "--force-confold";
+};
+APT::Install-Recommends "false";
+APT::Install-Suggests "false";
 Acquire::Retries "3";
+Acquire::ForceIPv4 "true";
 Acquire::http::Timeout "20";
 Acquire::https::Timeout "20";
+Acquire::http::Pipeline-Depth "5";
 APTNET
 
 # Çift yığınlı (dual-stack) ağlarda bozuk IPv6 yüzünden APT/Flatpak bağlantıları kilitlenmesin:

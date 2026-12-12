@@ -9,7 +9,8 @@
 - **Tek Görüntü Yöneticisi LightDM ve SDDM Yasağı (`02-chroot-setup.sh`, `ankora-calamares-postinstall.sh`):** `/etc/apt/preferences.d/99-no-sddm` ile SDDM kurulumu engellendi, varsa SDDM kalıntıları temizlendi ve yalnızca LightDM doğrulandı.
 - **Görev Yöneticisi Çoklu Masaüstü Desteği (`package-deb.sh`, `03-desktop-assets.sh`, Xfce/KDE):** `ankora-taskmgr.desktop` ve simgesi paketlendi; Xfce Whisker menü ve KDE Kickoff/görev çubuğu sabitlerine eklendi.
 - **Düşük Bellek İyileştirmeleri (`ayaz-session`, `xinitrc`, `wm.js`, `02-chroot-setup.sh`):** `JSC_useDFGJIT=0` ve `JSC_maxPerThreadStackUsage=524288` eklendi, kapalı pencerelerin DOM boşaltma süresi 10 saniyeye indirildi, `cups-browsed` devre dışı bırakıldı ve `vm.min_free_kbytes = 32768` uygulandı.
-- **Varsayılan AyazDE ISO ve Calamares Masaüstü Seçimi (`build-iso.sh`, `netinstall-groups.yaml`, `ankora-calamares-postinstall.sh`):** Varsayılan ISO artık AyazDE + LightDM ile açılır; kurulumda Calamares üzerinden isteğe bağlı özelleştirilmiş Ankora Xfce veya KDE Plasma 6 seçilip varsayılan oturum yapılabilir.
+- **Varsayılan AyazDE ISO ve Calamares Masaüstü Seçimi (`build-iso.sh`, `netinstall-groups.yaml`, `ankora-calamares-postinstall.sh`):** Varsayılan ISO artık AyazDE + LightDM ile açılır; kurulumda Calamares üzerinden isteğe bağlı hafif ve tam özelleştirilmiş Ankora Xfce veya KDE Plasma 6 seçilip varsayılan oturum yapılabilir.
+- **Calamares Hızlı Kurulum ve Takılma Koruması (`02-chroot-setup.sh`, `03-desktop-assets.sh`, `shellprocess-ankora.conf`):** `APT::Install-Recommends "false"`, `DPkg::Options` (`--force-confdef --force-confold`), `Acquire::ForceIPv4 "true"` eklendi; Xfce `/etc/xdg/xfce4` yapılandırma kopyalaması kurulum sonrasına taşınarak `%80` dpkg conffile takılması giderildi.
 
 
 ## 5.0.2 (2026-12-11)

@@ -1,20 +1,19 @@
 ---
 - name: "Masaüstü Ortamı Seçimi"
-  description: "AyazDE varsayılan masaüstü olarak sistemde hazır gelir. İsterseniz özelleştirilmiş Ankora Xfce veya KDE Plasma 6 ortamlarını ek olarak kurup varsayılan yapabilirsiniz."
+  description: "AyazDE varsayılan masaüstü olarak sistemde hazır gelir (hiçbir ek ortam seçmezseniz hafif AyazDE kurulur). İsterseniz özelleştirilmiş Ankora Xfce veya KDE Plasma 6 ortamlarını seçebilirsiniz."
   critical: false
   hidden: false
   selected: false
   expanded: true
   subgroups:
-    - name: "AyazDE (Varsayılan, Kurulu Gelir)"
-      description: "Düşük bellek tüketimli yerleşik Ankora masaüstü ortamı."
-      selected: false
-      packages: []
     - name: "Ankora Xfce Masaüstü (Özelleştirilmiş)"
-      description: "Alt panel, Whisker menü, koyu tema ve Ayaz araçlarıyla hazır Xfce oturumu."
+      description: "Alt panel, Whisker menü, koyu tema ve Ayaz araçlarıyla hazır hafif Xfce oturumu."
       selected: false
       packages:
-        - xfce4
+        - xfwm4
+        - xfdesktop4
+        - xfce4-session
+        - xfce4-settings
         - xfce4-panel
         - xfce4-whiskermenu-plugin
         - xfce4-pulseaudio-plugin
@@ -22,22 +21,26 @@
         - xfce4-notifyd
         - xfce4-power-manager
         - xfce4-screenshooter
+        - thunar
+        - thunar-archive-plugin
         - mousepad
         - ristretto
         - xfce4-clipman-plugin
         - network-manager-gnome
-        - thunar-archive-plugin
         - libgarcon-common
         - libgarcon-1-0
         - libgarcon-gtk3-1-0
         - librsvg2-common
+        - desktop-file-utils
+        - shared-mime-info
         - adwaita-icon-theme
+        - hicolor-icon-theme
         - arc-theme
     - name: "Ankora KDE Plasma 6 Masaüstü (Özelleştirilmiş)"
       description: "Breeze Dark, LightDM ve Ankora saat/medya bileşenleriyle hazır Plasma 6 (X11) oturumu."
       selected: false
       packages:
-        - kde-plasma-desktop
+        - plasma-desktop
         - plasma-workspace
         - kwin-x11
         - plasma-nm
@@ -46,6 +49,7 @@
         - dolphin
         - ark
         - systemsettings
+        - breeze
         - breeze-gtk-theme
         - breeze-icon-theme
         - konsole

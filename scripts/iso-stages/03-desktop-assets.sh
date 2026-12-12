@@ -539,19 +539,31 @@ fi
 
 if [ -d "$ROOT_DIR/scripts/ankora-xfce" ]; then
     echo "[DE] Modern Ankora Xfce varsayılan yapılandırması yerleştiriliyor (scripts/ankora-xfce/, Tema: ${GTK_DARK_THEME}, İkon: ${ICON_THEME})..."
-    mkdir -p "$CHROOT_DIR/etc/xdg/xfce4/panel" "$CHROOT_DIR/etc/xdg/xfce4/xfconf/xfce-perchannel-xml"
-    for _xf_xml in xfce4-panel.xml xsettings.xml xfwm4.xml xfce4-desktop.xml; do
+    mkdir -p "$CHROOT_DIR/usr/share/ankora/xfce"
+    for _xf_xml in xfce4-panel.xml xsettings.xml xfwm4.xml xfce4-desktop.xml whiskermenu-1.rc; do
         if [ -f "$ROOT_DIR/scripts/ankora-xfce/${_xf_xml}" ]; then
-            rm -f "$CHROOT_DIR/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/${_xf_xml}"
             cp --remove-destination "$ROOT_DIR/scripts/ankora-xfce/${_xf_xml}" \
-                "$CHROOT_DIR/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/${_xf_xml}"
+                "$CHROOT_DIR/usr/share/ankora/xfce/${_xf_xml}"
+            chmod 0644 "$CHROOT_DIR/usr/share/ankora/xfce/${_xf_xml}"
         fi
     done
-    rm -f "$CHROOT_DIR/etc/xdg/xfce4/panel/default.xml"
-    cp --remove-destination "$ROOT_DIR/scripts/ankora-xfce/xfce4-panel.xml" "$CHROOT_DIR/etc/xdg/xfce4/panel/default.xml"
-    if [ -d "$CHROOT_DIR/usr/share/xfce4/panel" ] || [ -L "$CHROOT_DIR/usr/share/xfce4/panel/default.xml" ]; then
-        rm -f "$CHROOT_DIR/usr/share/xfce4/panel/default.xml"
-        cp --remove-destination "$ROOT_DIR/scripts/ankora-xfce/xfce4-panel.xml" "$CHROOT_DIR/usr/share/xfce4/panel/default.xml" 2>/dev/null || true
+    # Yalnız Xfce ISO içinde zaten kuruluysa /etc/xdg/xfce4 altına doğrudan yaz
+    # (Calamares ile sonradan kurulacaksa dpkg conffile takılmasını önlemek için postinstall kopyalar)
+    if [ "$ANKORA_DE" = "xfce" ] || [ "$ANKORA_DE" = "all" ] || [ -d "$CHROOT_DIR/usr/share/xfce4" ]; then
+        mkdir -p "$CHROOT_DIR/etc/xdg/xfce4/panel" "$CHROOT_DIR/etc/xdg/xfce4/xfconf/xfce-perchannel-xml"
+        for _xf_xml in xfce4-panel.xml xsettings.xml xfwm4.xml xfce4-desktop.xml; do
+            if [ -f "$ROOT_DIR/scripts/ankora-xfce/${_xf_xml}" ]; then
+                rm -f "$CHROOT_DIR/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/${_xf_xml}"
+                cp --remove-destination "$ROOT_DIR/scripts/ankora-xfce/${_xf_xml}" \
+                    "$CHROOT_DIR/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/${_xf_xml}"
+            fi
+        done
+        rm -f "$CHROOT_DIR/etc/xdg/xfce4/panel/default.xml"
+        cp --remove-destination "$ROOT_DIR/scripts/ankora-xfce/xfce4-panel.xml" "$CHROOT_DIR/etc/xdg/xfce4/panel/default.xml"
+        if [ -d "$CHROOT_DIR/usr/share/xfce4/panel" ] || [ -L "$CHROOT_DIR/usr/share/xfce4/panel/default.xml" ]; then
+            rm -f "$CHROOT_DIR/usr/share/xfce4/panel/default.xml"
+            cp --remove-destination "$ROOT_DIR/scripts/ankora-xfce/xfce4-panel.xml" "$CHROOT_DIR/usr/share/xfce4/panel/default.xml" 2>/dev/null || true
+        fi
     fi
     for _cfg_root in "$CHROOT_DIR/etc/skel/.config" "$CHROOT_DIR/home/ankora/.config"; do
         mkdir -p "$_cfg_root/xfce4/xfconf/xfce-perchannel-xml" "$_cfg_root/xfce4/panel" "$_cfg_root/xfce4/panel/launcher-8"
