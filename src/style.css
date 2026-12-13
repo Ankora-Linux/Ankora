@@ -5210,6 +5210,16 @@ body.is-light-theme .toggle-slider-knob {
 #tray-wifi-btn .tray-status-glyph.glyph-wired { display: none; }
 #tray-wifi-btn.net-wired .tray-status-glyph.glyph-wifi { display: none; }
 #tray-wifi-btn.net-wired .tray-status-glyph.glyph-wired { display: block; }
+#tray-wifi-btn.is-wifi-off,
+.bostan-tray-wifi.is-wifi-off,
+.civata-btn-wifi.is-wifi-off,
+.tray-click-wifi.is-wifi-off,
+#tray-volume-btn.is-muted,
+.bostan-tray-audio.is-muted,
+.civata-btn-audio.is-muted,
+.tray-click-audio.is-muted {
+  opacity: 0.52 !important;
+}
 
 /* Alt panel kişiselleştirme: Ayarlar → Alt Panel & Saat */
 .panel-pref-row {

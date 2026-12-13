@@ -359,6 +359,29 @@
     let toggleQuickSettings = () => {};
     let toggleCalendar = () => {};
 
+    const syncPopoverDesktopLayer = () => {
+      try {
+        if (typeof LockManager !== 'undefined' && LockManager.isLocked) {
+          TauriBridge.invoke('set_desktop_layer', { above: true }).catch(() => {});
+          return;
+        }
+        const anyOpen = [
+          'start-flyout',
+          'quick-settings-popover',
+          'calendar-flyout',
+          'ai-mini-popover',
+          'notification-center-drawer'
+        ].some(id => document.getElementById(id)?.classList.contains('open'));
+        if (typeof WindowManager !== 'undefined') {
+          if (anyOpen) WindowManager.ensureDesktopLayer(true);
+          else WindowManager.checkAllMinimizedOrClosed();
+        } else {
+          TauriBridge.invoke('set_desktop_layer', { above: anyOpen }).catch(() => {});
+        }
+      } catch (e) {}
+    };
+    window.syncPopoverDesktopLayer = syncPopoverDesktopLayer;
+
     const toggleStart = (forceState) => {
       if (!startFlyout) return;
       if (typeof LockManager !== 'undefined' && LockManager.isLocked) {
@@ -370,16 +393,7 @@
       document.querySelectorAll('.bostan-start-btn, .bakir-start-btn, .civata-btn-apps').forEach(btn => {
         btn.classList.toggle('active', isOpen);
       });
-      try {
-        if (typeof LockManager !== 'undefined' && LockManager.isLocked) {
-          TauriBridge.invoke('set_desktop_layer', { above: true }).catch(() => {});
-        } else if (typeof WindowManager !== 'undefined') {
-          if (isOpen) WindowManager.ensureDesktopLayer(true);
-          else WindowManager.checkAllMinimizedOrClosed();
-        } else {
-          TauriBridge.invoke('set_desktop_layer', { above: isOpen }).catch(() => {});
-        }
-      } catch (e) {}
+      syncPopoverDesktopLayer();
       if (isOpen) {
         StartMenuManager.init();
       }
@@ -905,6 +919,7 @@
       const isOpen = typeof forceState === 'boolean' ? forceState : !qsFlyout.classList.contains('open');
       qsFlyout.classList.toggle('open', isOpen);
       if (isOpen && calFlyout) calFlyout.classList.remove('open');
+      syncPopoverDesktopLayer();
     };
 
     // 5b. ANKORA AI MINI SOHBET (Görev Çubuğu Üstü Hızlı Sohbet)
@@ -940,6 +955,7 @@
       const userWindow = document.getElementById('win-ai');
       const winToggle = userWindow ? document.getElementById('ai-screen-toggle') : null;
       if (winToggle) winToggle.checked = AIAgent.watchScreen;
+      syncPopoverDesktopLayer();
     };
 
     // Ekranı İzle açıkken ekranın çevresinde akan dalgalı mavi çizgi.
@@ -1068,6 +1084,12 @@
           WindowManager.open('win-ai');
           const drawer = document.getElementById('ai-config-drawer');
           if (drawer) drawer.classList.add('open');
+          const secConn = document.getElementById('ai-sec-connection');
+          if (secConn) secConn.open = true;
+          if (typeof AIAgent !== 'undefined' && AIAgent.refreshApiModels) {
+            AIAgent.refreshApiModels(true);
+          }
+          document.getElementById('ai-model-select')?.focus();
         });
       }
 
@@ -1129,34 +1151,73 @@
     const quickVolSlider = document.getElementById('quick-volume-slider');
     const quickVolLabel = document.getElementById('quick-volume-label');
     const btnMuteVol = document.getElementById('btn-mute-volume');
+    let lastAudibleVol = '84';
+    let currentVolLevel = 84;
+
+    const AUDIO_SVG_ON = '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path>';
+    const AUDIO_SVG_MUTED = '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line>';
+
+    window.syncTrayAudioUi = (level) => {
+      if (typeof level === 'number' && Number.isFinite(level)) {
+        currentVolLevel = Math.max(0, Math.min(100, Math.round(level)));
+        if (currentVolLevel > 0) lastAudibleVol = String(currentVolLevel);
+      }
+      const isMuted = currentVolLevel <= 0;
+      const tip = isMuted ? 'Ses Çıkışı: Sessiz (%0)' : `Ses Çıkışı: %${currentVolLevel}`;
+      const svgInner = isMuted ? AUDIO_SVG_MUTED : AUDIO_SVG_ON;
+      if (btnMuteVol) {
+        btnMuteVol.classList.toggle('is-muted', isMuted);
+        btnMuteVol.title = isMuted ? 'Sesi Aç' : 'Sesi Kapat';
+        const bSvg = btnMuteVol.querySelector('svg');
+        if (bSvg) bSvg.innerHTML = svgInner;
+      }
+      if (trayVolBtn) {
+        trayVolBtn.classList.toggle('is-muted', isMuted);
+        trayVolBtn.title = tip;
+        const tSvg = trayVolBtn.querySelector('svg');
+        if (tSvg) tSvg.innerHTML = svgInner;
+      }
+      document.querySelectorAll('.bostan-tray-audio, .civata-btn-audio, .tray-click-audio').forEach(btn => {
+        btn.classList.toggle('is-muted', isMuted);
+        btn.title = tip;
+        const fSvg = btn.querySelector('svg');
+        if (fSvg) fSvg.innerHTML = svgInner;
+      });
+    };
 
     if (quickVolSlider) {
       let quickVolTimer = 0;
       quickVolSlider.addEventListener('input', (e) => {
-        const val = e.target.value;
+        const val = parseInt(e.target.value, 10) || 0;
         if (quickVolLabel) quickVolLabel.textContent = `%${val}`;
-        if (trayVolBtn) trayVolBtn.title = `Ses Çıkışı: %${val}`;
+        window.syncTrayAudioUi(val);
         const settingsVol = document.getElementById('ctrl-volume');
         const settingsVolLabel = document.getElementById('volume-val-label');
-        if (settingsVol) settingsVol.value = val;
+        if (settingsVol) settingsVol.value = String(val);
         if (settingsVolLabel) settingsVolLabel.textContent = `%${val}`;
         clearTimeout(quickVolTimer);
         quickVolTimer = setTimeout(() => {
-          TauriBridge.invoke('set_volume', { level: parseInt(val, 10) }).catch((err) => {
+          TauriBridge.invoke('set_volume', { level: val }).catch((err) => {
             ReportManager.showToast(`Ses düzeyi ayarlanamadı: ${err.message || err}`, 'error');
           });
         }, 150);
       });
+      TauriBridge.invoke('get_volume').then((lvl) => {
+        const v = Math.max(0, Math.min(100, parseInt(lvl, 10) || 0));
+        quickVolSlider.value = String(v);
+        if (quickVolLabel) quickVolLabel.textContent = `%${v}`;
+        window.syncTrayAudioUi(v);
+      }).catch(() => {});
     }
 
     if (btnMuteVol && quickVolSlider) {
-      let prevVol = '84';
       btnMuteVol.addEventListener('click', () => {
-        if (quickVolSlider.value !== '0') {
-          prevVol = quickVolSlider.value;
+        const cur = parseInt(quickVolSlider.value, 10) || 0;
+        if (cur > 0) {
+          lastAudibleVol = String(cur);
           quickVolSlider.value = '0';
         } else {
-          quickVolSlider.value = prevVol;
+          quickVolSlider.value = lastAudibleVol || '84';
         }
         quickVolSlider.dispatchEvent(new Event('input'));
       });
@@ -1215,6 +1276,7 @@
         renderCalendar();
         renderTodayPlan();
       }
+      syncPopoverDesktopLayer();
     };
 
     let calYear = new Date().getFullYear();
@@ -1370,12 +1432,16 @@
 
     // Genel Dış Tıklama İle Menüleri Kapatma (Dismiss Outside Clicks)
     document.addEventListener('click', (e) => {
-      if (qsFlyout && !qsFlyout.contains(e.target) && trayStatusIsland && !trayStatusIsland.contains(e.target)) {
+      let closedAny = false;
+      if (qsFlyout && qsFlyout.classList.contains('open') && !qsFlyout.contains(e.target) && trayStatusIsland && !trayStatusIsland.contains(e.target)) {
         qsFlyout.classList.remove('open');
+        closedAny = true;
       }
-      if (calFlyout && !calFlyout.contains(e.target) && trayClock && !trayClock.contains(e.target)) {
+      if (calFlyout && calFlyout.classList.contains('open') && !calFlyout.contains(e.target) && trayClock && !trayClock.contains(e.target)) {
         calFlyout.classList.remove('open');
+        closedAny = true;
       }
+      if (closedAny) syncPopoverDesktopLayer();
       const snapMenu = document.getElementById('snap-layouts-menu');
       if (snapMenu && !snapMenu.contains(e.target)) {
         snapMenu.classList.remove('open');

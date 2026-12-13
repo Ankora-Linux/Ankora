@@ -1556,8 +1556,7 @@
         const qsVolLabel = document.getElementById('quick-volume-label');
         if (qsVol) qsVol.value = String(v);
         if (qsVolLabel) qsVolLabel.textContent = `%${v}`;
-        const trayVol = document.getElementById('tray-volume-btn');
-        if (trayVol) trayVol.title = `Ses Çıkışı: %${v}`;
+        if (typeof window.syncTrayAudioUi === 'function') window.syncTrayAudioUi(v);
         slider.disabled = false;
         if (hint) hint.textContent = '';
       } catch (e) {
@@ -1868,8 +1867,7 @@
           const qsVolLabel = document.getElementById('quick-volume-label');
           if (qsVol) qsVol.value = String(val);
           if (qsVolLabel) qsVolLabel.textContent = `%${val}`;
-          const trayVol = document.getElementById('tray-volume-btn');
-          if (trayVol) trayVol.title = `Ses Çıkışı: %${val}`;
+          if (typeof window.syncTrayAudioUi === 'function') window.syncTrayAudioUi(val);
           clearTimeout(volTimer);
           volTimer = setTimeout(async () => {
             try {

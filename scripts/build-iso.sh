@@ -19,7 +19,7 @@ STAGES_DIR="$ROOT_DIR/scripts/iso-stages"
 WORK_DIR="/var/tmp/ankora-iso-build"
 CHROOT_DIR="$WORK_DIR/chroot"
 IMAGE_DIR="$WORK_DIR/image"
-DEVUAN_MIRROR="${DEVUAN_SNAPSHOT_URL:-${DEVUAN_MIRROR:-https://pkgmaster.devuan.org/merged}}"
+DEVUAN_MIRROR="${DEVUAN_SNAPSHOT_URL:-${DEVUAN_MIRROR:-https://deb.devuan.org/merged}}"
 DEVUAN_SUITE="excalibur"
 ANKORA_DE="${ANKORA_DE:-ayaz}"
 ANKORA_WORKSHOP="${ANKORA_WORKSHOP:-0}"
@@ -31,7 +31,7 @@ AYAZ_VERSION=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$ROOT_DIR/src-tauri/
 if [ -z "$AYAZ_VERSION" ] && [ -f "$ROOT_DIR/VERSION" ]; then
     AYAZ_VERSION=$(tr -d '[:space:]' < "$ROOT_DIR/VERSION")
 fi
-[ -z "$AYAZ_VERSION" ] && AYAZ_VERSION="5.0.5"
+[ -z "$AYAZ_VERSION" ] && AYAZ_VERSION="5.0.6"
 
 if [ "$ANKORA_WORKSHOP" = "1" ]; then
     ISO_NAME="ankora-linux-${AYAZ_VERSION}-${ANKORA_DE}-workshop-amd64.iso"

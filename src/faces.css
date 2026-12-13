@@ -1836,19 +1836,31 @@ body.theme-arctic .face-ws-btn.active {
    ORTAK MEDYA ŞERİDİ (MPRIS) · Yüz 2 / 3 / 8
    Üst panele eklenen ince oynatıcı; renkler yüz paletinden gelir.
    ========================================================================== */
+.face-top-right {
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: nowrap;
+}
+
 .face-media-bar {
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 24px;
+  height: 22px;
   padding: 0 8px 2px;
   margin-left: auto;
-  max-width: 300px;
+  min-width: 0;
+  max-width: clamp(140px, 18vw, 240px);
   border-radius: 6px;
   border: 1px solid rgba(148, 163, 184, 0.25);
   background: rgba(148, 163, 184, 0.08);
   overflow: hidden;
-  flex: none;
+  flex: 0 1 auto;
 }
 
 .face-media-btn {
@@ -2752,11 +2764,8 @@ body.is-light-theme #ai-ollama-status-text span {
   box-shadow: 3px 3px 0 #14120a !important;
 }
 body[data-face="2"] .ayaz-quick-settings-flyout,
-body[data-face="2"] .ayaz-calendar-flyout,
 body[data-face="3"] .ayaz-quick-settings-flyout,
-body[data-face="3"] .ayaz-calendar-flyout,
 body[data-face="8"] .ayaz-quick-settings-flyout,
-body[data-face="8"] .ayaz-calendar-flyout,
 body[data-face="default"].panel-top .ayaz-quick-settings-flyout,
 body[data-face="default"].panel-top .ayaz-calendar-flyout {
   top: calc(var(--workarea-top, 40px) + 8px) !important;
@@ -4802,4 +4811,177 @@ body[data-face="8"] .welcome-preview-window .ctrl-btn.close:hover {
   width: 15px !important;
   height: 15px !important;
   flex-shrink: 0 !important;
+}
+
+/* ==========================================================================
+   8. YÜZLER ARASI BİRLEŞİK PENCERE TASARIMI VE TEPSİ KATMANI
+   (Yarım koyu/yarım açık pencere uyumsuzluğunu ve tepsi z-index taşmasını önler)
+   ========================================================================== */
+:root:not([data-face="legacy"]) .window {
+  overflow: hidden;
+  border-radius: 10px;
+}
+
+:root:not([data-face="legacy"]) .window-header {
+  height: 38px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  padding: 0 10px 0 14px !important;
+  flex-shrink: 0;
+}
+
+:root:not([data-face="legacy"]) .window-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+:root:not([data-face="legacy"]) .window-controls {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  flex-shrink: 0;
+}
+
+:root:not([data-face="legacy"]) .ctrl-btn {
+  width: 26px !important;
+  height: 26px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  line-height: 1 !important;
+}
+
+[data-face="3"] .window:not(#win-terminal),
+[data-face="3"] #quick-settings-popover,
+[data-face="3"] #calendar-flyout,
+[data-face="3"] #notification-center-drawer,
+[data-face="3"] #ai-mini-popover {
+  --bg-deep: #eef1e2;
+  --bg-base: #ffffff;
+  --bg-panel: #f8f7ef;
+  --bg-surface: #eef1e2;
+  --bg-surface-hover: #e1e6cf;
+  --bg-surface-active: #d4dcc0;
+  --bg-input: #ffffff;
+  --border-subtle: rgba(35, 48, 28, 0.14);
+  --border-medium: rgba(35, 48, 28, 0.24);
+  --text-primary: #23301c;
+  --text-secondary: #526148;
+  --text-muted: #77856d;
+  --text-inverse: #ffffff;
+  --accent-active: #3b7230;
+  color: var(--text-primary);
+}
+
+[data-face="8"] .window:not(#win-terminal),
+[data-face="8"] #quick-settings-popover,
+[data-face="8"] #calendar-flyout,
+[data-face="8"] #notification-center-drawer,
+[data-face="8"] #ai-mini-popover {
+  --bg-deep: #ecebe3;
+  --bg-base: #ffffff;
+  --bg-panel: #fcfcf9;
+  --bg-surface: #f3f2ec;
+  --bg-surface-hover: #e6e5dd;
+  --bg-surface-active: #dad8ce;
+  --bg-input: #ffffff;
+  --border-subtle: rgba(20, 23, 31, 0.14);
+  --border-medium: rgba(20, 23, 31, 0.28);
+  --text-primary: #14171f;
+  --text-secondary: #363a45;
+  --text-muted: #5a6070;
+  --text-inverse: #ffffff;
+  --accent-active: #1d4ed8;
+  color: var(--text-primary);
+}
+
+[data-face="2"] .window:not(#win-terminal),
+[data-face="2"] #quick-settings-popover,
+[data-face="2"] #calendar-flyout,
+[data-face="2"] #notification-center-drawer,
+[data-face="2"] #ai-mini-popover {
+  --bg-deep: #141519;
+  --bg-base: #1b1d22;
+  --bg-panel: #1f1d1c;
+  --bg-surface: #262423;
+  --bg-surface-hover: #302d2b;
+  --bg-surface-active: #3a3634;
+  --bg-input: #141519;
+  --border-subtle: rgba(234, 229, 219, 0.12);
+  --border-medium: rgba(234, 229, 219, 0.22);
+  --text-primary: #f2ede4;
+  --text-secondary: #c9c1b5;
+  --text-muted: #938b7f;
+  --text-inverse: #141519;
+  --accent-active: #d1794f;
+  color: var(--text-primary);
+}
+
+[data-face="default"] .window:not(#win-terminal),
+[data-face="default"] #quick-settings-popover,
+[data-face="default"] #calendar-flyout,
+[data-face="default"] #notification-center-drawer,
+[data-face="default"] #ai-mini-popover {
+  --bg-deep: #15171a;
+  --bg-base: #1b1f27;
+  --bg-panel: #20252e;
+  --bg-surface: #252b36;
+  --bg-surface-hover: #2e3542;
+  --bg-surface-active: #374050;
+  --bg-input: #15171a;
+  --border-subtle: rgba(255, 255, 255, 0.10);
+  --border-medium: rgba(255, 255, 255, 0.18);
+  --text-primary: #edf1f7;
+  --text-secondary: #b9c2d0;
+  --text-muted: #8490a3;
+  --text-inverse: #ffffff;
+  --accent-active: #cc5d35;
+  color: var(--text-primary);
+}
+
+[data-face="3"] .window:not(#win-terminal) .window-view,
+[data-face="8"] .window:not(#win-terminal) .window-view {
+  background: var(--bg-base) !important;
+  color: var(--text-primary) !important;
+}
+
+[data-face="3"] .window:not(#win-terminal) .settings-sidebar,
+[data-face="3"] .window:not(#win-terminal) .files-sidebar,
+[data-face="3"] .window:not(#win-terminal) .store-sidebar,
+[data-face="3"] .window:not(#win-terminal) .ai-ag-sidebar,
+[data-face="8"] .window:not(#win-terminal) .settings-sidebar,
+[data-face="8"] .window:not(#win-terminal) .files-sidebar,
+[data-face="8"] .window:not(#win-terminal) .store-sidebar,
+[data-face="8"] .window:not(#win-terminal) .ai-ag-sidebar {
+  background: var(--bg-panel) !important;
+  color: var(--text-primary) !important;
+  border-color: var(--border-subtle) !important;
+}
+
+/* Paneller ve tepsi menüleri hiçbir pencerenin arkasında kalmasın */
+#face-top-panel,
+#face-bottom-dock,
+#taskbar {
+  z-index: 99990 !important;
+}
+
+#quick-settings-popover,
+#calendar-flyout,
+#notification-center-drawer,
+#ai-mini-popover {
+  z-index: 99997 !important;
+}
+
+/* Yüz 2, Yüz 3 ve Yüz 8'de saat ortada olduğu için takvim menüsü de ortada açılır */
+body[data-face="2"] .ayaz-calendar-flyout,
+body[data-face="3"] .ayaz-calendar-flyout,
+body[data-face="8"] .ayaz-calendar-flyout {
+  top: calc(var(--workarea-top, 40px) + 8px) !important;
+  bottom: auto !important;
+  left: max(12px, calc(50vw - 170px)) !important;
+  right: auto !important;
+  transform-origin: top center !important;
 }

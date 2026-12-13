@@ -74,6 +74,7 @@ fn main() {
             files::read_theme_file,
             files::list_available_documents,
             ai::query_local_ai,
+            ai::fetch_ai_models,
             ai::execute_agent_confirmed_action,
             security::save_ai_credential,
             security::has_ai_credential,

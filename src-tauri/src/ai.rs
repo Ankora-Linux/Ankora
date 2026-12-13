@@ -1,3 +1,4 @@
+use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::net::{IpAddr, ToSocketAddrs};
 use std::process::Command;
@@ -8,6 +9,28 @@ use crate::common::*;
 use crate::security::{fill_secure_random_bytes, load_credentials};
 use crate::system::{collect_system_telemetry, get_network_info_blocking};
 use crate::terminal::run_terminal_command;
+
+#[derive(Debug, Serialize, Clone)]
+pub struct AiModelInfo {
+    pub id: String,
+    pub label: String,
+}
+
+async fn extract_api_error_detail(resp: reqwest::Response) -> (reqwest::StatusCode, String) {
+    let status = resp.status();
+    let body = resp.text().await.unwrap_or_default();
+    let parsed_msg = serde_json::from_str::<serde_json::Value>(&body)
+        .ok()
+        .and_then(|v| {
+            v["error"]["message"]
+                .as_str()
+                .or_else(|| v["message"].as_str())
+                .map(|s| s.to_string())
+        })
+        .unwrap_or(body);
+    let snippet: String = parsed_msg.trim().chars().take(180).collect();
+    (status, snippet)
+}
 
 pub(crate) fn is_private_or_restricted_ip(ip: &IpAddr) -> bool {
     match ip {
@@ -455,6 +478,9 @@ pub async fn query_local_ai(
     let prov = provider
         .unwrap_or_else(|| "ollama".to_string())
         .to_lowercase();
+    let clean_model = model
+        .map(|m| m.trim().to_string())
+        .filter(|m| !m.is_empty());
     let mode = agent_mode
         .unwrap_or_else(|| "sysadmin".to_string())
         .to_lowercase();
@@ -594,7 +620,9 @@ pub async fn query_local_ai(
         if !url.starts_with("http://127.0.0.1:") && !url.starts_with("http://localhost:") {
             return Err("Güvenlik Hatası: Ollama uç noktası yalnızca yerel adreslerde (127.0.0.1 veya localhost) çalışabilir.".to_string());
         }
-        let ai_model = model.unwrap_or_else(|| "qwen2.5:0.5b".to_string());
+        let ai_model = clean_model
+            .clone()
+            .unwrap_or_else(|| "qwen2.5:0.5b".to_string());
         let model_low = ai_model.to_lowercase();
         let is_vision_model = model_low.contains("vl")
             || model_low.contains("vision")
@@ -649,7 +677,10 @@ pub async fn query_local_ai(
         if resolved_key.is_empty() {
             return Err("Google Gemini API anahtarı bulunamadı. Lütfen API Ayarları panelinden anahtarınızı kaydedin.".to_string());
         }
-        let ai_model = model.unwrap_or_else(|| "gemini-2.5-flash".to_string());
+        let ai_model = clean_model
+            .clone()
+            .map(|m| m.strip_prefix("models/").unwrap_or(&m).to_string())
+            .unwrap_or_else(|| "gemini-2.5-flash".to_string());
         // Anahtar URL'ye yazılmaz: sorgu satırları proxy, günlük ve hata
         // ekranlarına aynen düşer. Model adı yol kısmını da dar tutulur.
         if !ai_model
@@ -717,12 +748,107 @@ pub async fn query_local_ai(
                 }
             }
             Ok(resp) => {
-                return Err(format!(
-                    "Gemini API Hatası (HTTP {}): API anahtarını veya model adını kontrol edin.",
-                    resp.status()
-                ));
+                let (status, detail) = extract_api_error_detail(resp).await;
+                let suffix = if detail.is_empty() {
+                    "API anahtarını veya model adını kontrol edin.".to_string()
+                } else {
+                    detail
+                };
+                return Err(format!("Gemini API Hatası (HTTP {}): {}", status, suffix));
             }
             Err(e) => return Err(format!("Gemini bağlantı hatası: {}", e)),
+        }
+    }
+    // 2.5 ANTHROPIC CLAUDE (/v1/messages)
+    else if prov == "anthropic" {
+        if resolved_key.is_empty() {
+            return Err("Anthropic API anahtarı bulunamadı. Lütfen API Ayarları panelinden anahtarınızı kaydedin.".to_string());
+        }
+        let ai_model = clean_model
+            .clone()
+            .unwrap_or_else(|| "claude-sonnet-4-20250514".to_string());
+        let user_content = if let Some(ref b64) = img_b64 {
+            serde_json::json!([
+                {
+                    "type": "image",
+                    "source": {
+                        "type": "base64",
+                        "media_type": "image/png",
+                        "data": b64
+                    }
+                },
+                { "type": "text", "text": prompt }
+            ])
+        } else {
+            serde_json::json!(prompt)
+        };
+        let mut messages: Vec<serde_json::Value> = Vec::new();
+        for (r, t) in &recent_history {
+            let role = if r == "user" { "user" } else { "assistant" };
+            if messages.is_empty() && role != "user" {
+                continue;
+            }
+            if let Some(last) = messages.last() {
+                if last["role"].as_str() == Some(role) {
+                    messages.pop();
+                }
+            }
+            messages.push(serde_json::json!({ "role": role, "content": t }));
+        }
+        if let Some(last) = messages.last() {
+            if last["role"].as_str() == Some("user") {
+                messages.pop();
+            }
+        }
+        messages.push(serde_json::json!({ "role": "user", "content": user_content }));
+
+        let payload = serde_json::json!({
+            "model": ai_model,
+            "max_tokens": 2048,
+            "system": sys_prompt,
+            "messages": messages
+        });
+
+        match client
+            .post("https://api.anthropic.com/v1/messages")
+            .header("x-api-key", resolved_key.as_str())
+            .header("anthropic-version", "2023-06-01")
+            .json(&payload)
+            .send()
+            .await
+        {
+            Ok(resp) if resp.status().is_success() => {
+                if let Ok(json_data) = resp.json::<serde_json::Value>().await {
+                    let text = json_data["content"]
+                        .as_array()
+                        .map(|arr| {
+                            arr.iter()
+                                .filter_map(|item| item["text"].as_str())
+                                .collect::<Vec<_>>()
+                                .join("\n")
+                        })
+                        .unwrap_or_default();
+                    let (reply, has_action, action_command, action_desc, action_token) =
+                        parse_action_from_text(&text);
+                    return Ok(AiResponse {
+                        reply,
+                        has_action,
+                        action_command,
+                        action_desc,
+                        action_token,
+                    });
+                }
+            }
+            Ok(resp) => {
+                let (status, detail) = extract_api_error_detail(resp).await;
+                let suffix = if detail.is_empty() {
+                    "API anahtarını veya model adını kontrol edin.".to_string()
+                } else {
+                    detail
+                };
+                return Err(format!("Anthropic API Hatası (HTTP {}): {}", status, suffix));
+            }
+            Err(e) => return Err(format!("Anthropic bağlantı hatası: {}", e)),
         }
     }
     // 3. OPENAI / GROQ / OPENROUTER / CUSTOM (SSRF ve Redirect Korumalı)
@@ -747,7 +873,7 @@ pub async fn query_local_ai(
                 (validated_url, "default".to_string())
             }
         };
-        let ai_model = model.unwrap_or(default_model);
+        let ai_model = clean_model.unwrap_or(default_model);
 
         let mut req = client.post(&url);
         if !resolved_key.is_empty() {
@@ -803,9 +929,16 @@ pub async fn query_local_ai(
                 }
             }
             Ok(resp) => {
+                let (status, detail) = extract_api_error_detail(resp).await;
+                let suffix = if detail.is_empty() {
+                    "API anahtarı veya servis adresi doğrulanamadı.".to_string()
+                } else {
+                    detail
+                };
                 return Err(format!(
-                    "API Servis Hatası (HTTP {}): API anahtarı veya servis adresi doğrulanamadı.",
-                    resp.status()
+                    "API Servis Hatası (HTTP {}): {}",
+                    status,
+                    suffix
                 ));
             }
             Err(e) => {
@@ -822,6 +955,242 @@ pub async fn query_local_ai(
 
     // Yerel akıllı analiz modu (Fallback)
     Ok(build_local_ai_diagnostic_response(&prompt, &mode))
+}
+
+#[tauri::command]
+pub async fn fetch_ai_models(
+    provider: String,
+    api_key: Option<String>,
+    endpoint: Option<String>,
+) -> Result<Vec<AiModelInfo>, String> {
+    let prov = provider.trim().to_lowercase();
+    let resolved_key = match api_key {
+        Some(ref k) if !k.trim().is_empty() => k.trim().to_string(),
+        _ => {
+            let map = load_credentials();
+            map.get(&prov).cloned().unwrap_or_default()
+        }
+    };
+
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(15))
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    if prov == "ollama" {
+        let base = endpoint
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("http://127.0.0.1:11434/api/generate");
+        if !base.starts_with("http://127.0.0.1:") && !base.starts_with("http://localhost:") {
+            return Err("Ollama uç noktası yalnızca localhost veya 127.0.0.1 olmalıdır.".to_string());
+        }
+        let parsed = Url::parse(base).map_err(|e| format!("Geçersiz Ollama URL: {}", e))?;
+        let port = parsed.port().unwrap_or(11434);
+        let tags_url = format!("{}://{}:{}/api/tags", parsed.scheme(), parsed.host_str().unwrap_or("127.0.0.1"), port);
+        let resp = client
+            .get(&tags_url)
+            .send()
+            .await
+            .map_err(|e| format!("Ollama servisine ulaşılamadı: {}", e))?;
+        if !resp.status().is_success() {
+            let (status, detail) = extract_api_error_detail(resp).await;
+            return Err(format!("Ollama model listesi hatası (HTTP {}): {}", status, detail));
+        }
+        let json: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
+        let models = json["models"]
+            .as_array()
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|m| m["name"].as_str())
+                    .map(|name| AiModelInfo {
+                        id: name.to_string(),
+                        label: name.to_string(),
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        return Ok(models);
+    }
+
+    if prov == "gemini" {
+        if resolved_key.is_empty() {
+            return Err("Gemini modellerini listelemek için API anahtarı gerekir.".to_string());
+        }
+        let resp = client
+            .get("https://generativelanguage.googleapis.com/v1beta/models?pageSize=100")
+            .header("x-goog-api-key", resolved_key.as_str())
+            .send()
+            .await
+            .map_err(|e| format!("Gemini bağlantı hatası: {}", e))?;
+        if !resp.status().is_success() {
+            let (status, detail) = extract_api_error_detail(resp).await;
+            return Err(format!("Gemini model listesi hatası (HTTP {}): {}", status, detail));
+        }
+        let json: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
+        let mut models: Vec<AiModelInfo> = Vec::new();
+        if let Some(arr) = json["models"].as_array() {
+            for m in arr {
+                let raw_name = m["name"].as_str().unwrap_or("").trim();
+                let id = raw_name.strip_prefix("models/").unwrap_or(raw_name);
+                if id.is_empty() {
+                    continue;
+                }
+                let supports_generate = m["supportedGenerationMethods"]
+                    .as_array()
+                    .map(|methods| methods.iter().any(|v| v.as_str() == Some("generateContent")))
+                    .unwrap_or(true);
+                if !supports_generate {
+                    continue;
+                }
+                let disp = m["displayName"].as_str().unwrap_or("").trim();
+                let label = if disp.is_empty() || disp.eq_ignore_ascii_case(id) {
+                    id.to_string()
+                } else {
+                    format!("{} ({})", disp, id)
+                };
+                models.push(AiModelInfo {
+                    id: id.to_string(),
+                    label,
+                });
+            }
+        }
+        return Ok(models);
+    }
+
+    if prov == "anthropic" {
+        if resolved_key.is_empty() {
+            return Err("Anthropic modellerini listelemek için API anahtarı gerekir.".to_string());
+        }
+        let resp = client
+            .get("https://api.anthropic.com/v1/models?limit=100")
+            .header("x-api-key", resolved_key.as_str())
+            .header("anthropic-version", "2023-06-01")
+            .send()
+            .await
+            .map_err(|e| format!("Anthropic bağlantı hatası: {}", e))?;
+        if !resp.status().is_success() {
+            let (status, detail) = extract_api_error_detail(resp).await;
+            return Err(format!("Anthropic model listesi hatası (HTTP {}): {}", status, detail));
+        }
+        let json: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
+        let mut models: Vec<AiModelInfo> = Vec::new();
+        if let Some(arr) = json["data"].as_array() {
+            for m in arr {
+                let id = m["id"].as_str().unwrap_or("").trim();
+                if id.is_empty() {
+                    continue;
+                }
+                let disp = m["display_name"].as_str().unwrap_or("").trim();
+                let label = if disp.is_empty() || disp.eq_ignore_ascii_case(id) {
+                    id.to_string()
+                } else {
+                    format!("{} ({})", disp, id)
+                };
+                models.push(AiModelInfo {
+                    id: id.to_string(),
+                    label,
+                });
+            }
+        }
+        return Ok(models);
+    }
+
+    // OpenAI / Groq / OpenRouter / Custom (/v1/models)
+    let models_url = match prov.as_str() {
+        "openai" => "https://api.openai.com/v1/models".to_string(),
+        "groq" => "https://api.groq.com/openai/v1/models".to_string(),
+        "openrouter" => "https://openrouter.ai/api/v1/models".to_string(),
+        "custom" => {
+            let raw = endpoint
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("http://127.0.0.1:8000/v1/chat/completions");
+            let trimmed = raw
+                .trim_end_matches('/')
+                .trim_end_matches("/chat/completions")
+                .trim_end_matches("/completions")
+                .trim_end_matches("/responses");
+            let candidate = if trimmed.ends_with("/models") {
+                trimmed.to_string()
+            } else {
+                format!("{}/models", trimmed)
+            };
+            validate_ai_endpoint_url(&candidate)?
+        }
+        _ => return Err(format!("Model listeleme için desteklenmeyen sağlayıcı: {}", prov)),
+    };
+
+    if resolved_key.is_empty() && prov != "custom" {
+        return Err(format!("{} modellerini listelemek için API anahtarı gerekir.", prov.to_uppercase()));
+    }
+
+    let mut req = client.get(&models_url);
+    if !resolved_key.is_empty() {
+        req = req.header("Authorization", format!("Bearer {}", resolved_key));
+    }
+
+    let resp = req
+        .send()
+        .await
+        .map_err(|e| format!("{} model listesi alınamadı: {}", prov.to_uppercase(), e))?;
+    if !resp.status().is_success() {
+        let (status, detail) = extract_api_error_detail(resp).await;
+        return Err(format!("{} model listesi hatası (HTTP {}): {}", prov.to_uppercase(), status, detail));
+    }
+
+    let json: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
+    let raw_arr = json["data"]
+        .as_array()
+        .or_else(|| json["models"].as_array());
+    let mut models: Vec<AiModelInfo> = Vec::new();
+    let mut fallback_models: Vec<AiModelInfo> = Vec::new();
+    if let Some(arr) = raw_arr {
+        for m in arr.iter().take(250) {
+            let id = m["id"]
+                .as_str()
+                .or_else(|| m["name"].as_str())
+                .unwrap_or("")
+                .trim();
+            if id.is_empty() {
+                continue;
+            }
+            let disp = m["name"].as_str().unwrap_or("").trim();
+            let label = if disp.is_empty() || disp == id {
+                id.to_string()
+            } else {
+                format!("{} ({})", disp, id)
+            };
+            let info = AiModelInfo {
+                id: id.to_string(),
+                label,
+            };
+            fallback_models.push(info.clone());
+            let low = id.to_lowercase();
+            let skip_openai_aux = prov == "openai"
+                && (low.starts_with("whisper-")
+                    || low.starts_with("tts-")
+                    || low.starts_with("dall-e-")
+                    || low.starts_with("text-embedding-")
+                    || low.contains("moderation")
+                    || low.contains("realtime-preview")
+                    || low.contains("transcribe")
+                    || low.contains("image-"));
+            if !skip_openai_aux {
+                models.push(info);
+            }
+        }
+    }
+    if models.is_empty() {
+        models = fallback_models;
+    }
+    if prov != "openrouter" {
+        models.sort_by(|a, b| a.id.cmp(&b.id));
+    }
+    Ok(models)
 }
 
 #[tauri::command]

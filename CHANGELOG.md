@@ -1,6 +1,17 @@
 # Ankora Linux: Sürüm Notları
 
 
+## [5.0.6] - 2026-12-13
+
+### AyazDE Arayüz Tutarlılığı, Ankora AI Model Seçici, KDE Kurulumu ve Modern LightDM
+- **Üst Panel Medya Çubuğu Hizalaması (`src/faces.js`, `src/faces.css`):** Yüz 2 (Bakır) ve Yüz 3 (Bostan) üst panelinde MPRIS medya kontrolünün `.face-top-right` kapsayıcısı içine alınmasıyla sağ tepsi simgelerinin alta ikinci satır açma sorunu giderildi.
+- **Pencere Tasarımı, Takvim ve Katman Senkronizasyonu (`src/faces.css`, `src/js/shell-ui.js`, `src/js/system.js`):** Tüm yüzlerde ortak pencere başlığı/yüzey değişkenleri birleştirildi, ortalı saat altındaki takvim menüsü merkeze hizalandı ve açılır menüler/bildirim çekmecesi açık yerel uygulamaların üstüne çıkacak şekilde katmanlandı.
+- **Wi-Fi ve Ses Durumu Senkronizasyonu (`src-tauri/src/system.rs`, `src/js/system.js`, `src/js/shell-ui.js`, `src/js/settings.js`):** Ses `0` / sessiz ve Wi-Fi kapalı durumları arka uçta (`pactl`/`amixer`/`nmcli`/`rfkill`) doğrulanıp tüm yüzlerin tepsi ve hızlı ayar simgelerine anında yansıtıldı.
+- **Ankora AI Düzeltmesi ve Canlı API Model Seçici (`src-tauri/src/ai.rs`, `src/js/ai.js`, `src/index.html`, `src-tauri/tauri.conf.json`):** Anthropic (`sk-ant-`) desteği eklendi, `fetch_ai_models` komutu ile API anahtarı bağlandığında sağlayıcıdaki güncel modelleri listeleyen ve seçtiren ekran eklendi, hata iletileri netleştirildi.
+- **KDE Plasma Calamares Kurulumu ve Hız İyileştirmesi (`scripts/calamares/`, `scripts/build-iso.sh`, `scripts/iso-stages/02-chroot-setup.sh`):** Yavaşlayan `pkgmaster.devuan.org` yerine `deb.devuan.org` kullanıldı, `welcome.conf` internet kontrolü güncellendi, KDE Plasma 6 çekirdek paket listesi netleştirilerek isteğe bağlı Qt6/QML paketleri `ankora-calamares-postinstall.sh` içine alındı ve `shellprocess-ankora` zaman aşımı 900 sn yapıldı.
+- **Modern LightDM Giriş Ekranı (`scripts/ankora-lightdm/50-ankora.conf`, `scripts/ankora-lightdm/gtk.css`):** Üst şeffaf panel, kullanıcı avatarı ve koyu yarı saydam cam giriş kartı tasarımı uygulandı.
+
+
 ## [5.0.5] - 2026-12-12
 
 ### Kararlılık, Bellek, LightDM ve Calamares Masaüstü Seçimi

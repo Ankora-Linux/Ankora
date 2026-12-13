@@ -1001,8 +1001,68 @@
   // ============================================================================
   // GERÇEK AĞ DURUMU: Wi-Fi / Bluetooth radyoları ve ağ panosu
   // ============================================================================
+  const WIFI_OFF_SVG_PATHS = '<line x1="2" y1="2" x2="22" y2="22"></line><path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"></path><path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"></path><path d="M10.71 5.05A16 16 0 0 1 22.58 9"></path><path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88"></path><path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path><circle cx="12" cy="20" r="1"></circle>';
+
+  function applyWifiSvgState(el, isOff) {
+    if (!el) return;
+    const svg = el.querySelector('.net-ico-wifi') || el.querySelector('svg');
+    if (!svg) return;
+    if (!svg.dataset.origHtml) {
+      svg.dataset.origHtml = svg.innerHTML;
+      svg.dataset.origViewBox = svg.getAttribute('viewBox') || '';
+      svg.dataset.origFill = svg.getAttribute('fill') || '';
+      svg.dataset.origStroke = svg.getAttribute('stroke') || '';
+      svg.dataset.origStrokeWidth = svg.getAttribute('stroke-width') || '';
+    }
+    if (isOff) {
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('fill', 'none');
+      svg.setAttribute('stroke', 'currentColor');
+      svg.setAttribute('stroke-width', '1.85');
+      svg.setAttribute('stroke-linecap', 'round');
+      svg.setAttribute('stroke-linejoin', 'round');
+      svg.innerHTML = WIFI_OFF_SVG_PATHS;
+    } else {
+      if (svg.dataset.origViewBox) svg.setAttribute('viewBox', svg.dataset.origViewBox);
+      if (svg.dataset.origFill) svg.setAttribute('fill', svg.dataset.origFill);
+      else svg.removeAttribute('fill');
+      if (svg.dataset.origStroke) svg.setAttribute('stroke', svg.dataset.origStroke);
+      else svg.removeAttribute('stroke');
+      if (svg.dataset.origStrokeWidth) svg.setAttribute('stroke-width', svg.dataset.origStrokeWidth);
+      else svg.removeAttribute('stroke-width');
+      svg.innerHTML = svg.dataset.origHtml;
+    }
+  }
+
+  window.syncTrayWifiUi = function (st) {
+    const state = (st && st.available) ? st : RadioManager._lastRadioState;
+    if (!state || !state.available) return;
+    const wifiOff = !state.wifi_enabled;
+    const trayBtn = document.getElementById('tray-wifi-btn');
+    const isWired = !!(trayBtn && trayBtn.classList.contains('net-wired'));
+    const statusLabel = wifiOff
+      ? 'Kablosuz Ağ (Wi-Fi): Kapalı'
+      : (state.wifi_ssid ? `Kablosuz Ağ (Wi-Fi): ${state.wifi_ssid}` : 'Kablosuz Ağ (Wi-Fi): Açık');
+
+    document.querySelectorAll('#tray-wifi-btn, .bostan-tray-wifi, .civata-btn-wifi, .tray-click-wifi').forEach(el => {
+      const showOff = wifiOff && !(el.id === 'tray-wifi-btn' && isWired);
+      el.classList.toggle('is-wifi-off', showOff);
+      applyWifiSvgState(el, showOff);
+      if (el.id !== 'tray-wifi-btn' || !isWired) {
+        el.title = statusLabel;
+      }
+    });
+
+    const qsWifi = document.getElementById('qs-wifi-toggle');
+    if (qsWifi) {
+      qsWifi.classList.toggle('is-wifi-off', wifiOff);
+      applyWifiSvgState(qsWifi, wifiOff);
+    }
+  };
+
   const RadioManager = {
     busy: false,
+    _lastRadioState: null,
 
     init() {
       const qsWifi = document.getElementById('qs-wifi-toggle');
@@ -1065,16 +1125,23 @@
         // eth*/enp*/ens*/eno*/em* kablolu; wlan*/wl*/ra* vb. kablosuz sayılır.
         const tray = document.getElementById('tray-wifi-btn');
         if (tray) {
+          const wifiOff = !!(this._lastRadioState && this._lastRadioState.available && !this._lastRadioState.wifi_enabled);
           const isWired = connected && /^(eth|enp|ens|eno|em\d)/.test(iface);
-          tray.classList.toggle('net-on', connected);
-          tray.classList.toggle('net-off', !connected);
+          const effectiveConnected = connected && (isWired || !wifiOff);
+          tray.classList.toggle('net-on', effectiveConnected);
+          tray.classList.toggle('net-off', !effectiveConnected);
           tray.classList.toggle('net-wired', isWired);
-          tray.title = connected
-            ? (isWired ? `Kablolu Ağ (Ethernet): ${iface} — ${ip}` : `Kablosuz Ağ (Wi-Fi): ${iface} — ${ip}`)
-            : 'Ağa bağlı değil';
+          tray.title = wifiOff && !isWired
+            ? 'Kablosuz Ağ (Wi-Fi): Kapalı'
+            : (connected
+              ? (isWired ? `Kablolu Ağ (Ethernet): ${iface} — ${ip}` : `Kablosuz Ağ (Wi-Fi): ${iface} — ${ip}`)
+              : 'Ağa bağlı değil');
         }
         const lockPill = document.getElementById('lock-wifi-status');
         if (lockPill) lockPill.textContent = connected ? 'Ağa bağlı' : 'Çevrimdışı';
+        if (typeof window.syncTrayWifiUi === 'function') {
+          window.syncTrayWifiUi(this._lastRadioState);
+        }
       };
 
       poll();
@@ -1090,6 +1157,9 @@
     },
 
     renderState(st) {
+      if (st && st.available) {
+        this._lastRadioState = st;
+      }
       const qsWifi = document.getElementById('qs-wifi-toggle');
       const qsBt = document.getElementById('qs-bt-toggle');
       const subOf = (el) => (el ? el.querySelector('.qs-tile-sub') : null);
@@ -1129,8 +1199,16 @@
 
       const trayWifi = document.getElementById('tray-wifi-btn');
       if (trayWifi) {
+        const isWired = trayWifi.classList.contains('net-wired');
+        if (!st.wifi_enabled && !isWired) {
+          trayWifi.classList.remove('net-on');
+          trayWifi.classList.add('net-off');
+        }
         trayWifi.title = !st.wifi_enabled ? 'Kablosuz Ağ (Wi-Fi): Kapalı'
           : (st.wifi_ssid ? `Kablosuz Ağ (Wi-Fi): ${st.wifi_ssid}` : 'Kablosuz Ağ (Wi-Fi): Açık');
+      }
+      if (typeof window.syncTrayWifiUi === 'function') {
+        window.syncTrayWifiUi(st);
       }
     },
 
@@ -1146,6 +1224,8 @@
         if (kind === 'wifi') {
           if (!after.wifi_enabled) this.renderWifiList([]);
           else this.scan(false);
+          this.loadNetInfo();
+          setTimeout(() => { this.loadState(); }, 600);
           Terminal.log(`[AĞ] Wi-Fi ${after.wifi_enabled ? 'etkin' : 'devre dışı'}.`, 'cmd');
         } else {
           Terminal.log(`[BLUETOOTH] Adaptör ${after.bluetooth_enabled ? 'açık' : 'kapalı'}.`, 'cmd');
@@ -2217,6 +2297,9 @@
       drawer.hidden = false;
       void drawer.offsetWidth;
       drawer.classList.add('open');
+      if (typeof window.syncPopoverDesktopLayer === 'function') {
+        window.syncPopoverDesktopLayer();
+      }
       this.markAllAsRead();
       if (typeof MprisManager !== 'undefined' && MprisManager.update) {
         MprisManager.update();
@@ -2227,6 +2310,9 @@
       const drawer = document.getElementById('notification-center-drawer');
       if (!drawer) return;
       drawer.classList.remove('open');
+      if (typeof window.syncPopoverDesktopLayer === 'function') {
+        window.syncPopoverDesktopLayer();
+      }
       setTimeout(() => {
         if (!drawer.classList.contains('open')) drawer.hidden = true;
       }, 250);

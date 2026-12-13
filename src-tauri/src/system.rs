@@ -249,7 +249,19 @@ pub async fn get_volume() -> Result<u32, String> {
     tauri::async_runtime::spawn_blocking(move || {
         #[cfg(target_os = "linux")]
         {
-            // 1. pactl ile PulseAudio / PipeWire kontrolü
+            // 1. pactl ile PulseAudio / PipeWire kontrolü (önce mute durumu)
+            if let Ok(mute_out) = Command::new("pactl")
+                .args(["get-sink-mute", "@DEFAULT_SINK@"])
+                .output()
+            {
+                if mute_out.status.success()
+                    && String::from_utf8_lossy(&mute_out.stdout)
+                        .to_lowercase()
+                        .contains("yes")
+                {
+                    return Ok(0);
+                }
+            }
             if let Ok(out) = Command::new("pactl")
                 .args(["get-sink-volume", "@DEFAULT_SINK@"])
                 .output()
@@ -270,6 +282,9 @@ pub async fn get_volume() -> Result<u32, String> {
             if let Ok(out) = Command::new("amixer").args(["sget", "Master"]).output() {
                 if out.status.success() {
                     let s = String::from_utf8_lossy(&out.stdout);
+                    if s.contains("[off]") {
+                        return Ok(0);
+                    }
                     for part in s.split('[') {
                         if let Some(pct_pos) = part.find("%]") {
                             if let Ok(v) = part[..pct_pos].trim().parse::<u32>() {
@@ -297,12 +312,30 @@ pub async fn set_volume(level: u32) -> Result<u32, String> {
         #[cfg(target_os = "linux")]
         {
             let arg = format!("{}%", clamped);
-            let _ = Command::new("pactl")
-                .args(["set-sink-volume", "@DEFAULT_SINK@", &arg])
-                .output();
-            let _ = Command::new("amixer")
-                .args(["sset", "Master", &arg])
-                .output();
+            if clamped == 0 {
+                let _ = Command::new("pactl")
+                    .args(["set-sink-volume", "@DEFAULT_SINK@", "0%"])
+                    .output();
+                let _ = Command::new("pactl")
+                    .args(["set-sink-mute", "@DEFAULT_SINK@", "1"])
+                    .output();
+                let _ = Command::new("amixer")
+                    .args(["sset", "Master", "0%", "mute"])
+                    .output();
+            } else {
+                let _ = Command::new("pactl")
+                    .args(["set-sink-mute", "@DEFAULT_SINK@", "0"])
+                    .output();
+                let _ = Command::new("pactl")
+                    .args(["set-sink-volume", "@DEFAULT_SINK@", &arg])
+                    .output();
+                let _ = Command::new("amixer")
+                    .args(["sset", "Master", "unmute"])
+                    .output();
+                let _ = Command::new("amixer")
+                    .args(["sset", "Master", &arg, "unmute"])
+                    .output();
+            }
         }
         Ok(clamped)
     })
@@ -960,15 +993,45 @@ pub async fn set_radio_state(kind: String, enabled: bool) -> Result<RadioState, 
             _ => return Err("Geçersiz radyo türü.".to_string()),
         };
         let onoff = if enabled { "on" } else { "off" };
-
-        if run_capture("nmcli", &["radio", k, onoff]).is_some() {
-            return Ok(get_radio_state_blocking());
-        }
         let verb = if enabled { "unblock" } else { "block" };
-        if run_capture("rfkill", &[verb, k]).is_some() {
-            return Ok(get_radio_state_blocking());
+
+        let nm_ok = Command::new("nmcli")
+            .args(["radio", k, onoff])
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+
+        let mut rf_ok = false;
+        if !nm_ok || (k == "wifi" && !enabled) || enabled {
+            rf_ok = Command::new("rfkill")
+                .args([verb, k])
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false);
         }
-        Err("Ağ yöneticisi bulunamadı: sistemde nmcli veya rfkill yok.".to_string())
+
+        if !nm_ok && !rf_ok {
+            return Err("Ağ yöneticisi bulunamadı veya radyo değiştirilemedi (nmcli/rfkill).".to_string());
+        }
+
+        std::thread::sleep(Duration::from_millis(180));
+        let mut st = get_radio_state_blocking();
+        let cur = if k == "wifi" {
+            st.wifi_enabled
+        } else {
+            st.bluetooth_enabled
+        };
+        if cur != enabled {
+            if !rf_ok {
+                let _ = Command::new("rfkill").args([verb, k]).status();
+            }
+            if !nm_ok {
+                let _ = Command::new("nmcli").args(["radio", k, onoff]).status();
+            }
+            std::thread::sleep(Duration::from_millis(150));
+            st = get_radio_state_blocking();
+        }
+        Ok(st)
     })
     .await
     .map_err(|e| format!("Radyo durumu güncellenemedi: {}", e))?

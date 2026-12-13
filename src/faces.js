@@ -218,6 +218,8 @@
       if (window.MprisManager && window.MprisManager.currentStatus) {
         this.updateMediaBar(window.MprisManager.currentStatus);
       }
+      if (typeof window.syncTrayWifiUi === 'function') window.syncTrayWifiUi();
+      if (typeof window.syncTrayAudioUi === 'function') window.syncTrayAudioUi();
     },
 
     getLiveWeatherSnippet() {
@@ -383,7 +385,9 @@
       });
       topPanel.appendChild(centerClock);
 
-      this.ensureMediaBar(topPanel);
+      const rightWrap = document.createElement('div');
+      rightWrap.className = 'face-top-right';
+      this.ensureMediaBar(rightWrap);
 
       // Sağ GNOME 47 birleşik sistem menüsü hapı
       const tray = document.createElement('div');
@@ -415,7 +419,8 @@
         const el = document.getElementById('tray-volume-btn') || document.getElementById('tray-status-island');
         if (el) el.click();
       });
-      topPanel.appendChild(tray);
+      rightWrap.appendChild(tray);
+      topPanel.appendChild(rightWrap);
 
       // Alt COSMIC Dock (Colloid gerçek ikonlarla)
       const apps = [
@@ -517,7 +522,9 @@
       });
       topPanel.appendChild(clk);
 
-      this.ensureMediaBar(topPanel);
+      const rightWrap = document.createElement('div');
+      rightWrap.className = 'face-top-right';
+      this.ensureMediaBar(rightWrap);
 
       const tray = document.createElement('div');
       tray.className = 'bostan-tray-group mac-menubar-right';
@@ -554,7 +561,8 @@
         if (typeof window.toggleAiMiniChat === 'function') window.toggleAiMiniChat();
         else this.openApp('win-ai');
       });
-      topPanel.appendChild(tray);
+      rightWrap.appendChild(tray);
+      topPanel.appendChild(rightWrap);
 
       // macOS / Elementary Dock (gerçek 42px Colloid ikonları)
       const apps = [

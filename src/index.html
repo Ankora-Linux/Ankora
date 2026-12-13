@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: data:; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' asset: https://asset.localhost file: data: blob: https://*.tile.openstreetmap.org https://tile.openstreetmap.org https://raw.githubusercontent.com https://avatars.githubusercontent.com https://github.com; media-src 'self' asset: https://asset.localhost blob: data:; font-src 'self' file: data:; connect-src 'self' ipc: http://ipc.localhost file: http://127.0.0.1:49152 http://127.0.0.1:11434 http://localhost:11434 https://generativelanguage.googleapis.com https://api.groq.com https://api.openai.com https://openrouter.ai https://api.github.com https://github.com https://objects.githubusercontent.com https://raw.githubusercontent.com https://api.open-meteo.com https://geocoding-api.open-meteo.com https://wttr.in https://nominatim.openstreetmap.org https://overpass-api.de; frame-src 'self' file: data: blob: http://127.0.0.1:49152 https://duckduckgo.com https://*.duckduckgo.com https://ankalab.flarum.cloud https://ankora-linux.github.io https://pkginfo.devuan.org https://*.wikipedia.org https://github.com https://news.ycombinator.com https://kernel.org https://www.openstreetmap.org; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: data:; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' asset: https://asset.localhost file: data: blob: https://*.tile.openstreetmap.org https://tile.openstreetmap.org https://raw.githubusercontent.com https://avatars.githubusercontent.com https://github.com; media-src 'self' asset: https://asset.localhost blob: data:; font-src 'self' file: data:; connect-src 'self' ipc: http://ipc.localhost file: http://127.0.0.1:49152 http://127.0.0.1:11434 http://localhost:11434 https://generativelanguage.googleapis.com https://api.groq.com https://api.openai.com https://openrouter.ai https://api.anthropic.com https://api.github.com https://github.com https://objects.githubusercontent.com https://raw.githubusercontent.com https://api.open-meteo.com https://geocoding-api.open-meteo.com https://wttr.in https://nominatim.openstreetmap.org https://overpass-api.de; frame-src 'self' file: data: blob: http://127.0.0.1:49152 https://duckduckgo.com https://*.duckduckgo.com https://ankalab.flarum.cloud https://ankora-linux.github.io https://pkginfo.devuan.org https://*.wikipedia.org https://github.com https://news.ycombinator.com https://kernel.org https://www.openstreetmap.org; object-src 'none'; base-uri 'self'; form-action 'self'">
   <title>Ayaz · Ankora Linux</title>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="fonts/fonts.css">
@@ -1050,28 +1050,41 @@
             <div class="single-key-container">
 
               <details class="ai-settings-section" id="ai-sec-connection" open>
-                <summary>Yapay Zeka Bağlantısı <span class="ai-links-hint">sağlayıcı + tek API anahtarı</span></summary>
+                <summary>Yapay Zeka Bağlantısı <span class="ai-links-hint">sağlayıcı, anahtar ve canlı model seçimi</span></summary>
                 <div class="single-key-input-row">
                   <select id="ai-provider-select" class="select-mono-sm" title="Sağlayıcı Seçimi">
                     <option value="auto">Otomatik Algıla</option>
                     <option value="ollama">Ollama (Yerel / Çevrimdışı)</option>
-                    <option value="gemini">Google Gemini (2.5 Flash)</option>
-                    <option value="groq">Groq Cloud (Llama 3.3 70B)</option>
-                    <option value="openai">OpenAI (GPT-4o mini)</option>
-                    <option value="openrouter">OpenRouter (Claude / Llama)</option>
+                    <option value="gemini">Google Gemini</option>
+                    <option value="openai">OpenAI (ChatGPT)</option>
+                    <option value="anthropic">Anthropic (Claude)</option>
+                    <option value="groq">Groq Cloud</option>
+                    <option value="openrouter">OpenRouter</option>
+                    <option value="custom">Özel Uç Nokta (OpenAI Uyumlu)</option>
                   </select>
                   <div class="key-input-capsule">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="key-field-icon"><path d="M21 2l-2 2m-2-2l2 2m0 0l-5 5-2-2 5-5m-9 9l-4 4a2.828 2.828 0 0 0 4 4l4-4m-4-4l2 2"></path><circle cx="7.5" cy="16.5" r="1.5"></circle></svg>
-                    <input type="password" id="ai-cfg-key" class="input-mono-sm input-key-direct" placeholder="API Anahtarınızı yapıştırın (AIzaSy..., sk-..., gsk_...)" autocomplete="off">
+                    <input type="password" id="ai-cfg-key" class="input-mono-sm input-key-direct" placeholder="API Anahtarınızı yapıştırın (AIzaSy..., sk-..., sk-ant-..., gsk_...)" autocomplete="off">
                     <button type="button" class="btn-toggle-key-view" id="btn-toggle-key-view" title="Göster / Gizle">
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="width:14px;height:14px;"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
                     </button>
                   </div>
-                  <button class="btn-pkg-sm btn-connect-direct" id="btn-save-ai-cfg">Bağla &amp; Başlat</button>
+                  <button class="btn-pkg-sm btn-connect-direct" id="btn-save-ai-cfg">Bağla &amp; Modelleri Getir</button>
                   <button class="btn-pkg-sm btn-disconnect-direct" id="btn-disconnect-ai-key" style="display:none;">Bağlantıyı Kes</button>
                 </div>
+                <div class="single-key-input-row" id="ai-custom-endpoint-row" style="margin-top:8px;" hidden>
+                  <input type="url" id="ai-custom-endpoint-input" class="input-mono-sm" style="flex:1;" placeholder="https://api.example.com/v1/chat/completions" autocomplete="off">
+                </div>
+                <div class="single-key-input-row" id="ai-model-picker-row" style="margin-top:8px;">
+                  <select id="ai-model-select" class="select-mono-sm" style="flex:1;" title="API Model Seçimi">
+                    <option value="">Model seçin veya API ile getirin</option>
+                  </select>
+                  <input type="text" id="ai-model-custom-input" class="input-mono-sm" style="max-width:210px;" placeholder="Özel model ID (isteğe bağlı)" autocomplete="off">
+                  <button type="button" class="btn-pkg-sm" id="btn-refresh-ai-models" title="Bağlı API'den güncel modelleri getir">Modelleri Yenile</button>
+                </div>
                 <div class="single-key-footer-info">
-                  <span class="provider-auto-pill" id="ai-provider-auto-label">Desteklenen: Google Gemini, Groq Cloud, OpenAI, OpenRouter veya Çevrimdışı (Ollama / Kural Tabanlı Teşhis)</span>
+                  <span class="provider-auto-pill" id="ai-provider-auto-label">Desteklenen: Google Gemini, OpenAI, Anthropic, Groq, OpenRouter, Özel API veya Yerel Ollama</span>
+                  <span class="provider-auto-pill" id="ai-model-fetch-status"></span>
                 </div>
               </details>
 

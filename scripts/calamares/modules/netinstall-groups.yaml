@@ -40,7 +40,7 @@
       description: "Breeze Dark, LightDM ve Ankora saat/medya bileşenleriyle hazır Plasma 6 (X11) oturumu."
       selected: false
       packages:
-        - plasma-desktop
+        - kde-plasma-desktop
         - plasma-workspace
         - kwin-x11
         - plasma-nm
@@ -49,15 +49,10 @@
         - dolphin
         - ark
         - systemsettings
-        - breeze
         - breeze-gtk-theme
         - breeze-icon-theme
         - konsole
         - gwenview
-        - qdbus-qt6
-        - libkf6config-bin
-        - qml6-module-qtquick-layouts
-        - qml6-module-org-kde-kirigami
 
 - name: "Tarayıcı Seçimi"
   description: "Brave varsayılan tarayıcı olarak kurulu gelir. İsterseniz ek tarayıcılar seçebilirsiniz; hiçbirini seçmezseniz sade sistem kurulur."

@@ -80,6 +80,190 @@
     hasSavedKey: false,
     miniFeed: null,
     history: [],
+    _fetchingModels: false,
+
+    defaultModelsFor(prov) {
+      const map = {
+        ollama: [
+          { id: 'qwen2.5:0.5b', label: 'Qwen 2.5 0.5B (Hafif Yerel)' },
+          { id: 'qwen2.5:1.5b', label: 'Qwen 2.5 1.5B (Yerel)' },
+          { id: 'llama3.2:3b', label: 'Llama 3.2 3B (Yerel)' },
+          { id: 'gemma3:4b', label: 'Gemma 3 4B (Yerel)' }
+        ],
+        gemini: [
+          { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash' },
+          { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro' },
+          { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash Lite' }
+        ],
+        openai: [
+          { id: 'gpt-4o-mini', label: 'GPT-4o mini' },
+          { id: 'gpt-4o', label: 'GPT-4o' },
+          { id: 'gpt-4.1-mini', label: 'GPT-4.1 mini' },
+          { id: 'o4-mini', label: 'o4-mini' }
+        ],
+        anthropic: [
+          { id: 'claude-sonnet-4-20250514', label: 'Claude Sonnet 4' },
+          { id: 'claude-3-7-sonnet-20250219', label: 'Claude 3.7 Sonnet' },
+          { id: 'claude-3-5-haiku-20241022', label: 'Claude 3.5 Haiku' }
+        ],
+        groq: [
+          { id: 'llama-3.3-70b-versatile', label: 'Llama 3.3 70B Versatile' },
+          { id: 'llama-3.1-8b-instant', label: 'Llama 3.1 8B Instant' },
+          { id: 'qwen/qwen3-32b', label: 'Qwen 3 32B' }
+        ],
+        openrouter: [
+          { id: 'anthropic/claude-3.5-sonnet', label: 'Anthropic Claude 3.5 Sonnet' },
+          { id: 'openai/gpt-4o-mini', label: 'OpenAI GPT-4o mini' },
+          { id: 'google/gemini-2.5-flash', label: 'Google Gemini 2.5 Flash' },
+          { id: 'meta-llama/llama-3.3-70b-instruct', label: 'Llama 3.3 70B Instruct' }
+        ],
+        custom: [
+          { id: 'default', label: 'Varsayılan Özel Model (default)' }
+        ]
+      };
+      return map[prov] || map.ollama;
+    },
+
+    renderModelOptions(models, preferAutoSelect = false) {
+      const sel = document.getElementById('ai-model-select');
+      const customInp = document.getElementById('ai-model-custom-input');
+      if (!sel) return;
+
+      const list = Array.isArray(models) && models.length > 0
+        ? models
+        : this.defaultModelsFor(this.provider);
+      const ids = list.map(m => m.id);
+
+      let activeModel = this.model;
+      if (preferAutoSelect && list.length > 0 && (!activeModel || !ids.includes(activeModel))) {
+        const preferred = list.find(m => /gemini-2\.5-flash|gpt-4o-mini|claude-sonnet-4|llama-3\.3-70b|qwen2\.5:0\.5b/i.test(m.id)) || list[0];
+        activeModel = preferred.id;
+        this.model = activeModel;
+        SafeStorage.setItem('ankora_ai_model', activeModel);
+        if (customInp) customInp.value = '';
+      }
+
+      sel.replaceChildren();
+      list.forEach(m => {
+        const opt = document.createElement('option');
+        opt.value = m.id;
+        opt.textContent = m.label || m.id;
+        sel.appendChild(opt);
+      });
+
+      if (activeModel && !ids.includes(activeModel)) {
+        const extra = document.createElement('option');
+        extra.value = activeModel;
+        extra.textContent = `${activeModel} (özel/kayıtlı)`;
+        sel.appendChild(extra);
+      }
+
+      if (activeModel) {
+        sel.value = activeModel;
+      }
+      this.updateBadges();
+    },
+
+    async refreshApiModels(silent = false) {
+      if (this._fetchingModels) return [];
+      const statusEl = document.getElementById('ai-model-fetch-status');
+      const prov = (this.provider || 'ollama').toLowerCase();
+
+      if (!this.activeKey && !this.hasSavedKey && !['ollama', 'custom'].includes(prov)) {
+        this.renderModelOptions(this.defaultModelsFor(prov), false);
+        if (statusEl) {
+          statusEl.textContent = silent ? '' : 'Canlı modeller için önce API anahtarı bağlayın';
+        }
+        return [];
+      }
+
+      this._fetchingModels = true;
+      if (statusEl) statusEl.textContent = 'API\'den güncel modeller alınıyor...';
+
+      let liveModels = [];
+      let errMsg = '';
+      try {
+        if (TauriBridge.isAvailable) {
+          liveModels = await TauriBridge.invoke('fetch_ai_models', {
+            provider: prov,
+            apiKey: this.activeKey || '',
+            endpoint: this.endpoint || ''
+          });
+        } else if (prov === 'gemini' && this.activeKey) {
+          const resp = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100', {
+            headers: { 'x-goog-api-key': this.activeKey }
+          });
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          const data = await resp.json();
+          liveModels = (data.models || [])
+            .filter(m => !Array.isArray(m.supportedGenerationMethods) || m.supportedGenerationMethods.includes('generateContent'))
+            .map(m => {
+              const id = String(m.name || '').replace(/^models\//, '');
+              return { id, label: m.displayName && m.displayName !== id ? `${m.displayName} (${id})` : id };
+            })
+            .filter(m => m.id);
+        } else if (prov === 'anthropic' && this.activeKey) {
+          const resp = await fetch('https://api.anthropic.com/v1/models?limit=100', {
+            headers: {
+              'x-api-key': this.activeKey,
+              'anthropic-version': '2023-06-01'
+            }
+          });
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          const data = await resp.json();
+          liveModels = (data.data || []).map(m => ({
+            id: m.id,
+            label: m.display_name && m.display_name !== m.id ? `${m.display_name} (${m.id})` : m.id
+          })).filter(m => m.id);
+        } else if (['openai', 'groq', 'openrouter', 'custom'].includes(prov) && (this.activeKey || prov === 'custom')) {
+          const baseMap = {
+            openai: 'https://api.openai.com/v1/models',
+            groq: 'https://api.groq.com/openai/v1/models',
+            openrouter: 'https://openrouter.ai/api/v1/models'
+          };
+          let url = baseMap[prov];
+          if (!url) {
+            const raw = (this.endpoint || 'http://127.0.0.1:8000/v1/chat/completions')
+              .replace(/\/+$/, '')
+              .replace(/\/(chat\/completions|completions|responses)$/, '');
+            url = raw.endsWith('/models') ? raw : `${raw}/models`;
+          }
+          const headers = this.activeKey ? { 'Authorization': `Bearer ${this.activeKey}` } : {};
+          const resp = await fetch(url, { headers });
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          const data = await resp.json();
+          const rawArr = Array.isArray(data.data) ? data.data : (Array.isArray(data.models) ? data.models : []);
+          liveModels = rawArr.slice(0, 200).map(m => {
+            const id = String(m.id || m.name || '').trim();
+            return { id, label: m.name && m.name !== id ? `${m.name} (${id})` : id };
+          }).filter(m => m.id);
+        } else if (prov === 'ollama') {
+          const resp = await fetch('http://127.0.0.1:11434/api/tags');
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          const data = await resp.json();
+          liveModels = (data.models || []).map(m => ({ id: m.name, label: m.name })).filter(m => m.id);
+        }
+      } catch (e) {
+        errMsg = String(e && e.message ? e.message : e);
+      } finally {
+        this._fetchingModels = false;
+      }
+
+      if (Array.isArray(liveModels) && liveModels.length > 0) {
+        this.renderModelOptions(liveModels, true);
+        if (statusEl) statusEl.textContent = `✓ ${liveModels.length} güncel model API'den yüklendi`;
+        return liveModels;
+      }
+
+      this.renderModelOptions(this.defaultModelsFor(prov), false);
+      if (statusEl) {
+        statusEl.textContent = errMsg && !silent
+          ? `Varsayılan liste gösteriliyor (${errMsg.slice(0, 90)})`
+          : 'Varsayılan model listesi gösteriliyor';
+      }
+      return [];
+    },
+
     detectProviderAndModel(key, forcedProvider = 'auto') {
       const k = (key || '').trim();
       const forced = (forcedProvider || 'auto').toLowerCase();
@@ -91,12 +275,38 @@
           label: 'Ollama (Yerel / Çevrimdışı)'
         };
       }
+      if (forced === 'custom') {
+        const customInput = document.getElementById('ai-custom-endpoint-input');
+        const customUrl = (customInput && customInput.value.trim()) || this.endpoint || 'http://127.0.0.1:8000/v1/chat/completions';
+        return {
+          provider: 'custom',
+          model: 'default',
+          endpoint: customUrl,
+          label: 'Özel API Uç Noktası'
+        };
+      }
       if (forced === 'gemini' || (forced === 'auto' && k.startsWith('AIza'))) {
         return {
           provider: 'gemini',
           model: 'gemini-2.5-flash',
           endpoint: 'https://generativelanguage.googleapis.com/v1beta',
-          label: 'Google Gemini (Gemini 2.5 Flash)'
+          label: 'Google Gemini'
+        };
+      }
+      if (forced === 'anthropic' || (forced === 'auto' && k.startsWith('sk-ant-'))) {
+        return {
+          provider: 'anthropic',
+          model: 'claude-sonnet-4-20250514',
+          endpoint: 'https://api.anthropic.com/v1/messages',
+          label: 'Anthropic (Claude)'
+        };
+      }
+      if (forced === 'openrouter' || (forced === 'auto' && k.startsWith('sk-or-'))) {
+        return {
+          provider: 'openrouter',
+          model: 'anthropic/claude-3.5-sonnet',
+          endpoint: 'https://openrouter.ai/api/v1/chat/completions',
+          label: 'OpenRouter'
         };
       }
       if (forced === 'groq' || (forced === 'auto' && k.startsWith('gsk_'))) {
@@ -104,15 +314,7 @@
           provider: 'groq',
           model: 'llama-3.3-70b-versatile',
           endpoint: 'https://api.groq.com/openai/v1/chat/completions',
-          label: 'Groq Cloud (Llama 3.3 70B)'
-        };
-      }
-      if (forced === 'openrouter' || (forced === 'auto' && (k.startsWith('sk-ant-') || k.startsWith('sk-or-')))) {
-        return {
-          provider: 'openrouter',
-          model: 'anthropic/claude-3.5-sonnet',
-          endpoint: 'https://openrouter.ai/api/v1/chat/completions',
-          label: 'OpenRouter (Claude 3.5)'
+          label: 'Groq Cloud'
         };
       }
       if (forced === 'openai' || (forced === 'auto' && k.startsWith('sk-'))) {
@@ -120,14 +322,14 @@
           provider: 'openai',
           model: 'gpt-4o-mini',
           endpoint: 'https://api.openai.com/v1/chat/completions',
-          label: 'OpenAI (GPT-4o mini)'
+          label: 'OpenAI'
         };
       }
       return {
         provider: 'gemini',
         model: 'gemini-2.5-flash',
         endpoint: 'https://generativelanguage.googleapis.com/v1beta',
-        label: 'Özel / Evrensel API'
+        label: 'Google Gemini / Evrensel API'
       };
     },
 
@@ -136,7 +338,7 @@
       const provSelect = document.getElementById('ai-provider-select');
       const selectedProv = provSelect ? provSelect.value : 'auto';
 
-      if (!key && selectedProv !== 'ollama') return;
+      if (!key && !['ollama', 'custom'].includes(selectedProv)) return;
 
       if (selectedProv === 'ollama' && !key) {
         await this.disconnectKey();
@@ -144,16 +346,18 @@
       }
 
       this.activeKey = key;
-      this.hasSavedKey = true;
+      this.hasSavedKey = Boolean(key);
       const detection = this.detectProviderAndModel(key, selectedProv);
       this.provider = detection.provider;
       this.model = detection.model;
       this.endpoint = detection.endpoint;
 
-      try {
-        await TauriBridge.invoke('save_ai_credential', { provider: this.provider, apiKey: key });
-      } catch (e) {
-        Terminal.log(`[AI GÜVENLİK] Anahtar kaydedilemedi: ${e}`, 'error');
+      if (key) {
+        try {
+          await TauriBridge.invoke('save_ai_credential', { provider: this.provider, apiKey: key });
+        } catch (e) {
+          Terminal.log(`[AI GÜVENLİK] Anahtar kaydedilemedi: ${e}`, 'error');
+        }
       }
 
       SafeStorage.setItem('ankora_ai_provider', this.provider);
@@ -163,12 +367,16 @@
       // yazılan anahtar her script tarafından okunabilirdi. Sayfa
       // yenilendiğinde arka uç kendi kasasından çözer.
 
+      if (provSelect) provSelect.value = this.provider;
+      const customRow = document.getElementById('ai-custom-endpoint-row');
+      if (customRow) customRow.hidden = this.provider !== 'custom';
+
       this.updateBadges();
 
       const inputKey = document.getElementById('ai-cfg-key');
       if (inputKey) {
         inputKey.value = '';
-        inputKey.placeholder = `•••••••• (${detection.label} Aktif)`;
+        inputKey.placeholder = key ? `•••••••• (${detection.label} Aktif)` : 'Özel API (anahtarsız)';
       }
 
       const welcomeInput = document.getElementById('welcome-api-key-input');
@@ -185,16 +393,24 @@
       if (btnDisconnect) btnDisconnect.style.display = 'inline-block';
 
       const drawer = document.getElementById('ai-config-drawer');
-      if (drawer) drawer.classList.remove('open');
+      if (drawer) drawer.classList.add('open');
+      const secConn = document.getElementById('ai-sec-connection');
+      if (secConn) secConn.open = true;
 
-      this.appendMsg('bot', `✓ Tek API Anahtarı ile Başarıyla Bağlandı!\n• Sağlayıcı: ${detection.label}\n• Model: ${this.model}\n• Güvenlik Durumu: Şifreli kasada koruma altında ✓\nAnkora Linux 5.0 üzerinde otonom ajanınız hazır.`);
+      const liveModels = await this.refreshApiModels(false);
+      document.getElementById('ai-model-select')?.focus();
+
+      const modelNote = liveModels.length > 0
+        ? `${liveModels.length} güncel model listelendi. Yukarıdaki Model Seçici menüsünden istediğiniz modeli seçebilirsiniz.`
+        : 'Varsayılan model listesi yüklendi; gerekirse Özel model ID girebilirsiniz.';
+      this.appendMsg('bot', `✓ API Bağlantısı Hazır!\n• Sağlayıcı: ${detection.label}\n• Aktif Model: ${this.model}\n• ${modelNote}`);
       Terminal.log(`[AI BAĞLANTI] ${detection.label} (${this.model}) bağlandı.`, 'success');
     },
 
     async disconnectKey() {
       this.activeKey = null;
       this.hasSavedKey = false;
-      const providers = Array.from(new Set([this.provider, 'gemini', 'groq', 'openai', 'openrouter'].filter(Boolean)));
+      const providers = Array.from(new Set([this.provider, 'gemini', 'openai', 'anthropic', 'groq', 'openrouter', 'custom'].filter(Boolean)));
       for (const prov of providers) {
         if (prov === 'ollama' || prov === 'auto') continue;
         try {
@@ -271,16 +487,93 @@
         });
       }
 
+      const customRow = document.getElementById('ai-custom-endpoint-row');
+      const customEndpointInput = document.getElementById('ai-custom-endpoint-input');
+      const modelSelect = document.getElementById('ai-model-select');
+      const modelCustomInput = document.getElementById('ai-model-custom-input');
+      const btnRefreshModels = document.getElementById('btn-refresh-ai-models');
+
+      if (customEndpointInput) {
+        if (this.provider === 'custom' && this.endpoint) {
+          customEndpointInput.value = this.endpoint;
+        }
+        customEndpointInput.addEventListener('change', () => {
+          if (this.provider === 'custom') {
+            this.endpoint = customEndpointInput.value.trim() || 'http://127.0.0.1:8000/v1/chat/completions';
+            SafeStorage.setItem('ankora_ai_endpoint', this.endpoint);
+          }
+        });
+      }
+
       if (provSelect) {
-        provSelect.value = this.provider === 'ollama' ? 'ollama' : 'auto';
-        provSelect.addEventListener('change', () => {
-          if (provSelect.value === 'ollama') {
+        const knownProvs = ['ollama', 'gemini', 'openai', 'anthropic', 'groq', 'openrouter', 'custom'];
+        provSelect.value = knownProvs.includes(this.provider) ? this.provider : 'auto';
+        if (customRow) customRow.hidden = provSelect.value !== 'custom';
+        provSelect.addEventListener('change', async () => {
+          const val = provSelect.value;
+          if (customRow) customRow.hidden = val !== 'custom';
+          if (val === 'ollama') {
             this.provider = 'ollama';
             this.model = 'qwen2.5:0.5b';
             this.endpoint = 'http://127.0.0.1:11434/api/generate';
             SafeStorage.setItem('ankora_ai_provider', 'ollama');
+            SafeStorage.setItem('ankora_ai_model', this.model);
+            SafeStorage.setItem('ankora_ai_endpoint', this.endpoint);
+            this.renderModelOptions(this.defaultModelsFor('ollama'), false);
             this.updateBadges();
+            this.refreshApiModels(true);
+          } else if (val !== 'auto') {
+            const det = this.detectProviderAndModel(this.activeKey || '', val);
+            this.provider = det.provider;
+            this.endpoint = det.endpoint;
+            SafeStorage.setItem('ankora_ai_provider', this.provider);
+            SafeStorage.setItem('ankora_ai_endpoint', this.endpoint);
+            try {
+              const hasStored = await TauriBridge.invoke('has_ai_credential', { provider: this.provider });
+              this.hasSavedKey = Boolean(hasStored) || Boolean(this.activeKey);
+            } catch (e) {}
+            this.renderModelOptions(this.defaultModelsFor(this.provider), true);
+            this.updateBadges();
+            if (this.hasSavedKey || this.activeKey || val === 'custom') {
+              this.refreshApiModels(true);
+            }
           }
+        });
+      }
+
+      this.renderModelOptions(this.defaultModelsFor(this.provider), false);
+
+      if (modelSelect) {
+        modelSelect.addEventListener('change', () => {
+          if (!modelSelect.value) return;
+          this.model = modelSelect.value;
+          SafeStorage.setItem('ankora_ai_model', this.model);
+          if (modelCustomInput) modelCustomInput.value = '';
+          this.updateBadges();
+        });
+      }
+
+      if (modelCustomInput) {
+        const applyCustomModel = () => {
+          const m = modelCustomInput.value.trim();
+          if (!m) return;
+          this.model = m;
+          SafeStorage.setItem('ankora_ai_model', m);
+          this.renderModelOptions(this.defaultModelsFor(this.provider), false);
+          this.updateBadges();
+        };
+        modelCustomInput.addEventListener('change', applyCustomModel);
+        modelCustomInput.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            applyCustomModel();
+          }
+        });
+      }
+
+      if (btnRefreshModels) {
+        btnRefreshModels.addEventListener('click', () => {
+          this.refreshApiModels(false);
         });
       }
 
@@ -323,6 +616,7 @@
           if (btnDisconnect) btnDisconnect.style.display = 'inline-block';
           const welcomeStatus = document.getElementById('welcome-key-status-label');
           if (welcomeStatus) welcomeStatus.textContent = `✓ Bağlı: ${this.provider.toUpperCase()} (${this.model})`;
+          this.refreshApiModels(true);
         }
       }).catch(() => {});
 
@@ -335,6 +629,9 @@
       if (btnToggleConfig && drawer) {
         btnToggleConfig.addEventListener('click', () => {
           drawer.classList.toggle('open');
+          if (drawer.classList.contains('open') && (this.hasSavedKey || this.activeKey || this.provider === 'ollama')) {
+            this.refreshApiModels(true);
+          }
         });
       }
 
@@ -354,6 +651,9 @@
       if (btnSidebarSettings && drawer) {
         btnSidebarSettings.addEventListener('click', () => {
           drawer.classList.toggle('open');
+          if (drawer.classList.contains('open') && (this.hasSavedKey || this.activeKey || this.provider === 'ollama')) {
+            this.refreshApiModels(true);
+          }
         });
       }
       const btnComposerModel = document.getElementById('btn-ai-composer-model');
@@ -362,6 +662,10 @@
           drawer.classList.add('open');
           const secConn = document.getElementById('ai-sec-connection');
           if (secConn) secConn.open = true;
+          if (this.hasSavedKey || this.activeKey || this.provider === 'ollama') {
+            this.refreshApiModels(true);
+          }
+          document.getElementById('ai-model-select')?.focus();
         });
       }
       const btnComposerPlus = document.getElementById('btn-ai-composer-plus');
@@ -415,14 +719,20 @@
         });
       }
 
-      // 4. Tek Tıkla API Anahtarı Kaydetme
+      // 4. Tek Tıkla API Anahtarı Kaydetme ve Canlı Model Getirme
       const btnSaveCfg = document.getElementById('btn-save-ai-cfg');
       if (btnSaveCfg && inputKey) {
         btnSaveCfg.addEventListener('click', () => {
           const val = inputKey.value.trim();
           const sel = provSelect ? provSelect.value : 'auto';
-          if ((val && !val.includes('••••')) || sel === 'ollama') {
+          if ((val && !val.includes('••••')) || sel === 'ollama' || sel === 'custom') {
             this.connectSingleKey(val);
+          } else if (this.hasSavedKey && (sel === 'auto' || sel === this.provider)) {
+            this.refreshApiModels(false);
+          } else {
+            const stEl = document.getElementById('ai-model-fetch-status');
+            if (stEl) stEl.textContent = 'Lütfen API anahtarınızı yapıştırın';
+            inputKey.focus();
           }
         });
         inputKey.addEventListener('keydown', (e) => {
@@ -530,6 +840,7 @@
       const provMap = {
         ollama: 'Ollama (Yerel)',
         openai: 'OpenAI (GPT)',
+        anthropic: 'Anthropic (Claude)',
         gemini: 'Google Gemini',
         groq: 'Groq Cloud',
         openrouter: 'OpenRouter',
@@ -1093,6 +1404,40 @@
             const replyTxt = json.candidates?.[0]?.content?.parts?.[0]?.text || 'Gemini yanıtı alınamadı.';
             res = this.parseActionDirective(replyTxt);
 
+          } else if (prov === 'anthropic') {
+            const userContent = shotB64
+              ? [
+                  { type: 'image', source: { type: 'base64', media_type: 'image/png', data: shotB64 } },
+                  { type: 'text', text }
+                ]
+              : text;
+            const resp = await fetch('https://api.anthropic.com/v1/messages', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'x-api-key': key,
+                'anthropic-version': '2023-06-01'
+              },
+              body: JSON.stringify({
+                model: this.model || 'claude-sonnet-4-20250514',
+                max_tokens: 2048,
+                system: fullSysPrompt,
+                messages: [
+                  ...recentHistory.map(h => ({ role: h.role === 'user' ? 'user' : 'assistant', content: h.text })),
+                  { role: 'user', content: userContent }
+                ]
+              })
+            });
+            if (!resp.ok) {
+              const errTxt = await resp.text();
+              throw new Error(`Anthropic API Hatası (HTTP ${resp.status}): ${errTxt.slice(0, 180)}`);
+            }
+            const json = await resp.json();
+            const replyTxt = Array.isArray(json.content)
+              ? json.content.map(c => c.text || '').join('\n')
+              : 'Anthropic yanıtı alınamadı.';
+            res = this.parseActionDirective(replyTxt);
+
           } else if (prov === 'groq') {
             const resp = await fetch('https://api.groq.com/openai/v1/chat/completions', {
               method: 'POST',
@@ -1110,25 +1455,31 @@
                 temperature: 0.3
               })
             });
-            if (!resp.ok) throw new Error(`Groq API Hatası (HTTP ${resp.status})`);
+            if (!resp.ok) {
+              const errTxt = await resp.text();
+              throw new Error(`Groq API Hatası (HTTP ${resp.status}): ${errTxt.slice(0, 180)}`);
+            }
             const json = await resp.json();
             res = this.parseActionDirective(json.choices?.[0]?.message?.content || '');
 
-          } else if (prov === 'openai') {
-            const userMsg = shotB64
+          } else if (prov === 'openai' || prov === 'custom') {
+            const userMsg = shotB64 && prov === 'openai'
               ? [
                   { type: 'text', text },
                   { type: 'image_url', image_url: { url: `data:image/png;base64,${shotB64}` } }
                 ]
               : text;
-            const resp = await fetch('https://api.openai.com/v1/chat/completions', {
+            const targetUrl = prov === 'custom'
+              ? (this.endpoint || 'http://127.0.0.1:8000/v1/chat/completions')
+              : 'https://api.openai.com/v1/chat/completions';
+            const resp = await fetch(targetUrl, {
               method: 'POST',
               headers: {
                 'Content-Type': 'application/json',
-                'Authorization': `Bearer ${key}`
+                ...(key ? { 'Authorization': `Bearer ${key}` } : {})
               },
               body: JSON.stringify({
-                model: this.model || 'gpt-4o-mini',
+                model: this.model || (prov === 'custom' ? 'default' : 'gpt-4o-mini'),
                 messages: [
                   { role: 'system', content: fullSysPrompt },
                   ...recentHistory.map(h => ({ role: h.role === 'user' ? 'user' : 'assistant', content: h.text })),
@@ -1137,7 +1488,10 @@
                 temperature: 0.3
               })
             });
-            if (!resp.ok) throw new Error(`OpenAI API Hatası (HTTP ${resp.status})`);
+            if (!resp.ok) {
+              const errTxt = await resp.text();
+              throw new Error(`${prov.toUpperCase()} API Hatası (HTTP ${resp.status}): ${errTxt.slice(0, 180)}`);
+            }
             const json = await resp.json();
             res = this.parseActionDirective(json.choices?.[0]?.message?.content || '');
 
@@ -1163,7 +1517,10 @@
                 ]
               })
             });
-            if (!resp.ok) throw new Error(`OpenRouter API Hatası (HTTP ${resp.status})`);
+            if (!resp.ok) {
+              const errTxt = await resp.text();
+              throw new Error(`OpenRouter API Hatası (HTTP ${resp.status}): ${errTxt.slice(0, 180)}`);
+            }
             const json = await resp.json();
             res = this.parseActionDirective(json.choices?.[0]?.message?.content || '');
           }

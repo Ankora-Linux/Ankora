@@ -87,6 +87,21 @@ if [ -f /usr/share/xsessions/xfce.desktop ] && [ -d /usr/share/ankora/xfce ]; th
     fi
 fi
 
+# KDE Plasma kurulduysa istege bagli QML / qdbus yardimci paketlerini tek tek guvenle kur
+if [ -f /usr/share/xsessions/plasmax11.desktop ] || [ -f /usr/share/xsessions/plasma.desktop ]; then
+    _KDE_OPT_PKGS=""
+    for _kp in qdbus-qt6 libkf6config-bin qml6-module-qtquick-layouts qml6-module-org-kde-kirigami; do
+        if ! dpkg -s "$_kp" >/dev/null 2>&1 && apt-cache show "$_kp" >/dev/null 2>&1; then
+            _KDE_OPT_PKGS="${_KDE_OPT_PKGS} ${_kp}"
+        fi
+    done
+    if [ -n "$_KDE_OPT_PKGS" ]; then
+        DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends $_KDE_OPT_PKGS 2>/dev/null || true
+        apt-get clean 2>/dev/null || true
+    fi
+    unset _kp _KDE_OPT_PKGS
+fi
+
 # 2b. SDDM kalıntılarını temizle ve LightDM'i varsayılan görüntü yöneticisi olarak garantile
 if dpkg -s sddm >/dev/null 2>&1; then
     DEBIAN_FRONTEND=noninteractive apt-get purge -y --no-install-recommends --auto-remove sddm 'sddm-theme-*' 2>/dev/null || true
@@ -134,10 +149,10 @@ KDEW_ON
 chmod 0644 /etc/ankora/kde-widgets.conf
 
 # 6. Ankora marka kimligi (/etc/os-release, /etc/issue, /etc/issue.net)
-ANKORA_VER="5.0.5"
+ANKORA_VER="5.0.6"
 if [ -f /etc/ankora/version ]; then
     ANKORA_VER=$(tr -d '[:space:]' < /etc/ankora/version)
-    [ -n "$ANKORA_VER" ] || ANKORA_VER="5.0.5"
+    [ -n "$ANKORA_VER" ] || ANKORA_VER="5.0.6"
 fi
 cat << OSREL > /etc/os-release
 PRETTY_NAME="Ankora Linux ${ANKORA_VER} (Bora)"
