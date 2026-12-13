@@ -77,7 +77,7 @@ chmod 0644 /usr/share/keyrings/devuan-archive-keyring.* 2>/dev/null || true
 # APT 3.0 modern deb822 depo tanımı (açık Signed-By ile global trusted.gpg.d riski yok)
 cat << SOURCES > /etc/apt/sources.list.d/devuan.sources
 Types: deb
-URIs: https://deb.devuan.org/merged
+URIs: http://deb.devuan.org/merged
 Suites: excalibur excalibur-security excalibur-updates
 Components: main contrib non-free non-free-firmware
 Signed-By: ${DEVUAN_ARCHIVE_KEY}
@@ -1159,7 +1159,7 @@ rm -f /etc/apt/trusted.gpg.d/devuan-removed-keys.* \
 
 cat << SOURCES > /etc/apt/sources.list.d/devuan.sources
 Types: deb
-URIs: https://deb.devuan.org/merged
+URIs: http://deb.devuan.org/merged
 Suites: excalibur excalibur-security excalibur-updates
 Components: main contrib non-free non-free-firmware
 Signed-By: ${DEVUAN_ARCHIVE_KEY}
