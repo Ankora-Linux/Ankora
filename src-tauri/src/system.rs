@@ -221,27 +221,12 @@ pub(crate) fn collect_system_telemetry() -> Result<SystemTelemetry, String> {
 }
 
 #[tauri::command]
-pub async fn set_brightness(level: u32) -> Result<String, String> {
-    let clamped = level.clamp(20, 100);
-    let ratio = clamped as f32 / 100.0;
-    #[cfg(target_os = "linux")]
-    {
-        let brightness_str = format!("{:.2}", ratio);
-        if let Ok(out) = Command::new("xrandr").output() {
-            let stdout = String::from_utf8_lossy(&out.stdout);
-            for line in stdout.lines() {
-                if line.contains(" connected") {
-                    if let Some(display_name) = line.split_whitespace().next() {
-                        let _ = Command::new("xrandr")
-                            .args(["--output", display_name, "--brightness", &brightness_str])
-                            .output();
-                        break;
-                    }
-                }
-            }
-        }
-    }
-    Ok(format!("Parlaklık ayarlandı: %{}", clamped))
+pub async fn set_brightness(
+    level: Option<u32>,
+    value: Option<u32>,
+) -> Result<String, String> {
+    let target = level.or(value).unwrap_or(85);
+    crate::power::set_hardware_brightness(target).await
 }
 
 #[tauri::command]
@@ -1427,58 +1412,11 @@ pub fn get_cpu_governor() -> Result<String, String> {
 }
 
 #[tauri::command]
-pub fn set_cpu_governor(governor: Option<String>, profile: Option<String>) -> Result<String, String> {
-    #[cfg(target_os = "linux")]
-    {
-        let mut gov = governor
-            .or(profile)
-            .unwrap_or_default()
-            .trim()
-            .to_lowercase();
-        if gov == "balanced" {
-            gov = "schedutil".to_string();
-            if let Ok(avail) = fs::read_to_string(
-                "/sys/devices/system/cpu/cpu0/cpufreq/scaling_available_governors",
-            ) {
-                for cand in &["schedutil", "ondemand", "conservative"] {
-                    if avail.contains(cand) {
-                        gov = cand.to_string();
-                        break;
-                    }
-                }
-            }
-        }
-        let valid_govs = [
-            "performance",
-            "powersave",
-            "ondemand",
-            "conservative",
-            "schedutil",
-        ];
-        if !valid_govs.contains(&gov.as_str()) {
-            return Err("Geçersiz CPU profili".to_string());
-        }
-
-        let script = format!(
-            "for p in /sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_governor; do [ -e \"$p\" ] && printf '%s' '{}' > \"$p\"; done",
-            gov
-        );
-        let out = root_command("sh", &["-c", &script])
-            .map_err(|e| format!("CPU profili ayarlanamadı: {}", e))?;
-        if !out.status.success() {
-            let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
-            return Err(if err.is_empty() {
-                "CPU profili değiştirilemedi (yetki veya destek yok).".to_string()
-            } else {
-                err
-            });
-        }
-        Ok(format!("CPU profili ayarlandı: {}", gov))
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        Ok("Simüle edildi".to_string())
-    }
+pub fn set_cpu_governor(
+    governor: Option<String>,
+    profile: Option<String>,
+) -> Result<String, String> {
+    crate::power::set_power_profile(governor, profile)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -37,6 +37,7 @@ pub struct HardwareReport {
     pub bluetooth_detected: bool,
     pub touch_devices: Vec<String>,
     pub recommendations: Vec<DriverRecommendation>,
+    pub summary: String,
 }
 
 const ALLOWED_DRIVER_IDS: &[&str] = &[
@@ -349,6 +350,30 @@ fn scan_hardware_drivers_blocking() -> Result<HardwareReport, String> {
         });
     }
 
+    let gpu_summary = if gpus.is_empty() {
+        "GPU algılanmadı".to_string()
+    } else {
+        gpus.iter()
+            .map(|g| format!("{} ({})", g.vendor, g.active_driver))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let pending_recs = recommendations.iter().filter(|r| r.recommended).count();
+    let summary = if pending_recs == 0 && missing_firmware.is_empty() {
+        format!(
+            "Tüm temel donanım ve sürücüler hazır (GPU: {}, CPU: {}).",
+            gpu_summary, cpu_vendor
+        )
+    } else {
+        format!(
+            "GPU: {} | CPU: {} | Önerilen sürücü: {} | Eksik firmware: {}",
+            gpu_summary,
+            cpu_vendor,
+            pending_recs,
+            missing_firmware.len()
+        )
+    };
+
     Ok(HardwareReport {
         gpus,
         is_hybrid_gpu,
@@ -361,6 +386,7 @@ fn scan_hardware_drivers_blocking() -> Result<HardwareReport, String> {
         bluetooth_detected,
         touch_devices,
         recommendations,
+        summary,
     })
 }
 
@@ -369,6 +395,11 @@ pub async fn scan_hardware_drivers() -> Result<HardwareReport, String> {
     tauri::async_runtime::spawn_blocking(scan_hardware_drivers_blocking)
         .await
         .map_err(|e| format!("Donanım taraması başarısız: {}", e))?
+}
+
+#[tauri::command]
+pub async fn check_hardware_drivers() -> Result<HardwareReport, String> {
+    scan_hardware_drivers().await
 }
 
 #[tauri::command]

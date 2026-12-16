@@ -336,6 +336,7 @@ Types: deb
 URIs: https://us-central1-apt.pkg.dev/projects/antigravity-auto-updater-dev/
 Suites: antigravity-debian
 Components: main
+Architectures: amd64
 Signed-By: /etc/apt/keyrings/antigravity-repo-key.gpg
 AGYSRC
     chmod 0644 /etc/apt/sources.list.d/antigravity.sources
@@ -1203,6 +1204,53 @@ if [[ "$ACTION" == "remove" ]]; then
     fi
 fi
 
+install_verified_pardus_deb() {
+    local pkg="$1"
+    local url="" expected_sha=""
+    case "$pkg" in
+        pardus-image-writer)
+            url="https://depo.pardus.org.tr/pardus/pool/main/p/pardus-image-writer/pardus-image-writer_0.9.0_all.deb"
+            expected_sha="9f7e797ef27abbed624026a2317cfd64953297c3d93e7ebc97c7479e70306738"
+            ;;
+        pardus-usb-formatter)
+            url="https://depo.pardus.org.tr/pardus/pool/main/p/pardus-usb-formatter/pardus-usb-formatter_0.7.2_all.deb"
+            expected_sha="fe0505934e5a9cec2c254cfc853c6f3ee7c7fe5827a4c4df9881ccc8b4468cee"
+            ;;
+        *)
+            return 1
+            ;;
+    esac
+    need_net_tools
+    local tmpdir tmpdeb actual_sha
+    tmpdir=$(mktemp -d /tmp/ankora-pardus.XXXXXX)
+    tmpdeb="$tmpdir/${pkg}.deb"
+    if ! curl -fsSL --retry 2 --max-time 60 -o "$tmpdeb" "$url"; then
+        rm -rf "$tmpdir"
+        echo "[HATA] Resmî Pardus deposundan indirilemedi: $url" >&2
+        return 1
+    fi
+    actual_sha=$(sha256sum "$tmpdeb" | awk '{print $1}')
+    if [[ "$actual_sha" != "$expected_sha" ]]; then
+        rm -rf "$tmpdir"
+        echo "[HATA] Güvenlik: $pkg SHA-256 doğrulaması başarısız!" >&2
+        return 1
+    fi
+    if ! /usr/bin/dpkg-deb --info "$tmpdeb" >/dev/null 2>&1; then
+        rm -rf "$tmpdir"
+        echo "[HATA] İndirilen .deb paketi bozuk: $pkg" >&2
+        return 1
+    fi
+    if ! safe_apt_get -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" install -y --no-install-recommends -- "$tmpdeb"; then
+        safe_apt_get -f install -y --no-install-recommends >/dev/null 2>&1 || true
+        if ! safe_apt_get -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" install -y --no-install-recommends -- "$tmpdeb"; then
+            rm -rf "$tmpdir"
+            return 1
+        fi
+    fi
+    rm -rf "$tmpdir"
+    return 0
+}
+
 case "$ACTION" in
     install)
         export DEBIAN_FRONTEND=noninteractive
@@ -1215,6 +1263,11 @@ case "$ACTION" in
         if ! compgen -G "/var/lib/apt/lists/*Packages*" >/dev/null || ! /usr/bin/apt-cache show "$PKG" >/dev/null 2>&1; then
             UPD_ERR=$(safe_apt_update 2>&1) || true
             UPDATED_NOW=1
+        fi
+        if [[ "$PKG" == "pardus-image-writer" || "$PKG" == "pardus-usb-formatter" ]] && ! /usr/bin/apt-cache show "$PKG" >/dev/null 2>&1; then
+            install_verified_pardus_deb "$PKG" || exit 100
+            /usr/bin/apt-get clean >/dev/null 2>&1 || true
+            exit 0
         fi
         if ! safe_apt_get -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" install -y --no-install-recommends -- "$PKG"; then
             /usr/bin/dpkg --configure -a >/dev/null 2>&1 || true
