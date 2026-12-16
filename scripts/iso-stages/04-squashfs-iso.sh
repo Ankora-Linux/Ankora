@@ -113,12 +113,30 @@ printf 'Ankora Linux %s (Bora) \\n \\l\n\n' "${AYAZ_VERSION}" > "$CHROOT_DIR/etc
 printf 'Ankora Linux %s (Bora)\n' "${AYAZ_VERSION}" > "$CHROOT_DIR/etc/issue.net"
 chmod 0644 "$CHROOT_DIR/etc/issue" "$CHROOT_DIR/etc/issue.net"
 
-# desktop-base varsayılan duvar kağıtları/simgeleri Ankora ile değiştirilir (Devuan arka planı sızmasın)
+# desktop-base varsayılan duvar kağıtları/simgeleri Ankora ile değiştirilir (Devuan arka planı/logosu sızmasın)
 if [ -d "$CHROOT_DIR/usr/share/desktop-base" ] && [ -f "$CHROOT_DIR/usr/share/backgrounds/ankora/wallpaper-mountain.jpg" ]; then
     mkdir -p "$CHROOT_DIR/usr/share/images/desktop-base"
     ln -sf /usr/share/backgrounds/ankora/wallpaper-mountain.jpg "$CHROOT_DIR/usr/share/images/desktop-base/default" 2>/dev/null || true
     ln -sf /usr/share/backgrounds/ankora/wallpaper-mountain.jpg "$CHROOT_DIR/usr/share/images/desktop-base/desktop-background" 2>/dev/null || true
     ln -sf /usr/share/backgrounds/ankora/wallpaper-mountain.jpg "$CHROOT_DIR/usr/share/images/desktop-base/login-background.svg" 2>/dev/null || true
+    for _db_login in "$CHROOT_DIR/usr/share/desktop-base/"*/login/background* \
+                     "$CHROOT_DIR/usr/share/desktop-base/active-theme/login/background"*; do
+        [ -e "$_db_login" ] || [ -L "$_db_login" ] || continue
+        ln -sf /usr/share/backgrounds/ankora/wallpaper-mountain.jpg "$_db_login" 2>/dev/null || true
+    done
+    if [ -f "$CHROOT_DIR/usr/share/pixmaps/ankora.png" ]; then
+        for _db_logo in "$CHROOT_DIR/usr/share/desktop-base/"*/login/*logo* \
+                        "$CHROOT_DIR/usr/share/desktop-base/active-theme/login/"*logo*; do
+            [ -e "$_db_logo" ] || [ -L "$_db_logo" ] || continue
+            ln -sf /usr/share/pixmaps/ankora.png "$_db_logo" 2>/dev/null || true
+        done
+    fi
+    for _alt_bg in desktop-login-background desktop-background; do
+        if [ -L "$CHROOT_DIR/etc/alternatives/${_alt_bg}" ]; then
+            ln -sf /usr/share/backgrounds/ankora/wallpaper-mountain.jpg "$CHROOT_DIR/etc/alternatives/${_alt_bg}" 2>/dev/null || true
+        fi
+    done
+    unset _db_login _db_logo _alt_bg
 fi
 
 cat > "$CHROOT_DIR/usr/share/ayaz/manifest.json" <<MANIFEST_JSON

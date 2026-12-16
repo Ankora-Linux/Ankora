@@ -347,7 +347,7 @@ apt-get install -y --no-install-recommends \
     simple-scan \
     calamares
 
-# Calamares QML slayt gösterisi ve isteğe bağlı dosya sistemi araçları
+# Calamares QML slayt gösterisi ve isteğe bağlı dosya sistemi / tema araçları
 for _cal_opt in \
     qml-module-qtquick2 \
     qml-module-qtquick-window2 \
@@ -356,6 +356,9 @@ for _cal_opt in \
     qml6-module-qtquick \
     qml6-module-qtquick-window \
     qml6-module-qtquick-layouts \
+    arc-theme \
+    qt5-gtk-platformtheme \
+    qt6-gtk-platformtheme \
     btrfs-progs \
     xfsprogs \
     cryptsetup; do
@@ -622,6 +625,16 @@ autologin-session=${DEFAULT_XSESS}
 greeter-hide-users=false
 LIGHTDM_ANK
 chmod 0644 /etc/lightdm/lightdm.conf.d/50-ankora.conf
+cat << LIGHTDM_SESS > /etc/lightdm/lightdm.conf.d/99-ankora-session.conf
+[Seat:*]
+user-session=${DEFAULT_XSESS}
+LIGHTDM_SESS
+chmod 0644 /etc/lightdm/lightdm.conf.d/99-ankora-session.conf
+cat << SKEL_DMRC > /etc/skel/.dmrc
+[Desktop]
+Session=${DEFAULT_XSESS}
+SKEL_DMRC
+chmod 0644 /etc/skel/.dmrc
 
 # live-config'in LightDM ayarlarımızı ezmesini engelle
 mkdir -p /var/lib/live/config

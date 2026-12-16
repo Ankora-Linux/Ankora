@@ -8,15 +8,18 @@ rm -f /etc/sudoers.d/ankora
 
 # 2. Canli oturum otomatik girisini temizle ve LightDM oturumunu dogrula
 # KRITIK: LightDM /etc/lightdm/lightdm.conf dosyasini lightdm.conf.d/*.conf'tan
-# SONRA okur. Calamares displaymanager modulu lightdm.conf icine var olmayan bir
-# oturum (orn. plasma / openbox) yazarsa otomatik veya normal giris siyah ekranda kalir.
+# SONRA okur. Yanına KDE veya Xfce kurulsa bile AyazDE mevcut oldugu surece
+# varsayilan oturum her zaman 'ayaz' olarak kalir (kullanici giriste istedigi
+# zaman KDE/Xfce secebilir).
 TARGET_SESSION="ayaz"
-if [ -f /usr/share/xsessions/plasmax11.desktop ]; then
-    TARGET_SESSION="plasmax11"
-elif [ -f /usr/share/xsessions/plasma.desktop ]; then
-    TARGET_SESSION="plasma"
-elif [ -f /usr/share/xsessions/xfce.desktop ]; then
-    TARGET_SESSION="xfce"
+if [ ! -f /usr/share/xsessions/ayaz.desktop ]; then
+    if [ -f /usr/share/xsessions/plasmax11.desktop ]; then
+        TARGET_SESSION="plasmax11"
+    elif [ -f /usr/share/xsessions/plasma.desktop ]; then
+        TARGET_SESSION="plasma"
+    elif [ -f /usr/share/xsessions/xfce.desktop ]; then
+        TARGET_SESSION="xfce"
+    fi
 fi
 
 # Karşılığı olmayan ham openbox ve Wayland oturumlarını LightDM listesinden gizle
@@ -39,6 +42,67 @@ if [ -f /etc/lightdm/lightdm.conf.d/50-ankora.conf ]; then
         echo "user-session=${TARGET_SESSION}" >> /etc/lightdm/lightdm.conf.d/50-ankora.conf
     fi
 fi
+
+mkdir -p /etc/lightdm/lightdm.conf.d
+cat << LIGHTDM_SESS > /etc/lightdm/lightdm.conf.d/99-ankora-session.conf
+[Seat:*]
+user-session=${TARGET_SESSION}
+LIGHTDM_SESS
+chmod 0644 /etc/lightdm/lightdm.conf.d/99-ankora-session.conf
+
+# LightDM greeter Devuan/Debian kalintilarini temizle ve Ankora ayarini koru
+rm -f /usr/share/lightdm/lightdm-gtk-greeter.conf.d/*debian*.conf \
+      /usr/share/lightdm/lightdm-gtk-greeter.conf.d/*devuan*.conf \
+      /etc/lightdm/lightdm-gtk-greeter.conf.d/*debian*.conf \
+      /etc/lightdm/lightdm-gtk-greeter.conf.d/*devuan*.conf 2>/dev/null || true
+if [ -f /etc/lightdm/lightdm-gtk-greeter.conf.d/50-ankora.conf ]; then
+    cp -f /etc/lightdm/lightdm-gtk-greeter.conf.d/50-ankora.conf /etc/lightdm/lightdm-gtk-greeter.conf.d/99-ankora.conf 2>/dev/null || true
+    cp -f /etc/lightdm/lightdm-gtk-greeter.conf.d/50-ankora.conf /etc/lightdm/lightdm-gtk-greeter.conf 2>/dev/null || true
+    chmod 0644 /etc/lightdm/lightdm-gtk-greeter.conf.d/99-ankora.conf /etc/lightdm/lightdm-gtk-greeter.conf 2>/dev/null || true
+fi
+rm -f /var/lib/lightdm/.cache/lightdm-gtk-greeter/state 2>/dev/null || true
+if [ -d /usr/share/desktop-base ] && [ -f /usr/share/backgrounds/ankora/wallpaper-mountain.jpg ]; then
+    for _db_login in /usr/share/desktop-base/*/login/background* \
+                     /usr/share/desktop-base/active-theme/login/background* \
+                     /usr/share/images/desktop-base/login-background.svg; do
+        [ -e "$_db_login" ] || [ -L "$_db_login" ] || continue
+        ln -sf /usr/share/backgrounds/ankora/wallpaper-mountain.jpg "$_db_login" 2>/dev/null || true
+    done
+    unset _db_login
+fi
+
+# Varsayilan oturumu /etc/skel/.dmrc ve kurulu kullanicilarin .dmrc / AccountsService kayitlarina isle
+cat << SKEL_DMRC > /etc/skel/.dmrc
+[Desktop]
+Session=${TARGET_SESSION}
+SKEL_DMRC
+chmod 0644 /etc/skel/.dmrc
+for _u_name in $(awk -F: '$3 >= 1000 && $3 < 65000 && $1 != "ankora" { print $1 }' /etc/passwd 2>/dev/null || true); do
+    _u_home="$(getent passwd "$_u_name" 2>/dev/null | cut -d: -f6 || true)"
+    if [ -n "$_u_home" ] && [ -d "$_u_home" ] && [ ! -f "$_u_home/.dmrc" ]; then
+        cp -f /etc/skel/.dmrc "$_u_home/.dmrc" 2>/dev/null || true
+        chown "${_u_name}:${_u_name}" "$_u_home/.dmrc" 2>/dev/null || true
+        chmod 0644 "$_u_home/.dmrc" 2>/dev/null || true
+    fi
+    if [ -d /var/lib/AccountsService/users ]; then
+        _as_file="/var/lib/AccountsService/users/${_u_name}"
+        if [ -f "$_as_file" ]; then
+            if grep -q '^XSession=' "$_as_file" 2>/dev/null; then
+                sed -i -E "s|^XSession=.*|XSession=${TARGET_SESSION}|" "$_as_file" 2>/dev/null || true
+            else
+                echo "XSession=${TARGET_SESSION}" >> "$_as_file"
+            fi
+        else
+            cat << AS_USER > "$_as_file"
+[User]
+XSession=${TARGET_SESSION}
+SystemAccount=false
+AS_USER
+            chmod 0644 "$_as_file" 2>/dev/null || true
+        fi
+    fi
+done
+unset _u_name _u_home _as_file
 
 if [ -f /etc/lightdm/lightdm.conf ]; then
     # Canli kullanici 'ankora' kalintisi varsa kaldir

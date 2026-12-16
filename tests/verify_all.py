@@ -415,15 +415,35 @@ def main():
               and "/usr/local/sbin/ankora-grub-mkconfig" in boot_conf
               and "--removable" in grub_inst and "GRUB_THEME=" in grub_mkc
               and "/boot/grub/themes/ankora/theme.txt" in iso)
-        check("xfce: alt panel çapa p=8;x=0;y=0 ve disable-struts",
-              "p=8;x=0;y=0" in xfce_panel and "disable-struts" in xfce_panel)
+        check("xfce: alt panel çapa p=8;x=0;y=0, enable-struts, Primary ve taşmasız CSS",
+              "p=8;x=0;y=0" in xfce_panel
+              and "disable-struts" in xfce_panel
+              and "enable-struts" in xfce_panel
+              and 'value="Primary"' in xfce_panel
+              and "margin-bottom: 5px;" not in iso)
         dm_conf = (ROOT / "scripts/calamares/modules/displaymanager.conf").read_text(encoding="utf-8")
         postinst = (ROOT / "scripts/calamares/ankora-calamares-postinstall.sh").read_text(encoding="utf-8")
         check("calamares: displaymanager varsayılan Ayaz oturumu ve autologin koruması",
               "defaultDesktopEnvironment:" in dm_conf
               and 'desktopFile: "ayaz"' in dm_conf
               and "autologin-session=" in postinst
+              and "[ ! -f /usr/share/xsessions/ayaz.desktop ]" in postinst
+              and "99-ankora-session.conf" in postinst
               and "sudo -n plymouth" in (ROOT / "scripts/ayaz-session").read_text(encoding="utf-8"))
+        ob_rc = (ROOT / "scripts/openbox-rc.xml").read_text(encoding="utf-8")
+        ldm_css = (ROOT / "scripts/ankora-lightdm/gtk.css").read_text(encoding="utf-8")
+        check("openbox: Ankora-Dark/Light temaları ve Clearlooks temizliği",
+              "<name>Ankora-Dark</name>" in ob_rc
+              and "Clearlooks" not in ob_rc
+              and (ROOT / "scripts/ankora-openbox/Ankora-Dark/openbox-3/themerc").is_file()
+              and (ROOT / "scripts/ankora-openbox/Ankora-Light/openbox-3/themerc").is_file()
+              and "Ankora-Dark" in iso
+              and "Ankora-Dark" in pkg_deb_sh)
+        check("lightdm: Devuan greeter temizliği ve antislop CSS",
+              "lightdm-gtk-greeter.conf" in iso
+              and "*devuan*.conf" in iso
+              and "*devuan*.conf" in postinst
+              and "linear-gradient" not in ldm_css)
     except Exception as e:
         check("apt3 ve 60fps render denetimleri", False, str(e)[:200])
 

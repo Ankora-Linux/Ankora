@@ -1923,19 +1923,52 @@ pub fn set_display_scale(percent: Option<f32>) -> Result<String, String> {
     }
 }
 
+pub(crate) fn replace_openbox_theme_name(content: &str, theme_name: &str) -> Option<String> {
+    let t_start = content.find("<theme>")?;
+    let t_end_rel = content[t_start..].find("</theme>")?;
+    let theme_slice = &content[t_start..t_start + t_end_rel];
+    let n_start_rel = theme_slice.find("<name>")?;
+    let n_val_start = t_start + n_start_rel + "<name>".len();
+    let n_end_rel = content[n_val_start..t_start + t_end_rel].find("</name>")?;
+    let n_val_end = n_val_start + n_end_rel;
+    if &content[n_val_start..n_val_end] == theme_name {
+        return None;
+    }
+    let mut updated = String::with_capacity(content.len() + theme_name.len());
+    updated.push_str(&content[..n_val_start]);
+    updated.push_str(theme_name);
+    updated.push_str(&content[n_val_end..]);
+    Some(updated)
+}
+
 #[tauri::command]
 pub fn sync_desktop_theme(isDark: bool, _accent: String) -> Result<bool, String> {
     #[cfg(target_os = "linux")]
     {
         let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("/home/ankora"));
-        let theme_name = if isDark { "Adwaita-dark" } else { "Adwaita" };
-        // İkon teması: FairyWren Ayaz seçkisi ISO ile kurulur; yoksa Papirus
-        // paketinden devralınır. Papirus da yoksa GTK kendi yedeğine düşer.
-        let fairywren_installed = fs::metadata("/usr/share/icons/FairyWren_Ayaz").is_ok();
-        let icon_name = if fairywren_installed {
+        let theme_name = if isDark {
+            if Path::new("/usr/share/themes/Arc-Dark").is_dir() {
+                "Arc-Dark"
+            } else {
+                "Adwaita-dark"
+            }
+        } else if Path::new("/usr/share/themes/Arc").is_dir() {
+            "Arc"
+        } else {
+            "Adwaita"
+        };
+        let icon_name = if isDark {
+            if Path::new("/usr/share/icons/FairyWren_Dark").is_dir() {
+                "FairyWren_Dark"
+            } else if Path::new("/usr/share/icons/FairyWren_Ayaz").is_dir() {
+                "FairyWren_Ayaz"
+            } else {
+                "Papirus-Dark"
+            }
+        } else if Path::new("/usr/share/icons/FairyWren_Light").is_dir() {
+            "FairyWren_Light"
+        } else if Path::new("/usr/share/icons/FairyWren_Ayaz").is_dir() {
             "FairyWren_Ayaz"
-        } else if isDark {
-            "Papirus-Dark"
         } else {
             "Papirus"
         };
@@ -1946,7 +1979,7 @@ pub fn sync_desktop_theme(isDark: bool, _accent: String) -> Result<bool, String>
         let gtk3_dir = home.join(".config/gtk-3.0");
         let _ = fs::create_dir_all(&gtk3_dir);
         let gtk3_ini = format!(
-            "[Settings]\ngtk-theme-name = {}\ngtk-icon-theme-name = {}\ngtk-application-prefer-dark-theme = {}\ngtk-font-name = Sans 10\n",
+            "[Settings]\ngtk-theme-name = {}\ngtk-icon-theme-name = {}\ngtk-application-prefer-dark-theme = {}\ngtk-font-name = Inter 10\ngtk-cursor-theme-name = Adwaita\ngtk-cursor-theme-size = 24\ngtk-decoration-layout = :minimize,maximize,close\ngtk-xft-antialias = 1\ngtk-xft-hinting = 1\ngtk-xft-hintstyle = hintfull\ngtk-xft-rgba = rgb\n",
             theme_name, icon_name, prefer_dark
         );
         let _ = fs::write(gtk3_dir.join("settings.ini"), gtk3_ini);
@@ -1955,14 +1988,14 @@ pub fn sync_desktop_theme(isDark: bool, _accent: String) -> Result<bool, String>
         let gtk4_dir = home.join(".config/gtk-4.0");
         let _ = fs::create_dir_all(&gtk4_dir);
         let gtk4_ini = format!(
-            "[Settings]\ngtk-theme-name = {}\ngtk-icon-theme-name = {}\ngtk-application-prefer-dark-theme = {}\n",
+            "[Settings]\ngtk-theme-name = {}\ngtk-icon-theme-name = {}\ngtk-application-prefer-dark-theme = {}\ngtk-font-name = Inter 10\ngtk-cursor-theme-name = Adwaita\ngtk-cursor-theme-size = 24\n",
             theme_name, icon_name, prefer_dark
         );
         let _ = fs::write(gtk4_dir.join("settings.ini"), gtk4_ini);
 
         // 3. GTK-2.0
         let gtk2_content = format!(
-            "gtk-theme-name=\"{}\"\ngtk-icon-theme-name=\"{}\"\n",
+            "gtk-theme-name=\"{}\"\ngtk-icon-theme-name=\"{}\"\ngtk-font-name=\"Inter 10\"\ngtk-cursor-theme-name=\"Adwaita\"\ngtk-cursor-theme-size=24\n",
             theme_name, icon_name
         );
         let _ = fs::write(home.join(".gtkrc-2.0"), gtk2_content);
@@ -1971,13 +2004,38 @@ pub fn sync_desktop_theme(isDark: bool, _accent: String) -> Result<bool, String>
         let xsettings_dir = home.join(".config/xsettingsd");
         let _ = fs::create_dir_all(&xsettings_dir);
         let xsettings_conf = format!(
-            "Net/ThemeName \"{}\"\nNet/IconThemeName \"{}\"\nGtk/ApplicationPreferDarkTheme {}\nGtk/CursorThemeName \"Adwaita\"\n",
+            "Net/ThemeName \"{}\"\nNet/IconThemeName \"{}\"\nGtk/FontName \"Inter 10\"\nGtk/ApplicationPreferDarkTheme {}\nGtk/CursorThemeName \"Adwaita\"\nGtk/CursorThemeSize 24\nGtk/DecorationLayout \":minimize,maximize,close\"\nXft/Antialias 1\nXft/Hinting 1\nXft/HintStyle \"hintfull\"\nXft/RGBA \"rgb\"\n",
             theme_name, icon_name, prefer_dark
         );
         let _ = fs::write(xsettings_dir.join("xsettingsd.conf"), xsettings_conf);
         let _ = Command::new("pkill").args(["-HUP", "xsettingsd"]).output();
 
-        // 5. gsettings
+        // 5. Openbox pencere dekorasyonu (Ankora-Dark / Ankora-Light)
+        let ob_theme = if isDark {
+            "Ankora-Dark"
+        } else {
+            "Ankora-Light"
+        };
+        let ob_theme_path = Path::new("/usr/share/themes")
+            .join(ob_theme)
+            .join("openbox-3/themerc");
+        if ob_theme_path.is_file() {
+            let ob_dir = home.join(".config/openbox");
+            let rc_path = ob_dir.join("rc.xml");
+            if !rc_path.is_file() && Path::new("/etc/xdg/openbox/rc.xml").is_file() {
+                let _ = fs::create_dir_all(&ob_dir);
+                let _ = fs::copy("/etc/xdg/openbox/rc.xml", &rc_path);
+            }
+            if let Ok(content) = fs::read_to_string(&rc_path) {
+                if let Some(updated) = replace_openbox_theme_name(&content, ob_theme) {
+                    if fs::write(&rc_path, updated).is_ok() {
+                        let _ = Command::new("openbox").arg("--reconfigure").output();
+                    }
+                }
+            }
+        }
+
+        // 6. gsettings
         let _ = Command::new("gsettings")
             .args([
                 "set",
@@ -2001,6 +2059,9 @@ pub fn sync_desktop_theme(isDark: bool, _accent: String) -> Result<bool, String>
                 "icon-theme",
                 icon_name,
             ])
+            .output();
+        let _ = Command::new("gsettings")
+            .args(["set", "org.gnome.desktop.interface", "font-name", "Inter 10"])
             .output();
     }
     Ok(true)

@@ -1,0 +1,110 @@
+# Ankora-Light — Minimalist flat Openbox 3 theme (Antislop)
+# Clean matte light titlebar, crisp 1px border, zero bevels or gradients.
+
+border.width: 1
+window.client.padding.width: 0
+window.client.padding.height: 0
+window.handle.width: 0
+padding.width: 10
+padding.height: 8
+
+window.active.border.color: #cbd5e1
+window.inactive.border.color: #dde3ec
+window.active.title.separator.color: #e2e8f0
+window.inactive.title.separator.color: #e5eaf0
+
+window.active.title.bg: flat solid
+window.active.title.bg.color: #f3f5f8
+window.inactive.title.bg: flat solid
+window.inactive.title.bg.color: #e9edf2
+
+window.active.label.bg: parentrelative
+window.active.label.text.color: #111827
+window.label.text.justify: left
+window.inactive.label.bg: parentrelative
+window.inactive.label.text.color: #64748b
+
+window.active.button.unpressed.bg: parentrelative
+window.active.button.unpressed.image.color: #334155
+window.active.button.hover.bg: flat solid
+window.active.button.hover.bg.color: #e2e8f0
+window.active.button.hover.image.color: #0f172a
+window.active.button.pressed.bg: flat solid
+window.active.button.pressed.bg.color: #cbd5e1
+window.active.button.pressed.image.color: #0f172a
+window.active.button.disabled.bg: parentrelative
+window.active.button.disabled.image.color: #94a3b8
+window.active.button.toggled.unpressed.bg: parentrelative
+window.active.button.toggled.unpressed.image.color: #334155
+window.active.button.toggled.hover.bg: flat solid
+window.active.button.toggled.hover.bg.color: #e2e8f0
+window.active.button.toggled.hover.image.color: #0f172a
+window.active.button.toggled.pressed.bg: flat solid
+window.active.button.toggled.pressed.bg.color: #cbd5e1
+window.active.button.toggled.pressed.image.color: #0f172a
+
+window.active.button.close.hover.bg: flat solid
+window.active.button.close.hover.bg.color: #dc2626
+window.active.button.close.hover.image.color: #ffffff
+window.active.button.close.pressed.bg: flat solid
+window.active.button.close.pressed.bg.color: #b91c1c
+window.active.button.close.pressed.image.color: #ffffff
+
+window.inactive.button.unpressed.bg: parentrelative
+window.inactive.button.unpressed.image.color: #64748b
+window.inactive.button.hover.bg: flat solid
+window.inactive.button.hover.bg.color: #dde3ec
+window.inactive.button.hover.image.color: #1e293b
+window.inactive.button.pressed.bg: flat solid
+window.inactive.button.pressed.bg.color: #cbd5e1
+window.inactive.button.pressed.image.color: #0f172a
+window.inactive.button.disabled.bg: parentrelative
+window.inactive.button.disabled.image.color: #94a3b8
+window.inactive.button.toggled.unpressed.bg: parentrelative
+window.inactive.button.toggled.unpressed.image.color: #64748b
+window.inactive.button.toggled.hover.bg: flat solid
+window.inactive.button.toggled.hover.bg.color: #dde3ec
+window.inactive.button.toggled.hover.image.color: #1e293b
+
+window.inactive.button.close.hover.bg: flat solid
+window.inactive.button.close.hover.bg.color: #dc2626
+window.inactive.button.close.hover.image.color: #ffffff
+
+window.active.client.color: #ffffff
+window.inactive.client.color: #f8fafc
+
+# Menus
+menu.border.width: 1
+menu.border.color: #cbd5e1
+menu.overlap.x: -2
+menu.overlap.y: 0
+menu.separator.color: #e2e8f0
+menu.separator.width: 1
+menu.separator.padding.width: 6
+menu.separator.padding.height: 4
+
+menu.title.bg: flat solid
+menu.title.bg.color: #e9edf2
+menu.title.text.color: #475569
+menu.title.text.justify: left
+
+menu.items.bg: flat solid
+menu.items.bg.color: #ffffff
+menu.items.text.color: #111827
+menu.items.disabled.text.color: #94a3b8
+menu.items.active.bg: flat solid
+menu.items.active.bg.color: #2563eb
+menu.items.active.text.color: #ffffff
+menu.items.active.disabled.text.color: #bfdbfe
+
+# On-Screen Display (Alt+Tab)
+osd.border.width: 1
+osd.border.color: #cbd5e1
+osd.bg: flat solid
+osd.bg.color: #ffffff
+osd.label.bg: parentrelative
+osd.label.text.color: #111827
+osd.hilight.bg: flat solid
+osd.hilight.bg.color: #2563eb
+osd.unhilight.bg: flat solid
+osd.unhilight.bg.color: #e2e8f0

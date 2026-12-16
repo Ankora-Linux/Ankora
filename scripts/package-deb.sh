@@ -123,6 +123,17 @@ install -m 0755 "$ROOT_DIR/scripts/xinitrc" "$STAGE_ROOT/etc/skel/.xinitrc"
 cp -r "$ROOT_DIR/src/"* "$STAGE_ROOT/usr/share/ayaz/"
 install -m 0644 "$ROOT_DIR/scripts/openbox-rc.xml" "$STAGE_ROOT/usr/share/ayaz/openbox-rc.xml"
 install -m 0644 "$ROOT_DIR/scripts/openbox-rc.xml" "$STAGE_ROOT/etc/skel/.config/openbox/rc.xml"
+if [ -d "$ROOT_DIR/scripts/ankora-openbox" ]; then
+    for _ob_theme in Ankora-Dark Ankora-Light; do
+        if [ -d "$ROOT_DIR/scripts/ankora-openbox/${_ob_theme}/openbox-3" ]; then
+            mkdir -p "$STAGE_ROOT/usr/share/themes/${_ob_theme}/openbox-3"
+            cp -rf "$ROOT_DIR/scripts/ankora-openbox/${_ob_theme}/openbox-3/"* \
+                "$STAGE_ROOT/usr/share/themes/${_ob_theme}/openbox-3/"
+            chmod -R a+rX "$STAGE_ROOT/usr/share/themes/${_ob_theme}"
+        fi
+    done
+    unset _ob_theme
+fi
 install -m 0644 "$ROOT_DIR/scripts/grub-theme-ankora/theme.txt" "$STAGE_ROOT/usr/share/ayaz/grub-theme-ankora/theme.txt"
 install -m 0644 "$ROOT_DIR/scripts/ankora-grub-default" "$STAGE_ROOT/usr/share/ayaz/ankora-grub-default"
 install -m 0644 "$ROOT_DIR/scripts/plymouth-theme-ankora/ankora.plymouth" "$STAGE_ROOT/usr/share/ayaz/plymouth-theme-ankora/ankora.plymouth"
@@ -298,6 +309,14 @@ for pf in /etc/skel/.profile /home/*/.profile; do
         sed -i -E 's|exec startx[[:space:]]*>[[:space:]]*~/\.xsession-errors|exec startx -- "vt${XDG_VTNR:-1}" > ~/.xsession-errors|g' "$pf"
     fi
 done
+
+if [ -d /etc/lightdm/lightdm.conf.d ] && [ -f /usr/share/xsessions/ayaz.desktop ]; then
+    cat << 'LDM_AYAZ' > /etc/lightdm/lightdm.conf.d/99-ankora-session.conf
+[Seat:*]
+user-session=ayaz
+LDM_AYAZ
+    chmod 0644 /etc/lightdm/lightdm.conf.d/99-ankora-session.conf 2>/dev/null || true
+fi
 
 if command -v gtk-update-icon-cache >/dev/null 2>&1; then
     gtk-update-icon-cache -f /usr/share/icons/hicolor 2>/dev/null || true
