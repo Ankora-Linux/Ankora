@@ -16,6 +16,298 @@ pub struct AiModelInfo {
     pub label: String,
 }
 
+#[derive(Debug, Serialize, Clone)]
+pub struct AiRecommendedModel {
+    pub id: String,
+    pub label: String,
+    pub min_ram_mb: u64,
+    pub notes: String,
+}
+
+#[derive(Debug, Serialize, Clone)]
+pub struct AiHardwareProfile {
+    pub total_ram_mb: u64,
+    pub available_ram_mb: u64,
+    pub cpu_cores: usize,
+    pub has_avx2: bool,
+    pub gpu_vendor: String,
+    pub gpu_name: String,
+    pub vram_mb: u64,
+    pub has_gpu_accel: bool,
+    pub ollama_gpu_groups_ok: bool,
+    pub tier: String,
+    pub recommended_model: String,
+    pub alternatives: Vec<AiRecommendedModel>,
+    pub warning: Option<String>,
+}
+
+const MAX_AI_IMAGE_B64_BYTES: usize = 12 * 1024 * 1024;
+
+fn constant_time_str_eq(a: &str, b: &str) -> bool {
+    let ab = a.as_bytes();
+    let bb = b.as_bytes();
+    if ab.len() != bb.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (x, y) in ab.iter().zip(bb.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
+
+pub(crate) fn validate_ollama_endpoint(raw_url: &str) -> Result<Url, String> {
+    let parsed = Url::parse(raw_url.trim())
+        .map_err(|e| format!("Geçersiz Ollama URL formatı: {}", e))?;
+    if parsed.scheme() != "http" {
+        return Err(
+            "Güvenlik Hatası: Yerel Ollama uç noktası yalnızca http://127.0.0.1 veya http://localhost kullanabilir."
+                .to_string(),
+        );
+    }
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        return Err(
+            "Güvenlik Hatası: Ollama URL'sinde kullanıcı bilgisi (userinfo) kullanılamaz."
+                .to_string(),
+        );
+    }
+    let host = parsed.host_str().unwrap_or("").to_lowercase();
+    if host != "127.0.0.1" && host != "localhost" && host != "[::1]" && host != "::1" {
+        return Err(
+            "Güvenlik Hatası: Ollama uç noktası yalnızca yerel adreslerde (127.0.0.1 veya localhost) çalışabilir."
+                .to_string(),
+        );
+    }
+    Ok(parsed)
+}
+
+pub(crate) fn detect_ai_hardware_profile() -> AiHardwareProfile {
+    let tele = collect_system_telemetry().ok();
+    let total_ram_mb = tele.as_ref().map(|t| t.memory_total_mb).unwrap_or(4096);
+    let available_ram_mb = tele
+        .as_ref()
+        .map(|t| t.memory_total_mb.saturating_sub(t.memory_used_mb))
+        .unwrap_or(2048);
+    let cpu_cores = tele.as_ref().map(|t| t.cpu_cores).unwrap_or(2);
+
+    let mut has_avx2 = false;
+    let mut gpu_vendor = "none".to_string();
+    let mut gpu_name = "Yalnızca CPU".to_string();
+    let mut vram_mb: u64 = 0;
+    let mut ollama_gpu_groups_ok = false;
+
+    #[cfg(target_os = "linux")]
+    {
+        if let Ok(cpuinfo) = std::fs::read_to_string("/proc/cpuinfo") {
+            has_avx2 = cpuinfo.contains("avx2");
+        }
+        if std::path::Path::new("/proc/driver/nvidia/version").exists() {
+            gpu_vendor = "nvidia".to_string();
+            gpu_name = "NVIDIA GPU".to_string();
+            if let Ok(out) = Command::new("nvidia-smi")
+                .args(["--query-gpu=name,memory.total", "--format=csv,noheader,nounits"])
+                .output()
+            {
+                if out.status.success() {
+                    let s = String::from_utf8_lossy(&out.stdout);
+                    if let Some(first) = s.lines().next() {
+                        let parts: Vec<&str> = first.split(',').collect();
+                        if let Some(n) = parts.first() {
+                            let clean = n.trim();
+                            if !clean.is_empty() {
+                                gpu_name = clean.to_string();
+                            }
+                        }
+                        if let Some(v) = parts.get(1) {
+                            vram_mb = v.trim().parse::<u64>().unwrap_or(0);
+                        }
+                    }
+                }
+            }
+        }
+        if gpu_vendor == "none" {
+            if let Ok(entries) = std::fs::read_dir("/sys/class/drm") {
+                for entry in entries.flatten() {
+                    let name = entry.file_name().to_string_lossy().to_string();
+                    if !name.starts_with("card") || name.contains('-') {
+                        continue;
+                    }
+                    let dev = entry.path().join("device");
+                    let vendor_hex = std::fs::read_to_string(dev.join("vendor"))
+                        .unwrap_or_default()
+                        .trim()
+                        .to_lowercase();
+                    if let Ok(vram_raw) = std::fs::read_to_string(dev.join("mem_info_vram_total")) {
+                        if let Ok(bytes) = vram_raw.trim().parse::<u64>() {
+                            vram_mb = vram_mb.max(bytes / (1024 * 1024));
+                        }
+                    }
+                    if vendor_hex == "0x1002" {
+                        gpu_vendor = "amd".to_string();
+                        gpu_name = "AMD Radeon GPU".to_string();
+                    } else if vendor_hex == "0x8086" && gpu_vendor == "none" {
+                        gpu_vendor = "intel".to_string();
+                        gpu_name = "Intel Entegre GPU".to_string();
+                    }
+                }
+            }
+        }
+        if let Ok(out) = Command::new("lspci").output() {
+            if out.status.success() {
+                for line in String::from_utf8_lossy(&out.stdout).lines() {
+                    let low = line.to_lowercase();
+                    if low.contains("vga compatible controller") || low.contains("3d controller") {
+                        if let Some((_, desc)) = line.split_once(": ") {
+                            let d = desc.trim();
+                            if low.contains("nvidia") {
+                                gpu_vendor = "nvidia".to_string();
+                                gpu_name = d.to_string();
+                                break;
+                            } else if low.contains("amd") || low.contains("ati") || low.contains("radeon") {
+                                if gpu_vendor == "none" || gpu_vendor == "amd" {
+                                    gpu_vendor = "amd".to_string();
+                                    gpu_name = d.to_string();
+                                }
+                            } else if low.contains("intel") && gpu_vendor == "none" {
+                                gpu_vendor = "intel".to_string();
+                                gpu_name = d.to_string();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if let Ok(out) = Command::new("id").args(["-Gn", "ollama"]).output() {
+            if out.status.success() {
+                let groups = String::from_utf8_lossy(&out.stdout);
+                ollama_gpu_groups_ok = groups.split_whitespace().any(|g| g == "video")
+                    && groups.split_whitespace().any(|g| g == "render");
+            }
+        }
+    }
+
+    let has_gpu_accel = (gpu_vendor == "nvidia" && vram_mb >= 2048)
+        || (gpu_vendor == "amd" && vram_mb >= 4096);
+
+    let (tier, recommended_model, warning) = if (has_gpu_accel && vram_mb >= 6144)
+        || total_ram_mb >= 14000
+    {
+        (
+            "performance".to_string(),
+            "qwen2.5:7b".to_string(),
+            None,
+        )
+    } else if total_ram_mb >= 7000 || (has_gpu_accel && vram_mb >= 4096) {
+        (
+            "balanced".to_string(),
+            "qwen2.5:3b".to_string(),
+            None,
+        )
+    } else if total_ram_mb >= 3800 {
+        (
+            "light".to_string(),
+            "qwen2.5:1.5b".to_string(),
+            Some("4-6 GB bellekli sistemde 1.5B modeller en akıcı sonucu verir; büyük modeller sistemi yavaşlatabilir.".to_string()),
+        )
+    } else {
+        (
+            "ultra-light".to_string(),
+            "qwen2.5:0.5b".to_string(),
+            Some("4 GB altı bellekte yalnızca ultra hafif 0.5B yerel model veya bulut sağlayıcı (Gemini/Groq) önerilir.".to_string()),
+        )
+    };
+
+    let alternatives = vec![
+        AiRecommendedModel {
+            id: "qwen2.5:0.5b".to_string(),
+            label: "Qwen 2.5 0.5B (Ultra Hafif)".to_string(),
+            min_ram_mb: 2048,
+            notes: "Eski ve 2-4 GB RAM'li PC'ler için en hafif Türkçe uyumlu yerel model (~400 MB).".to_string(),
+        },
+        AiRecommendedModel {
+            id: "qwen2.5:1.5b".to_string(),
+            label: "Qwen 2.5 1.5B (Hafif)".to_string(),
+            min_ram_mb: 4096,
+            notes: "4-6 GB RAM için hızlı günlük sohbet ve sistem yardımı (~1.0 GB).".to_string(),
+        },
+        AiRecommendedModel {
+            id: "qwen2.5:3b".to_string(),
+            label: "Qwen 2.5 3B (Dengeli)".to_string(),
+            min_ram_mb: 7168,
+            notes: "8 GB RAM için dengeli Türkçe anlama ve kod yardımı (~2.0 GB).".to_string(),
+        },
+        AiRecommendedModel {
+            id: "gemma3:4b".to_string(),
+            label: "Gemma 3 4B (Görsel + Metin)".to_string(),
+            min_ram_mb: 8192,
+            notes: "Ekran görüntüsü analizi destekli modern yerel model (~3.3 GB).".to_string(),
+        },
+        AiRecommendedModel {
+            id: "qwen2.5:7b".to_string(),
+            label: "Qwen 2.5 7B (Yüksek Kalite)".to_string(),
+            min_ram_mb: 12288,
+            notes: "16 GB RAM veya 6+ GB VRAM GPU için kapsamlı yerel model (~4.7 GB).".to_string(),
+        },
+    ];
+
+    AiHardwareProfile {
+        total_ram_mb,
+        available_ram_mb,
+        cpu_cores,
+        has_avx2,
+        gpu_vendor,
+        gpu_name,
+        vram_mb,
+        has_gpu_accel,
+        ollama_gpu_groups_ok,
+        tier,
+        recommended_model,
+        alternatives,
+        warning,
+    }
+}
+
+#[tauri::command]
+pub async fn get_ai_hardware_profile() -> Result<AiHardwareProfile, String> {
+    tauri::async_runtime::spawn_blocking(detect_ai_hardware_profile)
+        .await
+        .map_err(|e| format!("AI donanım profili okunamadı: {}", e))
+}
+
+#[tauri::command]
+pub async fn pull_ollama_model(model: String) -> Result<String, String> {
+    let clean = model.trim();
+    if clean.is_empty()
+        || clean.len() > 96
+        || !clean
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | ':' | '/'))
+        || clean.contains("..")
+        || clean.starts_with('/')
+    {
+        return Err("Geçersiz Ollama model adı.".to_string());
+    }
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(600))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let resp = client
+        .post("http://127.0.0.1:11434/api/pull")
+        .json(&serde_json::json!({ "name": clean, "stream": false }))
+        .send()
+        .await
+        .map_err(|e| format!("Ollama servisine bağlanılamadı: {}", e))?;
+    if !resp.status().is_success() {
+        let (status, detail) = extract_api_error_detail(resp).await;
+        return Err(format!(
+            "Ollama model indirme hatası (HTTP {}): {}",
+            status, detail
+        ));
+    }
+    Ok(format!("Yerel model indirildi ve kullanıma hazır: {}", clean))
+}
+
 async fn extract_api_error_detail(resp: reqwest::Response) -> (reqwest::StatusCode, String) {
     let status = resp.status();
     let body = resp.text().await.unwrap_or_default();
@@ -24,6 +316,7 @@ async fn extract_api_error_detail(resp: reqwest::Response) -> (reqwest::StatusCo
         .and_then(|v| {
             v["error"]["message"]
                 .as_str()
+                .or_else(|| v["error"].as_str())
                 .or_else(|| v["message"].as_str())
                 .map(|s| s.to_string())
         })
@@ -36,39 +329,30 @@ pub(crate) fn is_private_or_restricted_ip(ip: &IpAddr) -> bool {
     match ip {
         IpAddr::V4(ipv4) => {
             let octets = ipv4.octets();
-            // Bulut meta verisi & Link-local: 169.254.0.0/16
             if octets[0] == 169 && octets[1] == 254 {
                 return true;
             }
-            // Özel IPv4 Blokları (RFC 1918)
             if octets[0] == 10 {
                 return true;
             }
-            // 172.16.0.0/12
             if octets[0] == 172 && (16..=31).contains(&octets[1]) {
                 return true;
             }
-            // 192.168.0.0/16
             if octets[0] == 192 && octets[1] == 168 {
                 return true;
             }
-            // 0.0.0.0/8
             if octets[0] == 0 {
                 return true;
             }
-            // 100.64.0.0/10 (CGNAT / Shared Address Space)
             if octets[0] == 100 && (64..=127).contains(&octets[1]) {
                 return true;
             }
-            // 198.18.0.0/15 (Benchmark Testing)
             if octets[0] == 198 && (octets[1] == 18 || octets[1] == 19) {
                 return true;
             }
-            // 240.0.0.0/4 (Reserved / Future Use)
             if octets[0] >= 240 {
                 return true;
             }
-            // 127.0.0.0/8 (Loopback)
             if octets[0] == 127 {
                 return true;
             }
@@ -85,23 +369,18 @@ pub(crate) fn is_private_or_restricted_ip(ip: &IpAddr) -> bool {
                 return true;
             }
             let seg = ipv6.segments();
-            // ::/128 (Unspecified)
             if seg.iter().all(|&s| s == 0) {
                 return true;
             }
-            // ::1/128 (Loopback)
             if seg[..7].iter().all(|&s| s == 0) && seg[7] == 1 {
                 return true;
             }
-            // fe80::/10 (Link-local)
             if (seg[0] & 0xffc0) == 0xfe80 {
                 return true;
             }
-            // fc00::/7 (ULA)
             if (seg[0] & 0xfe00) == 0xfc00 {
                 return true;
             }
-            // 2001:db8::/32 (Documentation)
             if seg[0] == 0x2001 && seg[1] == 0x0db8 {
                 return true;
             }
@@ -123,7 +402,6 @@ fn validate_ai_endpoint_url(raw_url: &str) -> Result<String, String> {
         .ok_or_else(|| "URL ana makine adı (host) içermelidir.".to_string())?;
     let lower_host = host_str.to_lowercase();
 
-    // Bulut sağlayıcı meta veri etki alanları
     if lower_host == "metadata.google.internal"
         || lower_host.ends_with(".metadata.google.internal")
         || lower_host == "instance-data"
@@ -198,9 +476,10 @@ fn generate_agent_action_token(cmd: &str) -> String {
         token.push(HEX[(b & 0x0f) as usize] as char);
     }
 
-    if let Ok(mut pending) = PENDING_AGENT_ACTION.lock() {
-        *pending = Some((token.clone(), cmd.to_string(), Instant::now()));
-    }
+    let mut pending = PENDING_AGENT_ACTION
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    *pending = Some((token.clone(), cmd.to_string(), Instant::now()));
 
     token
 }
@@ -470,6 +749,9 @@ pub async fn query_local_ai(
 ) -> Result<AiResponse, String> {
     let raw_img = imageB64.or(image_b64).unwrap_or_default();
     let trimmed_img = raw_img.trim();
+    if trimmed_img.len() > MAX_AI_IMAGE_B64_BYTES {
+        return Err("Güvenlik/Bellek Sınırı: Görüntü verisi 12 MB üst sınırını aşıyor.".to_string());
+    }
     let img_b64 = if trimmed_img.is_empty() {
         None
     } else {
@@ -546,9 +828,10 @@ pub async fn query_local_ai(
         }
     };
 
+    let timeout_secs = if prov == "ollama" { 120 } else { 45 };
     let client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
-        .timeout(std::time::Duration::from_secs(30))
+        .timeout(std::time::Duration::from_secs(timeout_secs))
         .build()
         .map_err(|e| e.to_string())?;
 
@@ -584,7 +867,6 @@ pub async fn query_local_ai(
                         let token = generate_agent_action_token(&proposed_cmd);
                         return (clean_reply, true, Some(proposed_cmd), desc_opt, Some(token));
                     }
-                    // İzin listesi dışındaki ham <<<ACTION:...>>> etiketini kullanıcıya sızdırma
                     let after = text[start_idx + end_idx + 3..].trim();
                     let stripped = if after.is_empty() {
                         clean_reply
@@ -614,15 +896,14 @@ pub async fn query_local_ai(
         })
         .collect();
 
-    // 1. OLLAMA (Yalnızca yerel IP / localhost)
+    // 1. OLLAMA (Yalnızca yerel IP / localhost; sıkı URL doğrulaması)
     if prov == "ollama" {
-        let url = endpoint.unwrap_or_else(|| "http://127.0.0.1:11434/api/generate".to_string());
-        if !url.starts_with("http://127.0.0.1:") && !url.starts_with("http://localhost:") {
-            return Err("Güvenlik Hatası: Ollama uç noktası yalnızca yerel adreslerde (127.0.0.1 veya localhost) çalışabilir.".to_string());
-        }
+        let raw_url = endpoint.unwrap_or_else(|| "http://127.0.0.1:11434/api/generate".to_string());
+        let validated_ollama = validate_ollama_endpoint(&raw_url)?;
+        let url = validated_ollama.to_string();
         let ai_model = clean_model
             .clone()
-            .unwrap_or_else(|| "qwen2.5:0.5b".to_string());
+            .unwrap_or_else(|| detect_ai_hardware_profile().recommended_model);
         let model_low = ai_model.to_lowercase();
         let is_vision_model = model_low.contains("vl")
             || model_low.contains("vision")
@@ -644,7 +925,8 @@ pub async fn query_local_ai(
         let mut payload = serde_json::json!({
             "model": ai_model,
             "prompt": format!("{}{}\n\nKullanıcı: {}", sys_prompt, history_ctx, prompt),
-            "stream": false
+            "stream": false,
+            "keep_alive": "3m"
         });
         let vision_b64 = if is_vision_model {
             img_b64.as_deref()
@@ -655,8 +937,8 @@ pub async fn query_local_ai(
             payload["images"] = serde_json::json!([b64]);
         }
 
-        if let Ok(resp) = client.post(&url).json(&payload).send().await {
-            if resp.status().is_success() {
+        match client.post(&url).json(&payload).send().await {
+            Ok(resp) if resp.status().is_success() => {
                 if let Ok(json_data) = resp.json::<serde_json::Value>().await {
                     let raw_reply = json_data["response"].as_str().unwrap_or("").to_string();
                     let (reply, has_action, action_command, action_desc, action_token) =
@@ -670,6 +952,19 @@ pub async fn query_local_ai(
                     });
                 }
             }
+            Ok(resp) => {
+                let (status, detail) = extract_api_error_detail(resp).await;
+                if status == reqwest::StatusCode::NOT_FOUND {
+                    return Err(format!(
+                        "Ollama üzerinde '{}' modeli yüklü değil. Modeli indirin veya kurulu bir model seçin ({}).",
+                        ai_model, detail
+                    ));
+                }
+                return Err(format!("Ollama hatası (HTTP {}): {}", status, detail));
+            }
+            Err(_) => {
+                // Ollama servisi kapalıysa yerel tanılama motoruna güvenli geri düşüş yapılır
+            }
         }
     }
     // 2. GOOGLE GEMINI (Resmi Güvenli Endpoint)
@@ -681,11 +976,11 @@ pub async fn query_local_ai(
             .clone()
             .map(|m| m.strip_prefix("models/").unwrap_or(&m).to_string())
             .unwrap_or_else(|| "gemini-2.5-flash".to_string());
-        // Anahtar URL'ye yazılmaz: sorgu satırları proxy, günlük ve hata
-        // ekranlarına aynen düşer. Model adı yol kısmını da dar tutulur.
-        if !ai_model
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || "-._/".contains(c))
+        if ai_model.is_empty()
+            || ai_model.contains("..")
+            || !ai_model
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "-._".contains(c))
         {
             return Err("Geçersiz model adı.".to_string());
         }
@@ -953,7 +1248,6 @@ pub async fn query_local_ai(
         }
     }
 
-    // Yerel akıllı analiz modu (Fallback)
     Ok(build_local_ai_diagnostic_response(&prompt, &mode))
 }
 
@@ -984,10 +1278,7 @@ pub async fn fetch_ai_models(
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .unwrap_or("http://127.0.0.1:11434/api/generate");
-        if !base.starts_with("http://127.0.0.1:") && !base.starts_with("http://localhost:") {
-            return Err("Ollama uç noktası yalnızca localhost veya 127.0.0.1 olmalıdır.".to_string());
-        }
-        let parsed = Url::parse(base).map_err(|e| format!("Geçersiz Ollama URL: {}", e))?;
+        let parsed = validate_ollama_endpoint(base)?;
         let port = parsed.port().unwrap_or(11434);
         let tags_url = format!("{}://{}:{}/api/tags", parsed.scheme(), parsed.host_str().unwrap_or("127.0.0.1"), port);
         let resp = client
@@ -1098,7 +1389,6 @@ pub async fn fetch_ai_models(
         return Ok(models);
     }
 
-    // OpenAI / Groq / OpenRouter / Custom (/v1/models)
     let models_url = match prov.as_str() {
         "openai" => "https://api.openai.com/v1/models".to_string(),
         "groq" => "https://api.groq.com/openai/v1/models".to_string(),
@@ -1201,9 +1491,12 @@ pub async fn execute_agent_confirmed_action(command: String, token: String) -> R
     }
 
     let token_valid = {
-        let mut pending = PENDING_AGENT_ACTION.lock().map_err(|e| e.to_string())?;
+        let mut pending = PENDING_AGENT_ACTION
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         if let Some((stored_token, stored_cmd, created_at)) = pending.take() {
-            let is_match = stored_token == token.trim() && stored_cmd == cmd_trimmed;
+            let is_match = constant_time_str_eq(&stored_token, token.trim())
+                && stored_cmd == cmd_trimmed;
             let is_fresh = created_at.elapsed() <= Duration::from_secs(60);
             is_match && is_fresh
         } else {
