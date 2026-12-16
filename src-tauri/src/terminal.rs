@@ -12,12 +12,10 @@ pub(crate) fn is_terminal_command_permitted(command: &str) -> Result<(), String>
         return Ok(());
     }
 
-    // 1. Kesin izin verilen komutlar doğrudan onaylanır
     if EXACT_ALLOWED_COMMANDS.iter().any(|&c| c == trimmed) {
         return Ok(());
     }
 
-    // 2. Exact whitelist haricinde tehlikeli kabuk zincirleme/yönlendirme karakterleri kesinlikle reddedilir
     let forbidden_chars = [';', '&', '|', '`', '$', '\n', '\r', '>', '<', '(', ')'];
     for fc in forbidden_chars {
         if trimmed.contains(fc) {
@@ -25,7 +23,6 @@ pub(crate) fn is_terminal_command_permitted(command: &str) -> Result<(), String>
         }
     }
 
-    // 3. Komut parametrelerine ayrıştırılır
     let parts: Vec<&str> = trimmed.split_whitespace().collect();
     if parts.is_empty() {
         return Ok(());
@@ -33,17 +30,14 @@ pub(crate) fn is_terminal_command_permitted(command: &str) -> Result<(), String>
 
     let bin = parts[0];
 
-    // Yasaklı ikili kontrolü (Kara Liste)
     if FORBIDDEN_LAUNCH_BINARIES.contains(&bin) {
         return Err(format!("Güvenlik İlkesi İhlali: '{}' komutu güvenlik politikası gereği doğrudan çalıştırılamaz.", bin));
     }
 
-    // İzin verilen tekil araçlar kontrolü (Beyaz Liste)
     if !ALLOWED_UTILITIES.contains(&bin) {
         return Err(format!("Güvenlik İlkesi İhlali: '{}' komutu izin verilenler listesinde (whitelist) yer almıyor.", bin));
     }
 
-    // 4. Hassas sistem dosyası kalıpları denetimi (SENSITIVE_FILE_PATTERNS)
     for arg in &parts[1..] {
         let arg_lower = arg.to_lowercase();
         for pattern in SENSITIVE_FILE_PATTERNS {
@@ -56,7 +50,6 @@ pub(crate) fn is_terminal_command_permitted(command: &str) -> Result<(), String>
         }
     }
 
-    // 5. 'cat', 'head', 'tail', 'grep', 'wc' gibi dosya okuma araçlarında yol sınırı denetimi
     if ["cat", "head", "tail", "grep", "wc"].contains(&bin) {
         let home_dir = dirs::home_dir().unwrap_or_else(|| PathBuf::from("/home/ankora"));
         let home_real = fs::canonicalize(&home_dir).unwrap_or_else(|_| home_dir.clone());
@@ -98,9 +91,6 @@ pub(crate) fn is_terminal_command_permitted(command: &str) -> Result<(), String>
     Ok(())
 }
 
-/// Terminalde yazılan `apt-get` işlemlerini kabuktan (bash -c) çıkarmadan,
-/// doğrudan root_command üzerinden güvenli şekilde yürütür. Güncelleme ve
-/// kurulum bu geçit üzerinden mümkündür; kara liste ikilileri hâlâ engellidir.
 fn is_valid_apt_search_term(term: &str) -> bool {
     !term.is_empty()
         && term.len() <= 64
@@ -128,7 +118,6 @@ pub(crate) fn parse_apt_passthrough(command: &str) -> Option<Vec<(String, Vec<St
         if parts.is_empty() {
             return None;
         }
-        // İsteğe bağlı `sudo` öneki yalnızca güvenli apt/apt-get alt komutlarıyla kabul edilir
         let cmd_parts = if parts[0] == "sudo" {
             &parts[1..]
         } else {
@@ -146,8 +135,6 @@ pub(crate) fn parse_apt_passthrough(command: &str) -> Option<Vec<(String, Vec<St
                 ops.push(("update".into(), vec![]));
             }
             "upgrade" | "full-upgrade" | "dist-upgrade" => {
-                // Yalnızca -y / --yes bayraklarına izin verilir; bağımsız ek
-                // argüman reddedilirse geçit devralmaz (None → normal yol).
                 let extra: Vec<&&str> = cmd_parts[2..]
                     .iter()
                     .filter(|f| **f != "-y" && **f != "--yes")
@@ -248,7 +235,6 @@ fn append_apt_output(
     Ok(())
 }
 
-/// Terminal'deki doğrudan apt/apt-get çağrılarını güvenli geçiş kapısı üzerinden yürütür.
 fn try_apt_get_passthrough(command: &str) -> Option<Result<String, String>> {
     let ops = parse_apt_passthrough(command)?;
 
@@ -311,8 +297,6 @@ fn run_terminal_command_blocking(command: String) -> Result<String, String> {
         return Ok(String::new());
     }
 
-    // apt-get update/upgrade/install güvenli geçidi: beyaz listeye girmeden
-    // önce yakalanır ve kabuk devre dışı bırakılarak root_command ile yürütülür.
     if let Some(res) = try_apt_get_passthrough(cmd_trimmed) {
         return res;
     }
@@ -341,7 +325,6 @@ fn run_terminal_command_blocking(command: String) -> Result<String, String> {
                 report.push("APT paket önbelleği temizlendi.".to_string());
             }
             if cmd_trimmed.contains("rm -rf /tmp/*") {
-                // Aktif masaüstü/X11 IPC soket ve durum dosyalarını koru
                 let protected = [
                     "ayaz-", "ankora-", ".X11-unix", ".ICE-unix", ".XIM-unix",
                     ".font-unix", "ssh-", "gpg-", "dbus-", "pulse-", "pipewire-", "systemd-",
@@ -370,7 +353,6 @@ fn run_terminal_command_blocking(command: String) -> Result<String, String> {
         }
     }
 
-    // Güvenlik İlkesi (Whitelist & Parameter Sanity) denetimi
     is_terminal_command_permitted(cmd_trimmed)?;
 
     #[cfg(target_os = "linux")]
@@ -393,7 +375,6 @@ fn run_terminal_command_blocking(command: String) -> Result<String, String> {
                     }
                     combined.push_str(&stderr);
                 }
-                // SEC-12: DoS ve bellek tüketimini önlemek için çıktı boyutu sınırlandırılır
                 if combined.len() > 1_000_000 {
                     combined.truncate(1_000_000);
                     combined.push_str("\n... [Güvenlik Sınırı: Çıktı boyutu 1 MB sınırını aştığı için kırpıldı.]");
@@ -413,7 +394,6 @@ fn run_terminal_command_blocking(command: String) -> Result<String, String> {
     }
 }
 
-/// Etkileşimli TUI (nano, vim, htop vb.) veya doğrudan sistem terminali emülatörünü başlatır
 #[tauri::command]
 pub async fn launch_interactive_terminal(
     command: Option<String>,
@@ -446,7 +426,6 @@ pub async fn launch_interactive_terminal(
         let term_bin = chosen_term.unwrap_or_else(|| "xterm".to_string());
         let cmd_str = command.unwrap_or_default().trim().to_string();
         if !cmd_str.is_empty() {
-            // Güvenlik Denetimi: Shell metakarakter ve enjeksiyon engeli
             let forbidden_chars = [';', '&', '|', '`', '$', '\n', '\r', '>', '<', '(', ')'];
             for fc in forbidden_chars {
                 if cmd_str.contains(fc) {
@@ -517,7 +496,6 @@ pub(crate) fn has_disallowed_shell_metachars(input: &str) -> bool {
     let mut chars = input.chars().peekable();
     while let Some(c) = chars.next() {
         if c == '\\' {
-            // Masaüstü .desktop Exec satırlarındaki kaçışlı boşluğa (`\ `) izin verilir
             if chars.peek() == Some(&' ') {
                 chars.next();
                 continue;
@@ -634,7 +612,6 @@ pub async fn launch_application(exec: String) -> Result<String, String> {
         return Err("Uygulama komutu belirtilmedi.".to_string());
     }
 
-    // 1. Kabuk kontrol karakterleri koruması (\ kaçışlı boşluk hariç)
     if has_disallowed_shell_metachars(clean) {
         return Err(
             "Güvenlik Hatası: Uygulama komutunda kabuk kontrol karakterleri tespit edildi."
@@ -642,7 +619,6 @@ pub async fn launch_application(exec: String) -> Result<String, String> {
         );
     }
 
-    // 2. Argümanları güvenle ayrıştırma ve .desktop yer tutucularını ayıklama
     let mut parts: Vec<String> = split_exec_args(clean)
         .into_iter()
         .filter(|t| !matches!(t.as_str(), "%f" | "%F" | "%u" | "%U" | "%i" | "%c" | "%k"))
@@ -663,11 +639,20 @@ pub async fn launch_application(exec: String) -> Result<String, String> {
         parts.push("--no-first-run".to_string());
         parts.push("--no-default-browser-check".to_string());
     }
+    // xinput_calibrator libinput altında sessizce kapandığından, kurulu sistemde
+    // hem evdev hem libinput destekleyen yerleşik GTK3 eta-touchdrv kalibratörüne yönlendir.
+    if (raw_base == "xinput_calibrator" || raw_base == "xinput-calibrator")
+        && Path::new("/usr/bin/eta-touchdrv").is_file()
+    {
+        parts = vec![
+            "/usr/bin/eta-touchdrv".to_string(),
+            "--calibrate-gui".to_string(),
+        ];
+    }
 
     let bin_name = parts[0].as_str();
     let args = &parts[1..];
 
-    // 3. Dizin geçişi ve kara liste doğrulaması
     if bin_name.contains("..") {
         return Err("Güvenlik Hatası: Dizin geçişine ('..') izin verilmez.".to_string());
     }
@@ -677,8 +662,6 @@ pub async fn launch_application(exec: String) -> Result<String, String> {
         .and_then(|s| s.to_str())
         .unwrap_or(bin_name);
 
-    // Onaylı masaüstü yönetim GUI araçlarının pkexec ile başlatılmasına izin verilir
-    // (FORBIDDEN_LAUNCH_BINARIES içinde "pkexec" korunur, keyfi pkexec kullanımı engellenir).
     let is_pkexec_gui = base_bin == "pkexec" && {
         let mut idx = 0;
         while idx < args.len() && args[idx] == "--disable-internal-agent" {
@@ -715,9 +698,6 @@ pub async fn launch_application(exec: String) -> Result<String, String> {
         ));
     }
 
-    // 3b. Argümanlarda geçen ikili adlar da kara listeye tabidir.
-    // `xterm -e /bin/sh` gibi zincirlerin önü burada kesilir. URL veya --flag
-    // argümanları atlanır.
     for a in args {
         if a.contains("://") || a.starts_with('-') {
             continue;
@@ -764,7 +744,6 @@ pub async fn launch_application(exec: String) -> Result<String, String> {
             );
         }
 
-        // Kanonik hedef kontrolü (symlink bypass önleme)
         if let Ok(canonical) = fs::canonicalize(bin_name) {
             let canon_base = canonical.file_name().and_then(|s| s.to_str()).unwrap_or("");
             if !is_pkexec_gui && FORBIDDEN_LAUNCH_BINARIES.contains(&canon_base) {
