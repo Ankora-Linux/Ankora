@@ -238,16 +238,12 @@ pub(crate) fn is_valid_disk_target(path: &str) -> bool {
     if dev.is_empty() || dev.len() > 16 {
         return false;
     }
-    // sd[a-z]+ : dev starts with "sd", remainder is all ASCII lowercase letters (no partition digits!)
     let is_sd =
         dev.starts_with("sd") && dev.len() >= 3 && dev[2..].chars().all(|c| c.is_ascii_lowercase());
-    // vd[a-z]+ : dev starts with "vd", remainder is all ASCII lowercase letters (no partition digits!)
     let is_vd =
         dev.starts_with("vd") && dev.len() >= 3 && dev[2..].chars().all(|c| c.is_ascii_lowercase());
-    // mmcblk[0-9]+ : dev starts with "mmcblk", remainder is all digits (no 'p<part>' suffix!)
     let is_mmcblk =
         dev.starts_with("mmcblk") && dev.len() >= 7 && dev[6..].chars().all(|c| c.is_ascii_digit());
-    // nvme<ctrl>n<ns> : exactly digits for controller and namespace, no trailing 'p<part>' partition suffix
     let is_nvme = if dev.starts_with("nvme") {
         let rem = &dev[4..];
         if let Some((ns_ctrl, ns_id)) = rem.split_once('n') {
@@ -312,7 +308,6 @@ pub struct SystemTelemetry {
     pub uptime_seconds: u64,
     pub battery_percent: Option<u8>,
     pub battery_status: Option<String>,
-    // /proc/stat iki okuma arası; ilk örnekte 0.0 döner.
     pub cpu_percent: f64,
     pub disk_percent: Option<u8>,
     pub disk_used_gb: f64,
@@ -344,8 +339,6 @@ pub struct InstallPayload {
     pub language: Option<String>,
 }
 
-// Bölge/dil/saat seçimlerinde ortak izin listeleri. Zaman dilimi ayrıca
-// /usr/share/zoneinfo altında gerçekten var olmak zorundadır.
 pub(crate) const ALLOWED_LANGUAGES: &[&str] = &["tr_TR.UTF-8", "en_US.UTF-8"];
 
 pub(crate) const COMMON_TIMEZONES: &[&str] = &[
@@ -533,8 +526,6 @@ pub(crate) fn pkexec_available() -> bool {
 }
 
 pub(crate) fn polkit_agent_running() -> bool {
-    // Polkit grafik kimlik doğrulama ajanı denetimi (H3):
-    // Ajan yoksa pkexec terminal bekleyerek kiosk sürecini askıda bırakmasın.
     let out = Command::new("pgrep")
         .arg("-f")
         .arg("polkit.*agent|lxpolkit|mate-polkit")
@@ -547,8 +538,6 @@ pub(crate) fn polkit_agent_running() -> bool {
     false
 }
 
-// sudo tek seferlik denetlenir: sudo kurulu değilse ya da parolasız erişim
-// kapalıysa her komutta ikinci (boş) denemeye düşülmez.
 pub(crate) fn sudo_available() -> bool {
     static SUDO_OK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *SUDO_OK.get_or_init(|| {
@@ -627,6 +616,9 @@ pub(crate) fn is_passwordless_polkit_helper(prog: &str, args: &[&str]) -> bool {
                     | "set-timezone"
                     | "set-keyboard"
                     | "set-language"
+                    | "set-brightness"
+                    | "set-power-profile"
+                    | "set-charge-limit"
                     | "sync-ntp"
                     | "drop-caches"
                     | "suspend"
@@ -644,8 +636,6 @@ pub(crate) fn run_pkexec(prog: &str, args: &[&str]) -> Option<std::process::Outp
             return None;
         }
         ensure_polkit_agent_running();
-        // Parola penceresi (openbox-rc.xml'de layer=above) Ayaz'ın arkasında kalmasın;
-        // yalnızca etkileşimli parola gerektiren işlemlerde Ayaz geçici alta alınır.
         #[cfg(target_os = "linux")]
         {
             lower_ayaz_window();
@@ -659,9 +649,6 @@ pub(crate) fn run_pkexec(prog: &str, args: &[&str]) -> Option<std::process::Outp
         .ok()
 }
 
-// Root gereken yollar: önce sudo -n denenir (kurulu sistemlerde /etc/sudoers.d/ankora-updater
-// izinli alt komutlar için çalışır; canlı sistemde ise tümü izinlidir). Parola/yetki hatası
-// verirse PolicyKit (pkexec) yükseltmesine düşer.
 pub(crate) fn root_command(prog: &str, args: &[&str]) -> std::io::Result<std::process::Output> {
     if sudo_binary_exists() {
         let out = Command::new("sudo")
@@ -687,7 +674,6 @@ pub(crate) fn root_command(prog: &str, args: &[&str]) -> std::io::Result<std::pr
         }
         return Ok(out);
     }
-    // sudo yoksa doğrudan dene; izin hatasında PolicyKit (pkexec) dener.
     let direct = Command::new(prog).args(args).output()?;
     let err_str = String::from_utf8_lossy(&direct.stderr).to_lowercase();
     let code = direct.status.code();
@@ -709,8 +695,6 @@ pub(crate) fn root_command(prog: &str, args: &[&str]) -> std::io::Result<std::pr
     Ok(direct)
 }
 
-// Root sahibi /target dosyalarına yazım: sudo yokken doğrudan fs::write,
-// varken sudo tee (stdin üzerinden).
 pub(crate) fn root_write(path: &str, data: &str) -> Result<(), String> {
     if sudo_available() {
         let mut child = Command::new("sudo")
@@ -775,7 +759,6 @@ pub struct DirectoryItem {
     pub size_str: String,
     pub ext: String,
     pub is_hidden: bool,
-    // Sıralama ölçütleri için: ham boyut ve değiştirme zamanı (Unix sn).
     #[serde(default)]
     pub size_bytes: u64,
     #[serde(default)]
@@ -841,7 +824,6 @@ pub(crate) fn validate_non_system_path(p: &Path, allow_var_tmp: bool) -> Result<
     Ok(())
 }
 
-// Komutlar argümansız/sabit argümanlı çalıştırılır; kabuk yorumlaması yoktur.
 pub(crate) fn run_capture(cmd: &str, args: &[&str]) -> Option<String> {
     let out = Command::new(cmd).args(args).output().ok()?;
     if !out.status.success() {
@@ -860,7 +842,4 @@ pub(crate) fn format_file_size(bytes: u64) -> String {
     }
 }
 
-// Kurtarma noktası yardımcısı: root-owned ayaz-pkg-helper (ankora-updater
-// sudoers NOPASSWD). /var/backups altındaki TÜM yazımlar bu betikle yapılır;
-// masaüstü oturumunun doğrudan yazması "Permission denied" üretiyordu.
 pub const SNAP_HELPER: &str = "/usr/local/bin/ayaz-pkg-helper";

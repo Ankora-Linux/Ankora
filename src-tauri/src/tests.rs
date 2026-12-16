@@ -12,7 +12,6 @@ use crate::wm::{parse_screen_wxh, parse_xrandr_output_mode};
 
 #[test]
 fn test_is_valid_disk_target() {
-    // Geçerli tüm diskler
     assert!(is_valid_disk_target("/dev/sda"));
     assert!(is_valid_disk_target("/dev/sdb"));
     assert!(is_valid_disk_target("/dev/vda"));
@@ -21,7 +20,6 @@ fn test_is_valid_disk_target() {
     assert!(is_valid_disk_target("/dev/nvme0n1"));
     assert!(is_valid_disk_target("/dev/nvme1n1"));
 
-    // Kesinlikle reddedilmesi gereken bölümler (partitions)
     assert!(!is_valid_disk_target("/dev/sda1"));
     assert!(!is_valid_disk_target("/dev/sda2"));
     assert!(!is_valid_disk_target("/dev/vda1"));
@@ -30,7 +28,6 @@ fn test_is_valid_disk_target() {
     assert!(!is_valid_disk_target("/dev/nvme0n1p1"));
     assert!(!is_valid_disk_target("/dev/nvme0n1p2"));
 
-    // Geçersiz yollar ve karakterler
     assert!(!is_valid_disk_target("/dev/random"));
     assert!(!is_valid_disk_target("/dev/null"));
     assert!(!is_valid_disk_target("/etc/shadow"));
@@ -44,9 +41,9 @@ fn test_is_valid_username() {
     assert!(is_valid_username("user-1"));
 
     assert!(!is_valid_username(""));
-    assert!(!is_valid_username("1user")); // Rakamla başlayamaz
-    assert!(!is_valid_username("User")); // Büyük harf içeremez
-    assert!(!is_valid_username("user;rm")); // Tehlikeli karakter
+    assert!(!is_valid_username("1user"));
+    assert!(!is_valid_username("User"));
+    assert!(!is_valid_username("user;rm"));
 }
 
 #[test]
@@ -154,13 +151,10 @@ fn test_terminal_command_whitelist() {
 
 #[test]
 fn test_root_requiring_commands_not_in_terminal_whitelist() {
-    // Root gerektiren komutlar terminalden doğrudan çalıştırılamaz;
-    // kurulum ve bakım yalnızca onaylı yardımcılar üzerinden yapılır.
     assert!(is_terminal_command_permitted("apt-get update").is_err());
     assert!(is_terminal_command_permitted("apt-get upgrade -y").is_err());
     assert!(is_terminal_command_permitted("apt-get update && apt-get upgrade -y").is_err());
     assert!(is_terminal_command_permitted("echo 3 > /proc/sys/vm/drop_caches").is_err());
-    // Temizlik ve durum komutları kullanıcı bağlamında zararsızdır.
     assert!(is_terminal_command_permitted("apt-get clean").is_ok());
     assert!(is_terminal_command_permitted("df -h / && free -m").is_ok());
 }
@@ -176,7 +170,6 @@ fn test_pbkdf2_derivation() {
 
 #[test]
 fn test_icon_candidate_safety() {
-    // Boş ve desteksiz adaylar dosya aramasını patlatmamalı.
     assert!(find_icon_file(&[]).is_none());
     assert!(find_icon_file(&["".to_string()]).is_none());
     assert!(find_icon_file(&["/etc/shadow".to_string()]).is_none());
@@ -387,6 +380,18 @@ fn test_passwordless_polkit_helper_classification() {
         "/usr/local/bin/ayaz-pkg-helper",
         &["snapshot-create", "pre-upgrade"]
     ));
+    assert!(is_passwordless_polkit_helper(
+        "/usr/local/bin/ayaz-pkg-helper",
+        &["set-brightness", "75"]
+    ));
+    assert!(is_passwordless_polkit_helper(
+        "/usr/local/bin/ayaz-pkg-helper",
+        &["set-power-profile", "balanced"]
+    ));
+    assert!(is_passwordless_polkit_helper(
+        "/usr/local/bin/ayaz-pkg-helper",
+        &["set-charge-limit", "80"]
+    ));
     assert!(!is_passwordless_polkit_helper(
         "/usr/local/bin/ayaz-pkg-helper",
         &["install", "vlc"]
@@ -401,6 +406,10 @@ fn test_passwordless_polkit_helper_classification() {
     ));
     assert!(!is_passwordless_polkit_helper(
         "/usr/local/bin/ayaz-pkg-helper",
+        &["driver-install", "nvidia-driver"]
+    ));
+    assert!(!is_passwordless_polkit_helper(
+        "/usr/local/bin/ayaz-pkg-helper",
         &["usb-flash", "/tmp/a.iso", "/dev/sdb"]
     ));
     assert!(!is_passwordless_polkit_helper(
@@ -408,6 +417,17 @@ fn test_passwordless_polkit_helper_classification() {
         &["install-deb-file", "/tmp/a.deb"]
     ));
     assert!(!is_passwordless_polkit_helper("apt-get", &["install", "vlc"]));
+}
+
+#[test]
+fn test_ollama_endpoint_ssrf_guard() {
+    use crate::ai::validate_ollama_endpoint;
+    assert!(validate_ollama_endpoint("http://127.0.0.1:11434/api/generate").is_ok());
+    assert!(validate_ollama_endpoint("http://localhost:11434/api/tags").is_ok());
+    assert!(validate_ollama_endpoint("http://localhost:11434@evil.com/api/generate").is_err());
+    assert!(validate_ollama_endpoint("http://127.0.0.1:80@169.254.169.254/latest").is_err());
+    assert!(validate_ollama_endpoint("https://127.0.0.1:11434/api/generate").is_err());
+    assert!(validate_ollama_endpoint("http://example.com:11434/api/generate").is_err());
 }
 
 #[cfg(target_os = "linux")]
