@@ -3,7 +3,9 @@
 mod ai;
 mod common;
 mod files;
+mod hardware;
 mod installer;
+mod power;
 mod security;
 mod store;
 mod system;
@@ -32,8 +34,6 @@ use crate::wm::{
 fn main() {
     let standalone_win = init_standalone_app_from_args();
     configure_render_environment();
-    // WebKit Bubblewrap (bwrap) sandbox varsayılan olarak etkindir; yalnızca
-    // kullanıcı ad alanı desteklemeyen kısıtlı ortamlarda devre dışı kalır.
     let bwrap_supported = Command::new("bwrap")
         .args(["--ro-bind", "/", "/", "/bin/true"])
         .stdout(Stdio::null())
@@ -75,7 +75,13 @@ fn main() {
             files::list_available_documents,
             ai::query_local_ai,
             ai::fetch_ai_models,
+            ai::get_ai_hardware_profile,
+            ai::pull_ollama_model,
             ai::execute_agent_confirmed_action,
+            hardware::scan_hardware_drivers,
+            hardware::install_recommended_driver,
+            hardware::get_gpu_prime_mode,
+            hardware::set_gpu_prime_mode,
             security::save_ai_credential,
             security::has_ai_credential,
             security::delete_ai_credential,
@@ -91,6 +97,14 @@ fn main() {
             installer::execute_system_installation,
             system::get_system_telemetry,
             system::set_brightness,
+            power::get_brightness,
+            power::set_hardware_brightness,
+            power::set_power_profile,
+            power::get_power_status,
+            power::set_battery_charge_limit,
+            power::set_night_light,
+            power::get_touch_status,
+            power::reset_touch_calibration,
             system::get_volume,
             system::set_volume,
             system::optimize_system_memory,
@@ -223,9 +237,6 @@ fn main() {
             installer::launch_calamares_installer,
         ])
         .setup(move |app| {
-            // OS seviyesi global PrintScreen: odak hangi pencerede olursa olsun
-            // çalışır. Ayaz penceresi odaktaysa webview'ın kendi işleyicisi
-            // devrede olduğu için çift yakalamayı önlemek amacıyla atlanır.
             #[cfg(target_os = "linux")]
             {
                 use tauri::Manager;

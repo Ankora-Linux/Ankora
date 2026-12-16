@@ -9,7 +9,7 @@ ACTION="${1:-}"
 PKG="${2:-}"
 
 if [[ -z "$ACTION" ]]; then
-    echo "[HATA] Kullanım: ayaz-pkg-helper <install|remove|vendor|mebcert|mebcert-remove|snapshot-create|snapshot-restore|snapshot-delete|set-timezone|set-keyboard|set-language|sync-ntp|drop-caches|usb-flash|usb-format> [argümanlar]" >&2
+    echo "[HATA] Kullanım: ayaz-pkg-helper <install|remove|vendor|mebcert|mebcert-remove|snapshot-create|snapshot-restore|snapshot-delete|set-timezone|set-keyboard|set-language|set-brightness|set-power-profile|set-charge-limit|driver-install|sync-ntp|drop-caches|usb-flash|usb-format> [argümanlar]" >&2
     exit 1
 fi
 
@@ -50,17 +50,13 @@ sync_clock_if_needed() {
             srv_epoch=$(LC_ALL=C date -u -d "$srv_date" +%s 2>/dev/null || echo "")
             loc_epoch=$(date -u +%s 2>/dev/null || echo "")
             if [[ "$srv_epoch" =~ ^[0-9]+$ && "$loc_epoch" =~ ^[0-9]+$ ]]; then
-                # Taban güvenlik eşiği: saat asla 2026-01-01 öncesine geri sarılamaz
                 if (( srv_epoch < min_epoch )); then
                     return 0
                 fi
                 delta=$(( srv_epoch - loc_epoch ))
                 if (( loc_epoch < min_epoch || delta > 90 )); then
-                    # Saat taban eşiğin altındaysa veya RTC geride kalmışsa ileri al
                     date -u -s "@${srv_epoch}" >/dev/null 2>&1 || true
                 elif (( delta < -90 && (-delta) <= max_backstep )); then
-                    # Geçerli saatte (ör. dual-boot UTC+3 RTC kayması) en fazla 24 saat geri düzelt;
-                    # daha büyük geri sarma girişimlerini MITM koruması için reddet.
                     date -u -s "@${srv_epoch}" >/dev/null 2>&1 || true
                 fi
             fi
@@ -69,8 +65,6 @@ sync_clock_if_needed() {
 }
 
 ensure_apt_keyrings_readable() {
-    # _apt kullanıcısı anahtarlıkları okuyamazsa APT 3.0 imza/güvenlik hatası verir;
-    # kaldırılmış eski anahtarlar global trusted.gpg.d içinde kalmışsa temizlenir.
     chmod 0644 /usr/share/keyrings/*.gpg /usr/share/keyrings/*.pgp /etc/apt/keyrings/*.gpg /etc/apt/keyrings/*.asc 2>/dev/null || true
     rm -f /etc/apt/trusted.gpg.d/devuan-removed-keys.* \
           /etc/apt/trusted.gpg.d/devuan-keyring.gpg \
@@ -88,7 +82,6 @@ ensure_apt_dirs() {
 }
 
 ensure_dns_working() {
-    # Ağ geçidi (varsayılan rota) yoksa kablolu arabirimleri NetworkManager/dhclient ile ayağa kaldırmayı dene
     if command -v ip >/dev/null 2>&1 && ! ip -4 route show default 2>/dev/null | grep -q .; then
         if command -v nmcli >/dev/null 2>&1; then
             local _dev
@@ -112,7 +105,6 @@ ensure_dns_working() {
         fi
     fi
 
-    # Yalnız /etc/resolv.conf içeriğine bakmak yerine gerçek DNS çözümlemesini sına
     if getent ahostsv4 pkgmaster.devuan.org >/dev/null 2>&1 || getent ahosts deb.devuan.org >/dev/null 2>&1; then
         return 0
     fi
@@ -186,8 +178,6 @@ safe_apt_update() {
     local out rc=0
     out=$(LC_ALL=C LANG=C /usr/bin/apt-get "${opts[@]}" update 2>&1) || rc=$?
     if [[ $rc -ne 0 ]] && printf '%s' "$out" | grep -qiE 'not valid yet|invalid for another|expired|invalid since|certificate|ssl|gnutls|handshake'; then
-        # BIOS / sanal makine saat kayması hem InRelease tarihini hem HTTPS sertifikasını kırar.
-        # Saat önce NTP (chronyc) ve gerekirse HTTPS Date başlığı ile güvenli eşleştirilir; GPG imza doğrulaması tam korunur.
         sync_clock_if_needed
         /usr/sbin/update-ca-certificates >/dev/null 2>&1 || true
         out=$(LC_ALL=C LANG=C /usr/bin/apt-get "${opts[@]}" update 2>&1) && rc=0 || rc=$?
@@ -199,8 +189,6 @@ safe_apt_update() {
         out=$(LC_ALL=C LANG=C /usr/bin/apt-get "${opts[@]}" -o "Acquire::ForceIPv4=true" -o "Acquire::Check-Valid-Until=false" -o "Acquire::Check-Date=false" update 2>&1) && rc=0 || rc=$?
     fi
     if [[ $rc -ne 0 && -f /etc/apt/sources.list.d/devuan.sources ]]; then
-        # Üçüncü parti tek bir depo (ör. geçici kesinti/anahtar değişimi) resmi Devuan
-        # paket kurulumlarını kilitlemesin diye resmi Devuan kaynağını izole tazele (GPG zorunlu).
         local tmp_src_dir dev_out dev_rc=0
         tmp_src_dir=$(mktemp -d /tmp/ankora-apt-src.XXXXXX)
         cp -f /etc/apt/sources.list.d/devuan.sources "$tmp_src_dir/devuan.sources"
@@ -226,9 +214,6 @@ safe_apt_update() {
 
 # ---------------------------------------------------------------------
 # VENDOR (üçüncü parti resmi depo) kurulumları
-# Ad eşlemesi root-owned bu betiğin İÇİNDE sabittir: arayüz yalnızca bu
-# isimleri gönderebilir, URL/komut/argüman gönderilemez. Tüm adresler
-# satıcıların resmi HTTPS depolarıdır ve betik dışından değiştirilemez.
 # ---------------------------------------------------------------------
 need_net_tools() {
     if ! command -v curl >/dev/null 2>&1 || ! command -v gpg >/dev/null 2>&1; then
@@ -241,9 +226,6 @@ need_net_tools() {
     fi
 }
 
-# MEB sertifikası yalnız indirme + X.509 doğrulama yapar. Vendor depolarının
-# aksine gpg'ye ihtiyaç duymaz; okul ağında TLS denetimi henüz kurulmamışken
-# apt-get update başarısız olsa bile mevcut curl ile devam edebilmelidir.
 need_curl() {
     ensure_dns_working
     if ! command -v curl >/dev/null 2>&1; then
@@ -365,11 +347,14 @@ AGYSRC
 # ---------------------------------------------------------------------
 # MEB OKUL AĞI SERTİFİKASI (mebcert)
 # ---------------------------------------------------------------------
-# Chromium ailesi (Brave/Chrome/Chromium) Linux'ta NSS veritabanı olarak
-# ~/.pki/nssdb kullanır. Profil klasörlerine cert9.db yazmak işe yaramaz;
-# yalnız gerçek veritabanına dokunulur ve sahipliği kullanıcıya bırakılır.
+# Resmî MEB kök sertifikası (CN=fatihca, DC=mebca, DC=gov, DC=tr; geçerlilik 2036)
+# ve resmî Pardus eba-certs paketi (depo.pardus.org.tr) SHA-256 doğrulamalı kaynakları.
+PARDUS_EBA_CERTS_URL_HTTPS="https://depo.pardus.org.tr/pardus/pool/main/e/eba-certs/eba-certs_1.0.0_amd64.deb"
+PARDUS_EBA_CERTS_URL_HTTP="http://depo.pardus.org.tr/pardus/pool/main/e/eba-certs/eba-certs_1.0.0_amd64.deb"
+PARDUS_EBA_CERTS_SHA256="920c934e5c1a98267e9ac1edba5fd44c324546d3d3bf0f0371977bfc634f195e"
+
 meb_inject_nss() {
-    local db="$1" user="$2" cert="$3"
+    local db="$1" user="$2" cert="$3" nick="${4:-MEB}"
     command -v certutil >/dev/null 2>&1 || return 1
     mkdir -p "$db" 2>/dev/null || return 1
 
@@ -377,20 +362,78 @@ meb_inject_nss() {
         certutil -d "sql:$db" -N --empty-password >/dev/null 2>&1 || true
     fi
 
-    # Eski "MEB" kaydı kalmışsa (süresi dolmuş/eski dosya) temizle.
-    certutil -d "sql:$db" -D -n "MEB" >/dev/null 2>&1 || true
+    # Eski kaydı temizleyip güncel CA güven bayraklarıyla (CT,C,C) yeniden ekle
+    certutil -d "sql:$db" -D -n "$nick" >/dev/null 2>&1 || true
     local add_ok=0
-    certutil -d "sql:$db" -A -t "C,," -n "MEB" -i "$cert" >/dev/null 2>&1 || add_ok=1
+    certutil -d "sql:$db" -A -t "CT,C,C" -n "$nick" -i "$cert" >/dev/null 2>&1 || add_ok=1
 
-    # DB kök olarak oluşturulduysa sahipliği her durumda kullanıcıya bırak;
-    # aksi hâlde tarayıcı veritabanını açamaz.
+    # DB root olarak oluşturulduysa sahipliği (kullanıcı:grup) geri ver
     if id "$user" >/dev/null 2>&1; then
-        chown "$user" "$(dirname "$db")" 2>/dev/null || true
-        chown "$user" "$db" 2>/dev/null || true
-        chown "$user" "$db/cert9.db" "$db/key4.db" "$db/pkcs11.txt" 2>/dev/null \
-            || chown -R "$user" "$db" 2>/dev/null || true
+        local grp
+        grp="$(id -gn "$user" 2>/dev/null || printf '%s' "$user")"
+        chown "$user:$grp" "$(dirname "$db")" 2>/dev/null || true
+        chown -R "$user:$grp" "$db" 2>/dev/null || true
     fi
     return $add_ok
+}
+
+meb_validate_cert_file() {
+    local raw_in="$1" pem_out="$2"
+    if head -n 2 "$raw_in" 2>/dev/null | grep -q "BEGIN CERTIFICATE"; then
+        cp -f "$raw_in" "$pem_out"
+    else
+        openssl x509 -inform DER -in "$raw_in" -out "$pem_out" 2>/dev/null || return 1
+    fi
+    local subject issuer
+    subject="$(openssl x509 -in "$pem_out" -noout -subject 2>/dev/null || true)"
+    issuer="$(openssl x509 -in "$pem_out" -noout -issuer 2>/dev/null || true)"
+    [[ -n "$subject" ]] || return 1
+    # SEC-05: Konu/yayıncı ve Basic Constraints CA:TRUE denetimi
+    if ! printf '%s\n%s\n' "$subject" "$issuer" | grep -qiE "meb|fatih|eba|mill.*e[ğg]itim|egitim"; then
+        return 1
+    fi
+    if ! openssl x509 -in "$pem_out" -noout -text 2>/dev/null | grep -A1 -i "Basic Constraints" | grep -qi "CA:TRUE"; then
+        return 1
+    fi
+    return 0
+}
+
+meb_curl_https() {
+    local out="$1" url="$2"
+    curl -fsSL --proto '=https' --tlsv1.2 --retry 2 --connect-timeout 15 --max-time 45 -o "$out" "$url" 2>/dev/null \
+        || curl -4 -fsSL --proto '=https' --tlsv1.2 --retry 2 --connect-timeout 15 --max-time 45 -o "$out" "$url" 2>/dev/null
+}
+
+meb_extract_pardus_deb() {
+    local deb_file="$1" out_dir="$2"
+    local actual_sha
+    actual_sha="$(sha256sum "$deb_file" 2>/dev/null | awk '{print $1}')"
+    if [[ -z "$actual_sha" || "$actual_sha" != "$PARDUS_EBA_CERTS_SHA256" ]]; then
+        echo "[UYARI] Pardus eba-certs SHA-256 doğrulaması eşleşmedi; paket reddedildi." >&2
+        return 1
+    fi
+    mkdir -p "$out_dir"
+    dpkg-deb -x "$deb_file" "$out_dir" >/dev/null 2>&1 || return 1
+    return 0
+}
+
+meb_write_firefox_policies() {
+    local cert_paths_json="$1"
+    local pdir
+    for pdir in /etc/firefox/policies /etc/firefox-esr/policies; do
+        mkdir -p "$pdir" 2>/dev/null || continue
+        cat > "$pdir/policies.json" <<EOF
+{
+  "policies": {
+    "Certificates": {
+      "ImportEnterpriseRoots": true,
+      "Install": [${cert_paths_json}]
+    }
+  }
+}
+EOF
+        chmod 0644 "$pdir/policies.json" 2>/dev/null || true
+    done
 }
 
 meb_install_cert() {
@@ -399,110 +442,176 @@ meb_install_cert() {
         echo "[HATA] openssl bulunamadı; sertifika doğrulanamıyor." >&2
         return 6
     fi
+    ensure_dns_working
 
-    local workdir cert_file
+    local workdir
     workdir="$(mktemp -d /tmp/mebcert-XXXXXX)"
-    cert_file="$workdir/meb.crt"
     # shellcheck disable=SC2064
     trap "rm -rf '$workdir'" RETURN
 
-    local urls=(
-        "https://sertifika.meb.gov.tr/MEB_SERTIFIKASI.cer"
-        "https://sertifika.meb.gov.tr/MEB_SERTIFIKASI.crt"
-    )
-    local ok=0
-    local u
-    for u in "${urls[@]}"; do
-        # -k YOK: okul ağı sertifikayı henüz güvenmiyorsa HTTPS doğrulaması
-        # başarısız olur. Bu durumda kullanıcıya net hata verilir; doğrulama
-        # atlatılmaz.
-        if curl -fsSL --retry 2 --max-time 60 -o "$cert_file" "$u" && [ -s "$cert_file" ]; then
-            ok=1
-            break
+    local collected_dir="$workdir/valid-certs"
+    mkdir -p "$collected_dir"
+    local source_used=""
+    local idx=0
+
+    # Kaynak 1: Resmî MEB HTTPS (sertifika.meb.gov.tr — -k kullanılmaz)
+    local raw_meb="$workdir/raw-meb.cer"
+    if meb_curl_https "$raw_meb" "https://sertifika.meb.gov.tr/MEB_SERTIFIKASI.cer" && [ -s "$raw_meb" ]; then
+        if meb_validate_cert_file "$raw_meb" "$collected_dir/meb-kok.crt"; then
+            source_used="sertifika.meb.gov.tr (HTTPS)"
+            idx=1
+        fi
+    fi
+
+    # Kaynak 2: Resmî Pardus eba-certs deposu (HTTPS, sabitlenmiş SHA-256 doğrulamalı)
+    # Kaynak 3: MEB okul ağı içinde ilk kurulumda HTTPS proxy engeline takılınırsa,
+    #           HTTP üzerinden yalnızca birebir SHA-256 doğrulamalı Pardus eba-certs paketi indirilir.
+    if [[ "$idx" -eq 0 ]]; then
+        local deb_tmp="$workdir/eba-certs.deb"
+        local deb_ok=0
+        if meb_curl_https "$deb_tmp" "$PARDUS_EBA_CERTS_URL_HTTPS" && [ -s "$deb_tmp" ]; then
+            if meb_extract_pardus_deb "$deb_tmp" "$workdir/eba-root"; then
+                deb_ok=1
+                source_used="Pardus deposu eba-certs (HTTPS + SHA-256)"
+            fi
+        fi
+        if [[ "$deb_ok" -eq 0 ]]; then
+            rm -rf "$deb_tmp" "$workdir/eba-root" 2>/dev/null || true
+            if curl -4 -fsSL --retry 2 --connect-timeout 15 --max-time 45 -o "$deb_tmp" "$PARDUS_EBA_CERTS_URL_HTTP" 2>/dev/null \
+                || curl -fsSL --retry 2 --connect-timeout 15 --max-time 45 -o "$deb_tmp" "$PARDUS_EBA_CERTS_URL_HTTP" 2>/dev/null; then
+                if [ -s "$deb_tmp" ] && meb_extract_pardus_deb "$deb_tmp" "$workdir/eba-root"; then
+                    deb_ok=1
+                    source_used="Pardus deposu eba-certs (SHA-256 sabitlenmiş)"
+                fi
+            fi
+        fi
+        if [[ "$deb_ok" -eq 1 ]]; then
+            local f
+            while IFS= read -r -d '' f; do
+                local out_name="meb-kok.crt"
+                [[ "$idx" -gt 0 ]] && out_name="meb-eba-${idx}.crt"
+                if meb_validate_cert_file "$f" "$collected_dir/$out_name"; then
+                    idx=$((idx + 1))
+                fi
+            done < <(find "$workdir/eba-root" -type f \( -iname '*.crt' -o -iname '*.cer' -o -iname '*.pem' \) -print0 2>/dev/null)
+        fi
+    fi
+
+    # Kaynak 4: Resmî MEB yedek .crt uç noktası (HTTPS)
+    if [[ "$idx" -eq 0 ]]; then
+        if meb_curl_https "$raw_meb" "https://sertifika.meb.gov.tr/MEB_SERTIFIKASI.crt" && [ -s "$raw_meb" ]; then
+            if meb_validate_cert_file "$raw_meb" "$collected_dir/meb-kok.crt"; then
+                source_used="sertifika.meb.gov.tr (.crt HTTPS)"
+                idx=1
+            fi
+        fi
+    fi
+
+    if [[ "$idx" -eq 0 ]]; then
+        echo "[HATA] MEB kök sertifikası ne sertifika.meb.gov.tr ne de Pardus eba-certs deposundan doğrulanarak alınamadı. Ağ bağlantısını kontrol edin." >&2
+        return 6
+    fi
+
+    # 1. Sistem CA deposu (/usr/local/share/ca-certificates) ve p11-kit
+    mkdir -p /usr/local/share/ca-certificates
+    local installed_paths=()
+    local cert_f base_f dst_f
+    for cert_f in "$collected_dir"/*.crt; do
+        [ -f "$cert_f" ] || continue
+        base_f="$(basename "$cert_f")"
+        dst_f="/usr/local/share/ca-certificates/$base_f"
+        cp -f "$cert_f" "$dst_f"
+        chmod 0644 "$dst_f"
+        installed_paths+=("$dst_f")
+        if command -v trust >/dev/null 2>&1; then
+            trust anchor --store "$dst_f" >/dev/null 2>&1 || true
         fi
     done
-    if [[ "$ok" != "1" ]]; then
-        echo "[HATA] MEB sertifikası resmi adresten indirilemedi (sertifika.meb.gov.tr). Ağ bağlantısını ve TLS denetimini kontrol edin." >&2
-        return 6
-    fi
-
-    # DER gelirse PEM'e çevir; zaten PEM ise aynen kalır.
-    if ! head -n 2 "$cert_file" | grep -q "BEGIN CERT"; then
-        if openssl x509 -inform DER -in "$cert_file" -out "$workdir/meb.pem" 2>/dev/null; then
-            cert_file="$workdir/meb.pem"
-        fi
-    fi
-
-    local subject issuer
-    subject="$(openssl x509 -in "$cert_file" -noout -subject 2>/dev/null || true)"
-    issuer="$(openssl x509 -in "$cert_file" -noout -issuer 2>/dev/null || true)"
-    if [[ -z "$subject" ]]; then
-        echo "[HATA] İndirilen dosya geçerli bir X.509 sertifikası değil." >&2
-        return 6
-    fi
-    # SEC-05: Kök sertifika doğrulama — hem konu/yayıncı hem de Basic Constraints CA:TRUE denetimi
-    if ! printf '%s\n%s\n' "$subject" "$issuer" | grep -qi "meb\|mill.*e[ğg]itim\|egitim"; then
-        echo "[HATA] Sertifika MEB kök sertifikasına benzemiyor (özne: $subject). Kurulum durduruldu." >&2
-        return 6
-    fi
-    if ! openssl x509 -in "$cert_file" -noout -text 2>/dev/null | grep -A1 -i "Basic Constraints" | grep -qi "CA:TRUE"; then
-        echo "[HATA] Sertifika bir Sertifika Yetkilisi (CA:TRUE) olarak yapılandırılmamış. Güvenli kök olarak eklenemez." >&2
-        return 6
-    fi
-
-    # 1. Sistem deposu
-    mkdir -p /usr/local/share/ca-certificates
-    cp -f "$cert_file" /usr/local/share/ca-certificates/meb-kok.crt
-    chmod 0644 /usr/local/share/ca-certificates/meb-kok.crt
     /usr/sbin/update-ca-certificates >/dev/null 2>&1 || update-ca-certificates >/dev/null 2>&1 || true
 
-    # 2. Tarayıcı NSS veritabanları (her kullanıcı için ~/.pki/nssdb)
+    # 2. Firefox / Firefox ESR kurumsal sertifika politikası
+    local json_list=""
+    for dst_f in "${installed_paths[@]}"; do
+        [ -n "$json_list" ] && json_list="${json_list}, "
+        json_list="${json_list}\"${dst_f}\""
+    done
+    meb_write_firefox_policies "$json_list"
+
+    # 3. Tarayıcı NSS veritabanları (Brave/Chromium ~/.pki/nssdb + mevcut Firefox profilleri)
     local injected=0
     if command -v certutil >/dev/null 2>&1; then
-        local home user
+        local home user n_idx nick prof
         for home in /home/* /root; do
             [ -d "$home" ] || continue
             user="$(basename "$home")"
-            if meb_inject_nss "$home/.pki/nssdb" "$user" "$cert_file"; then
-                injected=1
-            fi
+            n_idx=0
+            for dst_f in "${installed_paths[@]}"; do
+                nick="MEB"
+                [[ "$n_idx" -gt 0 ]] && nick="MEB-${n_idx}"
+                if meb_inject_nss "$home/.pki/nssdb" "$user" "$dst_f" "$nick"; then
+                    injected=1
+                fi
+                for prof in "$home"/.mozilla/firefox/*.default*; do
+                    [ -d "$prof" ] || continue
+                    meb_inject_nss "$prof" "$user" "$dst_f" "$nick" || true
+                done
+                n_idx=$((n_idx + 1))
+            done
         done
     else
-        echo "[UYARI] certutil (libnss3-tools) yok; tarayıcı NSS kurulumu atlandı, sistem deposu kuruldu." >&2
+        echo "[UYARI] certutil (libnss3-tools) yok; tarayıcı NSS kurulumu atlandı, sistem deposu ve Firefox politikası kuruldu." >&2
     fi
 
-    echo "[AYAZ] MEB kök sertifikası kuruldu (özne: $subject)."
+    local primary_subject
+    primary_subject="$(openssl x509 -in "${installed_paths[0]}" -noout -subject 2>/dev/null || echo 'MEB')"
+    echo "[AYAZ] MEB kök sertifikası kuruldu (${#installed_paths[@]} sertifika, kaynak: ${source_used}, özne: ${primary_subject})."
     if [[ "$injected" == "1" ]]; then
-        echo "[AYAZ] Brave/Chrome NSS veritabanlarına işlendi."
+        echo "[AYAZ] Sistem CA, Brave/Chromium NSS ve Firefox politikalarına işlendi."
     else
-        echo "[AYAZ] Not: tarayıcı NSS deposuna yazılamadı; sistem deposu yine de geçerli."
+        echo "[AYAZ] Sistem CA ve Firefox politikalarına işlendi."
     fi
     return 0
 }
 
 meb_remove_cert() {
     local removed=0
-    if [[ -f /usr/local/share/ca-certificates/meb-kok.crt ]]; then
-        rm -f /usr/local/share/ca-certificates/meb-kok.crt
-        removed=1
-    fi
+    local f
+    for f in /usr/local/share/ca-certificates/meb-kok.crt /usr/local/share/ca-certificates/meb-eba-*.crt; do
+        if [[ -f "$f" ]]; then
+            if command -v trust >/dev/null 2>&1; then
+                trust anchor --remove "$f" >/dev/null 2>&1 || true
+            fi
+            rm -f "$f"
+            removed=1
+        fi
+    done
     /usr/sbin/update-ca-certificates --fresh >/dev/null 2>&1 \
         || update-ca-certificates --fresh >/dev/null 2>&1 \
         || update-ca-certificates >/dev/null 2>&1 || true
 
+    for f in /etc/firefox/policies/policies.json /etc/firefox-esr/policies/policies.json; do
+        if [[ -f "$f" ]] && grep -q "meb-kok.crt" "$f" 2>/dev/null; then
+            rm -f "$f"
+            removed=1
+        fi
+    done
+
     if command -v certutil >/dev/null 2>&1; then
-        local home db
+        local home db nick
         for home in /home/* /root; do
-            db="$home/.pki/nssdb"
-            [[ -d "$db" ]] || continue
-            if certutil -d "sql:$db" -D -n "MEB" >/dev/null 2>&1; then
-                removed=1
-            fi
+            for db in "$home/.pki/nssdb" "$home"/.mozilla/firefox/*.default*; do
+                [[ -d "$db" ]] || continue
+                for nick in MEB MEB-1 MEB-2 MEB-3; do
+                    if certutil -d "sql:$db" -D -n "$nick" >/dev/null 2>&1; then
+                        removed=1
+                    fi
+                done
+            done
         done
     fi
 
     if [[ "$removed" == "1" ]]; then
-        echo "[AYAZ] MEB kök sertifikası sistemden ve tarayıcı NSS depolarından kaldırıldı."
+        echo "[AYAZ] MEB kök sertifikası sistemden ve tarayıcı depolarından kaldırıldı."
     else
         echo "[AYAZ] Kaldırılacak MEB sertifikası kaydı bulunamadı."
     fi
@@ -699,7 +808,172 @@ helper_drop_caches() {
     sync
     echo 3 > /proc/sys/vm/drop_caches 2>/dev/null || true
     echo 1 > /proc/sys/vm/compact_memory 2>/dev/null || true
+    if [[ -w /sys/block/zram0/compact ]]; then
+        echo 1 > /sys/block/zram0/compact 2>/dev/null || true
+    fi
     echo "OK"
+}
+
+helper_set_brightness() {
+    local pct="${1:-}"
+    if [[ ! "$pct" =~ ^[0-9]+$ ]] || [[ "$pct" -lt 5 || "$pct" -gt 100 ]]; then
+        echo "[HATA] Geçersiz parlaklık yüzdesi (5-100): '$pct'" >&2
+        return 2
+    fi
+    local bl max val applied=0
+    for bl in /sys/class/backlight/intel_backlight /sys/class/backlight/amdgpu_bl* /sys/class/backlight/nvidia_* /sys/class/backlight/*; do
+        [[ -d "$bl" && -r "$bl/max_brightness" && -w "$bl/brightness" ]] || continue
+        max="$(cat "$bl/max_brightness" 2>/dev/null || echo 0)"
+        [[ "$max" =~ ^[0-9]+$ && "$max" -gt 0 ]] || continue
+        val=$(( (max * pct) / 100 ))
+        [[ "$val" -lt 1 ]] && val=1
+        if printf '%s' "$val" > "$bl/brightness" 2>/dev/null; then
+            applied=1
+            break
+        fi
+    done
+    if [[ "$applied" -eq 0 ]]; then
+        echo "[HATA] Donanım arka ışık aygıtı (/sys/class/backlight) bulunamadı." >&2
+        return 1
+    fi
+    echo "OK:${pct}"
+}
+
+helper_set_power_profile() {
+    local prof="${1:-}"
+    local gov="" epp=""
+    case "$prof" in
+        performance) gov="performance"; epp="performance" ;;
+        balanced|schedutil|ondemand|conservative)
+            gov="schedutil"
+            if [[ -r /sys/devices/system/cpu/cpu0/cpufreq/scaling_available_governors ]]; then
+                local avail
+                avail="$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_available_governors 2>/dev/null || true)"
+                for cand in schedutil ondemand conservative; do
+                    if [[ "$avail" == *"$cand"* ]]; then
+                        gov="$cand"
+                        break
+                    fi
+                done
+            fi
+            epp="balance_performance"
+            ;;
+        powersave) gov="powersave"; epp="power" ;;
+        *)
+            echo "[HATA] Geçersiz güç profili: '$prof' (performance|balanced|powersave)" >&2
+            return 2
+            ;;
+    esac
+    local p applied=0
+    for p in /sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_governor; do
+        [[ -w "$p" ]] || continue
+        if printf '%s' "$gov" > "$p" 2>/dev/null; then
+            applied=1
+        fi
+    done
+    for p in /sys/devices/system/cpu/cpu[0-9]*/cpufreq/energy_performance_preference; do
+        [[ -w "$p" ]] || continue
+        printf '%s' "$epp" > "$p" 2>/dev/null || true
+    done
+    if command -v tlp >/dev/null 2>&1; then
+        if [[ "$prof" == "powersave" ]]; then
+            tlp bat >/dev/null 2>&1 || true
+        else
+            tlp ac >/dev/null 2>&1 || true
+        fi
+    fi
+    if [[ "$applied" -eq 0 ]]; then
+        echo "[UYARI] Bu işlemcide cpufreq governor yazılamadı ($gov)." >&2
+    fi
+    echo "OK:${gov}"
+}
+
+helper_set_charge_limit() {
+    local limit="${1:-}"
+    if [[ ! "$limit" =~ ^[0-9]+$ ]] || [[ "$limit" -lt 60 || "$limit" -gt 100 ]]; then
+        echo "[HATA] Geçersiz pil şarj eşiği (60-100): '$limit'" >&2
+        return 2
+    fi
+    local applied=0 bat cm
+    for bat in /sys/class/power_supply/BAT*; do
+        [[ -d "$bat" ]] || continue
+        if [[ -w "$bat/charge_control_end_threshold" ]]; then
+            printf '%s' "$limit" > "$bat/charge_control_end_threshold" 2>/dev/null && applied=1
+        elif [[ -w "$bat/charge_stop_threshold" ]]; then
+            printf '%s' "$limit" > "$bat/charge_stop_threshold" 2>/dev/null && applied=1
+        fi
+    done
+    for cm in /sys/bus/platform/drivers/ideapad_acpi/VPC*/conservation_mode; do
+        [[ -w "$cm" ]] || continue
+        if [[ "$limit" -lt 95 ]]; then
+            printf '1' > "$cm" 2>/dev/null && applied=1
+        else
+            printf '0' > "$cm" 2>/dev/null && applied=1
+        fi
+    done
+    mkdir -p /etc/ankora
+    printf 'CHARGE_LIMIT=%s\n' "$limit" > /etc/ankora/battery-limit.conf
+    chmod 0644 /etc/ankora/battery-limit.conf
+    if [[ "$applied" -eq 0 ]]; then
+        echo "[HATA] Bu dizüstü donanımı Linux pil şarj eşiği arayüzünü desteklemiyor." >&2
+        return 1
+    fi
+    echo "Pil şarj sınırı %${limit} olarak ayarlandı ve kalıcı kaydedildi."
+}
+
+helper_driver_install() {
+    local drv="${1:-}"
+    export DEBIAN_FRONTEND=noninteractive
+    ensure_dns_working
+    ensure_apt_dirs
+    local pkgs=()
+    case "$drv" in
+        nvidia-driver)
+            pkgs=(linux-headers-amd64 nvidia-driver firmware-misc-nonfree)
+            ;;
+        nvidia-open)
+            pkgs=(linux-headers-amd64 nvidia-open-kernel-dkms nvidia-driver firmware-misc-nonfree)
+            ;;
+        intel-microcode)
+            pkgs=(intel-microcode)
+            ;;
+        amd64-microcode)
+            pkgs=(amd64-microcode)
+            ;;
+        wifi-firmware)
+            pkgs=(firmware-iwlwifi firmware-realtek firmware-atheros firmware-brcm80211 firmware-misc-nonfree)
+            ;;
+        bluetooth-firmware)
+            pkgs=(bluez firmware-realtek firmware-atheros firmware-misc-nonfree)
+            ;;
+        touch-modules)
+            modprobe hid_multitouch 2>/dev/null || true
+            modprobe usbtouchscreen 2>/dev/null || true
+            udevadm control --reload-rules 2>/dev/null || true
+            udevadm trigger --subsystem-match=input 2>/dev/null || true
+            echo "Dokunmatik çekirdek modülleri ve udev kuralları yenilendi."
+            return 0
+            ;;
+        *)
+            echo "[HATA] İzin verilmeyen sürücü kimliği: '$drv'" >&2
+            return 2
+            ;;
+    esac
+    safe_apt_update >/dev/null 2>&1 || true
+    local avail_pkgs=()
+    local p
+    for p in "${pkgs[@]}"; do
+        if /usr/bin/apt-cache show "$p" >/dev/null 2>&1; then
+            avail_pkgs+=("$p")
+        fi
+    done
+    if [[ "${#avail_pkgs[@]}" -eq 0 ]]; then
+        echo "[HATA] '${drv}' için uygun depo paketi bulunamadı (non-free / non-free-firmware depolarını kontrol edin)." >&2
+        return 5
+    fi
+    safe_apt_get -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" install -y --no-install-recommends -- "${avail_pkgs[@]}"
+    /usr/bin/apt-get clean >/dev/null 2>&1 || true
+    echo "Sürücü kurulumu tamamlandı (${avail_pkgs[*]}). Değişikliklerin etkinleşmesi için yeniden başlatın."
 }
 
 helper_suspend() {
@@ -871,6 +1145,22 @@ case "$ACTION" in
         helper_drop_caches
         exit $?
         ;;
+    set-brightness)
+        helper_set_brightness "$PKG"
+        exit $?
+        ;;
+    set-power-profile)
+        helper_set_power_profile "$PKG"
+        exit $?
+        ;;
+    set-charge-limit)
+        helper_set_charge_limit "$PKG"
+        exit $?
+        ;;
+    driver-install)
+        helper_driver_install "$PKG"
+        exit $?
+        ;;
     suspend)
         helper_suspend
         exit $?
@@ -898,8 +1188,6 @@ if [[ -z "$PKG" ]]; then
     exit 1
 fi
 
-# Yalnızca geçerli Debian paket isimleri kabul edilir: [a-zA-Z0-9.+_-]
-# Kesinlikle bayrak (- veya -- ile başlayan argümanlar) veya enjeksiyon kabul edilmez
 if [[ "$ACTION" != "install-deb-file" ]]; then
     if [[ ! "$PKG" =~ ^[a-zA-Z0-9][a-zA-Z0-9.+_-]*$ ]]; then
         echo "[HATA] Güvenlik İlkesi İhlali: Geçersiz paket adı biçimi: '$PKG'" >&2
@@ -907,7 +1195,6 @@ if [[ "$ACTION" != "install-deb-file" ]]; then
     fi
 fi
 
-# Tehlikeli / sistem kritik paketlerin kaldırılmasını engelle
 if [[ "$ACTION" == "remove" ]]; then
     CRITICAL_PKGS="libc6|linux-image.*|dpkg|apt|sysvinit-core|bash|coreutils|libgtk-3-0|libwebkit2gtk.*"
     if [[ "$PKG" =~ ^($CRITICAL_PKGS)$ ]]; then
@@ -918,9 +1205,6 @@ fi
 
 case "$ACTION" in
     install)
-        # Sadece resmi depolardan güvenli kurulum (asla --allow-unauthenticated kabul edilmez).
-        # Canlı ISO'da imaj küçültme için paket listeleri silinir; liste dosyaları yoksa
-        # veya paket görünmüyorsa apt-get update ile tazelenip yeniden denenir.
         export DEBIAN_FRONTEND=noninteractive
         ensure_dns_working
         ensure_apt_dirs
@@ -982,7 +1266,7 @@ case "$ACTION" in
         esac
         ;;
     *)
-        echo "[HATA] Bilinmeyen işlem: '$ACTION'. Kabul edilenler: install, install-deb-file, remove, vendor, mebcert, mebcert-remove, snapshot-create, snapshot-restore, snapshot-delete, set-timezone, set-keyboard, set-language, sync-ntp, drop-caches, usb-flash, usb-format" >&2
+        echo "[HATA] Bilinmeyen işlem: '$ACTION'. Kabul edilenler: install, install-deb-file, remove, vendor, mebcert, mebcert-remove, snapshot-create, snapshot-restore, snapshot-delete, set-timezone, set-keyboard, set-language, set-brightness, set-power-profile, set-charge-limit, driver-install, sync-ntp, drop-caches, usb-flash, usb-format" >&2
         exit 4
         ;;
 esac

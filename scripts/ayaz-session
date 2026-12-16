@@ -59,15 +59,38 @@ fi
 export MALLOC_ARENA_MAX=2
 # WebKitGTK önbellek modelini masaüstü/kiosk için hafif tutar
 export WEBKIT_CACHE_MODEL=DOCUMENT_VIEWER
-# JavaScriptCore ağır JIT havuzlarını (FTL/DFG) kapatıp yığın sınırını daraltır
+# JavaScriptCore ağır JIT havuzlarını (FTL/DFG/BBQ/OMG) kapatıp yığın ve heap sınırını daraltır
 export JSC_useFTLJIT=0
 export JSC_useDFGJIT=0
+export JSC_useBBQJIT=0
+export JSC_useOMGJIT=0
 export JSC_maxPerThreadStackUsage=524288
+_AYAZ_MEM_KB=$(grep -m1 MemTotal /proc/meminfo 2>/dev/null | awk '{print $2}')
+if [ -n "${_AYAZ_MEM_KB:-}" ] && [ "$_AYAZ_MEM_KB" -le 4194304 ] 2>/dev/null; then
+    export JSC_gcMaxHeapSize=134217728
+else
+    export JSC_gcMaxHeapSize=268435456
+fi
+unset _AYAZ_MEM_KB
+# WebKit içinde gereksiz GStreamer eklenti taramasının RAM şişirmesini önler
+export GST_REGISTRY_UPDATE=no
 # Glib dilim ayırıcısının boşa çıkan belleği OS'a hemen iade etmesini sağlar
 export G_SLICE=always-malloc
 export MALLOC_TRIM_THRESHOLD_=65536
 export MALLOC_MMAP_THRESHOLD_=65536
 export MESA_SHADER_CACHE_MAX_SIZE=16M
+
+# Kullanıcı hibrit GPU PRIME tercihi (integrated | hybrid | nvidia)
+if [ -r "$HOME/.config/ankora/gpu-prime.conf" ]; then
+    _GPU_PRIME_MODE=$(sed -n 's/^MODE=//p' "$HOME/.config/ankora/gpu-prime.conf" | head -n 1 | tr -cd 'a-z')
+    case "$_GPU_PRIME_MODE" in
+        hybrid|nvidia)
+            export __NV_PRIME_RENDER_OFFLOAD=1
+            export __GLX_VENDOR_LIBRARY_NAME=nvidia
+            ;;
+    esac
+    unset _GPU_PRIME_MODE
+fi
 
 IS_VM=0
 for dmi in /sys/class/dmi/id/product_name /sys/class/dmi/id/sys_vendor /sys/class/dmi/id/board_vendor; do
@@ -219,7 +242,19 @@ fi
 
 # 4. Ses ve Polkit Ajanı
 if command -v pulseaudio >/dev/null 2>&1; then
-    pulseaudio --start --exit-idle-time=30 2>/dev/null || true
+    pulseaudio --start --exit-idle-time=20 2>/dev/null || true
+fi
+
+# Kullanıcı Gece Işığı (renk sıcaklığı) tercihi varsa geri yükle
+if [ -r "$HOME/.config/ankora/night-light.conf" ] && command -v xrandr >/dev/null 2>&1; then
+    _NL_GAMMA=$(sed -n 's/^GAMMA=//p' "$HOME/.config/ankora/night-light.conf" | head -n 1 | tr -cd '0-9.:')
+    if [ -n "$_NL_GAMMA" ]; then
+        for _nl_out in $(xrandr --query 2>/dev/null | awk '/ connected/{print $1}'); do
+            xrandr --output "$_nl_out" --gamma "$_NL_GAMMA" 2>/dev/null || true
+        done
+        unset _nl_out
+    fi
+    unset _NL_GAMMA
 fi
 
 if command -v lxpolkit >/dev/null 2>&1; then

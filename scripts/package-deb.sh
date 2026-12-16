@@ -82,6 +82,8 @@ mkdir -p \
     "$STAGE_ROOT/etc/polkit-1/rules.d" \
     "$STAGE_ROOT/usr/share/polkit-1/rules.d" \
     "$STAGE_ROOT/usr/share/polkit-1/actions" \
+    "$STAGE_ROOT/lib/udev/rules.d" \
+    "$STAGE_ROOT/usr/share/X11/xorg.conf.d" \
     "$STAGE_ROOT/etc/skel/.config/openbox" \
     "$STAGE_ROOT/etc/ankora" \
     "$STAGE_ROOT/etc/xdg/autostart" \
@@ -112,6 +114,10 @@ install -m 0440 "$ROOT_DIR/scripts/ankora-updater-sudoers" "$STAGE_ROOT/etc/sudo
 install -m 0644 "$ROOT_DIR/scripts/49-ankora-admin.rules" "$STAGE_ROOT/etc/polkit-1/rules.d/49-ankora-admin.rules"
 install -m 0644 "$ROOT_DIR/scripts/49-ankora-admin.rules" "$STAGE_ROOT/usr/share/polkit-1/rules.d/49-ankora-admin.rules"
 install -m 0644 "$ROOT_DIR/scripts/org.ankora.ayaz.pkg-helper.policy" "$STAGE_ROOT/usr/share/polkit-1/actions/org.ankora.ayaz.pkg-helper.policy"
+install -m 0644 "$ROOT_DIR/scripts/99-faz-touch.rules" "$STAGE_ROOT/lib/udev/rules.d/99-faz-touch.rules"
+install -m 0644 "$ROOT_DIR/scripts/90-ankora-backlight.rules" "$STAGE_ROOT/lib/udev/rules.d/90-ankora-backlight.rules"
+install -m 0644 "$ROOT_DIR/scripts/99-faz-touch.conf" "$STAGE_ROOT/usr/share/X11/xorg.conf.d/99-faz-touch.conf"
+install -m 0644 "$ROOT_DIR/scripts/eta-touchdrv.desktop" "$STAGE_ROOT/usr/share/applications/eta-touchdrv.desktop"
 install -m 0755 "$ROOT_DIR/scripts/xinitrc" "$STAGE_ROOT/etc/skel/.xinitrc"
 
 cp -r "$ROOT_DIR/src/"* "$STAGE_ROOT/usr/share/ayaz/"
@@ -232,6 +238,9 @@ for txtf in \
     "$STAGE_ROOT/etc/polkit-1/rules.d/49-ankora-admin.rules" \
     "$STAGE_ROOT/usr/share/polkit-1/rules.d/49-ankora-admin.rules" \
     "$STAGE_ROOT/usr/share/polkit-1/actions/org.ankora.ayaz.pkg-helper.policy" \
+    "$STAGE_ROOT/lib/udev/rules.d/99-faz-touch.rules" \
+    "$STAGE_ROOT/lib/udev/rules.d/90-ankora-backlight.rules" \
+    "$STAGE_ROOT/usr/share/X11/xorg.conf.d/99-faz-touch.conf" \
     "$STAGE_ROOT/etc/skel/.xinitrc" \
     "$STAGE_ROOT/usr/share/applications/ayaz.desktop" \
     "$STAGE_ROOT/usr/share/xsessions/ayaz.desktop"; do
@@ -341,4 +350,3 @@ fi
 ls -lh "$OUT_LATEST" "$OUT_VERSIONED"
 dpkg-deb -f "$OUT_LATEST" Package Version Depends || true
 echo "Tebrikler! Tam Ayaz DE paketi (v${VERSION}) hazır: $OUT_LATEST (+ .sha256, SHA256SUMS)"
-
