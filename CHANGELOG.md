@@ -1,6 +1,18 @@
 # Ankora Linux: Sürüm Notları
 
 
+## [5.0.7] - 2026-12-16
+
+### Sistem Rehberi, Modern Yazılım Mağazası, FATİH FAZ-1 Dokunmatik, Güç Yönetimi ve MEB Sertifikası
+- **Etkileşimli Sistem Yardımcı Rehberi (src/js/guide.js, src/guide-store.css):** İlk 5 Dakika kontrol listesi, Windows'tan Geçiş sözlüğü, kısayollar, sorun giderme ve okul/akıllı tahta ipuçlarını içeren yerleşik rehber (win-guide) eklendi.
+- **Modern Yazılım Mağazası ve Uygulama Birleşimi (src/js/store-modern.js, scripts/ayaz-pkg-helper.sh):** Kurulu Uygulamalar filtresi ve toplu kurulum kuyruğu eklendi; WebApp'ler (WhatsApp, ChatGPT, Claude) ve Oyun/Windows Uyumluluk Merkezi tek mağaza altında birleştirildi. OpenBot, T3 Code, Antigravity (Architectures: amd64 düzeltmesiyle), OpenAI Codex, Claude, OpenCode ile resmî depo.pardus.org.tr üzerinden sabitlenmiş SHA-256 doğrulamalı pardus-image-writer ve pardus-usb-formatter eklendi.
+- **FATİH FAZ-1 Dokunmatik ve Kalibrasyon (scripts/99-faz-touch.conf, 99-faz-touch.rules, eta-touchdrv, src-tauri/src/terminal.rs):** FAZ-1 optik paneller X11 evdev sürücüsüne yönlendirildi; FAZ-2/3 çoklu dokunmatik paneller libinput'ta korundu. eta-touchdrv içine hem evdev hem libinput destekleyen GTK3 4 noktalı kalibratör ve kalıcı matris kaydı eklendi.
+- **RAM Azaltma ve Erken Bellek Koruması (scripts/iso-stages/02b-core-tuning.sh, yaz-session, xinitrc):** earlyoom SysVinit servisi, ZRAM çekirdek ayarı (m.swappiness=130), PulseAudio boşta uyku ayarı, 	ty3..6 kapatma ve WebKit/JSC dinamik heap sınırı eklendi.
+- **Ankora AI Güvenlik ve GPU Desteği (src-tauri/src/ai.rs, scripts/ankora-ollama-install.sh):** Ollama yerel URL SSRF koruması, Gemini yol geçişi engeli, 12 MB görsel sınırı, sabit zamanlı token karşılaştırması, ideo/ender GPU erişimi ve RAM/VRAM tabanlı yerel model seçici eklendi.
+- **Akıllı Donanım/Sürücü Yöneticisi ve Gerçek Dizüstü Güç Yönetimi (src-tauri/src/hardware.rs, power.rs, system.rs, src/js/settings-hw.js):** Beyaz listeli sürücü tarama/kurulum, PRIME seçimi, /sys/class/backlight donanım parlaklığı, 	lp/	hermald, %60-%100 pil şarj sınırı ve Gece Işığı eklendi; arayüz ve arka uç komutları hizalandı.
+- **MEB Okul Ağı Sertifikası (scripts/ayaz-pkg-helper.sh, nkora-doctor.sh):** Birincil HTTPS (sertifika.meb.gov.tr) ve resmî Pardus eba-certs sabitlenmiş SHA-256 yedeğiyle sistem CA, p11-kit, ~/.pki/nssdb ve Firefox politikalarına kurulum eklendi.
+- **Doğrulama Notu:** Tüm Rust, arayüz, sözleşme ve kabuk betik CI kontrolleri geçti; FATİH FAZ-1 tahta, dizüstü donanım parlaklığı/pil şarj eşiği ve okul içi MEB proxy ağı fiziksel cihazda ilk kurulum sonrası doğrulanmalıdır.
+
 ## [5.0.6] - 2026-12-13
 
 ### AyazDE Arayüz Tutarlılığı, Ankora AI Model Seçici, KDE Kurulumu ve Modern LightDM
