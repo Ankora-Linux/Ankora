@@ -631,7 +631,8 @@ pub async fn launch_application(exec: String) -> Result<String, String> {
     let raw_base = Path::new(parts[0].as_str())
         .file_name()
         .and_then(|s| s.to_str())
-        .unwrap_or("");
+        .unwrap_or("")
+        .to_string();
     if (raw_base == "brave-browser" || raw_base == "brave-browser-stable")
         && !parts.iter().any(|p| p == "--start-maximized")
     {
