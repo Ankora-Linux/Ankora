@@ -1,8 +1,6 @@
 /* ==========================================================================
- * Ankora Linux — Pardus-style Full-Screen Scenic LightDM GTK3 Greeter Theme
- * No heavy boxed modal: translucent pill inputs floating directly over the
- * Ankora wallpaper, clean transparent bottom bar with Ankora branding and
- * session / keyboard / power popovers on the bottom-right.
+ * Ankora Linux LightDM GTK3 Greeter Theme (Antislop / Minimal)
+ * Flat matte slate surfaces, crisp 1px borders, zero gradients or glow rings.
  * ========================================================================== */
 
 window,
@@ -17,125 +15,118 @@ window,
 }
 
 #login_window {
-  color: #f8fafc;
-  background-color: rgba(11, 15, 25, 0.76);
-  background-image: linear-gradient(180deg, rgba(30, 41, 59, 0.42), rgba(11, 15, 25, 0.84));
-  border: 1px solid rgba(148, 163, 184, 0.22);
-  border-radius: 22px;
-  padding: 26px 30px;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.58);
+  color: #f1f5f9;
+  background-color: rgba(18, 23, 33, 0.90);
+  background-image: none;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  padding: 24px 28px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
 }
 
 #user_image {
   border-radius: 999px;
-  border: 2px solid rgba(96, 165, 250, 0.45);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: none;
 }
 
 #login_window label {
-  color: #f8fafc;
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.72);
+  color: #f1f5f9;
+  text-shadow: none;
 }
 
-/* Modern rounded dark username & password fields */
 #login_window entry,
 #login_window combobox,
 #login_window combobox button,
 #user_combobox button {
-  background-color: rgba(15, 23, 42, 0.80);
+  background-color: rgba(11, 15, 23, 0.92);
   background-image: none;
   color: #f8fafc;
-  border: 1px solid rgba(148, 163, 184, 0.26);
-  border-radius: 12px;
-  min-height: 42px;
-  min-width: 290px;
-  padding: 6px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  min-height: 40px;
+  min-width: 280px;
+  padding: 6px 14px;
   font-size: 14px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
-  transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+  box-shadow: none;
 }
 
 #login_window entry:hover,
 #login_window combobox button:hover,
 #user_combobox button:hover {
-  background-color: rgba(15, 23, 42, 0.90);
-  border-color: rgba(147, 197, 253, 0.48);
+  background-color: rgba(15, 20, 30, 0.96);
+  border-color: rgba(255, 255, 255, 0.24);
 }
 
 #login_window entry:focus,
 #login_window combobox button:focus {
-  background-color: rgba(15, 23, 42, 0.94);
-  border-color: rgba(59, 130, 246, 0.92);
-  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.28), 0 10px 28px rgba(0, 0, 0, 0.36);
+  background-color: rgba(15, 20, 30, 0.98);
+  border-color: #2563eb;
+  box-shadow: none;
 }
 
 #login_window entry selection {
-  background-color: rgba(59, 130, 246, 0.42);
+  background-color: #2563eb;
   color: #ffffff;
 }
 
-/* Modern Ankora cobalt blue login button */
 #login_button {
   background-color: #2563eb;
-  background-image: linear-gradient(180deg, #3b82f6, #1d4ed8);
+  background-image: none;
   color: #ffffff;
-  border: 1px solid rgba(147, 197, 253, 0.42);
-  border-radius: 12px;
-  min-height: 40px;
-  min-width: 148px;
-  padding: 6px 28px;
+  border: 1px solid #3b82f6;
+  border-radius: 8px;
+  min-height: 38px;
+  min-width: 140px;
+  padding: 6px 24px;
   font-size: 14px;
   font-weight: 600;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
-  box-shadow: 0 10px 24px rgba(37, 99, 235, 0.34);
-  transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+  text-shadow: none;
+  box-shadow: none;
 }
 
 #login_button:hover {
-  background-color: #3b82f6;
-  background-image: linear-gradient(180deg, #60a5fa, #2563eb);
-  border-color: rgba(191, 219, 254, 0.72);
-  box-shadow: 0 12px 28px rgba(59, 130, 246, 0.42);
+  background-color: #1d4ed8;
+  border-color: #2563eb;
 }
 
 #login_button:active {
-  background-color: #1d4ed8;
-  background-image: linear-gradient(180deg, #2563eb, #1e40af);
+  background-color: #1e40af;
 }
 
 #cancel_button {
-  background-color: rgba(15, 23, 42, 0.62);
+  background-color: rgba(30, 41, 59, 0.78);
   background-image: none;
   color: #e2e8f0;
-  border: 1px solid rgba(148, 163, 184, 0.24);
-  border-radius: 12px;
-  min-height: 40px;
-  padding: 6px 20px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  min-height: 38px;
+  padding: 6px 18px;
+  box-shadow: none;
 }
 
 #cancel_button:hover {
-  background-color: rgba(30, 41, 59, 0.82);
-  border-color: rgba(255, 255, 255, 0.36);
+  background-color: rgba(51, 65, 85, 0.86);
+  border-color: rgba(255, 255, 255, 0.22);
 }
 
 #greeter_infobar,
 #greeter_infobar.error {
-  background-color: rgba(127, 29, 29, 0.76);
+  background-color: rgba(127, 29, 29, 0.88);
   color: #fef2f2;
-  border: 1px solid rgba(252, 165, 165, 0.35);
-  border-radius: 12px;
-  padding: 6px 16px;
+  border: 1px solid rgba(248, 113, 113, 0.35);
+  border-radius: 8px;
+  padding: 6px 14px;
 }
 
-/* Frosted top panel (centered clock + right session / keyboard / power controls) */
 #panel_window {
-  background-color: rgba(9, 13, 22, 0.62);
+  background-color: rgba(14, 18, 26, 0.84);
   background-image: none;
-  color: #f8fafc;
+  color: #f1f5f9;
   border: none;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   box-shadow: none;
-  padding: 6px 18px;
+  padding: 4px 14px;
 }
 
 #panel_window menubar {
@@ -146,52 +137,50 @@ window,
 
 #panel_window menubar > menuitem {
   background-color: transparent;
-  color: #f8fafc;
-  border-radius: 10px;
-  padding: 6px 12px;
+  color: #f1f5f9;
+  border-radius: 6px;
+  padding: 5px 10px;
   margin: 0 2px;
-  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.78);
-  transition: background-color 140ms ease;
+  text-shadow: none;
 }
 
 #panel_window menubar > menuitem:hover,
 #panel_window menubar > menuitem:active {
-  background-color: rgba(255, 255, 255, 0.14);
+  background-color: rgba(255, 255, 255, 0.10);
   color: #ffffff;
 }
 
 #clock_menuitem label {
-  font-size: 14px;
-  font-weight: 500;
-  letter-spacing: 0.3px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
   color: #f8fafc;
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.82);
+  text-shadow: none;
 }
 
-/* Glassmorphic dark popovers for session, keyboard layout, and power menus */
 menu,
 #panel_window menu,
 #login_window menu {
-  background-color: rgba(15, 23, 42, 0.86);
+  background-color: #161b24;
   background-image: none;
   color: #f1f5f9;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 14px;
-  padding: 6px;
-  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55);
+  border: 1px solid #2e3748;
+  border-radius: 8px;
+  padding: 4px;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
 }
 
 menu menuitem,
 #panel_window menu menuitem,
 #login_window menu menuitem {
-  border-radius: 8px;
-  padding: 7px 14px;
+  border-radius: 6px;
+  padding: 6px 12px;
   color: #e2e8f0;
 }
 
 menu menuitem:hover,
 #panel_window menu menuitem:hover,
 #login_window menu menuitem:hover {
-  background-color: rgba(56, 189, 248, 0.24);
+  background-color: #2563eb;
   color: #ffffff;
 }

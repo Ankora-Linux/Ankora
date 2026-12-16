@@ -1,7 +1,7 @@
 [Desktop Entry]
 Name=Ayaz DE
 GenericName=Masaüstü Ortamı
-Comment=Ankora Linux Minimalist Kiosk Masaüstü Ortamı (Devuan 6 Excalibur)
+Comment=Ankora Linux Masaüstü Ortamı
 Exec=/usr/bin/ayaz-de
 TryExec=/usr/bin/ayaz-de
 Icon=ayaz-de
