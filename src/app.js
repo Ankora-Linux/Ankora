@@ -3,7 +3,37 @@
 (() => {
   'use strict';
 
+  function loadOptionalAsset(type, href) {
+    return new Promise((resolve) => {
+      if (type === 'css') {
+        if (document.querySelector(`link[href^="${href}"]`)) return resolve();
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = `${href}?v=5.0.6`;
+        link.onload = resolve;
+        link.onerror = resolve;
+        document.head.appendChild(link);
+        return;
+      }
+      if (document.querySelector(`script[src^="${href}"]`)) return resolve();
+      const s = document.createElement('script');
+      s.src = `${href}?v=5.0.6`;
+      s.onload = resolve;
+      s.onerror = resolve;
+      document.body.appendChild(s);
+    });
+  }
+
   async function boot() {
+    await Promise.all([
+      loadOptionalAsset('css', 'guide-store.css'),
+      loadOptionalAsset('js', 'js/guide.js'),
+      loadOptionalAsset('js', 'js/store-modern.js'),
+      loadOptionalAsset('js', 'js/settings-hw.js')
+    ]);
+    if (typeof SettingsHwEnhancer !== 'undefined') {
+      safeInit('SettingsHwEnhancer', () => SettingsHwEnhancer.init());
+    }
     let standaloneWin = null;
     let isStandaloneBubble = false;
     try {
@@ -59,6 +89,7 @@
     }
     if (!isStandalone || standaloneWin === 'win-store' || standaloneWin === 'win-welcome') {
       safeInit('StoreManager', () => StoreManager.init());
+      safeInit('StoreModernEnhancer', () => typeof StoreModernEnhancer !== 'undefined' && StoreModernEnhancer.init());
     }
     if (!isStandalone || standaloneWin === 'win-terminal') {
       safeInit('Terminal', () => Terminal.init());
@@ -93,6 +124,9 @@
     if (!isStandalone || standaloneWin === 'win-welcome') {
       safeInit('WelcomeManager', () => WelcomeManager.init());
       safeInit('OobeWizard', () => typeof OobeWizard !== 'undefined' && OobeWizard.init());
+    }
+    if (!isStandalone || standaloneWin === 'win-guide') {
+      safeInit('GuideManager', () => typeof GuideManager !== 'undefined' && GuideManager.init());
     }
     if (!isStandalone || standaloneWin === 'win-phone-connect') {
       safeInit('PhoneConnectManager', () => typeof PhoneConnectManager !== 'undefined' && PhoneConnectManager.init());
