@@ -63,3 +63,243 @@ html.ankora-night-light body {
 .guide-chip.active { background: var(--accent, #2f855a); color: #fff; border-color: transparent; }
 .guide-trouble-title { margin: 0 0 8px; font-size: 15px; }
 .guide-trouble-steps { margin: 0 0 12px; padding-left: 18px; font-size: 13px; line-height: 1.5; }
+
+/* ============================================================================
+   ARDUVAZ (DEFAULT) — SADE KDE PLASMA TARZI ANTISLOP MASAUSTU DUZENI
+   ============================================================================ */
+[data-face="default"] #dynamic-island-container {
+  display: none !important;
+}
+
+[data-face="default"] #taskbar {
+  position: relative;
+  height: var(--taskbar-height, 44px) !important;
+  padding: 0 8px 0 46px !important;
+  background: rgba(15, 19, 26, 0.94) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
+  box-shadow: none !important;
+  justify-content: center !important;
+}
+
+body[data-face="default"].theme-light #taskbar,
+body[data-face="default"].is-light-theme #taskbar {
+  background: rgba(244, 246, 249, 0.96) !important;
+  border-top: 1px solid rgba(15, 23, 42, 0.12) !important;
+  color: #0f172a !important;
+}
+
+body[data-face="default"].taskbar-align-left #taskbar {
+  justify-content: space-between !important;
+  padding: 0 8px !important;
+}
+
+body[data-face="default"].taskbar-align-left .taskbar-left-group {
+  display: none !important;
+}
+
+body[data-face="default"].taskbar-align-left .taskbar-center-cluster {
+  justify-content: flex-start !important;
+  gap: 6px !important;
+  margin-right: auto !important;
+}
+
+[data-face="default"] #start-btn,
+[data-face="default"] .start-btn {
+  position: absolute;
+  left: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 32px !important;
+  height: 32px !important;
+  min-width: 32px !important;
+  min-height: 32px !important;
+  padding: 0 !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  color: #edf1f7 !important;
+  justify-content: center !important;
+  gap: 0 !important;
+}
+
+body[data-face="default"].taskbar-align-left #start-btn,
+body[data-face="default"].taskbar-align-left .start-btn {
+  position: static;
+  transform: none;
+}
+
+[data-face="default"] .start-btn-label {
+  display: none !important;
+}
+
+[data-face="default"] .start-glyph-logo {
+  width: 20px !important;
+  height: 20px !important;
+}
+
+[data-face="default"] .start-btn:hover,
+[data-face="default"] .start-btn.active {
+  background: rgba(255, 255, 255, 0.10) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+body[data-face="default"].theme-light .start-btn:hover,
+body[data-face="default"].theme-light .start-btn.active,
+body[data-face="default"].is-light-theme .start-btn:hover,
+body[data-face="default"].is-light-theme .start-btn.active {
+  background: rgba(15, 23, 42, 0.08) !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+  color: #0f172a !important;
+}
+
+[data-face="default"] .taskbar-left-group {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+[data-face="default"] .taskbar-center-cluster {
+  justify-content: center !important;
+  gap: 6px !important;
+}
+
+[data-face="default"] .taskbar-tray {
+  flex: 1 1 0;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+[data-face="default"] .taskbar-quick-pins {
+  gap: 3px !important;
+}
+
+[data-face="default"] .taskbar-pin-btn {
+  width: calc(var(--taskbar-height, 44px) - 8px) !important;
+  height: calc(var(--taskbar-height, 44px) - 8px) !important;
+  min-width: 30px !important;
+  min-height: 30px !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  border: 1px solid transparent !important;
+}
+
+[data-face="default"] .taskbar-pin-btn:hover {
+  background: rgba(255, 255, 255, 0.09) !important;
+}
+
+[data-face="default"] .taskbar-colloid-icon {
+  width: var(--taskbar-icon-size, 24px) !important;
+  height: var(--taskbar-icon-size, 24px) !important;
+  max-width: var(--taskbar-icon-size, 24px) !important;
+  max-height: var(--taskbar-icon-size, 24px) !important;
+  filter: none !important;
+  transition: none !important;
+}
+
+[data-face="default"] .taskbar-pin-btn:hover .taskbar-colloid-icon {
+  transform: none !important;
+}
+
+[data-face="default"] .task-tab {
+  height: 34px !important;
+  border-radius: 6px !important;
+  padding: 0 10px !important;
+  background: rgba(255, 255, 255, 0.04) !important;
+  border: 1px solid transparent !important;
+}
+
+[data-face="default"] .task-tab.active {
+  background: rgba(255, 255, 255, 0.10) !important;
+  border-color: rgba(255, 255, 255, 0.10) !important;
+  border-bottom: 2px solid var(--accent-active, #3b82f6) !important;
+}
+
+[data-face="default"] .tray-status-island {
+  background: transparent !important;
+  border: none !important;
+  padding: 0 2px !important;
+  gap: 2px !important;
+}
+
+[data-face="default"] .tray-clock {
+  font-variant-numeric: tabular-nums;
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+  padding: 4px 8px !important;
+  border-radius: 6px !important;
+}
+
+[data-face="default"] .desk-widget {
+  background: transparent !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding: 4px 8px !important;
+}
+
+[data-face="default"] .desk-widget .dw-time {
+  font-size: 42px;
+  font-weight: 300;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  color: #f8fafc;
+  text-align: right;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+}
+
+[data-face="default"] .desk-widget .dw-date {
+  font-size: 15px;
+  font-weight: 400;
+  color: rgba(248, 250, 252, 0.88);
+  text-align: right;
+  margin-top: 2px;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+}
+
+body[data-face="default"].theme-light .desk-widget .dw-time,
+body[data-face="default"].is-light-theme .desk-widget .dw-time {
+  color: #0f172a;
+  text-shadow: none;
+}
+
+body[data-face="default"].theme-light .desk-widget .dw-date,
+body[data-face="default"].is-light-theme .desk-widget .dw-date {
+  color: #334155;
+  text-shadow: none;
+}
+
+[data-face="default"] .window {
+  border-radius: 8px !important;
+  overflow: hidden;
+  background: #141820 !important;
+  border: 1px solid rgba(255, 255, 255, 0.10) !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38) !important;
+}
+
+[data-face="default"] .window.active {
+  border-color: rgba(255, 255, 255, 0.18) !important;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.48) !important;
+}
+
+[data-face="default"] .window-header {
+  height: 36px !important;
+  background: #1a1f29 !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+  padding: 0 10px 0 14px !important;
+}
+
+body[data-face="default"].theme-light .window,
+body[data-face="default"].is-light-theme .window {
+  background: #ffffff !important;
+  border-color: rgba(15, 23, 42, 0.14) !important;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12) !important;
+}
+
+body[data-face="default"].theme-light .window-header,
+body[data-face="default"].is-light-theme .window-header {
+  background: #f4f6f9 !important;
+  border-bottom-color: rgba(15, 23, 42, 0.10) !important;
+}
