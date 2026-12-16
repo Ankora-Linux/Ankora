@@ -26,6 +26,12 @@ if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && command -v dbus-launch >/dev/null 2
 fi
 
 export GTK_CSD=0
+if [ -z "${QT_QPA_PLATFORMTHEME:-}" ]; then
+    if [ -f /usr/lib/x86_64-linux-gnu/qt5/plugins/platformthemes/libqgtk3.so ] \
+       || [ -f /usr/lib/x86_64-linux-gnu/qt6/plugins/platformthemes/libqgtk3.so ]; then
+        export QT_QPA_PLATFORMTHEME=gtk3
+    fi
+fi
 
 # Flatpak kullanıcı/sistem uygulama ve simge dizinlerini XDG yoluna ekle
 _FP_USER="${HOME}/.local/share/flatpak/exports/share"
@@ -284,6 +290,10 @@ elif [ -x /usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1 ]; then
 fi
 
 # XSettings Daemon (GTK/Qt tema eşitleme)
+if [ ! -f "$HOME/.config/xsettingsd/xsettingsd.conf" ] && [ -f /etc/skel/.config/xsettingsd/xsettingsd.conf ]; then
+    mkdir -p "$HOME/.config/xsettingsd"
+    cp -f /etc/skel/.config/xsettingsd/xsettingsd.conf "$HOME/.config/xsettingsd/xsettingsd.conf" 2>/dev/null || true
+fi
 if command -v xsettingsd >/dev/null 2>&1; then
     xsettingsd &
 fi

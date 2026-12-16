@@ -7,6 +7,7 @@ use crate::system::split_nmcli_terse_fields;
 use crate::terminal::{has_disallowed_shell_metachars, is_allowed_pkexec_gui_app, is_terminal_command_permitted, parse_apt_passthrough, split_exec_args};
 use crate::updater::{GitHubAsset, GitHubRelease, UpdateManifest, extract_sha256_from_digest, is_newer_version, parse_semver, process_github_release, process_manifest_feed};
 use crate::webapps::{is_valid_kdeconnect_id, is_valid_webapp_slug, sanitize_webapp_slug, validate_webapp_url};
+use crate::wm::replace_openbox_theme_name;
 #[cfg(target_os = "linux")]
 use crate::wm::{parse_screen_wxh, parse_xrandr_output_mode};
 
@@ -428,6 +429,17 @@ fn test_ollama_endpoint_ssrf_guard() {
     assert!(validate_ollama_endpoint("http://127.0.0.1:80@169.254.169.254/latest").is_err());
     assert!(validate_ollama_endpoint("https://127.0.0.1:11434/api/generate").is_err());
     assert!(validate_ollama_endpoint("http://example.com:11434/api/generate").is_err());
+}
+
+#[test]
+fn test_replace_openbox_theme_name() {
+    let xml = "<openbox_config><theme><name>Clearlooks</name><font><name>Inter</name></font></theme></openbox_config>";
+    let updated = replace_openbox_theme_name(xml, "Ankora-Dark").expect("should update");
+    assert!(updated.contains("<theme><name>Ankora-Dark</name>"));
+    assert!(updated.contains("<font><name>Inter</name></font>"));
+    assert_eq!(replace_openbox_theme_name(&updated, "Ankora-Dark"), None);
+    let light = replace_openbox_theme_name(&updated, "Ankora-Light").expect("should switch");
+    assert!(light.contains("<theme><name>Ankora-Light</name>"));
 }
 
 #[cfg(target_os = "linux")]

@@ -45,6 +45,18 @@ chmod 0644 "$CHROOT_DIR/etc/ankora/version"
 # XDG ve Desktop Entegrasyonu
 mkdir -p "$CHROOT_DIR/etc/xdg/openbox" "$CHROOT_DIR/usr/share/ayaz" "$CHROOT_DIR/etc/skel/.config/openbox" "$CHROOT_DIR/home/ankora/.config/openbox"
 cp "$ROOT_DIR/scripts/openbox-rc.xml" "$CHROOT_DIR/etc/xdg/openbox/rc.xml" || true
+if [ -d "$ROOT_DIR/scripts/ankora-openbox" ]; then
+    mkdir -p "$CHROOT_DIR/usr/share/themes"
+    for _ob_theme in Ankora-Dark Ankora-Light; do
+        if [ -d "$ROOT_DIR/scripts/ankora-openbox/${_ob_theme}/openbox-3" ]; then
+            mkdir -p "$CHROOT_DIR/usr/share/themes/${_ob_theme}/openbox-3"
+            cp -rf "$ROOT_DIR/scripts/ankora-openbox/${_ob_theme}/openbox-3/"* \
+                "$CHROOT_DIR/usr/share/themes/${_ob_theme}/openbox-3/" 2>/dev/null || true
+            chmod -R a+rX "$CHROOT_DIR/usr/share/themes/${_ob_theme}" 2>/dev/null || true
+        fi
+    done
+    unset _ob_theme
+fi
 # Ankora önyükleyici ve açılış temaları (canlı sistem + kurulum hedefi için
 # /usr/share/ayaz altında; ayrıca Calamares bootloader aşaması grubcfg'den
 # hemen sonra çalıştığı için /boot/grub/themes/ankora ve /etc/default/grub
@@ -473,9 +485,9 @@ else
     ICON_THEME="hicolor"
 fi
 
-# Ortak GTK3/GTK4 koyu modern tema ayarları
+# Ortak GTK3/GTK4/GTK2/xsettingsd koyu modern tema ayarları
 for _cfg_root in "$CHROOT_DIR/etc/skel/.config" "$CHROOT_DIR/home/ankora/.config"; do
-    mkdir -p "$_cfg_root/gtk-3.0" "$_cfg_root/gtk-4.0"
+    mkdir -p "$_cfg_root/gtk-3.0" "$_cfg_root/gtk-4.0" "$_cfg_root/xsettingsd"
     cat << GTKINI > "$_cfg_root/gtk-3.0/settings.ini"
 [Settings]
 gtk-theme-name=${GTK_DARK_THEME}
@@ -484,26 +496,49 @@ gtk-font-name=Inter 10
 gtk-cursor-theme-name=Adwaita
 gtk-cursor-theme-size=24
 gtk-application-prefer-dark-theme=1
+gtk-decoration-layout=:minimize,maximize,close
 gtk-xft-antialias=1
 gtk-xft-hinting=1
 gtk-xft-hintstyle=hintfull
 gtk-xft-rgba=rgb
 GTKINI
     cp "$_cfg_root/gtk-3.0/settings.ini" "$_cfg_root/gtk-4.0/settings.ini"
+    cat << XSETD > "$_cfg_root/xsettingsd/xsettingsd.conf"
+Net/ThemeName "${GTK_DARK_THEME}"
+Net/IconThemeName "${ICON_THEME}"
+Gtk/FontName "Inter 10"
+Gtk/ApplicationPreferDarkTheme 1
+Gtk/CursorThemeName "Adwaita"
+Gtk/CursorThemeSize 24
+Gtk/DecorationLayout ":minimize,maximize,close"
+Xft/Antialias 1
+Xft/Hinting 1
+Xft/HintStyle "hintfull"
+Xft/RGBA "rgb"
+XSETD
+    cat << GTK2RC > "$(dirname "$_cfg_root")/.gtkrc-2.0"
+gtk-theme-name="${GTK_DARK_THEME}"
+gtk-icon-theme-name="${ICON_THEME}"
+gtk-font-name="Inter 10"
+gtk-cursor-theme-name="Adwaita"
+gtk-cursor-theme-size=24
+GTK2RC
     cat << 'XFCE_GTKCSS' > "$_cfg_root/gtk-3.0/gtk.css"
-/* Ankora Linux - Xfce alt panel hiza ve alt kenar boşluğu dengelemesi */
+/* Ankora Linux - Xfce alt panel hiza ve sıfır taşma kuralı */
 .xfce4-panel,
 window.xfce4-panel {
-  background-color: rgba(15, 23, 42, 0.94);
-  border-top: 1px solid rgba(255, 255, 255, 0.10);
+  background-color: rgba(17, 22, 31, 0.94);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  margin: 0;
+  padding: 0;
 }
 .xfce4-panel button,
 .xfce4-panel #clock-button,
 .xfce4-panel #whiskermenu-button {
-  margin-top: 2px;
-  margin-bottom: 5px;
-  padding: 2px 6px;
-  border-radius: 8px;
+  margin: 0 2px;
+  padding: 0 6px;
+  min-height: 0;
+  border-radius: 6px;
 }
 XFCE_GTKCSS
 done
@@ -518,19 +553,27 @@ if [ ! -x "$CHROOT_DIR/usr/bin/labwc" ]; then
     rm -f "$CHROOT_DIR/usr/share/wayland-sessions/xfce"*.desktop 2>/dev/null || true
 fi
 
-# Modern Pardus tarzı tam ekran cam efektli LightDM oturum seçici (scripts/ankora-lightdm/)
+# Sade tam ekran Ankora LightDM oturum seçici (Devuan/Debian greeter izlerini temizle)
 mkdir -p "$CHROOT_DIR/etc/lightdm/lightdm-gtk-greeter.conf.d"
+rm -f "$CHROOT_DIR/usr/share/lightdm/lightdm-gtk-greeter.conf.d/"*debian*.conf \
+      "$CHROOT_DIR/usr/share/lightdm/lightdm-gtk-greeter.conf.d/"*devuan*.conf \
+      "$CHROOT_DIR/etc/lightdm/lightdm-gtk-greeter.conf.d/"*debian*.conf \
+      "$CHROOT_DIR/etc/lightdm/lightdm-gtk-greeter.conf.d/"*devuan*.conf 2>/dev/null || true
 LDM_HOME="$(chroot "$CHROOT_DIR" getent passwd lightdm 2>/dev/null | cut -d: -f6 || true)"
 [ -n "$LDM_HOME" ] || LDM_HOME="/var/lib/lightdm"
 mkdir -p "${CHROOT_DIR}${LDM_HOME}/.config/gtk-3.0"
 if [ -d "$ROOT_DIR/scripts/ankora-lightdm" ]; then
     cp --remove-destination "$ROOT_DIR/scripts/ankora-lightdm/50-ankora.conf" "$CHROOT_DIR/etc/lightdm/lightdm-gtk-greeter.conf.d/50-ankora.conf"
+    cp --remove-destination "$ROOT_DIR/scripts/ankora-lightdm/50-ankora.conf" "$CHROOT_DIR/etc/lightdm/lightdm-gtk-greeter.conf.d/99-ankora.conf"
+    cp --remove-destination "$ROOT_DIR/scripts/ankora-lightdm/50-ankora.conf" "$CHROOT_DIR/etc/lightdm/lightdm-gtk-greeter.conf"
     cp --remove-destination "$ROOT_DIR/scripts/ankora-lightdm/settings.ini" "${CHROOT_DIR}${LDM_HOME}/.config/gtk-3.0/settings.ini"
     cp --remove-destination "$ROOT_DIR/scripts/ankora-lightdm/gtk.css" "${CHROOT_DIR}${LDM_HOME}/.config/gtk-3.0/gtk.css"
 fi
 # Önbellekte eski sanal klavye / greeter durumu kalmasın
 rm -f "${CHROOT_DIR}${LDM_HOME}/.cache/lightdm-gtk-greeter/state" 2>/dev/null || true
 chmod 0644 "$CHROOT_DIR/etc/lightdm/lightdm-gtk-greeter.conf.d/50-ankora.conf" \
+    "$CHROOT_DIR/etc/lightdm/lightdm-gtk-greeter.conf.d/99-ankora.conf" \
+    "$CHROOT_DIR/etc/lightdm/lightdm-gtk-greeter.conf" \
     "${CHROOT_DIR}${LDM_HOME}/.config/gtk-3.0/settings.ini" \
     "${CHROOT_DIR}${LDM_HOME}/.config/gtk-3.0/gtk.css" 2>/dev/null || true
 if chroot "$CHROOT_DIR" id lightdm >/dev/null 2>&1; then
@@ -658,7 +701,10 @@ for f in \
     "$CHROOT_DIR/etc/ankora/kde-widgets.conf" \
     "$CHROOT_DIR/usr/share/ayaz/ankora-kde-layout.js" \
     "$CHROOT_DIR/etc/lightdm/lightdm.conf.d/50-ankora.conf" \
+    "$CHROOT_DIR/etc/lightdm/lightdm.conf.d/99-ankora-session.conf" \
     "$CHROOT_DIR/etc/lightdm/lightdm-gtk-greeter.conf.d/50-ankora.conf" \
+    "$CHROOT_DIR/etc/lightdm/lightdm-gtk-greeter.conf.d/99-ankora.conf" \
+    "$CHROOT_DIR/etc/lightdm/lightdm-gtk-greeter.conf" \
     "$CHROOT_DIR/var/lib/lightdm/.config/gtk-3.0/gtk.css" \
     "$CHROOT_DIR/usr/bin/ayaz-ctl" \
     "$CHROOT_DIR/usr/bin/ayaz-session" \
