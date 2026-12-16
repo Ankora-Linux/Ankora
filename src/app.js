@@ -9,7 +9,7 @@
         if (document.querySelector(`link[href^="${href}"]`)) return resolve();
         const link = document.createElement('link');
         link.rel = 'stylesheet';
-        link.href = `${href}?v=5.0.6`;
+        link.href = `${href}?v=5.0.7`;
         link.onload = resolve;
         link.onerror = resolve;
         document.head.appendChild(link);
@@ -17,7 +17,7 @@
       }
       if (document.querySelector(`script[src^="${href}"]`)) return resolve();
       const s = document.createElement('script');
-      s.src = `${href}?v=5.0.6`;
+      s.src = `${href}?v=5.0.7`;
       s.onload = resolve;
       s.onerror = resolve;
       document.body.appendChild(s);
