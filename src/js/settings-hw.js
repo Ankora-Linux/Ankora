@@ -80,14 +80,14 @@
   }
 
   function injectHardwareAndPowerSettings() {
-    // 1. Güncelleyici sabit v5.0.2 -> v5.0.6 cilası
+    // 1. Güncelleyici sabit v5.0.2 -> v5.0.7 cilası
     const updVer = document.getElementById('updater-curr-ver');
     if (updVer && updVer.textContent.trim() === 'v5.0.2') {
-      updVer.textContent = 'v5.0.6';
+      updVer.textContent = 'v5.0.7';
     }
     const updName = document.getElementById('updater-app-name');
     if (updName && updName.textContent.includes('5.0 Güncelleyici')) {
-      updName.textContent = 'Ankora Linux 5.0.6 Güncelleyici';
+      updName.textContent = 'Ankora Linux 5.0.7 Güncelleyici';
     }
 
     // 2. Ayarlar > Donanım & Sürücü sekmesi
