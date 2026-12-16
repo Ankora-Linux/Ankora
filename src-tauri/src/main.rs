@@ -34,8 +34,6 @@ use crate::wm::{
 fn main() {
     let standalone_win = init_standalone_app_from_args();
     configure_render_environment();
-    // WebKit Bubblewrap (bwrap) sandbox varsayılan olarak etkindir; yalnızca
-    // kullanıcı ad alanı desteklemeyen kısıtlı ortamlarda devre dışı kalır.
     let bwrap_supported = Command::new("bwrap")
         .args(["--ro-bind", "/", "/", "/bin/true"])
         .stdout(Stdio::null())
@@ -98,8 +96,10 @@ fn main() {
             installer::get_storage_devices,
             installer::execute_system_installation,
             system::get_system_telemetry,
+            system::set_brightness,
             power::get_brightness,
-            power::set_brightness,
+            power::set_hardware_brightness,
+            power::set_power_profile,
             power::get_power_status,
             power::set_battery_charge_limit,
             power::set_night_light,
@@ -168,7 +168,7 @@ fn main() {
             files::get_storage_stats,
             terminal::system_browser_available,
             system::get_cpu_governor,
-            power::set_cpu_governor,
+            system::set_cpu_governor,
             wm::set_dpms_timeout,
             wm::confirm_display_mode,
             wm::revert_display_mode,
@@ -237,9 +237,6 @@ fn main() {
             installer::launch_calamares_installer,
         ])
         .setup(move |app| {
-            // OS seviyesi global PrintScreen: odak hangi pencerede olursa olsun
-            // çalışır. Ayaz penceresi odaktaysa webview'ın kendi işleyicisi
-            // devrede olduğu için çift yakalamayı önlemek amacıyla atlanır.
             #[cfg(target_os = "linux")]
             {
                 use tauri::Manager;

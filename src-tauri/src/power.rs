@@ -83,7 +83,7 @@ pub async fn get_brightness() -> Result<u32, String> {
 }
 
 #[tauri::command]
-pub async fn set_brightness(level: u32) -> Result<String, String> {
+pub async fn set_hardware_brightness(level: u32) -> Result<String, String> {
     let clamped = level.clamp(5, 100);
     #[cfg(target_os = "linux")]
     {
@@ -103,7 +103,7 @@ pub async fn set_brightness(level: u32) -> Result<String, String> {
                 let pct_str = clamped.to_string();
                 if let Ok(out) = root_command(
                     "/usr/local/bin/ayaz-pkg-helper",
-                    &["set-brightness", &pct_str],
+                    &["set-brightness", pct_str.as_str()],
                 ) {
                     if out.status.success() {
                         hw_applied = true;
@@ -148,7 +148,7 @@ pub async fn set_brightness(level: u32) -> Result<String, String> {
 }
 
 #[tauri::command]
-pub fn set_cpu_governor(
+pub fn set_power_profile(
     governor: Option<String>,
     profile: Option<String>,
 ) -> Result<String, String> {
@@ -163,7 +163,7 @@ pub fn set_cpu_governor(
             "performance" => "performance",
             "powersave" => "powersave",
             "balanced" | "schedutil" | "ondemand" | "conservative" => "balanced",
-            _ => return Err("Geçersiz CPU profili".to_string()),
+            _ => return Err("Geçersiz CPU güç profili".to_string()),
         };
 
         if Path::new("/usr/local/bin/ayaz-pkg-helper").exists() {
@@ -171,13 +171,13 @@ pub fn set_cpu_governor(
                 "/usr/local/bin/ayaz-pkg-helper",
                 &["set-power-profile", profile_key],
             )
-            .map_err(|e| format!("CPU profili ayarlanamadı: {}", e))?;
+            .map_err(|e| format!("Güç profili ayarlanamadı: {}", e))?;
             if out.status.success() {
-                return Ok(format!("CPU profili ayarlandı: {}", profile_key));
+                return Ok(format!("Güç profili ayarlandı: {}", profile_key));
             }
             let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
             return Err(if err.is_empty() {
-                "CPU profili değiştirilemedi (yetki veya destek yok).".to_string()
+                "Güç profili değiştirilemedi (yetki veya destek yok).".to_string()
             } else {
                 err
             });
@@ -384,7 +384,7 @@ pub async fn set_battery_charge_limit(
         let target_str = target.to_string();
         let out = root_command(
             "/usr/local/bin/ayaz-pkg-helper",
-            &["set-charge-limit", &target_str],
+            &["set-charge-limit", target_str.as_str()],
         )
         .map_err(|e| format!("Pil şarj sınırı ayarlanamadı: {}", e))?;
         if !out.status.success() {
