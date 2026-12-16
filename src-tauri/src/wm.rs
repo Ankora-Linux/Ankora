@@ -1,12 +1,12 @@
+use crate::common::*;
+#[cfg(target_os = "linux")]
+use crate::security::is_session_locked_internal;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::time::Duration;
-use crate::common::*;
-#[cfg(target_os = "linux")]
-use crate::security::is_session_locked_internal;
 
 #[tauri::command]
 pub fn drag_window(_window: tauri::Window) -> Result<(), String> {
@@ -305,7 +305,7 @@ pub(crate) fn detect_primary_screen_dimensions() -> Option<(u32, u32)> {
 
 #[cfg(target_os = "linux")]
 #[allow(non_camel_case_types)]
-mod x11_lock {
+pub(crate) mod x11_lock {
     use std::ffi::{c_char, c_int, c_long, c_uchar, c_uint, c_ulong, c_void};
 
     #[repr(C)]
@@ -369,6 +369,12 @@ mod x11_lock {
             event_mask: c_long,
             event_send: *mut XEvent,
         ) -> c_int;
+        fn XSetInputFocus(
+            display: *mut c_void,
+            focus: c_ulong,
+            revert_to: c_int,
+            time: c_ulong,
+        ) -> c_int;
         fn XFree(data: *mut c_void) -> c_int;
         fn XFlush(display: *mut c_void) -> c_int;
         fn XMoveWindow(display: *mut c_void, w: c_ulong, x: c_int, y: c_int) -> c_int;
@@ -400,6 +406,8 @@ mod x11_lock {
     const SUBSTRUCTURE_NOTIFY_MASK: c_long = 1 << 19;
     const SUBSTRUCTURE_REDIRECT_MASK: c_long = 1 << 20;
     const NET_WM_STATE_ADD: c_long = 1;
+    const REVERT_TO_PARENT: c_int = 2;
+    const CURRENT_TIME: c_ulong = 0;
     const MWM_HINTS_FUNCTIONS: c_ulong = 1;
     const MWM_HINTS_DECORATIONS: c_ulong = 2;
     const MWM_FUNC_ALL: c_ulong = 1;
@@ -488,8 +496,7 @@ mod x11_lock {
             if dpy.is_null() {
                 return;
             }
-            let motif_atom =
-                XInternAtom(dpy, b"_MOTIF_WM_HINTS\0".as_ptr().cast::<c_char>(), 0);
+            let motif_atom = XInternAtom(dpy, b"_MOTIF_WM_HINTS\0".as_ptr().cast::<c_char>(), 0);
             let want_motif: [c_ulong; 5] = if lock {
                 [
                     MWM_HINTS_FUNCTIONS | MWM_HINTS_DECORATIONS,
@@ -510,8 +517,11 @@ mod x11_lock {
 
             let mut want_normal: [c_long; 18] = [0; 18];
             if lock {
-                if let Some((w, h)) = dims.filter(|(w, h)| *w > 0 && *h > 0 && *w <= 4096 && *h <= 4096) {
-                    want_normal[0] = US_POSITION | P_POSITION | P_MIN_SIZE | P_MAX_SIZE | P_WIN_GRAVITY;
+                if let Some((w, h)) =
+                    dims.filter(|(w, h)| *w > 0 && *h > 0 && *w <= 4096 && *h <= 4096)
+                {
+                    want_normal[0] =
+                        US_POSITION | P_POSITION | P_MIN_SIZE | P_MAX_SIZE | P_WIN_GRAVITY;
                     want_normal[5] = w as c_long;
                     want_normal[6] = h as c_long;
                     want_normal[7] = w as c_long;
@@ -589,16 +599,8 @@ mod x11_lock {
             let mut dest_x: c_int = 0;
             let mut dest_y: c_int = 0;
             let mut child: c_ulong = 0;
-            let ok = XTranslateCoordinates(
-                dpy,
-                xid,
-                root,
-                0,
-                0,
-                &mut dest_x,
-                &mut dest_y,
-                &mut child,
-            );
+            let ok =
+                XTranslateCoordinates(dpy, xid, root, 0, 0, &mut dest_x, &mut dest_y, &mut child);
             XCloseDisplay(dpy);
             if ok != 0 {
                 Some((dest_x as i32, dest_y as i32))
@@ -617,7 +619,8 @@ mod x11_lock {
             if dpy.is_null() {
                 return;
             }
-            if let Some((w, h)) = dims.filter(|(w, h)| *w > 0 && *h > 0 && *w <= 4096 && *h <= 4096) {
+            if let Some((w, h)) = dims.filter(|(w, h)| *w > 0 && *h > 0 && *w <= 4096 && *h <= 4096)
+            {
                 XMoveResizeWindow(dpy, xid, 0, 0, w as c_uint, h as c_uint);
             } else {
                 XMoveWindow(dpy, xid, 0, 0);
@@ -634,8 +637,7 @@ mod x11_lock {
             if dpy.is_null() {
                 return None;
             }
-            let wm_state_atom =
-                XInternAtom(dpy, b"_NET_WM_STATE\0".as_ptr().cast::<c_char>(), 1);
+            let wm_state_atom = XInternAtom(dpy, b"_NET_WM_STATE\0".as_ptr().cast::<c_char>(), 1);
             let target_atom = XInternAtom(dpy, state_atom_name.as_ptr().cast::<c_char>(), 1);
             let res = if wm_state_atom != 0 && target_atom != 0 {
                 let mut actual_type: c_ulong = 0;
@@ -696,8 +698,7 @@ mod x11_lock {
             if dpy.is_null() {
                 return false;
             }
-            let wm_state_atom =
-                XInternAtom(dpy, b"_NET_WM_STATE\0".as_ptr().cast::<c_char>(), 0);
+            let wm_state_atom = XInternAtom(dpy, b"_NET_WM_STATE\0".as_ptr().cast::<c_char>(), 0);
             let target_atom = XInternAtom(dpy, target_name.as_ptr().cast::<c_char>(), 0);
             let ok = if wm_state_atom != 0 && target_atom != 0 {
                 let root = XDefaultRootWindow(dpy);
@@ -749,6 +750,46 @@ mod x11_lock {
             };
             XCloseDisplay(dpy);
             ok
+        }
+    }
+
+    pub fn activate_ayaz_window(win_id_hex: &str) -> bool {
+        let Some(xid) = parse_xid(win_id_hex) else {
+            return false;
+        };
+        unsafe {
+            let dpy = XOpenDisplay(std::ptr::null());
+            if dpy.is_null() {
+                return false;
+            }
+            let active_atom =
+                XInternAtom(dpy, b"_NET_ACTIVE_WINDOW\0".as_ptr().cast::<c_char>(), 0);
+            if active_atom != 0 {
+                let root = XDefaultRootWindow(dpy);
+                let mut ev = XEvent {
+                    xclient: XClientMessageEvent {
+                        event_type: CLIENT_MESSAGE,
+                        serial: 0,
+                        send_event: 1,
+                        display: dpy,
+                        window: xid,
+                        message_type: active_atom,
+                        format: 32,
+                        data: [2, 0, 0, 0, 0],
+                    },
+                };
+                XSendEvent(
+                    dpy,
+                    root,
+                    0,
+                    SUBSTRUCTURE_REDIRECT_MASK | SUBSTRUCTURE_NOTIFY_MASK,
+                    &mut ev,
+                );
+            }
+            XSetInputFocus(dpy, xid, REVERT_TO_PARENT, CURRENT_TIME);
+            XFlush(dpy);
+            XCloseDisplay(dpy);
+            true
         }
     }
 }
@@ -957,9 +998,21 @@ fn snap_ayaz_origin_immediately(win_id: &str) {
 }
 
 #[cfg(target_os = "linux")]
+fn activate_ayaz_x11(win_id: &str) {
+    if !x11_lock::activate_ayaz_window(win_id) {
+        let _ = Command::new("xdotool")
+            .args(["windowactivate", win_id])
+            .output();
+        let _ = Command::new("xdotool")
+            .args(["windowfocus", win_id])
+            .output();
+    }
+}
+
+#[cfg(target_os = "linux")]
 pub(crate) fn raise_ayaz_window() {
     // Openbox _NET_WM_STATE_ABOVE uygularken BELOW bayrağını tek atomik geçişte
-    // kendisi kaldırır; zaten ABOVE katmanındaysa X11 geçişi tamamen atlanır.
+    // kendisi kaldırır; zaten ABOVE katmanındaysa bile X11 klavye odağını yenile.
     let dims = LAST_AYAZ_SCREEN_DIMS
         .lock()
         .ok()
@@ -967,6 +1020,7 @@ pub(crate) fn raise_ayaz_window() {
         .or_else(detect_primary_screen_dimensions);
     if let Some(win_id) = find_ayaz_window_id() {
         if x11_lock::ayaz_has_wm_state(&win_id, b"_NET_WM_STATE_ABOVE\0") == Some(true) {
+            activate_ayaz_x11(&win_id);
             return;
         }
         if !x11_lock::set_ayaz_wm_layer(&win_id, true, dims) {
@@ -975,9 +1029,13 @@ pub(crate) fn raise_ayaz_window() {
                 .output();
         }
         snap_ayaz_origin_immediately(&win_id);
+        activate_ayaz_x11(&win_id);
     } else {
         let _ = Command::new("wmctrl")
             .args(["-r", "Ayaz · Ankora", "-b", "add,above"])
+            .output();
+        let _ = Command::new("wmctrl")
+            .args(["-a", "Ayaz · Ankora"])
             .output();
     }
 }
@@ -1217,10 +1275,7 @@ pub fn get_desktop_environment() -> DesktopEnvInfo {
     let raw_xdg = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
     let raw_sess = std::env::var("DESKTOP_SESSION").unwrap_or_default();
     let combined = format!("{} {}", raw_xdg, raw_sess).to_lowercase();
-    let is_standalone = STANDALONE_APP_ID
-        .get()
-        .and_then(|v| v.as_ref())
-        .is_some();
+    let is_standalone = STANDALONE_APP_ID.get().and_then(|v| v.as_ref()).is_some();
 
     let (id, label) = if combined.contains("kde") || combined.contains("plasma") {
         ("kde", "KDE Plasma")
@@ -1234,8 +1289,8 @@ pub fn get_desktop_environment() -> DesktopEnvInfo {
         ("ayaz", "Ayaz DE")
     };
 
-    let has_calamares = Path::new("/usr/bin/calamares").is_file()
-        || Path::new("/usr/sbin/calamares").is_file();
+    let has_calamares =
+        Path::new("/usr/bin/calamares").is_file() || Path::new("/usr/sbin/calamares").is_file();
     let is_live = Path::new("/run/live/medium").exists()
         || Path::new("/lib/live/mount/medium").exists()
         || Path::new("/cdrom/live/filesystem.squashfs").exists();
@@ -1316,6 +1371,33 @@ pub async fn set_desktop_layer(above: bool) -> Result<bool, String> {
     })
     .await
     .map_err(|e| format!("Masaüstü katmanı ayarlanamadı: {}", e))?
+}
+
+#[tauri::command]
+pub async fn focus_ayaz_window(app: tauri::AppHandle, raise: Option<bool>) -> Result<bool, String> {
+    use tauri::Manager;
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.set_focus();
+    }
+    if STANDALONE_APP_ID.get().and_then(|v| v.as_ref()).is_some() {
+        return Ok(true);
+    }
+    let should_raise = raise.unwrap_or(false);
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "linux")]
+        {
+            if should_raise || is_session_locked_internal() {
+                raise_ayaz_window();
+            } else if let Some(win_id) = find_ayaz_window_id() {
+                activate_ayaz_x11(&win_id);
+            }
+        }
+        #[cfg(not(target_os = "linux"))]
+        let _ = should_raise;
+        Ok(true)
+    })
+    .await
+    .map_err(|e| format!("Ayaz penceresi odaklanamadı: {}", e))?
 }
 
 #[tauri::command]
@@ -1791,10 +1873,7 @@ pub fn set_multi_monitor_layout(
                         &pri,
                     ])
                     .output();
-                format!(
-                    "Ekranlar klonlandı (Ayna modu): {} == {}",
-                    pri, sec
-                )
+                format!("Ekranlar klonlandı (Ayna modu): {} == {}", pri, sec)
             }
             "single-primary" => {
                 let _ = Command::new("xrandr")
@@ -2061,7 +2140,12 @@ pub fn sync_desktop_theme(isDark: bool, _accent: String) -> Result<bool, String>
             ])
             .output();
         let _ = Command::new("gsettings")
-            .args(["set", "org.gnome.desktop.interface", "font-name", "Inter 10"])
+            .args([
+                "set",
+                "org.gnome.desktop.interface",
+                "font-name",
+                "Inter 10",
+            ])
             .output();
     }
     Ok(true)

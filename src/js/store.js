@@ -647,6 +647,10 @@
       { id: 'gnome-boxes', name: 'GNOME Boxes Tek Tık Sanal Makine', deb: 'gnome-boxes', desc: 'ISO dosyalarından zahmetsizce Linux veya Windows sanal makinesi kuran sade araç', cat: 'sys', size: '48 MB', installed: false },
       { id: 'hplip-gui', name: 'HP Aygıt Yöneticisi (HPLIP Toolbox)', deb: 'hplip-gui', desc: 'HP yazıcı ve tarayıcı kurulumu, mürekkep seviyesi takibi ve bakım aracı', cat: 'sys', size: '42 MB', installed: false },
       { id: 'skanpage', name: 'Skanpage Çok Sayfalı Belge Tarayıcı', deb: 'skanpage', desc: 'Masaüstü ve ağ tarayıcılarından PDF/PNG olarak çok sayfalı belge tarama uygulaması', cat: 'sys', size: '16 MB', installed: false },
+      { id: 'podman', name: 'Podman Kök Yetkisiz Konteyner', deb: 'podman', desc: 'Daemon gerektirmeyen, SysVinit ile tam uyumlu OCI/Docker konteyner motoru', cat: 'dev', size: '68 MB', installed: false },
+      { id: 'distrobox', name: 'Distrobox İzole Linux Ortamları', deb: 'distrobox', desc: 'Podman üzerinde Ubuntu, Fedora veya Arch geliştirme kabukları oluşturur', cat: 'dev', size: '3 MB', installed: false },
+      { id: 'build-essential', name: 'Build Essential (GCC / Make)', deb: 'build-essential', desc: 'C/C++ derleyicileri (gcc, g++), make ve temel geliştirme başlık dosyaları', cat: 'dev', size: '54 MB', installed: false },
+      { id: 'python3-venv', name: 'Python 3 Sanal Ortam (venv)', deb: 'python3-venv', desc: 'İzole Python geliştirme ortamları (python3 -m venv) oluşturma aracı', cat: 'dev', size: '4 MB', installed: false },
     ],
     tableBody: null,
     // Açılışta kafa karıştırmayan kısa liste; tamamı "Tümü" sekmesinde.

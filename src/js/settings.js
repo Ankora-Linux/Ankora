@@ -507,6 +507,7 @@
       const savedPanelPos = SafeStorage.getItem('ankora_panel_pos') || 'bottom';
       const savedAnim = SafeStorage.getItem('ankora_anim_speed') || 'smooth';
       const savedIconSet = SafeStorage.getItem('ankora_icon_set') || 'outline';
+      const savedLowSpec = SafeStorage.getItem('ankora_low_spec_mode') || 'auto';
 
       this.setTheme(savedTheme, false);
       this.setAccent(savedAccent, false);
@@ -518,6 +519,7 @@
       this.setPanelPos(savedPanelPos, false);
       this.setAnimSpeed(savedAnim, false);
       this.setIconSet(savedIconSet, false);
+      this.setLowSpecMode(savedLowSpec, false);
 
       // "Tüm sistem teması" anahtarının kayıtlı durumunu geri yükle.
       const fsCheck = document.getElementById('chk-fullsystem-theme');
@@ -586,6 +588,13 @@
         if (panelPosBtn) {
           const p = panelPosBtn.getAttribute('data-panel-pos');
           if (p) this.setPanelPos(p);
+        }
+
+        // Hafif Mod (Eski Bilgisayar)
+        const lowSpecBtn = e.target.closest('#group-low-spec .option-pill-btn');
+        if (lowSpecBtn) {
+          const m = lowSpecBtn.getAttribute('data-low-spec');
+          if (m) this.setLowSpecMode(m);
         }
 
         // Animasyon Seviyesi
@@ -905,6 +914,46 @@
       if (persist) {
         SafeStorage.setItem('ankora_icon_set', setName);
         Terminal.log(`[İKON SETİ] Uygulama simgeleri setine geçildi: ${setName}`, 'cmd');
+      }
+    },
+
+    async evaluateAutoLowSpec() {
+      if (this.currentLowSpecMode !== 'auto') return;
+      if (typeof TauriBridge === 'undefined' || !TauriBridge?.isAvailable) return;
+      try {
+        const [renderMode, tel] = await Promise.all([
+          TauriBridge.invoke('get_render_mode').catch(() => 'gpu'),
+          TauriBridge.invoke('get_system_telemetry').catch(() => null)
+        ]);
+        if (this.currentLowSpecMode !== 'auto') return;
+        const ramMb = tel && Number(tel.ram_total_mb) ? Number(tel.ram_total_mb) : 0;
+        const isLowRam = ramMb > 0 && ramMb <= 4096;
+        const isSoftware = String(renderMode || '').toLowerCase() === 'software';
+        document.body.classList.toggle('low-spec', isLowRam || isSoftware);
+      } catch (_) {}
+    },
+
+    setLowSpecMode(mode, persist = true) {
+      const clean = (mode === 'on' || mode === 'off') ? mode : 'auto';
+      this.currentLowSpecMode = clean;
+      if (clean === 'on') {
+        document.body.classList.add('low-spec');
+      } else if (clean === 'off') {
+        document.body.classList.remove('low-spec');
+      } else {
+        document.body.classList.remove('low-spec');
+        this.evaluateAutoLowSpec();
+      }
+      document.querySelectorAll('#group-low-spec .option-pill-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.getAttribute('data-low-spec') === clean);
+      });
+      if (persist) {
+        SafeStorage.setItem('ankora_low_spec_mode', clean);
+        const label = clean === 'on' ? 'Açık' : (clean === 'off' ? 'Kapalı' : 'Otomatik');
+        if (typeof Terminal !== 'undefined') Terminal.log(`[PERFORMANS] Hafif Mod: ${label}`, 'cmd');
+        if (typeof ReportManager !== 'undefined' && ReportManager.showToast) {
+          ReportManager.showToast(`Hafif Mod: ${label}`);
+        }
       }
     }
   };

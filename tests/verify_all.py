@@ -444,6 +444,15 @@ def main():
               and "*devuan*.conf" in iso
               and "*devuan*.conf" in postinst
               and "linear-gradient" not in ldm_css)
+        wm_rs = (ROOT / "src-tauri/src/wm.rs").read_text(encoding="utf-8")
+        main_rs = (ROOT / "src-tauri/src/main.rs").read_text(encoding="utf-8")
+        ayaz_ctl = (ROOT / "scripts/ayaz-ctl").read_text(encoding="utf-8")
+        check("rust: focus_ayaz_window komutu wm.rs ve main.rs içinde kayıtlı",
+              "focus_ayaz_window" in wm_rs and "wm::focus_ayaz_window" in main_rs)
+        check("openbox: Windows ve geliştirici klavye kısayolları tanımlı",
+              all(k in ob_rc for k in ('key="W-e"', 'key="W-i"', 'key="W-S-s"', 'key="C-S-Escape"', 'key="W-1"', 'key="W-A-Left"')))
+        check("ayaz-ctl: odak ve pencere denetim alt komutları mevcut",
+              all(cmd in ayaz_ctl for cmd in ("focus-ayaz", "open-files", "screenshot-area", "toggle-ai")))
     except Exception as e:
         check("apt3 ve 60fps render denetimleri", False, str(e)[:200])
 

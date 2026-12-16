@@ -382,8 +382,9 @@
 
       const winTaskmgr = document.getElementById('win-taskmgr');
       if (winTaskmgr) {
+        const shouldPollTaskmgr = () => winTaskmgr.classList.contains('open') && !winTaskmgr.classList.contains('minimized');
         const observer = new MutationObserver(() => {
-          if (winTaskmgr.classList.contains('open')) {
+          if (shouldPollTaskmgr()) {
             if (!this.timer) {
               this.timer = setInterval(() => this.tick(), 2500);
               this.tick();
@@ -396,7 +397,7 @@
           }
         });
         observer.observe(winTaskmgr, { attributes: true, attributeFilter: ['class'] });
-        if (winTaskmgr.classList.contains('open') && !this.timer) {
+        if (shouldPollTaskmgr() && !this.timer) {
           this.timer = setInterval(() => this.tick(), 2500);
           this.tick();
         }
@@ -404,8 +405,10 @@
     },
 
     async tick() {
-      // Arka planda (sekme gizliyken) veya pencere sürüklenirken IPC/DOM çizimi beklemesin.
-      if (document.hidden || document.body.classList.contains('is-dragging')) return;
+      // Arka planda, kilitliyken, pencere küçültülmüşken veya sürüklenirken IPC/DOM çizimi beklemesin.
+      if (document.hidden || document.body.classList.contains('is-dragging') || (window.LockManager && window.LockManager.isLocked)) return;
+      const winTaskmgr = document.getElementById('win-taskmgr');
+      if (winTaskmgr && (!winTaskmgr.classList.contains('open') || winTaskmgr.classList.contains('minimized'))) return;
       try {
         const [tele, procs] = await Promise.all([
           TauriBridge.invoke('get_system_telemetry'),
@@ -1149,12 +1152,16 @@
         });
       }
 
-      // 3. Periyodik Hafif Telemetre Sorgusu (8 saniyede bir, sayfa odakta iken)
+      // 3. Periyodik Hafif Telemetre Sorgusu (8 sn, düşük bellekte 16 sn)
       this.updateTelemetry();
+      this._teleTick = 0;
       this.pollTimer = setInterval(() => {
-        if (!document.hidden && !document.body.classList.contains('is-dragging') && !this._teleBusy) {
-          this.updateTelemetry();
+        if (document.hidden || document.body.classList.contains('is-dragging') || (window.LockManager && window.LockManager.isLocked) || this._teleBusy) {
+          return;
         }
+        this._teleTick = (this._teleTick + 1) % 2;
+        if (document.body.classList.contains('low-spec') && this._teleTick === 1) return;
+        this.updateTelemetry();
       }, 8000);
 
       // 4. Otomatik Akıllı Bellek Budayıcı (Background Auto Memory Reaper)
@@ -1636,13 +1643,8 @@
       return;
     }
 
-    // 2. Süper / Windows Tuşu Fallback
-    if (e.key === 'Meta' || e.key === 'OS') {
-      const startBtn = document.getElementById('start-btn');
-      if (startBtn) startBtn.click();
-    }
-    // Donanım Medya Tuşları: Ses Artırma
-    else if (e.key === 'AudioVolumeUp') {
+    // Donanım Medya Tuşları: Ses Artırma (Super/Meta kısa basışı shell-ui.js keyup'ta yönetilir)
+    if (e.key === 'AudioVolumeUp') {
       e.preventDefault();
       TauriBridge.invoke('get_volume').then((cur) => {
         const nxt = Math.min(100, (typeof cur === 'number' ? cur : 50) + 5);

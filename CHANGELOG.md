@@ -1,6 +1,16 @@
 # Ankora Linux: Sürüm Notları
 
 
+## [5.0.8] - 2026-12-16
+
+### Odak Düzeltmesi, Antislop Arayüz, Eski PC Hafif Modu, Geliştirici Akışı ve Windows Geçiş İyileştirmeleri
+- **Giriş Kutusu ve X11 Pencere Odağı Düzeltmesi (`src-tauri/src/wm.rs`, `main.rs`, `src/js/wm.js`, `shell-ui.js`, `system.js`, `apps.js`, `scripts/ayaz-ctl`):** `x11_lock::activate_ayaz_window` (`_NET_ACTIVE_WINDOW` + `XSetInputFocus`) ve `focus_ayaz_window` Tauri komutu eklendi; `raise_ayaz_window` zaten üst katmandayken bile X11 klavye odağını yeniler. Başlat Menüsü araması (`#start-search`), Ankora AI mini sohbeti (`#ai-mini-input`), tam AI penceresi (`#ai-prompt-input`), Spotlight ve Mağaza arama kutularında takılan `body.is-dragging` durumu temizlenip odak güvenli biçimde geri kazanılır; `apps.js` içindeki çift `Meta` `keydown` çakışması kaldırıldı ve `LauncherSearch` XDG önbelleği güncellendi.
+- **Sade Antislop Arayüz ve LightDM/Openbox/Xfce Cilası (`src/guide-store.css`, `scripts/ankora-openbox/`, `scripts/ankora-lightdm/`, `scripts/ankora-xfce/`):** Arduvaz (`default`) yüzü mat `44 px` alt görev çubuğuna (`logo.svg` + görünür Başlat etiketi, kutusuz masaüstü saati) kavuşturuldu; iç pencereler ve kartlarda gereksiz `backdrop-filter` / gölge / gradyan katmanları temizlendi. LightDM’deki Devuan artıkları kaldırıldı, `Ankora-Dark`/`Ankora-Light` Openbox pencere temaları eklendi ve Xfce alt panel hizalama taşması giderildi.
+- **Eski Bilgisayarlar İçin Hafif Mod & Polling Optimizasyonu (`src/js/settings.js`, `settings-hw.js`, `apps.js`, `system.js`, `wm.js`):** 4 GB ve altı RAM ya da yazılım grafik (`software`) algılandığında `body.low-spec` modunu otomatik açan (Ayarlar > Görünüm'den `Otomatik / Açık / Kapalı` seçilebilen) Hafif Mod eklendi; kapalı/küçültülmüş pencerelerde `TaskManager`, bellek telemetrisi, ağ, USB ve MPRIS arka plan yoklamaları kısıtlandı.
+- **Yazılımcılar İçin İş Akışı (`src/js/store.js`, `store-modern.js`, `system.js`, `settings-hw.js`, `src-tauri/src/system.rs`, `scripts/openbox-rc.xml`):** Mağazaya `podman`, `distrobox`, `build-essential`, `python3-venv` paketleri ve 6 tek tık **Hazır Yığınlar** çubuğu eklendi; Openbox'a `Super+1..4` çalışma alanı ve `Super+Alt+Oklar` çeyrek ekran döşeme bağlandı; Spotlight'a `ai`, `kur`/`pkg`, `~/`, `pano` komut önekleri getirildi; Ayarlar'a **Geliştirici & SysVinit Servisleri** sekmesi (araç sürümleri, Git kimliği, Ed25519 SSH anahtarı üretme ve `service <ad> status` izleme) eklendi.
+- **Windows'tan Geçenler İçin Ergonomi (`scripts/openbox-rc.xml`, `scripts/ayaz-ctl`, `src/js/files.js`, `ecosystem.js`, `guide.js`, `scripts/iso-stages/02b-core-tuning.sh`):** `Super+E`, `Super+I`, `Super+R`, `Super+V`, `Super+A`, `Super+Shift+S` (bölgesel ekran görüntüsü) ve `Ctrl+Shift+Esc` kısayolları eklendi; `.exe`/`.msi` dosyaları için Mağaza Linux alternatifini öneren akıllı karşılama penceresi (`#win-exe-assistant-modal`) yapıldı; İlk Açılış Sihirbazına *Windows’tan Geçtim* ve *Eski Bilgisayar* profilleri ile Office belge uyumu için metrik-uyumlu fontlar eklendi.
+
+
 ## [5.0.7] - 2026-12-16
 
 ### Sistem Rehberi, Modern Yazılım Mağazası, FATİH FAZ-1 Dokunmatik, Güç Yönetimi ve MEB Sertifikası

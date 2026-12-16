@@ -80,35 +80,73 @@
   }
 
   function injectHardwareAndPowerSettings() {
-    // 1. Güncelleyici sabit v5.0.2 -> v5.0.7 cilası
+    // 1. Güncelleyici sabit sürüm cilası
     const updVer = document.getElementById('updater-curr-ver');
-    if (updVer && updVer.textContent.trim() === 'v5.0.2') {
-      updVer.textContent = 'v5.0.7';
+    if (updVer && /^v5\.0\.[0-7]$/.test(updVer.textContent.trim())) {
+      updVer.textContent = 'v5.0.8';
     }
     const updName = document.getElementById('updater-app-name');
-    if (updName && updName.textContent.includes('5.0 Güncelleyici')) {
-      updName.textContent = 'Ankora Linux 5.0.7 Güncelleyici';
+    if (updName && updName.textContent.includes('5.0')) {
+      updName.textContent = 'Ankora Linux 5.0.8 Güncelleyici';
     }
 
-    // 2. Ayarlar > Donanım & Sürücü sekmesi
+    // 1b. Görünüm & Tema > Hafif Mod (Eski Bilgisayar)
+    const themePane = document.getElementById('pane-set-theme');
+    if (themePane && !document.getElementById('group-low-spec')) {
+      const grp = el('div', 'settings-card-group');
+      grp.appendChild(el('span', 'card-group-title', 'Hafif Mod (Eski Bilgisayar)'));
+      const desc = el('p', null, '4 GB altı RAM veya yazılım grafik modunda bulanıklık ve animasyonları otomatik kapatır.');
+      desc.style.cssText = 'font-size:12px;color:var(--text-muted);margin:4px 0 10px;line-height:1.45;';
+      const pills = el('div', 'option-pill-group');
+      pills.id = 'group-low-spec';
+      const curMode = (typeof ThemeManager !== 'undefined' && ThemeManager.currentLowSpecMode)
+        || (typeof SafeStorage !== 'undefined' && SafeStorage.getItem('ankora_low_spec_mode'))
+        || 'auto';
+      [
+        { val: 'auto', label: 'Otomatik' },
+        { val: 'on', label: 'Açık (Performans)' },
+        { val: 'off', label: 'Kapalı' }
+      ].forEach((opt) => {
+        const btn = el('button', `option-pill-btn${curMode === opt.val ? ' active' : ''}`, opt.label);
+        btn.type = 'button';
+        btn.setAttribute('data-low-spec', opt.val);
+        pills.appendChild(btn);
+      });
+      grp.append(desc, pills);
+      themePane.appendChild(grp);
+    }
+
+    // 2. Ayarlar > Donanım & Sürücü ve Geliştirici & Servisler sekmeleri
     const navList = document.querySelector('#win-settings .settings-nav-list');
     const aboutBtn = navList ? navList.querySelector('[data-pane="pane-set-about"]') : null;
-    const contentWrap = document.querySelector('#win-settings .settings-content');
     const storagePane = document.getElementById('pane-set-storage');
+    const contentWrap = document.querySelector('#win-settings .settings-panes-view, #win-settings .settings-content')
+      || (storagePane ? storagePane.parentElement : null);
+
+    const activatePane = (targetBtn, targetPaneId) => {
+      if (navList) navList.querySelectorAll('.settings-nav-item').forEach((b) => b.classList.remove('active'));
+      targetBtn.classList.add('active');
+      document.querySelectorAll('#win-settings .settings-pane').forEach((p) => p.classList.remove('active'));
+      const pane = document.getElementById(targetPaneId);
+      if (pane) pane.classList.add('active');
+    };
 
     if (navList && !navList.querySelector('[data-pane="pane-set-hardware"]')) {
       const hwBtn = el('button', 'settings-nav-item');
       hwBtn.setAttribute('data-pane', 'pane-set-hardware');
       hwBtn.appendChild(el('span', null, 'Donanım & Sürücü'));
-      hwBtn.addEventListener('click', () => {
-        navList.querySelectorAll('.settings-nav-item').forEach((b) => b.classList.remove('active'));
-        hwBtn.classList.add('active');
-        document.querySelectorAll('#win-settings .settings-pane').forEach((p) => p.classList.remove('active'));
-        const pane = document.getElementById('pane-set-hardware');
-        if (pane) pane.classList.add('active');
-      });
+      hwBtn.addEventListener('click', () => activatePane(hwBtn, 'pane-set-hardware'));
       if (aboutBtn) navList.insertBefore(hwBtn, aboutBtn);
       else navList.appendChild(hwBtn);
+    }
+
+    if (navList && !navList.querySelector('[data-pane="pane-set-dev"]')) {
+      const devBtn = el('button', 'settings-nav-item');
+      devBtn.setAttribute('data-pane', 'pane-set-dev');
+      devBtn.appendChild(el('span', null, 'Geliştirici & Servisler'));
+      devBtn.addEventListener('click', () => activatePane(devBtn, 'pane-set-dev'));
+      if (aboutBtn) navList.insertBefore(devBtn, aboutBtn);
+      else navList.appendChild(devBtn);
     }
 
     if (contentWrap && !document.getElementById('pane-set-hardware')) {
@@ -138,6 +176,89 @@
       detailList.id = 'hw-detail-list';
       pane.append(head, topRow, detailList);
 
+      if (storagePane) contentWrap.insertBefore(pane, storagePane);
+      else contentWrap.appendChild(pane);
+    }
+
+    if (contentWrap && !document.getElementById('pane-set-dev')) {
+      const pane = el('div', 'settings-pane');
+      pane.id = 'pane-set-dev';
+      const head = el('div', 'pane-header');
+      head.append(
+        el('h3', null, 'Geliştirici & SysVinit Servisleri'),
+        el('p', null, 'Kurulu geliştirme araçları, Git kimliği, Ed25519 SSH anahtarı ve Devuan SysVinit servisleri.')
+      );
+
+      const grid = el('div', 'dev-panel-grid');
+
+      const toolsCard = el('div', 'setting-row-item');
+      toolsCard.style.flexDirection = 'column';
+      toolsCard.style.alignItems = 'stretch';
+      const tHead = el('div', 'row-desc');
+      tHead.append(el('strong', null, 'Araç Zinciri Durumu'), el('span', null, 'Sistemde algılanan derleyici, çalışma zamanı ve konteyner araçları'));
+      const tBadges = el('div', 'dev-tool-badges');
+      tBadges.id = 'dev-tools-badges';
+      toolsCard.append(tHead, tBadges);
+
+      const gitCard = el('div', 'setting-row-item');
+      gitCard.style.flexDirection = 'column';
+      gitCard.style.alignItems = 'stretch';
+      const gHead = el('div', 'row-desc');
+      gHead.append(el('strong', null, 'Git Küresel Kimlik'), el('span', null, 'Yeni depolarda commit imzası için ad ve e-posta'));
+      const gForm = el('form', 'dev-inline-form');
+      gForm.id = 'dev-git-form';
+      const gName = document.createElement('input');
+      gName.type = 'text';
+      gName.id = 'dev-git-name';
+      gName.placeholder = 'Ad Soyad';
+      const gMail = document.createElement('input');
+      gMail.type = 'email';
+      gMail.id = 'dev-git-email';
+      gMail.placeholder = 'ad@ornek.com';
+      const gSave = el('button', 'btn-pkg', 'Kaydet');
+      gSave.type = 'submit';
+      gForm.append(gName, gMail, gSave);
+      gitCard.append(gHead, gForm);
+
+      const sshCard = el('div', 'setting-row-item');
+      sshCard.style.flexDirection = 'column';
+      sshCard.style.alignItems = 'stretch';
+      const sRowTop = el('div');
+      sRowTop.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;';
+      const sDesc = el('div', 'row-desc');
+      sDesc.append(el('strong', null, 'SSH Anahtarı (Ed25519)'), el('span', null, 'GitHub/GitLab bağlantısı için ~/.ssh/id_ed25519.pub'));
+      const sBtns = el('div');
+      sBtns.style.cssText = 'display:flex;gap:8px;';
+      const btnGenSsh = el('button', 'btn-pkg', 'Anahtar Oluştur / Yenile');
+      btnGenSsh.type = 'button';
+      btnGenSsh.id = 'btn-dev-ssh-gen';
+      const btnCopySsh = el('button', 'btn-pkg btn-pkg-open', 'Açık Anahtarı Kopyala');
+      btnCopySsh.type = 'button';
+      btnCopySsh.id = 'btn-dev-ssh-copy';
+      btnCopySsh.hidden = true;
+      sBtns.append(btnCopySsh, btnGenSsh);
+      sRowTop.append(sDesc, sBtns);
+      const sshBox = el('div', 'dev-ssh-box', 'Henüz Ed25519 açık anahtar oluşturulmamış.');
+      sshBox.id = 'dev-ssh-pubkey-box';
+      sshCard.append(sRowTop, sshBox);
+
+      const svcCard = el('div', 'setting-row-item');
+      svcCard.style.flexDirection = 'column';
+      svcCard.style.alignItems = 'stretch';
+      const svcTop = el('div');
+      svcTop.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:10px;';
+      const svcDesc = el('div', 'row-desc');
+      svcDesc.append(el('strong', null, 'SysVinit Servis Durumu'), el('span', null, 'Devuan systemd’siz ortamında kurulu servisler (service <ad> status)'));
+      const btnSvcRefresh = el('button', 'btn-pkg btn-pkg-open', 'Yenile');
+      btnSvcRefresh.type = 'button';
+      btnSvcRefresh.id = 'btn-dev-svc-refresh';
+      svcTop.append(svcDesc, btnSvcRefresh);
+      const svcList = el('div', 'dev-service-list');
+      svcList.id = 'dev-sysv-service-list';
+      svcCard.append(svcTop, svcList);
+
+      grid.append(toolsCard, gitCard, sshCard, svcCard);
+      pane.append(head, grid);
       if (storagePane) contentWrap.insertBefore(pane, storagePane);
       else contentWrap.appendChild(pane);
     }
@@ -184,6 +305,136 @@
     }
   }
 
+  async function bindDeveloperControls() {
+    const badgesEl = document.getElementById('dev-tools-badges');
+    const gName = document.getElementById('dev-git-name');
+    const gEmail = document.getElementById('dev-git-email');
+    const gForm = document.getElementById('dev-git-form');
+    const sshBox = document.getElementById('dev-ssh-pubkey-box');
+    const btnGenSsh = document.getElementById('btn-dev-ssh-gen');
+    const btnCopySsh = document.getElementById('btn-dev-ssh-copy');
+    const svcList = document.getElementById('dev-sysv-service-list');
+    const btnSvcRefresh = document.getElementById('btn-dev-svc-refresh');
+
+    const refreshDevInfo = async () => {
+      try {
+        const info = await TauriBridge.invoke('get_dev_environment_info', {});
+        if (!info) return;
+        if (badgesEl && Array.isArray(info.tools)) {
+          badgesEl.replaceChildren();
+          info.tools.forEach((t) => {
+            const label = t.installed ? `${t.name}: kurulu` : `${t.name}: yok`;
+            const badge = el('span', `dev-tool-badge${t.installed ? ' is-present' : ''}`, label);
+            if (t.version) badge.title = t.version;
+            badgesEl.appendChild(badge);
+          });
+        }
+        if (gName && info.git_name) gName.value = info.git_name;
+        if (gEmail && info.git_email) gEmail.value = info.git_email;
+        if (sshBox && info.has_ssh_key && info.ssh_public_key) {
+          sshBox.textContent = info.ssh_public_key;
+          if (btnCopySsh) btnCopySsh.hidden = false;
+        }
+      } catch (_) {}
+    };
+
+    const refreshServices = async () => {
+      if (!svcList) return;
+      svcList.replaceChildren();
+      try {
+        const list = await TauriBridge.invoke('list_sysv_services', {});
+        if (!Array.isArray(list) || list.length === 0) {
+          svcList.appendChild(el('span', 'dev-service-state', 'Kayıtlı SysVinit servisi bulunamadı.'));
+          return;
+        }
+        list.forEach((s) => {
+          const row = el('div', 'dev-service-row');
+          const left = el('div');
+          left.append(el('strong', null, s.name), el('div', 'dev-service-state', s.running ? 'çalışıyor' : 'durmuş'));
+          const copyBtn = el('button', 'btn-pkg btn-pkg-open', 'Komut');
+          copyBtn.type = 'button';
+          copyBtn.title = `sudo service ${s.name} ${s.running ? 'restart' : 'start'} kopyala`;
+          copyBtn.addEventListener('click', () => {
+            const cmd = `sudo service ${s.name} ${s.running ? 'restart' : 'start'}`;
+            navigator.clipboard?.writeText(cmd).catch(() => {});
+            if (typeof ReportManager !== 'undefined' && ReportManager.showToast) {
+              ReportManager.showToast(`Kopyalandı: ${cmd}`);
+            }
+          });
+          row.append(left, copyBtn);
+          svcList.appendChild(row);
+        });
+      } catch (_) {
+        svcList.appendChild(el('span', 'dev-service-state', 'Servis bilgisi Tauri oturumunda okunur.'));
+      }
+    };
+
+    let devLoaded = false;
+    const ensureDevLoaded = () => {
+      if (devLoaded) return;
+      devLoaded = true;
+      Promise.all([refreshDevInfo(), refreshServices()]).catch(() => {});
+    };
+    const devNavBtn = document.querySelector('#win-settings .settings-nav-item[data-pane="pane-set-dev"]');
+    if (devNavBtn) {
+      devNavBtn.addEventListener('click', ensureDevLoaded);
+    }
+
+    if (gForm) {
+      gForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const name = (gName?.value || '').trim();
+        const email = (gEmail?.value || '').trim();
+        try {
+          await TauriBridge.invoke('configure_git_identity', { name, email });
+          if (typeof ReportManager !== 'undefined' && ReportManager.showToast) {
+            ReportManager.showToast('Git küresel kimliği kaydedildi.', 'success');
+          }
+        } catch (err) {
+          if (typeof ReportManager !== 'undefined' && ReportManager.showToast) {
+            ReportManager.showToast(`Git kaydedilemedi: ${err.message || err}`, 'error');
+          }
+        }
+      });
+    }
+
+    if (btnGenSsh) {
+      btnGenSsh.addEventListener('click', async () => {
+        const comment = (gEmail?.value || '').trim() || 'ankora-dev';
+        try {
+          const pub = await TauriBridge.invoke('generate_ssh_ed25519_key', { comment });
+          if (sshBox && pub) sshBox.textContent = pub;
+          if (btnCopySsh && pub) btnCopySsh.hidden = false;
+          if (typeof ReportManager !== 'undefined' && ReportManager.showToast) {
+            ReportManager.showToast('Ed25519 SSH açık anahtarı hazır.', 'success');
+          }
+        } catch (err) {
+          if (typeof ReportManager !== 'undefined' && ReportManager.showToast) {
+            ReportManager.showToast(`SSH anahtarı üretilemedi: ${err.message || err}`, 'error');
+          }
+        }
+      });
+    }
+
+    if (btnCopySsh && sshBox) {
+      btnCopySsh.addEventListener('click', () => {
+        const keyTxt = sshBox.textContent.trim();
+        if (!keyTxt.startsWith('ssh-')) return;
+        navigator.clipboard?.writeText(keyTxt).catch(() => {});
+        if (typeof ReportManager !== 'undefined' && ReportManager.showToast) {
+          ReportManager.showToast('SSH açık anahtarı panoya kopyalandı.', 'success');
+        }
+      });
+    }
+
+    if (btnSvcRefresh) {
+      btnSvcRefresh.addEventListener('click', () => {
+        refreshServices();
+        refreshDevInfo();
+      });
+    }
+  }
+
   async function bindHardwareAndPowerControls() {
     const hwSummary = document.getElementById('hw-summary-status');
     const hwDetail = document.getElementById('hw-detail-list');
@@ -223,7 +474,16 @@
       if (hwSummary) hwSummary.textContent = 'Temel donanım algılandı';
     };
 
-    await renderHwSummary();
+    let hwLoaded = false;
+    const ensureHwLoaded = () => {
+      if (hwLoaded) return;
+      hwLoaded = true;
+      renderHwSummary().catch(() => {});
+    };
+    const hwNavBtn = document.querySelector('#win-settings .settings-nav-item[data-pane="pane-set-hardware"]');
+    if (hwNavBtn) {
+      hwNavBtn.addEventListener('click', ensureHwLoaded);
+    }
 
     if (btnHwScan) {
       btnHwScan.addEventListener('click', async () => {
@@ -290,19 +550,19 @@
     if (typeof WindowManager === 'undefined' || typeof WindowManager.open !== 'function' || WindowManager._ankoraEnhanced) return;
     WindowManager._ankoraEnhanced = true;
     const origOpen = WindowManager.open.bind(WindowManager);
-    WindowManager.open = function (winInput) {
+    WindowManager.open = function (winInput, opts) {
       const targetId = typeof winInput === 'string' ? winInput : (winInput && winInput.id);
       if (targetId === 'win-webapp-store' && typeof StoreManager !== 'undefined' && typeof StoreManager.openUnifiedSection === 'function') {
-        origOpen('win-store');
+        origOpen('win-store', opts);
         StoreManager.openUnifiedSection('webapps');
         return;
       }
       if (targetId === 'win-gaming-hub' && typeof StoreManager !== 'undefined' && typeof StoreManager.openUnifiedSection === 'function') {
-        origOpen('win-store');
+        origOpen('win-store', opts);
         StoreManager.openUnifiedSection('gaming');
         return;
       }
-      origOpen(winInput);
+      origOpen(winInput, opts);
       if (targetId === 'win-guide' && typeof GuideManager !== 'undefined') {
         GuideManager.init();
       }
@@ -314,6 +574,7 @@
       injectGuideWindow();
       injectHardwareAndPowerSettings();
       bindHardwareAndPowerControls();
+      bindDeveloperControls();
       hookWindowManagerRouting();
     }
   };

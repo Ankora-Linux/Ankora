@@ -601,7 +601,67 @@ def run_tests():
                         `başlık=${heading}, kart=${visibleCards}`);
                 }
                 window.toggleStartMenu(false);
+                await waitFrame(60);
             }
+
+            assert('focusDesktopInput yardımcı işlevi tanımlı', typeof window.focusDesktopInput === 'function');
+            if (window.toggleStartMenu) {
+                document.body.classList.add('is-dragging');
+                window.toggleStartMenu(true);
+                await waitFrame(120);
+                const searchInput = document.getElementById('start-search');
+                const isDraggingCleared = !document.body.classList.contains('is-dragging');
+                const isSearchFocused = document.activeElement === searchInput;
+                let hasSearchRow = false;
+                if (searchInput) {
+                    searchInput.value = 'vlc';
+                    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+                    await waitFrame(40);
+                    hasSearchRow = document.querySelectorAll('.search-result-row').length > 0;
+                    if (!hasSearchRow && window.LauncherSearch?.render) {
+                        window.LauncherSearch.render('vlc');
+                        await waitFrame(20);
+                        hasSearchRow = document.querySelectorAll('.search-result-row').length > 0;
+                    }
+                    searchInput.value = '';
+                    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+                }
+                assert('Başlat açılışı sürükleme kilidini kaldırıp aramayı odaklar',
+                    isDraggingCleared && isSearchFocused,
+                    `draggingCleared=${isDraggingCleared}, active=${document.activeElement?.id}`);
+                assert('LauncherSearch vlc aramasında sonuç satırı üretir', hasSearchRow);
+                window.toggleStartMenu(false);
+                await waitFrame(60);
+            }
+
+            if (window.toggleAiMiniChat) {
+                window.toggleAiMiniChat(true);
+                await waitFrame(120);
+                assert('Ankora AI mini sohbet açıldığında giriş kutusu odaklanır',
+                    document.activeElement?.id === 'ai-mini-input',
+                    `active=${document.activeElement?.id}`);
+                window.toggleAiMiniChat(false);
+                await waitFrame(60);
+            }
+
+            if (window.ThemeManager?.setLowSpecMode) {
+                window.ThemeManager.setLowSpecMode('on', false);
+                await waitFrame(40);
+                const taskbarEl = document.getElementById('taskbar');
+                const tbFilter = taskbarEl ? getComputedStyle(taskbarEl).backdropFilter : 'none';
+                assert('Düşük donanım (low-spec) modu sınıf ve bulanıklık kapatmayı uygular',
+                    document.body.classList.contains('low-spec') && tbFilter === 'none',
+                    `hasClass=${document.body.classList.contains('low-spec')}, backdropFilter=${tbFilter}`);
+                window.ThemeManager.setLowSpecMode('auto', false);
+                await waitFrame(20);
+            }
+
+            assert('OOBE Windows ve Eski Bilgisayar profilleri mevcut',
+                !!(window.OobeWizard && window.OobeWizard.profiles && window.OobeWizard.profiles.windows && window.OobeWizard.profiles.lowspec));
+            assert('Mağaza hazır yığın çipleri (5+) ve Geliştirici ayar sekmesi mevcut',
+                document.querySelectorAll('#store-packs-bar .store-pack-chip').length >= 5
+                && !!document.getElementById('pane-set-dev'),
+                `packCount=${document.querySelectorAll('#store-packs-bar .store-pack-chip').length}, devPane=${!!document.getElementById('pane-set-dev')}`);
         }
 
         document.body.setAttribute('data-test-done', '1');
