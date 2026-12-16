@@ -407,6 +407,11 @@ pub async fn set_battery_charge_limit(
 }
 
 #[tauri::command]
+pub async fn set_charge_limit(enabled: bool, limit: Option<u8>) -> Result<String, String> {
+    set_battery_charge_limit(enabled, limit).await
+}
+
+#[tauri::command]
 pub async fn set_night_light(enabled: bool, temperature: Option<u32>) -> Result<String, String> {
     let temp = temperature.unwrap_or(3800).clamp(2500, 6500);
     let gamma_str = if enabled {
