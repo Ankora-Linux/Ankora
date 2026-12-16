@@ -1,11 +1,27 @@
 # Faz etkileşimli tahta dokunmatik çerçeveleri: takınca giriş izni + udev etiketi.
-# Vestel/Arçelik Faz1-3, eGalax, IRTOUCH, NextWindow, Quanta, Weida, ILITEK, Atmel.
-ACTION=="add|change", SUBSYSTEM=="input", ATTRS{idVendor}=="0eef", ENV{ID_INPUT_TOUCHSCREEN}="1", MODE="0666"
-ACTION=="add|change", SUBSYSTEM=="input", ATTRS{idVendor}=="0408", ENV{ID_INPUT_TOUCHSCREEN}="1", MODE="0666"
-ACTION=="add|change", SUBSYSTEM=="input", ATTRS{idVendor}=="1926", ENV{ID_INPUT_TOUCHSCREEN}="1", MODE="0666"
-ACTION=="add|change", SUBSYSTEM=="input", ATTRS{idVendor}=="0596", ENV{ID_INPUT_TOUCHSCREEN}="1", MODE="0666"
-ACTION=="add|change", SUBSYSTEM=="input", ATTRS{idVendor}=="1bfd", ENV{ID_INPUT_TOUCHSCREEN}="1", MODE="0666"
-ACTION=="add|change", SUBSYSTEM=="input", ATTRS{idVendor}=="222a", ENV{ID_INPUT_TOUCHSCREEN}="1", MODE="0666"
-ACTION=="add|change", SUBSYSTEM=="input", ATTRS{idVendor}=="03eb", ENV{ID_INPUT_TOUCHSCREEN}="1", MODE="0666"
-ACTION=="add|change", SUBSYSTEM=="input", ATTRS{idVendor}=="27c0", ENV{ID_INPUT_TOUCHSCREEN}="1", MODE="0666"
+# Vestel/Arçelik Faz1-3, NextWindow, Quanta, eGalax, IRTOUCH, Optical, Weida, ILITEK, Atmel, ELAN, Nexio.
+
+# FAZ-1 optik / kızılötesi çerçeveler (libinput tek-dokunma dışlamasını önlemek için
+# mouse/tablet etiketlerini temizleyip doğrudan touchscreen olarak işaretler)
+ACTION=="add|change", SUBSYSTEM=="input", ATTRS{idVendor}=="1926", ENV{ID_INPUT}="1", ENV{ID_INPUT_TOUCHSCREEN}="1", ENV{ID_INPUT_MOUSE}="", ENV{ID_INPUT_TABLET}="", MODE="0666"
+ACTION=="add|change", SUBSYSTEM=="input", ATTRS{idVendor}=="0408", ENV{ID_INPUT}="1", ENV{ID_INPUT_TOUCHSCREEN}="1", ENV{ID_INPUT_MOUSE}="", ENV{ID_INPUT_TABLET}="", MODE="0666"
+ACTION=="add|change", SUBSYSTEM=="input", ATTRS{idVendor}=="0eef", ENV{ID_INPUT}="1", ENV{ID_INPUT_TOUCHSCREEN}="1", ENV{ID_INPUT_MOUSE}="", ENV{ID_INPUT_TABLET}="", MODE="0666"
+ACTION=="add|change", SUBSYSTEM=="input", ATTRS{idVendor}=="14e1", ENV{ID_INPUT}="1", ENV{ID_INPUT_TOUCHSCREEN}="1", ENV{ID_INPUT_MOUSE}="", ENV{ID_INPUT_TABLET}="", MODE="0666"
+ACTION=="add|change", SUBSYSTEM=="input", ATTRS{idVendor}=="2621", ENV{ID_INPUT}="1", ENV{ID_INPUT_TOUCHSCREEN}="1", ENV{ID_INPUT_MOUSE}="", ENV{ID_INPUT_TABLET}="", MODE="0666"
+ACTION=="add|change", SUBSYSTEM=="input", ATTRS{idVendor}=="1ff7", ENV{ID_INPUT}="1", ENV{ID_INPUT_TOUCHSCREEN}="1", ENV{ID_INPUT_MOUSE}="", ENV{ID_INPUT_TABLET}="", MODE="0666"
+ACTION=="add|change", SUBSYSTEM=="input", ATTRS{idVendor}=="1870", ENV{ID_INPUT}="1", ENV{ID_INPUT_TOUCHSCREEN}="1", ENV{ID_INPUT_MOUSE}="", ENV{ID_INPUT_TABLET}="", MODE="0666"
+
+# FAZ-2 / FAZ-3 ve yaygın HID çoklu dokunmatik çerçeveler
+ACTION=="add|change", SUBSYSTEM=="input", ATTRS{idVendor}=="0596", ENV{ID_INPUT}="1", ENV{ID_INPUT_TOUCHSCREEN}="1", MODE="0666"
+ACTION=="add|change", SUBSYSTEM=="input", ATTRS{idVendor}=="1bfd", ENV{ID_INPUT}="1", ENV{ID_INPUT_TOUCHSCREEN}="1", MODE="0666"
+ACTION=="add|change", SUBSYSTEM=="input", ATTRS{idVendor}=="222a", ENV{ID_INPUT}="1", ENV{ID_INPUT_TOUCHSCREEN}="1", MODE="0666"
+ACTION=="add|change", SUBSYSTEM=="input", ATTRS{idVendor}=="03eb", ENV{ID_INPUT}="1", ENV{ID_INPUT_TOUCHSCREEN}="1", MODE="0666"
+ACTION=="add|change", SUBSYSTEM=="input", ATTRS{idVendor}=="27c0", ENV{ID_INPUT}="1", ENV{ID_INPUT_TOUCHSCREEN}="1", MODE="0666"
+ACTION=="add|change", SUBSYSTEM=="input", ATTRS{idVendor}=="2a94", ENV{ID_INPUT}="1", ENV{ID_INPUT_TOUCHSCREEN}="1", MODE="0666"
+ACTION=="add|change", SUBSYSTEM=="input", ATTRS{idVendor}=="04f3", ENV{ID_INPUT}="1", ENV{ID_INPUT_TOUCHSCREEN}="1", MODE="0666"
+ACTION=="add|change", SUBSYSTEM=="input", ATTRS{idVendor}=="29bd", ENV{ID_INPUT}="1", ENV{ID_INPUT_TOUCHSCREEN}="1", MODE="0666"
+ACTION=="add|change", SUBSYSTEM=="input", ATTRS{idVendor}=="2149", ENV{ID_INPUT}="1", ENV{ID_INPUT_TOUCHSCREEN}="1", MODE="0666"
+ACTION=="add|change", SUBSYSTEM=="input", ATTRS{idVendor}=="1fd2", ENV{ID_INPUT}="1", ENV{ID_INPUT_TOUCHSCREEN}="1", MODE="0666"
+ACTION=="add|change", SUBSYSTEM=="input", ATTRS{idVendor}=="0483", ENV{ID_INPUT}="1", ENV{ID_INPUT_TOUCHSCREEN}="1", MODE="0666"
+ACTION=="add|change", SUBSYSTEM=="input", ATTRS{idVendor}=="1b96", ENV{ID_INPUT}="1", ENV{ID_INPUT_TOUCHSCREEN}="1", MODE="0666"
 ACTION=="add|change", SUBSYSTEM=="input", ENV{ID_INPUT_TOUCHSCREEN}=="1", MODE="0666"

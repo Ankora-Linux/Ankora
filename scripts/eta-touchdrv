@@ -1,36 +1,104 @@
 #!/bin/bash
 # ==============================================================================
-# eta-touchdrv — Faz Etkileşimli Tahta Dokunmatik Sürücü Yardımcısı
-# Vestel / Arçelik Faz1-Faz2-Faz3, IR çerçeve, eGalax, HID multitouch.
-# Deps: xinput, xrandr (zorunlu değil; yoksa güvenli çıkar).
-# Kullanım: eta-touchdrv [--status] [--enable] [--calibrate-gui] [--test]
+# eta-touchdrv — Faz Etkileşimli Tahta Dokunmatik Sürücü ve Kalibrasyon Yardımcısı
+# Vestel / Arçelik Faz1-Faz2-Faz3, NextWindow, Quanta, IR çerçeve, eGalax, HID multitouch.
+# Deps: xinput, xrandr, python3 + GTK3 (yerleşik 4 noktalı kalibrasyon için).
+# Kullanım: eta-touchdrv [--status] [--enable] [--calibrate-gui] [--reset] [--test]
 # ==============================================================================
 set -u
 
 log() { echo "[eta-touchdrv] $*"; }
-
 have() { command -v "$1" >/dev/null 2>&1; }
+
+CALIB_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/ankora"
+CALIB_FILE="$CALIB_DIR/touch-calibration.conf"
+SYS_CALIB_FILE="/etc/ankora/touch-calibration.conf"
+
+# FAZ-1 / FAZ-2 / FAZ-3 bilinen USB dokunmatik üretici kimlikleri (küçük harf)
+FAZ_VIDS="0eef 0408 1926 0596 1bfd 222a 03eb 27c0 14e1 2621 1ff7 2a94 1870 04f3 29bd 2149 1fd2 0483 1b96"
 
 # Faz tahtalarda görülen dokunmatik adları + yaygın USB çerçeveler.
 is_touch_name() {
     case "$1" in
-        *[Tt]ouchpad*|*[Tt]ouch[Pp]ad*|*[Cc]amera*|*[Ww]ebcam*) return 1 ;;
+        *[Tt]ouchpad*|*[Tt]ouch[Pp]ad*|*[Cc]amera*|*[Ww]ebcam*|*[Kk]eyboard*|*[Mm]ouse*|*Virtual*core*) return 1 ;;
     esac
     case "$1" in
-        *[Tt]ouchscreen*|*[Tt]ouch*|*IR*|*IRTOUCH*|*Vestel*|*VESTEL*|*Arcelik*|*Arçelik*|*ARÇELİK*|*Faz*|*FAZ*|*ETA*|*Eta*|*eGalax*|*EGALAX*|*NextWindow*|*Quanta*|*Weida*|*Sahara*|*HID*touch*|*ILITEK*|*Elan*Touch*|*ELAN*Touch*|*Wacom*Finger*|*Atmel*|*Synaptics*Touch*|*Goodix*) return 0 ;;
+        *[Tt]ouchscreen*|*[Tt]ouch*|*Optical*|*OPTICAL*|*IR*|*IRTOUCH*|*Vestel*|*VESTEL*|*Arcelik*|*Arçelik*|*ARÇELİK*|*Faz*|*FAZ*|*ETA*|*Eta*|*eGalax*|*EGALAX*|*NextWindow*|*Quanta*|*Weida*|*Sahara*|*HID*touch*|*ILITEK*|*Elan*Touch*|*ELAN*Touch*|*Wacom*Finger*|*Atmel*|*Synaptics*Touch*|*Goodix*|*GeneralTouch*|*Nexio*|*G2Touch*|*Melfas*|*FlatFrog*|*PQLabs*|*Cando*|*Silicon*Integrated*|*Advanced*Silicon*|*1926:*|*0408:*|*0eef:*) return 0 ;;
     esac
+    return 1
+}
+
+is_faz_vid() {
+    local vid
+    vid="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')"
+    case " $FAZ_VIDS " in
+        *" $vid "*) return 0 ;;
+    esac
+    return 1
+}
+
+# xinput aygıtının /dev/input/eventX düğümünden USB üretici kimliğini kontrol eder
+is_touch_by_sysfs() {
+    local id="$1" node ev vid
+    have xinput || return 1
+    node="$(xinput --list-props "$id" 2>/dev/null | sed -n 's/^[[:space:]]*Device Node ([0-9]*):[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
+    [ -n "$node" ] || return 1
+    ev="$(basename "$node")"
+    if [ -r "/sys/class/input/$ev/device/id/vendor" ]; then
+        vid="$(tr -d '[:space:]' < "/sys/class/input/$ev/device/id/vendor" 2>/dev/null || true)"
+        if [ -n "$vid" ] && is_faz_vid "$vid"; then
+            return 0
+        fi
+    fi
     return 1
 }
 
 list_touch_ids() {
     have xinput || return 0
-    xinput --list --id-only 2>/dev/null | while IFS= read -r id; do
+    xinput --list --short 2>/dev/null | grep -i "slave  pointer" | while IFS= read -r line; do
+        id="$(printf '%s\n' "$line" | sed -n 's/.*id=\([0-9][0-9]*\).*/\1/p')"
         [ -n "$id" ] || continue
         name="$(xinput --list --name-only "$id" 2>/dev/null || true)"
-        if is_touch_name "$name"; then
+        if is_touch_name "$name" || is_touch_by_sysfs "$id"; then
             echo "$id $name"
         fi
     done
+}
+
+detect_primary_output() {
+    have xrandr || return 0
+    local out
+    out="$(xrandr --query 2>/dev/null | awk '/ connected primary/{print $1; exit}')"
+    if [ -z "$out" ]; then
+        out="$(xrandr --query 2>/dev/null | awk '/ connected/{print $1; exit}')"
+    fi
+    printf '%s' "$out"
+}
+
+apply_saved_matrix() {
+    local id="$1" cfg="" mat=""
+    if [ -r "$CALIB_FILE" ]; then
+        cfg="$CALIB_FILE"
+    elif [ -r "$SYS_CALIB_FILE" ]; then
+        cfg="$SYS_CALIB_FILE"
+    fi
+    [ -n "$cfg" ] || return 0
+    mat="$(sed -n 's/^MATRIX=//p' "$cfg" | head -n 1 | tr -cd '0-9.eE+- ')"
+    [ -n "$mat" ] || return 0
+    # 9 sayısal bileşeni doğrula
+    # shellcheck disable=SC2086
+    set -- $mat
+    if [ "$#" -ne 9 ]; then
+        return 0
+    fi
+    xinput --set-prop "$id" "Coordinate Transformation Matrix" "$@" 2>/dev/null || true
+    xinput --set-prop "$id" "libinput Calibration Matrix" "$@" 2>/dev/null || true
+    log "kalibrasyon matrisi uygulandı ([$id]): $*"
+}
+
+do_reset() {
+    rm -f "$CALIB_FILE" 2>/dev/null || true
+    RESET_CALIB=1 do_enable
 }
 
 do_enable() {
@@ -38,26 +106,34 @@ do_enable() {
         log "HATA: xinput kurulu değil (xserver-xorg-input-* eksik)."
         return 1
     fi
+    local primary_out count id name
+    primary_out="$(detect_primary_output)"
     count=0
     while IFS= read -r line; do
         [ -n "$line" ] || continue
         id="${line%% *}"
         name="${line#* }"
         xinput --enable "$id" 2>/dev/null || true
+        if [ -n "$primary_out" ]; then
+            xinput --map-to-output "$id" "$primary_out" 2>/dev/null || true
+        fi
         if [ "${RESET_CALIB:-0}" = "1" ]; then
+            xinput --set-prop "$id" "Coordinate Transformation Matrix" 1 0 0 0 1 0 0 0 1 2>/dev/null || true
             xinput --set-prop "$id" "libinput Calibration Matrix" 1 0 0 0 1 0 0 0 1 2>/dev/null || true
             xinput --set-prop "$id" "Evdev Axis Calibration" 2>/dev/null || true
             xinput --set-prop "$id" "Evdev Axes Swap" 0 2>/dev/null || true
+        else
+            apply_saved_matrix "$id"
         fi
         xinput --set-prop "$id" "libinput Tapping Enabled" 1 2>/dev/null || true
-        log "etkin: [$id] $name"
+        log "etkin: [$id] $name${primary_out:+ -> $primary_out}"
         count=$((count + 1))
     done <<EOF
 $(list_touch_ids)
 EOF
     if [ "$count" -eq 0 ]; then
         log "dokunmatik aygıt bulunamadı. USB çerçevenin takılı olduğunu denetleyin."
-        log "ipucu: 'lsusb' çıktısında 0eef / 0408 / 1926 / 0596 VID'leri arayın."
+        log "ipucu: 'lsusb' çıktısında 1926 / 0408 / 0eef / 14e1 / 2621 / 0596 VID'leri arayın."
         return 2
     fi
     log "$count dokunmatik aygıt etkin."
@@ -66,9 +142,13 @@ EOF
 
 do_status() {
     echo "== ETA dokunmatik durumu =="
+    echo "-- çekirdek modülleri --"
+    if [ -r /proc/modules ]; then
+        grep -E '^(hid_multitouch|usbtouchscreen|hid_generic|evdev) ' /proc/modules || echo "(dokunmatik çekirdek modülü listelenmedi)"
+    fi
     if have xinput; then
         echo "-- xinput listesi --"
-        xinput --list 2>/dev/null | grep -i -E "touch|vestel|arçelik|arcelik|faz|ir |irto|egalax|hid" || echo "(ad eşleşmesi yok — tam liste aşağıda)"
+        xinput --list 2>/dev/null | grep -i -E "touch|optical|vestel|arçelik|arcelik|faz|ir |irto|egalax|nextwindow|quanta|nexio|hid" || echo "(ad eşleşmesi yok - tam liste aşağıda)"
         xinput --list 2>/dev/null || true
     else
         echo "xinput yok"
@@ -77,17 +157,279 @@ do_status() {
     if have lsusb; then lsusb 2>/dev/null || true; else echo "lsusb yok"; fi
     echo "-- eşleşen dokunmatikler --"
     list_touch_ids || true
+    if [ -r "$CALIB_FILE" ]; then
+        echo "-- kayıtlı kalibrasyon ($CALIB_FILE) --"
+        cat "$CALIB_FILE" 2>/dev/null || true
+    fi
+}
+
+run_gtk_calibrator() {
+    local touch_list="$1"
+    python3 - "$CALIB_FILE" "$touch_list" <<'PYEOF'
+import math
+import os
+import subprocess
+import sys
+
+calib_file = sys.argv[1]
+raw_touch = sys.argv[2].strip()
+touch_devices = []
+for line in raw_touch.splitlines():
+    line = line.strip()
+    if not line:
+        continue
+    parts = line.split(" ", 1)
+    touch_devices.append((parts[0], parts[1] if len(parts) > 1 else parts[0]))
+
+import gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk, Gdk, GLib
+
+def apply_matrix(mat):
+    vals = [f"{v:.6f}" for v in mat]
+    for dev_id, _ in touch_devices:
+        for prop in ("Coordinate Transformation Matrix", "libinput Calibration Matrix"):
+            subprocess.run(
+                ["xinput", "--set-prop", dev_id, prop, *vals],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+            )
+
+def save_matrix(mat):
+    os.makedirs(os.path.dirname(calib_file), exist_ok=True)
+    vals = " ".join(f"{v:.6f}" for v in mat)
+    with open(calib_file, "w", encoding="utf-8") as fh:
+        fh.write(f"MATRIX={vals}\n")
+
+if not touch_devices:
+    win = Gtk.Window(title="ETA Dokunmatik Sürücü - Tanılama")
+    win.set_default_size(600, 400)
+    win.set_position(Gtk.WindowPosition.CENTER)
+    win.set_keep_above(True)
+    win.connect("destroy", Gtk.main_quit)
+
+    vbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+    vbox.set_margin_top(18)
+    vbox.set_margin_bottom(18)
+    vbox.set_margin_start(18)
+    vbox.set_margin_end(18)
+    win.add(vbox)
+
+    hdr = Gtk.Label()
+    hdr.set_markup("<b>Dokunmatik çerçeve algılanamadı (FAZ-1 / FAZ-2 / FAZ-3)</b>")
+    hdr.set_xalign(0.0)
+    vbox.pack_start(hdr, False, False, 0)
+
+    info = Gtk.Label(
+        label=(
+            "Sürücü ve udev kuralları kurulu ancak X11 üzerinde etkin bir dokunmatik aygıt görünmüyor.\n"
+            "• Tahtanın USB dokunmatik kablosunun takılı olduğunu kontrol edin.\n"
+            "• FAZ-1 optik tahtalarda USB kablosunu çıkarıp takmak veya sistemi yeniden başlatmak gerekebilir.\n"
+            "• Aşağıda algılanan USB/giriş aygıtları listelenmiştir:"
+        )
+    )
+    info.set_line_wrap(True)
+    info.set_xalign(0.0)
+    vbox.pack_start(info, False, False, 0)
+
+    diag_lines = []
+    for cmd in (["lsusb"], ["xinput", "--list", "--short"]):
+        try:
+            out = subprocess.check_output(cmd, stderr=subprocess.STDOUT, text=True, timeout=5)
+            diag_lines.append(f"$ {' '.join(cmd)}\n{out.strip()}")
+        except Exception as exc:
+            diag_lines.append(f"$ {' '.join(cmd)}\n({exc})")
+
+    sw = Gtk.ScrolledWindow()
+    sw.set_vexpand(True)
+    tv = Gtk.TextView()
+    tv.set_editable(False)
+    tv.set_monospace(True)
+    tv.get_buffer().set_text("\n\n".join(diag_lines))
+    sw.add(tv)
+    vbox.pack_start(sw, True, True, 0)
+
+    btn_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+    btn_box.set_halign(Gtk.Align.END)
+    btn_close = Gtk.Button(label="Kapat")
+    btn_close.connect("clicked", lambda *_: Gtk.main_quit())
+    btn_box.pack_end(btn_close, False, False, 0)
+    vbox.pack_start(btn_box, False, False, 0)
+
+    win.show_all()
+    Gtk.main()
+    sys.exit(0)
+
+apply_matrix([1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0])
+
+class CalibratorWindow(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="ETA Dokunmatik Kalibrasyon")
+        self.set_decorated(False)
+        self.set_keep_above(True)
+        self.set_app_paintable(True)
+        self.fullscreen()
+
+        screen = Gdk.Screen.get_default()
+        self.sw = screen.get_width() if screen else 1920
+        self.sh = screen.get_height() if screen else 1080
+        self.targets = [
+            (0.10, 0.10),
+            (0.90, 0.10),
+            (0.10, 0.90),
+            (0.90, 0.90),
+        ]
+        self.samples = []
+        self.done = False
+        self.last_tap_ts = 0.0
+
+        self.da = Gtk.DrawingArea()
+        self.da.add_events(
+            Gdk.EventMask.BUTTON_PRESS_MASK
+            | Gdk.EventMask.TOUCH_MASK
+            | Gdk.EventMask.KEY_PRESS_MASK
+        )
+        self.da.connect("draw", self.on_draw)
+        self.da.connect("button-press-event", self.on_press)
+        self.da.connect("touch-event", self.on_touch)
+        self.connect("key-press-event", self.on_key)
+        self.connect("destroy", Gtk.main_quit)
+        self.add(self.da)
+        self.show_all()
+
+    def on_key(self, _widget, event):
+        if event.keyval == Gdk.KEY_Escape:
+            Gtk.main_quit()
+            return True
+        if event.keyval in (Gdk.KEY_r, Gdk.KEY_R):
+            self.samples.clear()
+            self.done = False
+            self.da.queue_draw()
+            return True
+        return False
+
+    def _record_tap(self, x, y):
+        import time
+        now = time.monotonic()
+        if now - self.last_tap_ts < 0.28:
+            return
+        self.last_tap_ts = now
+        if self.done:
+            Gtk.main_quit()
+            return
+        alloc = self.da.get_allocation()
+        w = max(alloc.width, 1)
+        h = max(alloc.height, 1)
+        nx = float(x) / float(w)
+        ny = float(y) / float(h)
+        self.samples.append((nx, ny))
+        if len(self.samples) >= len(self.targets):
+            self.compute_and_apply()
+        else:
+            self.da.queue_draw()
+
+    def on_press(self, _widget, event):
+        self._record_tap(event.x, event.y)
+        return True
+
+    def on_touch(self, _widget, event):
+        if event.type == Gdk.EventType.TOUCH_BEGIN:
+            self._record_tap(event.x, event.y)
+            return True
+        return False
+
+    def compute_and_apply(self):
+        sx_left = (self.samples[0][0] + self.samples[2][0]) / 2.0
+        sx_right = (self.samples[1][0] + self.samples[3][0]) / 2.0
+        sy_top = (self.samples[0][1] + self.samples[1][1]) / 2.0
+        sy_bot = (self.samples[2][1] + self.samples[3][1]) / 2.0
+
+        dx = sx_right - sx_left
+        dy = sy_bot - sy_top
+        if abs(dx) < 0.05 or abs(dy) < 0.05:
+            self.samples.clear()
+            self.da.queue_draw()
+            return
+
+        ax = 0.80 / dx
+        bx = 0.10 - ax * sx_left
+        ay = 0.80 / dy
+        by = 0.10 - ay * sy_top
+
+        mat = [ax, 0.0, bx, 0.0, ay, by, 0.0, 0.0, 1.0]
+        apply_matrix(mat)
+        save_matrix(mat)
+        self.done = True
+        self.da.queue_draw()
+        GLib.timeout_add(1200, Gtk.main_quit)
+
+    def on_draw(self, widget, cr):
+        alloc = widget.get_allocation()
+        w, h = alloc.width, alloc.height
+        cr.set_source_rgb(0.07, 0.09, 0.13)
+        cr.rectangle(0, 0, w, h)
+        cr.fill()
+
+        cr.select_font_face("Sans", 0, 1)
+        cr.set_font_size(24)
+        cr.set_source_rgb(0.95, 0.96, 0.98)
+
+        dev_label = ", ".join(name for _, name in touch_devices[:2])
+        if self.done:
+            msg = "Kalibrasyon kaydedildi! Kapatılıyor..."
+        else:
+            idx = len(self.samples) + 1
+            msg = f"ETA Dokunmatik Kalibrasyon ({idx}/4): Kırmızı hedefe dokunun"
+        ext = cr.text_extents(msg)
+        cr.move_to((w - ext.width) / 2.0, h * 0.46)
+        cr.show_text(msg)
+
+        cr.set_font_size(15)
+        cr.set_source_rgb(0.68, 0.74, 0.82)
+        sub = f"Aygıt: {dev_label}  |  İptal: ESC  |  Baştan: R"
+        sext = cr.text_extents(sub)
+        cr.move_to((w - sext.width) / 2.0, h * 0.46 + 34)
+        cr.show_text(sub)
+
+        if not self.done and len(self.samples) < len(self.targets):
+            tx, ty = self.targets[len(self.samples)]
+            cx, cy = tx * w, ty * h
+            cr.set_source_rgb(0.96, 0.25, 0.30)
+            cr.set_line_width(3.0)
+            cr.arc(cx, cy, 24, 0, 2 * math.pi)
+            cr.stroke()
+            cr.move_to(cx - 34, cy)
+            cr.line_to(cx + 34, cy)
+            cr.move_to(cx, cy - 34)
+            cr.line_to(cx, cy + 34)
+            cr.stroke()
+            cr.arc(cx, cy, 5, 0, 2 * math.pi)
+            cr.fill()
+        return False
+
+CalibratorWindow()
+Gtk.main()
+PYEOF
 }
 
 do_calibrate() {
+    export DISPLAY="${DISPLAY:-:0}"
     do_enable || true
+    local touch_list
+    touch_list="$(list_touch_ids || true)"
+    if have python3 && python3 -c "import gi; gi.require_version('Gtk','3.0'); from gi.repository import Gtk" >/dev/null 2>&1; then
+        log "GTK3 4 noktalı dokunmatik kalibrasyon başlatılıyor..."
+        run_gtk_calibrator "$touch_list"
+        return $?
+    fi
     if have xinput_calibrator; then
         log "kalibrasyon açılıyor (xinput_calibrator)..."
         exec xinput_calibrator
     elif have xinput-calibrator; then
         exec xinput-calibrator
     else
-        log "HATA: xinput-calibrator kurulu değil."
+        log "HATA: kalibrasyon aracı (GTK3 / xinput-calibrator) bulunamadı."
         return 1
     fi
 }
@@ -106,12 +448,13 @@ case "${1:---enable}" in
     --status|-s) do_status ;;
     --enable|-e) do_enable ;;
     --calibrate-gui|--calibrate|-c) do_calibrate ;;
+    --reset|-r) do_reset ;;
     --test|-t) do_test ;;
     --help|-h)
-        echo "Kullanım: eta-touchdrv [--status|--enable|--calibrate-gui|--test]"
+        echo "Kullanım: eta-touchdrv [--status|--enable|--calibrate-gui|--reset|--test]"
         ;;
     *)
-        echo "Kullanım: eta-touchdrv [--status|--enable|--calibrate-gui|--test]" >&2
+        echo "Kullanım: eta-touchdrv [--status|--enable|--calibrate-gui|--reset|--test]" >&2
         exit 1
         ;;
 esac

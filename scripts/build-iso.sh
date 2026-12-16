@@ -7,6 +7,7 @@
 # Aşamalar (scripts/iso-stages/):
 #   01-debootstrap.sh    - Host araçları, Devuan anahtarlığı, debootstrap & mount
 #   02-chroot-setup.sh   - Chroot paket kurulumu, DE/LightDM, ZRAM, initramfs, XDG
+#   02b-core-tuning.sh   - earlyoom, microcode, FAZ-1 modülleri ve dizüstü güç
 #   03-desktop-assets.sh - Ayaz DE, temalar, ikonlar, Calamares, Xfce/KDE profilleri
 #   04-squashfs-iso.sh   - SquashFS (zstd), GRUB BIOS/UEFI, hibrit ISO & SHA-256
 # ==============================================================================
@@ -64,6 +65,7 @@ fi
 ISO_STAGES=(
     "01-debootstrap.sh"
     "02-chroot-setup.sh"
+    "02b-core-tuning.sh"
     "03-desktop-assets.sh"
     "04-squashfs-iso.sh"
 )

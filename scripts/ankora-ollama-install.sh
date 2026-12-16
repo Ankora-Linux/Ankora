@@ -2,7 +2,7 @@
 # ==============================================================================
 # Ankora Linux · Ollama yerel model motoru kurulum yardımcısı
 #   - Resmî sürüm arşivini (.tar.zst / .tgz) indirir, sha256 özetiyle doğrular
-#   - /usr/local içine kurar, SysVinit servisini oluşturur ve başlatır
+#   - /usr/local içine kurar, video/render GPU erişimi ve SysVinit servisini kurar
 #   Kullanım: ankora-ollama-install            (root ya da sudo -n ile)
 # ==============================================================================
 set -euo pipefail
@@ -34,8 +34,20 @@ for dep in curl tar sha256sum; do
     fi
 done
 
+ensure_ollama_gpu_groups() {
+    if id "$OLLAMA_USER" >/dev/null 2>&1; then
+        for _g in video render; do
+            if getent group "$_g" >/dev/null 2>&1; then
+                usermod -aG "$_g" "$OLLAMA_USER" 2>/dev/null || true
+            fi
+        done
+        unset _g
+    fi
+}
+
 if [ -x "$OLLAMA_BIN" ] && "$OLLAMA_BIN" --version >/dev/null 2>&1; then
     log "[OLLAMA] Ollama zaten kurulu: $("$OLLAMA_BIN" --version 2>&1 | head -n1)"
+    ensure_ollama_gpu_groups
     if [ -x "$SERVICE" ]; then
         "$SERVICE" start >/dev/null 2>&1 || true
     fi
@@ -68,8 +80,6 @@ fetch_file() {
 TMP_DIR="$(mktemp -d /tmp/ankora-ollama.XXXXXX)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
-# GitHub REST API saatlik hız sınırına takılmamak için resmî releases/latest/download
-# yönlendirmesi kullanılır; bütünlük yine aynı sürümün sha256sum.txt dosyasıyla doğrulanır.
 BASE_DL="https://github.com/ollama/ollama/releases/latest/download"
 SUM_URL="${BASE_DL}/sha256sum.txt"
 
@@ -139,6 +149,7 @@ chmod 0755 "$OLLAMA_BIN"
 if ! id "$OLLAMA_USER" >/dev/null 2>&1; then
     useradd -r -s /bin/false -d "$OLLAMA_HOME" "$OLLAMA_USER" 2>/dev/null || true
 fi
+ensure_ollama_gpu_groups
 mkdir -p "${OLLAMA_HOME}/.ollama/models"
 chown -R "$OLLAMA_USER":"$OLLAMA_USER" "$OLLAMA_HOME" 2>/dev/null || true
 
@@ -170,7 +181,7 @@ case "$1" in
     chmod 0640 "$LOGFILE" 2>/dev/null || true
     start-stop-daemon --start --background --quiet --make-pidfile --pidfile "$PIDFILE" \
       --chuid ollama:ollama --exec /usr/bin/env -- \
-      sh -c "HOME=/usr/share/ollama OLLAMA_HOST=127.0.0.1:11434 OLLAMA_ORIGINS='*' OLLAMA_MODELS=/usr/share/ollama/.ollama/models exec $DAEMON serve >>$LOGFILE 2>&1"
+      sh -c "HOME=/usr/share/ollama OLLAMA_HOST=127.0.0.1:11434 OLLAMA_ORIGINS='http://localhost,http://127.0.0.1,tauri://localhost,http://tauri.localhost' OLLAMA_MAX_LOADED_MODELS=1 OLLAMA_NUM_PARALLEL=1 OLLAMA_KEEP_ALIVE=3m OLLAMA_MODELS=/usr/share/ollama/.ollama/models exec $DAEMON serve >>$LOGFILE 2>&1"
     ;;
   stop)
     start-stop-daemon --stop --quiet --retry 5 --pidfile "$PIDFILE" 2>/dev/null || true
