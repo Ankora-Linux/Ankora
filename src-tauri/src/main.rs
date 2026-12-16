@@ -3,7 +3,9 @@
 mod ai;
 mod common;
 mod files;
+mod hardware;
 mod installer;
+mod power;
 mod security;
 mod store;
 mod system;
@@ -75,7 +77,13 @@ fn main() {
             files::list_available_documents,
             ai::query_local_ai,
             ai::fetch_ai_models,
+            ai::get_ai_hardware_profile,
+            ai::pull_ollama_model,
             ai::execute_agent_confirmed_action,
+            hardware::scan_hardware_drivers,
+            hardware::install_recommended_driver,
+            hardware::get_gpu_prime_mode,
+            hardware::set_gpu_prime_mode,
             security::save_ai_credential,
             security::has_ai_credential,
             security::delete_ai_credential,
@@ -90,7 +98,13 @@ fn main() {
             installer::get_storage_devices,
             installer::execute_system_installation,
             system::get_system_telemetry,
-            system::set_brightness,
+            power::get_brightness,
+            power::set_brightness,
+            power::get_power_status,
+            power::set_battery_charge_limit,
+            power::set_night_light,
+            power::get_touch_status,
+            power::reset_touch_calibration,
             system::get_volume,
             system::set_volume,
             system::optimize_system_memory,
@@ -154,7 +168,7 @@ fn main() {
             files::get_storage_stats,
             terminal::system_browser_available,
             system::get_cpu_governor,
-            system::set_cpu_governor,
+            power::set_cpu_governor,
             wm::set_dpms_timeout,
             wm::confirm_display_mode,
             wm::revert_display_mode,
