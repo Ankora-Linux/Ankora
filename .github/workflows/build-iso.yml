@@ -68,7 +68,8 @@ jobs:
             dosfstools \
             gnupg \
             qemu-system-x86 \
-            ovmf
+            ovmf \
+            python3-yaml
 
       - name: Tauri CLI Kur
         run: cargo install tauri-cli --version "^2"
@@ -103,6 +104,7 @@ jobs:
       - name: Güvenlik, Sözleşme ve Bütünlük Denetimi
         run: |
           python3 tests/verify_all.py
+          python3 tests/validate_yaml.py
           python3 tests/verify_plymouth.py
           python3 tests/test_bridge_logic.py
           node tests/test_store_data.js
@@ -385,3 +387,4 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release upload "${{ github.ref_name }}" dist/*.asc --clobber
+
