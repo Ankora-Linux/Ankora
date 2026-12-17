@@ -67,18 +67,12 @@ pub(crate) fn fill_secure_random_bytes(buf: &mut [u8]) {
                 return;
             }
         }
+        panic!("Güvenli rastgelelik kaynağı (/dev/urandom, /dev/random) okunamadı; işlem güvenlik gerekçesiyle durduruldu.");
     }
-    // Deterministik olmayan yüksek çözünürlüklü zaman + işlem entropisi desteği
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_nanos();
-    let mut hasher = Sha256::new();
-    hasher.update(&now.to_le_bytes());
-    hasher.update(b"ankora-csprng-entropy-seed-v3");
-    let digest = hasher.finalize();
-    for (i, byte) in buf.iter_mut().enumerate() {
-        *byte = digest[i % digest.len()];
+    #[cfg(not(unix))]
+    {
+        let _ = buf;
+        panic!("Bu platformda güvenli CSPRNG kaynağı tanımlı değil; işlem güvenlik gerekçesiyle durduruldu.");
     }
 }
 
