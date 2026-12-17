@@ -19,6 +19,7 @@ def main() -> int:
     files = sorted((ROOT / ".github/workflows").glob("*.yml"))
     files += sorted((ROOT / "scripts/calamares").rglob("*.yaml"))
     files += sorted((ROOT / "scripts/calamares").rglob("*.yml"))
+    files.append(ROOT / "scripts/calamares/modules/netinstall.conf")
     if not files:
         print("No workflow or Calamares YAML files found", file=sys.stderr)
         return 1
