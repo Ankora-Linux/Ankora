@@ -77,7 +77,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends python3-yaml shellcheck
-          python3 tests/validate_yaml.py
+          python3 -c 'import yaml; print("PyYAML ready")'
+      - name: Workflow ve Calamares YAML Doğrulaması
+        run: python3 tests/validate_yaml.py
       - name: Python & Mağaza Doğrulama Betikleri
         run: |
           ANKORA_SKIP_UI_IN_VERIFY=1 python3 tests/verify_all.py
