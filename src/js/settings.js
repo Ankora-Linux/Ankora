@@ -832,9 +832,10 @@
       if (typeof TauriBridge !== 'undefined' && typeof TauriBridge.invoke === 'function') {
         const curFace = (window.FaceManager && window.FaceManager.currentFace) || '3';
         let margins = null;
-        if (curFace === 'default' || curFace === 'legacy') {
-          const isTop = curFace === 'default' && this.currentPanelPos === 'top';
-          margins = { top: isTop ? h : 0, bottom: isTop ? 0 : h };
+        if (curFace === 'default') {
+          margins = { top: 0, bottom: Math.max(44, Math.min(48, h || 46)) };
+        } else if (curFace === 'legacy') {
+          margins = { top: 0, bottom: h };
         } else if (curFace === '3') {
           margins = { top: 28, bottom: dockH + 16 };
         } else if (curFace === '2') {
@@ -852,7 +853,8 @@
     },
 
     setPanelPos(pos, persist = true) {
-      const cleanPos = pos === 'top' ? 'top' : 'bottom';
+      const isDefaultFace = window.FaceManager && window.FaceManager.currentFace === 'default';
+      const cleanPos = (!isDefaultFace && pos === 'top') ? 'top' : 'bottom';
       this.currentPanelPos = cleanPos;
       document.documentElement.classList.toggle('panel-top', cleanPos === 'top');
       document.body.classList.toggle('panel-top', cleanPos === 'top');
@@ -870,10 +872,10 @@
         requestAnimationFrame(() => WindowManager.clampAllWindows());
       }
       if (window.FaceManager && window.FaceManager.currentFace === 'default' && typeof TauriBridge !== 'undefined' && typeof TauriBridge.invoke === 'function') {
-        const tbH = parseInt(this.currentTaskbarHeight, 10) || 40;
+        const tbH = Math.max(44, Math.min(48, parseInt(this.currentTaskbarHeight, 10) || 46));
         TauriBridge.invoke('set_openbox_margins', {
-          top: cleanPos === 'top' ? tbH : 0,
-          bottom: cleanPos === 'bottom' ? tbH : 0
+          top: 0,
+          bottom: tbH
         }).catch(() => {});
       }
 

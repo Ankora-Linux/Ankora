@@ -61,16 +61,20 @@
 
     getWorkArea() {
       const rootCs = getComputedStyle(document.documentElement);
-      let top = parseInt(rootCs.getPropertyValue('--workarea-top'), 10);
+      const isDefaultFace = document.body.getAttribute('data-face') === 'default';
+      let top = isDefaultFace ? 0 : parseInt(rootCs.getPropertyValue('--workarea-top'), 10);
       let bottom = parseInt(rootCs.getPropertyValue('--workarea-bottom'), 10);
       top = Number.isFinite(top) ? top : 0;
       const tbVar = parseInt(rootCs.getPropertyValue('--taskbar-height'), 10);
-      bottom = Number.isFinite(bottom) ? bottom : (Number.isFinite(tbVar) ? tbVar : 40);
+      bottom = Number.isFinite(bottom) ? bottom : (Number.isFinite(tbVar) ? tbVar : 46);
+      if (isDefaultFace) {
+        bottom = Math.max(44, Math.min(48, Number.isFinite(tbVar) ? tbVar : 46));
+      }
 
       const taskbar = document.getElementById('taskbar');
       if (taskbar && getComputedStyle(taskbar).display !== 'none') {
         const tbRect = taskbar.getBoundingClientRect();
-        if (document.body.classList.contains('panel-top') || tbRect.top < window.innerHeight * 0.5) {
+        if (!isDefaultFace && (document.body.classList.contains('panel-top') || tbRect.top < window.innerHeight * 0.5)) {
           if (tbRect.bottom > top) top = Math.ceil(tbRect.bottom);
           if (document.body.classList.contains('panel-top')) bottom = 0;
         } else {
@@ -79,10 +83,12 @@
         }
       }
 
-      const topPanel = document.getElementById('face-top-panel');
-      if (topPanel && getComputedStyle(topPanel).display !== 'none') {
-        const tpRect = topPanel.getBoundingClientRect();
-        if (tpRect.bottom > top) top = Math.ceil(tpRect.bottom);
+      if (!isDefaultFace) {
+        const topPanel = document.getElementById('face-top-panel');
+        if (topPanel && getComputedStyle(topPanel).display !== 'none') {
+          const tpRect = topPanel.getBoundingClientRect();
+          if (tpRect.bottom > top) top = Math.ceil(tpRect.bottom);
+        }
       }
       const dock = document.getElementById('face-bottom-dock');
       if (dock && getComputedStyle(dock).display !== 'none') {

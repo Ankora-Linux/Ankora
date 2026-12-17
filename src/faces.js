@@ -113,6 +113,10 @@
       this.currentFace = id;
       document.documentElement.setAttribute('data-face', this.currentFace);
       document.body.setAttribute('data-face', this.currentFace);
+      if (this.currentFace === 'default') {
+        document.documentElement.classList.remove('panel-top');
+        document.body.classList.remove('panel-top');
+      }
 
       // Ayarlar ve Karşılayıcı kartları active durumunu güncelle
       document.querySelectorAll('.face-card-choice, .welcome-face-chip').forEach(card => {
@@ -157,11 +161,11 @@
       if (window.TauriBridge && typeof window.TauriBridge.invoke === 'function') {
         const tbH = (window.ThemeManager && parseInt(window.ThemeManager.currentTaskbarHeight, 10))
           || parseInt(getComputedStyle(document.documentElement).getPropertyValue('--taskbar-height'), 10)
-          || 40;
-        const isPanelTop = document.body.classList.contains('panel-top');
+          || 46;
         let margins = { top: 0, bottom: tbH };
         if (this.currentFace === 'default') {
-          margins = isPanelTop ? { top: tbH, bottom: 0 } : { top: 0, bottom: tbH };
+          const arduvazH = Math.max(44, Math.min(48, tbH || 46));
+          margins = { top: 0, bottom: arduvazH };
         } else if (this.currentFace === 'legacy') {
           margins = { top: 0, bottom: tbH };
         } else {
@@ -188,7 +192,15 @@
       clearEl(hero);
       clearEl(meta);
 
-      if (this.currentFace === 'default' || this.currentFace === 'legacy') {
+      if (this.currentFace === 'default') {
+        topPanel.style.setProperty('display', 'none', 'important');
+        dock.style.setProperty('display', 'none', 'important');
+        const island = document.getElementById('dynamic-island-container');
+        if (island) island.style.setProperty('display', 'none', 'important');
+        return;
+      }
+
+      if (this.currentFace === 'legacy') {
         const island = document.getElementById('dynamic-island-container');
         if (island) {
           const diEnabled = window.DynamicIsland && typeof window.DynamicIsland.isEnabled === 'function'
