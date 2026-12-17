@@ -16,15 +16,20 @@ on:
     tags:
       - 'v*'
 
-# Sürüm yükleme (gh-release) GITHUB_TOKEN ile yazma izni ister.
+# En az yetki ilkesi: derleme işi yalnızca okuma izni alır;
+# yayın (contents: write) izni yalnız ayrı publish-release işine verilir.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build-iso:
     name: Ankora Linux Hibrit Live ISO Derle
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    outputs:
+      iso_name: ${{ steps.checksums.outputs.iso_name }}
+      ankora_version: ${{ steps.version_check.outputs.ankora_version }}
+      has_gpg_sigs: ${{ steps.checksums.outputs.has_gpg_sigs }}
 
     steps:
       - name: Kaynak Kodları İndir (Checkout)
@@ -80,6 +85,7 @@ jobs:
           tool: cargo-audit
 
       - name: Sürüm Doğrulama (5 Dosya)
+        id: version_check
         run: |
           VER_CONF=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' src-tauri/tauri.conf.json | head -1)
           CARGO_VER=$(grep -m1 '^version' src-tauri/Cargo.toml | sed 's/version *= *//;s/"//g')
@@ -92,6 +98,7 @@ jobs:
             exit 1
           fi
           echo "ankora_version=$VER_CONF" >> "$GITHUB_ENV"
+          echo "ankora_version=$VER_CONF" >> "$GITHUB_OUTPUT"
 
       - name: NPM Bağımlılıklarını Kur
         run: |
@@ -137,6 +144,7 @@ jobs:
           sudo chown -R "$(id -u):$(id -g)" dist/
 
       - name: ISO + DEB Bütünlük Özeti ve İsteğe Bağlı GPG İmzalama
+        id: checksums
         env:
           ANKORA_GPG_PRIVATE_KEY: ${{ secrets.ANKORA_GPG_PRIVATE_KEY }}
           ANKORA_GPG_KEY_ID: ${{ secrets.ANKORA_GPG_KEY_ID }}
@@ -152,6 +160,7 @@ jobs:
           ISO_NAME=$(basename "$ISO_FILE")
           echo "iso_file=$ISO_FILE" >> "$GITHUB_ENV"
           echo "iso_name=$ISO_NAME" >> "$GITHUB_ENV"
+          echo "iso_name=$ISO_NAME" >> "$GITHUB_OUTPUT"
           (
             cd dist
             rm -f "${ISO_NAME}.sha256" SHA256SUMS
@@ -178,9 +187,11 @@ jobs:
             gpg --homedir "$GNUPG_TMP" --batch --yes "${PASS_ARGS[@]}" "${KEY_ARGS[@]}" \
               --armor --detach-sign -o dist/ayaz-de-latest-amd64.deb.asc dist/ayaz-de-latest-amd64.deb
             echo "has_gpg_sigs=true" >> "$GITHUB_ENV"
+            echo "has_gpg_sigs=true" >> "$GITHUB_OUTPUT"
             echo "[GPG] dist/SHA256SUMS.asc, ${ISO_FILE}.asc ve dist/ayaz-de-latest-amd64.deb.asc imzalandı."
           else
             echo "has_gpg_sigs=false" >> "$GITHUB_ENV"
+            echo "has_gpg_sigs=false" >> "$GITHUB_OUTPUT"
             echo "::notice::ANKORA_GPG_PRIVATE_KEY tanımlı değil; .asc imza dosyaları atlandı."
           fi
           cat dist/SHA256SUMS
@@ -362,29 +373,44 @@ jobs:
             dist/ayaz-de-latest-amd64.deb
             dist/ayaz-de-latest-amd64.deb.sha256
             dist/SHA256SUMS
+            dist/*.asc
           retention-days: 14
 
-      - name: Sürüm (Release) Varsa Varlıkları Yayınla
-        if: startsWith(github.ref, 'refs/tags/v')
+  publish-release:
+    name: GitHub Release Yayınla
+    needs: build-iso
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Derlenen ISO ve Paket Varlıklarını İndir
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.build-iso.outputs.iso_name }}
+          path: release-assets
+
+      - name: Sürüm (Release) Varlıklarını Yayınla
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           files: |
-            ${{ env.iso_file }}
-            ${{ env.iso_file }}.sha256
-            dist/ayaz-de-latest-amd64.deb
-            dist/ayaz-de-latest-amd64.deb.sha256
-            dist/SHA256SUMS
+            release-assets/*.iso
+            release-assets/*.iso.sha256
+            release-assets/ayaz-de-latest-amd64.deb
+            release-assets/ayaz-de-latest-amd64.deb.sha256
+            release-assets/SHA256SUMS
           generate_release_notes: true
-          name: Ankora Linux ${{ env.ankora_version }} (${{ github.ref_name }})
+          name: Ankora Linux ${{ needs.build-iso.outputs.ankora_version }} (${{ github.ref_name }})
           draft: false
           prerelease: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: GPG İmza Dosyalarını Sürüme Ekle (varsa)
-        if: startsWith(github.ref, 'refs/tags/v') && env.has_gpg_sigs == 'true'
+        if: needs.build-iso.outputs.has_gpg_sigs == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release upload "${{ github.ref_name }}" dist/*.asc --clobber
+          gh release upload "${{ github.ref_name }}" release-assets/*.asc -R "${{ github.repository }}" --clobber
 

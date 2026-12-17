@@ -77,7 +77,8 @@ verify_gpg_if_available() {
         require_sig=1
     fi
 
-    # İmzacı anahtarlık yoksa (ör. ilk geliştirme anahtarı yüklenmeden) yalnız zorunluluk modunda dur
+    # Güvenilir Ankora anahtarlığı sistemde mevcutsa veya zorunlu bayrak dosyası varsa
+    # imza doğrulaması varsayılan olarak fail-closed zorunludur (imza sıyırma saldırısına karşı).
     local keyring_ready=""
     rm -f "$tmp_keyring"
     if [[ -f "$KEYRING_GPG" ]]; then
@@ -87,6 +88,10 @@ verify_gpg_if_available() {
         if [[ -s "$tmp_keyring" ]]; then
             keyring_ready="$tmp_keyring"
         fi
+    fi
+
+    if [[ -n "$keyring_ready" ]]; then
+        require_sig=1
     fi
 
     rm -f "$sig_file"
@@ -111,7 +116,7 @@ verify_gpg_if_available() {
                 echo "[AYAZ GÜNCELLEYİCİ] GPG imzası doğrulandı (.deb.asc)."
             elif command -v gpg >/dev/null 2>&1; then
                 local gpghome
-                gpghome=$(mktemp -d /tmp/ankora-gpgv.XXXXXX)
+                gpghome=$(mktemp -d "$STAGING_DIR/.gpgv.XXXXXX")
                 chmod 0700 "$gpghome"
                 if ! gpg --homedir "$gpghome" --no-default-keyring --keyring "$keyring_ready" --verify "$sig_file" "$target_deb" >/dev/null 2>&1; then
                     rm -rf "$gpghome" "$sig_file" "$tmp_keyring" "$target_deb"
@@ -155,7 +160,7 @@ verify_gpg_if_available() {
             sig_ok=1
         elif command -v gpg >/dev/null 2>&1; then
             local gpghome
-            gpghome=$(mktemp -d /tmp/ankora-gpgv.XXXXXX)
+            gpghome=$(mktemp -d "$STAGING_DIR/.gpgv.XXXXXX")
             chmod 0700 "$gpghome"
             if ! gpg --homedir "$gpghome" --no-default-keyring --keyring "$keyring_ready" --verify "$sums_sig" "$sums_file" >/dev/null 2>&1; then
                 rm -rf "$gpghome" "$sums_file" "$sums_sig" "$tmp_keyring" "$target_deb"
@@ -187,7 +192,7 @@ verify_gpg_if_available() {
     rm -f "$sig_file" "$sums_file" "$sums_sig" "$tmp_keyring"
     if [[ $require_sig -eq 1 && $GPG_VERIFIED -eq 0 ]]; then
         rm -f "$target_deb"
-        echo "[HATA] Güvenlik İlkesi: GPG imzası zorunlu kılınmış (/etc/ankora/require-gpg-signature) ancak geçerli imza doğrulanamadı." >&2
+        echo "[HATA] Güvenlik İlkesi: Sistemde güvenilir Ankora anahtarlığı veya imza zorunluluğu aktif, ancak geçerli GPG imzası (.asc) doğrulanamadı." >&2
         exit 11
     fi
     return 0
