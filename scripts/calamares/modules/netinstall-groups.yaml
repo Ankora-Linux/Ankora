@@ -54,31 +54,6 @@
         - konsole
         - gwenview
 
-- name: "Tarayıcı Seçimi"
-  description: "Brave varsayılan tarayıcı olarak kurulu gelir. İsterseniz ek tarayıcılar seçebilirsiniz; hiçbirini seçmezseniz sade sistem kurulur."
-  critical: false
-  hidden: false
-  selected: false
-  expanded: true
-  subgroups:
-    - name: "Brave Tarayıcı (Varsayılan)"
-      description: "Gizlilik odaklı hızlı tarayıcı (sistemde hazır gelir)."
-      selected: false
-      packages:
-        - brave-browser
-    - name: "Firefox ESR"
-      description: "Mozilla Firefox Uzun Süreli Destek sürümü (Türkçe dil paketiyle)."
-      selected: false
-      packages:
-        - firefox-esr
-        - firefox-esr-l10n-tr
-    - name: "Chromium"
-      description: "Açık kaynaklı Chromium web tarayıcısı."
-      selected: false
-      packages:
-        - chromium
-        - chromium-l10n
-
 - name: "Öğrenci Paketi"
   description: "Ders, ödev ve belge çalışmaları için ofis, matematik ve PDF okuyucu araçları."
   critical: false

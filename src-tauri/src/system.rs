@@ -2682,8 +2682,20 @@ pub(crate) fn validate_git_identity_field(raw: &str, is_email: bool) -> Result<S
     if clean.starts_with('-') || clean.chars().any(|c| c.is_control()) {
         return Err("Geçersiz karakter veya önek.".to_string());
     }
-    if is_email && (!clean.contains('@') || clean.chars().any(|c| c.is_whitespace())) {
-        return Err("Geçerli bir e-posta adresi girin.".to_string());
+    if is_email {
+        let mut parts = clean.split('@');
+        let local = parts.next().unwrap_or("");
+        let domain = parts.next().unwrap_or("");
+        if local.is_empty()
+            || domain.is_empty()
+            || parts.next().is_some()
+            || !domain.contains('.')
+            || domain.starts_with('.')
+            || domain.ends_with('.')
+            || clean.chars().any(|c| c.is_whitespace())
+        {
+            return Err("Geçerli bir e-posta adresi girin.".to_string());
+        }
     }
     Ok(clean.to_string())
 }
@@ -2784,18 +2796,22 @@ pub async fn get_dev_environment_info() -> Result<DevEnvInfo, String> {
 
 #[tauri::command]
 pub async fn configure_git_identity(name: String, email: String) -> Result<bool, String> {
+    #[cfg(target_os = "linux")]
+    if is_session_locked_internal() {
+        return Err("Oturum kilitliyken Git kimliği değiştirilemez.".to_string());
+    }
     let clean_name = validate_git_identity_field(&name, false)?;
     let clean_email = validate_git_identity_field(&email, true)?;
     tauri::async_runtime::spawn_blocking(move || {
         let out_n = Command::new("git")
-            .args(["config", "--global", "user.name", &clean_name])
+            .args(["config", "--global", "--", "user.name", &clean_name])
             .output()
             .map_err(|e| format!("git çalıştırılamadı: {}", e))?;
         if !out_n.status.success() {
             return Err("git user.name ayarlanamadı.".to_string());
         }
         let out_e = Command::new("git")
-            .args(["config", "--global", "user.email", &clean_email])
+            .args(["config", "--global", "--", "user.email", &clean_email])
             .output()
             .map_err(|e| format!("git çalıştırılamadı: {}", e))?;
         if !out_e.status.success() {
@@ -2809,6 +2825,10 @@ pub async fn configure_git_identity(name: String, email: String) -> Result<bool,
 
 #[tauri::command]
 pub async fn generate_ssh_ed25519_key(comment: String) -> Result<String, String> {
+    #[cfg(target_os = "linux")]
+    if is_session_locked_internal() {
+        return Err("Oturum kilitliyken SSH anahtarı üretilemez.".to_string());
+    }
     let clean_comment = validate_ssh_comment(&comment)?;
     tauri::async_runtime::spawn_blocking(move || {
         let home = dirs::home_dir()

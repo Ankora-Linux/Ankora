@@ -870,7 +870,7 @@
         requestAnimationFrame(() => WindowManager.clampAllWindows());
       }
       if (window.FaceManager && window.FaceManager.currentFace === 'default' && typeof TauriBridge !== 'undefined' && typeof TauriBridge.invoke === 'function') {
-        const tbH = parseInt(this.currentTaskbarHeight, 10) || 40;
+        const tbH = parseInt(this.currentTaskbarHeight, 10) || 46;
         TauriBridge.invoke('set_openbox_margins', {
           top: cleanPos === 'top' ? tbH : 0,
           bottom: cleanPos === 'bottom' ? tbH : 0

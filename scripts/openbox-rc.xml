@@ -93,12 +93,13 @@
   </resize>
 
   <!-- ====================================================================== -->
-  <!-- KRİTİK GÖREV ÇUBUĞU VE ÜST ÇUBUK KORUMASI (Varsayılan Bostan):         -->
-  <!-- Üst çubuk için 40px ve alt kapsül dock için 82px rezerve edilir.        -->
+  <!-- KRİTİK GÖREV ÇUBUĞU KORUMASI (Varsayılan Arduvaz Alt Panel):           -->
+  <!-- Üst 0px, Windows tarzı alt görev çubuğu için 48px rezerve edilir.      -->
+  <!-- (Diğer masaüstü yüzleri açıldığında dinamik kenar boşluğu uygulanır.)  -->
   <!-- ====================================================================== -->
   <margins>
-    <top>36</top>
-    <bottom>68</bottom>
+    <top>0</top>
+    <bottom>48</bottom>
     <left>0</left>
     <right>0</right>
   </margins>
@@ -630,13 +631,33 @@
       <layer>above</layer>
     </application>
 
-    <!-- Harici Tarayıcılar (Brave vb.): İlk açılışta tam ekran ve odaklanmış başlar -->
+    <!-- Harici Tarayıcılar (Brave, Brave Origin, Chrome, Firefox, Zen): İlk açılışta tam ekran ve odaklanmış başlar -->
     <application class="*Brave*" name="*brave*">
       <maximized>yes</maximized>
       <focus>yes</focus>
       <layer>normal</layer>
     </application>
     <application class="*brave*">
+      <maximized>yes</maximized>
+      <focus>yes</focus>
+      <layer>normal</layer>
+    </application>
+    <application class="*Google-chrome*">
+      <maximized>yes</maximized>
+      <focus>yes</focus>
+      <layer>normal</layer>
+    </application>
+    <application class="*firefox*">
+      <maximized>yes</maximized>
+      <focus>yes</focus>
+      <layer>normal</layer>
+    </application>
+    <application class="*Firefox*">
+      <maximized>yes</maximized>
+      <focus>yes</focus>
+      <layer>normal</layer>
+    </application>
+    <application class="*zen*">
       <maximized>yes</maximized>
       <focus>yes</focus>
       <layer>normal</layer>

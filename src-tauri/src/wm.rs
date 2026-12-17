@@ -786,7 +786,14 @@ pub(crate) mod x11_lock {
                     &mut ev,
                 );
             }
-            XSetInputFocus(dpy, xid, REVERT_TO_PARENT, CURRENT_TIME);
+            let wm_state_atom = XInternAtom(dpy, b"WM_STATE\0".as_ptr().cast::<c_char>(), 1);
+            let is_normal_state = wm_state_atom != 0
+                && read_prop_ulongs(dpy, xid, wm_state_atom, wm_state_atom, 1)
+                    .and_then(|vals| vals.first().copied())
+                    == Some(1);
+            if is_normal_state {
+                XSetInputFocus(dpy, xid, REVERT_TO_PARENT, CURRENT_TIME);
+            }
             XFlush(dpy);
             XCloseDisplay(dpy);
             true

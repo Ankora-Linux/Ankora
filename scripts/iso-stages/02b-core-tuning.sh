@@ -58,7 +58,7 @@ unset _tm
 # EarlyOOM: Düşük bellekli PC'lerde masaüstü kilitlenmeden önce erken OOM koruması (SysVinit)
 mkdir -p /etc/default
 cat << 'EARLYOOM_DEF' > /etc/default/earlyoom
-EARLYOOM_ARGS="-m 5 -s 10 -r 60 --avoid '(^|/)(ayaz-de|openbox|Xorg|lightdm|dbus-daemon|init)$' --prefer '(^|/)(WebKitWebProcess|brave|chromium|firefox|ollama)$'"
+EARLYOOM_ARGS="-m 5 -s 10 -r 60 --avoid '(^|/)(ayaz-de|openbox|Xorg|lightdm|dbus-daemon|init)$' --prefer '(^|/)(WebKitWebProcess|brave|chrome|chromium|firefox|zen-bin|ollama)$'"
 EARLYOOM_DEF
 if command -v earlyoom >/dev/null 2>&1; then
     cat << 'EARLYOOM_INIT' > /etc/init.d/earlyoom

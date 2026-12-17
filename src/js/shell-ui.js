@@ -911,7 +911,8 @@
       { id: 'quick-settings-btn', win: 'win-settings' },
       // ARM: Karşılama simgesi "masaüstünü göster" yerine karşılama
       // penceresini açar; açık pencere kaybolmuş/boş ekranda gibi hissedilmesin.
-      { id: 'tray-anchor-btn', action: 'welcome' }
+      { id: 'tray-anchor-btn', action: 'welcome' },
+      { id: 'tray-show-desktop-btn', action: 'show-desktop' }
     ];
 
     pinMap.forEach(item => {
@@ -1581,8 +1582,28 @@
       // Saniyede bir aynı metni yazmak boşuna biçimlendirme çalıştırır.
       // Bu metinler ancak dakika ya da gün değişince değişir.
       // Çubukta yalnız saat durur; tam tarih takvim popover'unda yazılı.
-      const clockStr = prefs.showDate ? `${timeStr} • ${dateNum} ${monthStr}` : timeStr;
-      if (trayClock.textContent !== clockStr) trayClock.textContent = clockStr;
+      const isArduvaz = document.body.getAttribute('data-face') === 'default';
+      if (isArduvaz) {
+        const dd = String(dateNum).padStart(2, '0');
+        const mm = String(now.getMonth() + 1).padStart(2, '0');
+        const dateCompact = `${dd}.${mm}.${yearNum}`;
+        const sig = `${timeStr}|${dateCompact}`;
+        if (trayClock.dataset.sig !== sig) {
+          trayClock.dataset.sig = sig;
+          trayClock.textContent = '';
+          const tSpan = document.createElement('span');
+          tSpan.className = 'tray-clock-time';
+          tSpan.textContent = timeStr;
+          const dSpan = document.createElement('span');
+          dSpan.className = 'tray-clock-date';
+          dSpan.textContent = dateCompact;
+          trayClock.append(tSpan, dSpan);
+        }
+      } else {
+        if (trayClock.dataset.sig) delete trayClock.dataset.sig;
+        const clockStr = prefs.showDate ? `${timeStr} • ${dateNum} ${monthStr}` : timeStr;
+        if (trayClock.textContent !== clockStr) trayClock.textContent = clockStr;
+      }
 
       const bigTime = document.getElementById('cal-time-big');
       if (bigTime && bigTime.textContent !== timeStr) bigTime.textContent = timeStr;

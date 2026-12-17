@@ -84,6 +84,12 @@ for _u_name in $(awk -F: '$3 >= 1000 && $3 < 65000 && $1 != "ankora" { print $1 
         chown "${_u_name}:${_u_name}" "$_u_home/.dmrc" 2>/dev/null || true
         chmod 0644 "$_u_home/.dmrc" 2>/dev/null || true
     fi
+    if [ -n "$_u_home" ] && [ -d "$_u_home" ] && [ -f /etc/xdg/mimeapps.list ]; then
+        mkdir -p "$_u_home/.config" 2>/dev/null || true
+        cp -f /etc/xdg/mimeapps.list "$_u_home/.config/mimeapps.list" 2>/dev/null || true
+        chown "${_u_name}:${_u_name}" "$_u_home/.config/mimeapps.list" 2>/dev/null || true
+        chmod 0644 "$_u_home/.config/mimeapps.list" 2>/dev/null || true
+    fi
     if [ -d /var/lib/AccountsService/users ]; then
         _as_file="/var/lib/AccountsService/users/${_u_name}"
         if [ -f "$_as_file" ]; then
@@ -213,10 +219,10 @@ KDEW_ON
 chmod 0644 /etc/ankora/kde-widgets.conf
 
 # 6. Ankora marka kimligi (/etc/os-release, /etc/issue, /etc/issue.net)
-ANKORA_VER="5.0.6"
+ANKORA_VER="5.0.8"
 if [ -f /etc/ankora/version ]; then
     ANKORA_VER=$(tr -d '[:space:]' < /etc/ankora/version)
-    [ -n "$ANKORA_VER" ] || ANKORA_VER="5.0.6"
+    [ -n "$ANKORA_VER" ] || ANKORA_VER="5.0.8"
 fi
 cat << OSREL > /etc/os-release
 PRETTY_NAME="Ankora Linux ${ANKORA_VER} (Bora)"
