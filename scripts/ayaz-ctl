@@ -7,14 +7,18 @@ set -euo pipefail
 
 CMD="${1:-help}"
 
-# Ayaz ana penceresinin X11 ID'sini bulur
+# Ayaz ana penceresinin X11 ID'sini bulur (önce WM_CLASS, sonra başlık)
 get_ayaz_win_id() {
     local wid=""
     if command -v wmctrl >/dev/null 2>&1; then
         wid=$(wmctrl -l -x 2>/dev/null | awk '
-            tolower($3) ~ /ankora-desktop|ayaz-de|org\.ankora\.ayaz/ ||
-            tolower($0) ~ /ayaz · ankora|ayaz — ankora/ { print $1; exit }
+            tolower($3) ~ /ankora-desktop|ayaz-de|org\.ankora\.ayaz/ { print $1; exit }
         ' || true)
+        if [ -z "$wid" ]; then
+            wid=$(wmctrl -l -x 2>/dev/null | awk '
+                tolower($0) ~ /ayaz · ankora|ayaz — ankora/ { print $1; exit }
+            ' || true)
+        fi
     fi
     if [ -z "$wid" ] && command -v xdotool >/dev/null 2>&1; then
         wid=$(xdotool search --onlyvisible --name "Ayaz · Ankora" 2>/dev/null | head -n 1 || true)
@@ -51,7 +55,11 @@ resolve_pictures_dir() {
 # harici pencereler (Brave vb.) kesinlikle arka plana atılmaz.
 capture_x11_screenshot() {
     local mode="${1:-fullscreen}"
-    local lock_file="/tmp/ayaz-screenshot-${UID:-1000}.stamp"
+    local state_dir="${XDG_RUNTIME_DIR:-$HOME/.cache/ankora}"
+    if [ ! -d "$state_dir" ]; then
+        mkdir -p -m 0700 "$state_dir" 2>/dev/null || state_dir="$HOME"
+    fi
+    local lock_file="${state_dir}/ayaz-screenshot.stamp"
     local now_ms last_ms diff_ms
     now_ms=$(date +%s%3N 2>/dev/null || echo 0)
     case "$now_ms" in ''|*[!0-9]*) now_ms=0 ;; esac
@@ -119,8 +127,13 @@ focus_ayaz_x11() {
         wmctrl -i -r "$wid" -b add,above 2>/dev/null || true
     fi
     if command -v xdotool >/dev/null 2>&1; then
-        xdotool windowactivate --sync "$wid" 2>/dev/null || true
-        xdotool windowfocus --sync "$wid" 2>/dev/null || true
+        if command -v timeout >/dev/null 2>&1; then
+            timeout 1 xdotool windowactivate --sync "$wid" 2>/dev/null || xdotool windowactivate "$wid" 2>/dev/null || true
+            timeout 1 xdotool windowfocus "$wid" 2>/dev/null || true
+        else
+            xdotool windowactivate "$wid" 2>/dev/null || true
+            xdotool windowfocus "$wid" 2>/dev/null || true
+        fi
     elif command -v wmctrl >/dev/null 2>&1; then
         wmctrl -i -a "$wid" 2>/dev/null || true
     fi
@@ -179,7 +192,7 @@ case "$CMD" in
         ;;
 
     toggle-ai)
-        focus_and_send_key "ctrl+alt+a" ""
+        focus_and_send_key "ctrl+alt+a" "ai"
         ;;
 
     show-desktop)
@@ -211,6 +224,7 @@ case "$CMD" in
         # 5. Ayaz penceresini masaüstü katmanına indir (atomik Openbox katman geçişi)
         WID=$(get_ayaz_win_id)
         if [ -n "$WID" ] && command -v wmctrl >/dev/null 2>&1; then
+            wmctrl -i -r "$WID" -b remove,above 2>/dev/null || true
             wmctrl -i -r "$WID" -b add,below 2>/dev/null || true
         fi
         ;;

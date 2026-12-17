@@ -108,6 +108,8 @@ fn webapp_paths() -> Result<(PathBuf, PathBuf, PathBuf, PathBuf), String> {
 fn available_webapp_engines() -> Vec<&'static str> {
     let candidates = [
         "brave-browser",
+        "brave-origin",
+        "google-chrome-stable",
         "chromium",
         "google-chrome",
         "firefox-esr",
@@ -304,7 +306,11 @@ pub async fn webapp_install(
             let desktop_escaped_url = valid_url.replace('%', "%%");
             let is_chromium_like = matches!(
                 selected_engine,
-                "brave-browser" | "chromium" | "google-chrome"
+                "brave-browser"
+                    | "brave-origin"
+                    | "google-chrome-stable"
+                    | "chromium"
+                    | "google-chrome"
             );
             let exec_line = if is_chromium_like {
                 if use_isolated {
@@ -456,7 +462,14 @@ pub async fn webapp_launch(slug: String) -> Result<String, String> {
             let valid_url = validate_webapp_url(&target_url)?;
             let engine = resolve_webapp_engine(engine_pref.as_deref());
             let mut cmd = Command::new(engine);
-            if matches!(engine, "brave-browser" | "chromium" | "google-chrome") {
+            if matches!(
+                engine,
+                "brave-browser"
+                    | "brave-origin"
+                    | "google-chrome-stable"
+                    | "chromium"
+                    | "google-chrome"
+            ) {
                 cmd.arg(format!("--app={}", valid_url));
                 cmd.arg(format!("--class=AnkoraWebApp-{}", clean_slug));
                 if use_isolated {

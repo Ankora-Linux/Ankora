@@ -446,6 +446,28 @@ mkdir -p /usr/share/applications
 cp /etc/xdg/mimeapps.list /usr/share/applications/mimeapps.list
 echo "[BİLGİ] Brave kuruldu ve varsayılan tarayıcı yapıldı: $(dpkg-query -W -f='${Version}' brave-browser)"
 
+# Google Chrome Resmi GPG Anahtarı ve APT 3.0 deb822 Kaynak Şablonu (Ön Hazırlık)
+# Not: Depo yalnızca kullanıcı Calamares'te Google Chrome seçtiğinde etkinleştirilir;
+# böylece varsayılan APT 3.0 kapısı ve gizlilik profili temiz kalır.
+mkdir -p /usr/share/keyrings /usr/share/ankora/apt-sources
+CHROME_KEY=/usr/share/keyrings/google-chrome.asc
+if curl -fsSL --proto '=https' --tlsv1.2 --retry 2 --max-time 20 -o "$CHROME_KEY" "https://dl.google.com/linux/linux_signing_key.pub" \
+    && grep -q "BEGIN PGP PUBLIC KEY BLOCK" "$CHROME_KEY" 2>/dev/null; then
+    chmod 0644 "$CHROME_KEY"
+    cat << 'CHROME_TPL' > /usr/share/ankora/apt-sources/google-chrome.sources
+Types: deb
+URIs: https://dl.google.com/linux/chrome/deb
+Suites: stable
+Components: main
+Architectures: amd64
+Signed-By: /usr/share/keyrings/google-chrome.asc
+CHROME_TPL
+    chmod 0644 /usr/share/ankora/apt-sources/google-chrome.sources
+else
+    rm -f "$CHROME_KEY" 2>/dev/null || true
+fi
+unset CHROME_KEY
+
 # -----------------------------------------------------------------------
 # FARZ 3B: LightDM Oturum Seçici ve İsteğe Bağlı Xfce / KDE Plasma 6
 # Not: Varsayılan ISO (ANKORA_DE=ayaz) yalnız AyazDE + LightDM ile gelir;
