@@ -501,6 +501,10 @@ fn test_dev_identity_validation() {
     assert!(validate_git_identity_field("line1\nline2", false).is_err());
     assert!(validate_git_identity_field("invalid-email", true).is_err());
     assert!(validate_git_identity_field("a b@c.com", true).is_err());
+    assert!(validate_git_identity_field("@", true).is_err());
+    assert!(validate_git_identity_field("foo@", true).is_err());
+    assert!(validate_git_identity_field("@ankora.org", true).is_err());
+    assert!(validate_git_identity_field("a@b@c.org", true).is_err());
     assert_eq!(validate_ssh_comment("").unwrap(), "ankora-dev");
     assert_eq!(
         validate_ssh_comment("dev@ankora-pc").unwrap(),
@@ -508,4 +512,31 @@ fn test_dev_identity_validation() {
     );
     assert!(validate_ssh_comment("bad;rm -rf /").is_err());
     assert!(validate_ssh_comment("-bad").is_err());
+}
+
+#[test]
+fn test_resolve_selected_browser_bin() {
+    use crate::terminal::resolve_selected_browser_bin;
+    assert_eq!(
+        resolve_selected_browser_bin("brave"),
+        Some("/usr/bin/brave-browser")
+    );
+    assert_eq!(
+        resolve_selected_browser_bin("brave-origin\n"),
+        Some("/usr/bin/brave-origin")
+    );
+    assert_eq!(
+        resolve_selected_browser_bin("chrome"),
+        Some("/usr/bin/google-chrome-stable")
+    );
+    assert_eq!(
+        resolve_selected_browser_bin("firefox"),
+        Some("/usr/bin/firefox-esr")
+    );
+    assert_eq!(
+        resolve_selected_browser_bin("zen"),
+        Some("/usr/local/bin/ankora-zen-browser")
+    );
+    assert_eq!(resolve_selected_browser_bin("../evil"), None);
+    assert_eq!(resolve_selected_browser_bin(""), None);
 }

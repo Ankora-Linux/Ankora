@@ -634,7 +634,36 @@ pub async fn launch_application(exec: String) -> Result<String, String> {
         .unwrap_or("")
         .to_string();
     if (raw_base == "brave-browser" || raw_base == "brave-browser-stable")
-        && !parts.iter().any(|p| p == "--start-maximized")
+        && !Path::new("/usr/bin/brave-browser").is_file()
+    {
+        let fallback_bin = fs::read_to_string("/etc/ankora/selected-browser")
+            .ok()
+            .and_then(|s| resolve_selected_browser_bin(&s))
+            .filter(|p| Path::new(p).is_file())
+            .or_else(|| {
+                if Path::new("/usr/bin/x-www-browser").is_file() {
+                    Some("/usr/bin/x-www-browser")
+                } else {
+                    None
+                }
+            });
+        if let Some(bin) = fallback_bin {
+            parts[0] = bin.to_string();
+        }
+    }
+    let effective_base = Path::new(parts[0].as_str())
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_string();
+    if matches!(
+        effective_base.as_str(),
+        "brave-browser"
+            | "brave-browser-stable"
+            | "brave-origin"
+            | "google-chrome"
+            | "google-chrome-stable"
+    ) && !parts.iter().any(|p| p == "--start-maximized")
     {
         parts.push("--start-maximized".to_string());
         parts.push("--no-first-run".to_string());
@@ -803,15 +832,30 @@ pub async fn launch_application(exec: String) -> Result<String, String> {
     Ok(format!("Uygulama çalıştırıldı: {}", clean))
 }
 
+pub(crate) fn resolve_selected_browser_bin(selected: &str) -> Option<&'static str> {
+    match selected.trim() {
+        "brave" => Some("/usr/bin/brave-browser"),
+        "brave-origin" => Some("/usr/bin/brave-origin"),
+        "chrome" => Some("/usr/bin/google-chrome-stable"),
+        "firefox" => Some("/usr/bin/firefox-esr"),
+        "zen" => Some("/usr/local/bin/ankora-zen-browser"),
+        _ => None,
+    }
+}
+
 #[tauri::command]
 pub fn system_browser_available() -> Result<bool, String> {
     #[cfg(target_os = "linux")]
     {
         for cand in &[
             "brave-browser",
+            "brave-origin",
+            "google-chrome-stable",
             "google-chrome",
             "chromium",
+            "firefox-esr",
             "firefox",
+            "ankora-zen-browser",
             "x-www-browser",
         ] {
             if let Ok(out) = Command::new("which").arg(cand).output() {
