@@ -85,6 +85,8 @@ capture_x11_screenshot() {
     local rc=0
     if [ "$mode" = "window" ]; then
         scrot -u -b "$out_file" >/dev/null 2>&1 || rc=$?
+    elif [ "$mode" = "area" ]; then
+        scrot -s -f "$out_file" >/dev/null 2>&1 || rc=$?
     else
         scrot "$out_file" >/dev/null 2>&1 || rc=$?
     fi
@@ -106,47 +108,78 @@ capture_x11_screenshot() {
     return 0
 }
 
-if [ -f "$HOME/.config/ankora/lock.active" ] && [ "$CMD" != "lock" ] && [ "$CMD" != "help" ]; then
-    WID=$(get_ayaz_win_id)
-    if [ -n "$WID" ]; then
-        command -v wmctrl >/dev/null 2>&1 && { wmctrl -i -r "$WID" -b remove,below 2>/dev/null || true; wmctrl -i -r "$WID" -b add,above 2>/dev/null || true; }
-        command -v xdotool >/dev/null 2>&1 && xdotool windowactivate "$WID" 2>/dev/null || true
+focus_ayaz_x11() {
+    local wid
+    wid=$(get_ayaz_win_id)
+    if [ -z "$wid" ]; then
+        return 1
     fi
+    if command -v wmctrl >/dev/null 2>&1; then
+        wmctrl -i -r "$wid" -b remove,below 2>/dev/null || true
+        wmctrl -i -r "$wid" -b add,above 2>/dev/null || true
+    fi
+    if command -v xdotool >/dev/null 2>&1; then
+        xdotool windowactivate --sync "$wid" 2>/dev/null || true
+        xdotool windowfocus --sync "$wid" 2>/dev/null || true
+    elif command -v wmctrl >/dev/null 2>&1; then
+        wmctrl -i -a "$wid" 2>/dev/null || true
+    fi
+    return 0
+}
+
+focus_and_send_key() {
+    local key_combo="$1"
+    local ipc_id="${2:-}"
+    if focus_ayaz_x11 && command -v xdotool >/dev/null 2>&1; then
+        xdotool key --clearmodifiers "$key_combo" 2>/dev/null || true
+        return 0
+    fi
+    if [ -n "$ipc_id" ] && command -v curl >/dev/null 2>&1; then
+        curl -s -m 1 -X POST http://127.0.0.1:49152/api/ipc \
+            -H "Content-Type: application/json" \
+            -d "{\"cmd\":\"shortcut_dispatch\",\"args\":{\"id\":\"${ipc_id}\"}}" >/dev/null 2>&1 || true
+    fi
+    return 0
+}
+
+if [ -f "$HOME/.config/ankora/lock.active" ] && [ "$CMD" != "lock" ] && [ "$CMD" != "help" ]; then
+    focus_ayaz_x11 || true
     exit 0
 fi
 
 case "$CMD" in
+    focus-ayaz)
+        focus_ayaz_x11 || true
+        ;;
+
     toggle-start)
         # 1. Başlat menüsünü aç / kapat
-        WID=$(get_ayaz_win_id)
-        if [ -n "$WID" ] && command -v xdotool >/dev/null 2>&1; then
-            # Önce Ayaz'ı geçici olarak öne çıkar
-            if command -v wmctrl >/dev/null 2>&1; then
-                wmctrl -i -r "$WID" -b add,above 2>/dev/null || true
-            fi
-            xdotool windowactivate --sync "$WID" 2>/dev/null || true
-            # Ayaz başlat menüsü için Ctrl+Space sinyali yolla (Openbox Super yakalamasından etkilenmez)
-            xdotool key --clearmodifiers ctrl+space 2>/dev/null || xdotool key --clearmodifiers Super 2>/dev/null || true
-        else
-            # Fallback HTTP IPC
-            if command -v curl >/dev/null 2>&1; then
-                curl -s -m 1 -X POST http://127.0.0.1:49152/api/ipc \
-                    -H "Content-Type: application/json" \
-                    -d '{"cmd":"shortcut_dispatch","args":{"id":"start_menu"}}' >/dev/null 2>&1 || true
-            fi
-        fi
+        focus_and_send_key "ctrl+space" "start_menu"
         ;;
 
     toggle-spotlight)
         # 2. Evrensel hızlı aramayı aç / kapat
-        WID=$(get_ayaz_win_id)
-        if [ -n "$WID" ] && command -v xdotool >/dev/null 2>&1; then
-            if command -v wmctrl >/dev/null 2>&1; then
-                wmctrl -i -r "$WID" -b add,above 2>/dev/null || true
-            fi
-            xdotool windowactivate --sync "$WID" 2>/dev/null || true
-            xdotool key --clearmodifiers alt+space 2>/dev/null || true
-        fi
+        focus_and_send_key "alt+space" "spotlight"
+        ;;
+
+    open-files)
+        focus_and_send_key "ctrl+alt+e" "files"
+        ;;
+
+    open-settings)
+        focus_and_send_key "ctrl+alt+s" "settings"
+        ;;
+
+    open-taskmgr)
+        focus_and_send_key "ctrl+shift+Escape" "taskmgr"
+        ;;
+
+    open-clipboard)
+        focus_and_send_key "ctrl+alt+v" "clipboard"
+        ;;
+
+    toggle-ai)
+        focus_and_send_key "ctrl+alt+a" ""
         ;;
 
     show-desktop)
@@ -169,6 +202,7 @@ case "$CMD" in
         # 4. Ayaz penceresini en üst katmana çıkar (Menü/dialog modu)
         WID=$(get_ayaz_win_id)
         if [ -n "$WID" ] && command -v wmctrl >/dev/null 2>&1; then
+            wmctrl -i -r "$WID" -b remove,below 2>/dev/null || true
             wmctrl -i -r "$WID" -b add,above 2>/dev/null || true
         fi
         ;;
@@ -191,19 +225,17 @@ case "$CMD" in
                 exit 0
             fi
         fi
-        WID=$(get_ayaz_win_id)
-        if [ -n "$WID" ] && command -v xdotool >/dev/null 2>&1; then
-            if command -v wmctrl >/dev/null 2>&1; then
-                wmctrl -i -r "$WID" -b add,above 2>/dev/null || true
-            fi
-            xdotool windowactivate --sync "$WID" 2>/dev/null || true
-            xdotool key --clearmodifiers ctrl+alt+l 2>/dev/null || true
-        fi
+        focus_and_send_key "ctrl+alt+l" "lock_screen"
         ;;
 
     screenshot)
         # 7. Canlı tam ekran görüntüsü al (odak/katman değiştirmeden)
         capture_x11_screenshot fullscreen
+        ;;
+
+    screenshot-area)
+        # 7a. Seçili alan ekran görüntüsü al (Super+Shift+S, odak/katman değiştirmeden)
+        capture_x11_screenshot area
         ;;
 
     screenshot-window)
@@ -214,14 +246,21 @@ case "$CMD" in
     help|*)
         echo "Kullanım: ayaz-ctl [komut]"
         echo "Komutlar:"
+        echo "  focus-ayaz        Ayaz penceresini odakla ve öne al"
         echo "  toggle-start      Ayaz Başlat Menüsünü aç/kapat"
         echo "  toggle-spotlight  Ayaz Hızlı Arama penceresini aç/kapat"
+        echo "  open-files        Dosya Yöneticisini aç (Super+E)"
+        echo "  open-settings     Sistem Ayarlarını aç (Super+I)"
+        echo "  open-taskmgr      Görev Yöneticisini aç (Ctrl+Shift+Esc)"
+        echo "  open-clipboard    Pano Geçmişini aç (Super+V)"
+        echo "  toggle-ai         Ankora AI mini sohbeti aç/kapat (Super+A)"
         echo "  show-desktop      Tüm pencereleri küçült, masaüstünü göster"
         echo "  raise-ayaz        Ayaz penceresini öne al (Menü katmanı)"
         echo "  lower-ayaz        Ayaz penceresini arka plana al (Masaüstü katmanı)"
         echo "  lock              Ekranı güvenli kilit moduna al"
         echo "  open-terminal     Harici X11 uçbirim başlat (kilitliyken engellenir)"
         echo "  screenshot        Canlı tam ekran görüntüsü al (odak çalmadan)"
+        echo "  screenshot-area   Seçili alan ekran görüntüsü al (Super+Shift+S)"
         echo "  screenshot-window Etkin pencerenin görüntüsünü al (odak çalmadan)"
         ;;
 esac

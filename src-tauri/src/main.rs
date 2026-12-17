@@ -158,6 +158,7 @@ fn main() {
             wm::minimize_native_window,
             wm::minimize_all_windows,
             wm::set_desktop_layer,
+            wm::focus_ayaz_window,
             wm::set_openbox_margins,
             wm::get_display_modes,
             wm::set_display_mode,
@@ -237,6 +238,10 @@ fn main() {
             wm::exit_standalone_app,
             wm::get_desktop_environment,
             installer::launch_calamares_installer,
+            system::get_dev_environment_info,
+            system::configure_git_identity,
+            system::generate_ssh_ed25519_key,
+            system::list_sysv_services,
         ])
         .setup(move |app| {
             #[cfg(target_os = "linux")]
@@ -244,7 +249,11 @@ fn main() {
                 use tauri::Manager;
                 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
                 if let Some(win_id) = standalone_win {
-                    let spec_key = if is_standalone_bubble() { "ai-bubble" } else { win_id };
+                    let spec_key = if is_standalone_bubble() {
+                        "ai-bubble"
+                    } else {
+                        win_id
+                    };
                     if let (Some(win), Some(spec)) = (
                         app.get_webview_window("main"),
                         standalone_app_spec(spec_key),

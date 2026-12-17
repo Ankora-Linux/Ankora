@@ -1184,35 +1184,127 @@
       }
     },
 
-    async promptWindowsExecutable(item) {
-      if (!item || !item.path) return;
-      try {
-        await TauriBridge.invoke('launch_application', { exec: `wine "${item.path}"` });
-        ReportManager?.showToast(`'${item.name}' Wine ile başlatılıyor...`);
-      } catch (e) {
-        const msg = String(e && (e.message || e) || '');
-        const installWine = confirm(
-          `'${item.name}' bir Windows (.${item.ext || 'exe'}) dosyasıdır.\n\n` +
-          `Linux üzerinde doğrudan çalışmaz, ancak Ankora Mağaza'daki Wine uyumluluk katmanı ile çalıştırabilirsiniz.\n\n` +
-          `(${msg || 'Wine kurulu değil'})\n\n` +
-          `Ankora Mağaza'da Wine sayfasını açmak ister misiniz?`
-        );
-        if (installWine) {
-          WindowManager.open('win-store');
-          const winePkg = (typeof StoreManager !== 'undefined' && Array.isArray(StoreManager.packages))
-            ? StoreManager.packages.find(p => p.id === 'wine')
-            : null;
-          if (winePkg && typeof StoreManager.openDetail === 'function') {
-            StoreManager.openDetail(winePkg);
-          } else {
-            const sInput = document.getElementById('store-search');
-            if (sInput) {
-              sInput.value = 'wine';
-              if (typeof StoreManager !== 'undefined') StoreManager.render('wine');
-            }
+    matchWindowsAlternative(fileName) {
+      const n = String(fileName || '').toLowerCase();
+      const map = [
+        { re: /photoshop|lightroom/, id: 'gimp', label: 'GIMP (Gelişmiş Fotoğraf Düzenleyici)' },
+        { re: /word|excel|powerpoint|office|wps/, id: 'flatpak-onlyoffice', label: 'ONLYOFFICE Masaüstü (DOCX/XLSX uyumlu)' },
+        { re: /notepad\+\+|sublime|editplus/, id: 'geany', label: 'Geany IDE (Hızlı Kod & Metin Editörü)' },
+        { re: /rufus|balena|ventoy|win32disk/, id: 'pardus-image-writer', label: 'Pardus Disk Kalıbı Yazıcı' },
+        { re: /winrar|7z|winzip|peazip/, id: 'p7zip-full', label: '7-Zip / Arşiv Yöneticisi' },
+        { re: /vlc|potplayer|kmplayer|gom/, id: 'vlc', label: 'VLC Media Player' },
+        { re: /paint\.net|mspaint/, id: 'pinta', label: 'Pinta Çizim Editörü' },
+        { re: /acrobat|foxit|sumatra/, id: 'evince', label: 'Evince PDF Okuyucu' },
+        { re: /obs|streamlabs/, id: 'obs-studio', label: 'OBS Studio (Ekran Kaydı & Yayın)' },
+        { re: /steam/, id: 'steam', label: 'Steam (Proton Oyun Desteği)' },
+        { re: /discord/, id: 'flatpak-discord', label: 'Discord (Linux Sürümü)' },
+        { re: /vscode|code\b/, id: 'flatpak-vscodium', label: 'VSCodium (Açık Kaynak VS Code)' },
+        { re: /audacity/, id: 'audacity', label: 'Audacity Ses Düzenleyici' },
+        { re: /premiere|vegas|capcut|davinci/, id: 'kdenlive', label: 'Kdenlive Video Düzenleyici' },
+        { re: /chrome|edge|opera/, id: 'brave', label: 'Brave Tarayıcı' },
+        { re: /qbittorrent|utorrent|bittorrent/, id: 'qbittorrent', label: 'qBittorrent' }
+      ];
+      return map.find((m) => m.re.test(n)) || null;
+    },
+
+    showExeAssistantModal(item, alt) {
+      let modal = document.getElementById('win-exe-assistant-modal');
+      if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'win-exe-assistant-modal';
+        modal.className = 'exe-assistant-backdrop';
+        modal.setAttribute('role', 'dialog');
+        modal.setAttribute('aria-modal', 'true');
+        modal.addEventListener('click', (e) => {
+          if (e.target === modal) modal.classList.remove('open');
+        });
+        document.body.appendChild(modal);
+      }
+
+      const card = document.createElement('div');
+      card.className = 'exe-assistant-card';
+
+      const title = document.createElement('h3');
+      title.className = 'exe-assistant-title';
+      title.textContent = `Windows Programı Algılandı: ${item.name}`;
+
+      const desc = document.createElement('p');
+      desc.className = 'exe-assistant-desc';
+      desc.textContent = `(.${item.ext || 'exe'}) dosyaları Windows için derlenmiştir. Bottles/Wine katmanıyla çalıştırabilir veya doğrudan yerel Linux karşılığını kurabilirsin.`;
+      card.append(title, desc);
+
+      if (alt) {
+        const altBox = document.createElement('div');
+        altBox.className = 'exe-assistant-alt';
+        const strong = document.createElement('strong');
+        strong.textContent = `Önerilen Linux Karşılığı: ${alt.label}`;
+        const note = document.createElement('div');
+        note.textContent = 'Daha düşük RAM tüketir ve ek uyumluluk katmanı gerektirmez.';
+        altBox.append(strong, note);
+        card.appendChild(altBox);
+      }
+
+      const openInStore = (pkgId, fallbackSearch) => {
+        modal.classList.remove('open');
+        WindowManager.open('win-store');
+        const pkg = (typeof StoreManager !== 'undefined' && Array.isArray(StoreManager.packages))
+          ? StoreManager.packages.find((p) => p.id === pkgId)
+          : null;
+        if (pkg && typeof StoreManager.openDetail === 'function') {
+          StoreManager.openDetail(pkg);
+        } else {
+          const sInput = document.getElementById('store-search');
+          if (sInput) {
+            sInput.value = fallbackSearch;
+            if (typeof StoreManager !== 'undefined') StoreManager.render(fallbackSearch);
           }
         }
-      }
+      };
+
+      const actions = document.createElement('div');
+      actions.className = 'exe-assistant-actions';
+
+      const btnClose = document.createElement('button');
+      btnClose.type = 'button';
+      btnClose.className = 'btn-pkg btn-pkg-open';
+      btnClose.textContent = 'Kapat';
+      btnClose.addEventListener('click', () => modal.classList.remove('open'));
+
+      const btnStore = document.createElement('button');
+      btnStore.type = 'button';
+      btnStore.className = 'btn-pkg btn-pkg-open';
+      btnStore.textContent = alt ? 'Linux Alternatifini Gör' : 'Bottles’ı Mağazada Aç';
+      btnStore.addEventListener('click', () => {
+        if (alt) openInStore(alt.id, alt.label.split(' ')[0]);
+        else openInStore('flatpak-bottles', 'bottles');
+      });
+
+      const btnWine = document.createElement('button');
+      btnWine.type = 'button';
+      btnWine.className = 'btn-pkg';
+      btnWine.textContent = 'Bottles / Wine ile Aç';
+      btnWine.addEventListener('click', async () => {
+        modal.classList.remove('open');
+        try {
+          await TauriBridge.invoke('launch_application', { exec: `wine "${item.path}"` });
+          ReportManager?.showToast(`'${item.name}' Wine ile başlatılıyor...`);
+        } catch (err) {
+          ReportManager?.showToast('Wine/Bottles kurulu değil; Mağazada açılıyor.', 'info');
+          openInStore('flatpak-bottles', 'wine');
+        }
+      });
+
+      actions.append(btnClose, btnStore, btnWine);
+      card.appendChild(actions);
+
+      modal.replaceChildren(card);
+      modal.classList.add('open');
+    },
+
+    async promptWindowsExecutable(item) {
+      if (!item || !item.path) return;
+      const alt = this.matchWindowsAlternative(item.name);
+      this.showExeAssistantModal(item, alt);
     },
 
     async promptNewFolder() {

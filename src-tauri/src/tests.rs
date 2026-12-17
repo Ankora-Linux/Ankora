@@ -1,15 +1,25 @@
-use std::net::IpAddr;
-use crate::common::*;
 use crate::ai::is_private_or_restricted_ip;
-use crate::security::{compute_salted_pin_hash, decrypt_vault_payload, encrypt_vault_payload, pbkdf2_hmac_sha256};
+use crate::common::*;
+use crate::security::{
+    compute_salted_pin_hash, decrypt_vault_payload, encrypt_vault_payload, pbkdf2_hmac_sha256,
+};
 use crate::store::{find_icon_file, is_valid_flatpak_app_id};
 use crate::system::split_nmcli_terse_fields;
-use crate::terminal::{has_disallowed_shell_metachars, is_allowed_pkexec_gui_app, is_terminal_command_permitted, parse_apt_passthrough, split_exec_args};
-use crate::updater::{GitHubAsset, GitHubRelease, UpdateManifest, extract_sha256_from_digest, is_newer_version, parse_semver, process_github_release, process_manifest_feed};
-use crate::webapps::{is_valid_kdeconnect_id, is_valid_webapp_slug, sanitize_webapp_slug, validate_webapp_url};
+use crate::terminal::{
+    has_disallowed_shell_metachars, is_allowed_pkexec_gui_app, is_terminal_command_permitted,
+    parse_apt_passthrough, split_exec_args,
+};
+use crate::updater::{
+    extract_sha256_from_digest, is_newer_version, parse_semver, process_github_release,
+    process_manifest_feed, GitHubAsset, GitHubRelease, UpdateManifest,
+};
+use crate::webapps::{
+    is_valid_kdeconnect_id, is_valid_webapp_slug, sanitize_webapp_slug, validate_webapp_url,
+};
 use crate::wm::replace_openbox_theme_name;
 #[cfg(target_os = "linux")]
 use crate::wm::{parse_screen_wxh, parse_xrandr_output_mode};
+use std::net::IpAddr;
 
 #[test]
 fn test_is_valid_disk_target() {
@@ -296,7 +306,9 @@ fn test_process_manifest_feed() {
         release_name: Some("Ankora Linux 5.1".to_string()),
         release_notes: Some("Güvenlik ve masaüstü iyileştirmeleri".to_string()),
         published_at: Some("2026-12-06T00:00:00Z".to_string()),
-        download_url: Some("https://ankora-linux.github.io/updates/ayaz-de_5.1.0_amd64.deb".to_string()),
+        download_url: Some(
+            "https://ankora-linux.github.io/updates/ayaz-de_5.1.0_amd64.deb".to_string(),
+        ),
         package_size_bytes: Some(8_000_000),
         sha256: Some(HASH.to_string()),
         sha256_url: Some("https://ankora-linux.github.io/updates/SHA256SUMS".to_string()),
@@ -347,8 +359,14 @@ fn test_ecosystem_validators() {
     assert!(!is_valid_webapp_slug("-bad"));
     assert!(!is_valid_webapp_slug("bad/slug"));
 
-    assert_eq!(sanitize_webapp_slug("Instagram Web", "https://instagram.com"), "instagram-web");
-    assert_eq!(sanitize_webapp_slug("Şebeke Önizleme", "https://example.com"), "sebeke-onizleme");
+    assert_eq!(
+        sanitize_webapp_slug("Instagram Web", "https://instagram.com"),
+        "instagram-web"
+    );
+    assert_eq!(
+        sanitize_webapp_slug("Şebeke Önizleme", "https://example.com"),
+        "sebeke-onizleme"
+    );
 
     assert!(validate_webapp_url("https://www.instagram.com/").is_ok());
     assert!(validate_webapp_url("http://127.0.0.1:8080").is_ok());
@@ -417,7 +435,10 @@ fn test_passwordless_polkit_helper_classification() {
         "/usr/local/bin/ayaz-pkg-helper",
         &["install-deb-file", "/tmp/a.deb"]
     ));
-    assert!(!is_passwordless_polkit_helper("apt-get", &["install", "vlc"]));
+    assert!(!is_passwordless_polkit_helper(
+        "apt-get",
+        &["install", "vlc"]
+    ));
 }
 
 #[test]
@@ -455,4 +476,36 @@ fn test_xrandr_output_parsing() {
         parse_xrandr_output_mode("eDP-1 connected 1366x768+1920+0 (normal)"),
         Some((1366, 768))
     );
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn test_activate_ayaz_window_invalid_id() {
+    assert!(!crate::wm::x11_lock::activate_ayaz_window("not-a-hex-id"));
+    assert!(!crate::wm::x11_lock::activate_ayaz_window("0x0"));
+    assert!(!crate::wm::x11_lock::activate_ayaz_window(""));
+}
+
+#[test]
+fn test_dev_identity_validation() {
+    use crate::system::{validate_git_identity_field, validate_ssh_comment};
+    assert_eq!(
+        validate_git_identity_field("  Ada Lovelace ", false).unwrap(),
+        "Ada Lovelace"
+    );
+    assert_eq!(
+        validate_git_identity_field("ada@ankora.org", true).unwrap(),
+        "ada@ankora.org"
+    );
+    assert!(validate_git_identity_field("--upload-pack=evil", false).is_err());
+    assert!(validate_git_identity_field("line1\nline2", false).is_err());
+    assert!(validate_git_identity_field("invalid-email", true).is_err());
+    assert!(validate_git_identity_field("a b@c.com", true).is_err());
+    assert_eq!(validate_ssh_comment("").unwrap(), "ankora-dev");
+    assert_eq!(
+        validate_ssh_comment("dev@ankora-pc").unwrap(),
+        "dev@ankora-pc"
+    );
+    assert!(validate_ssh_comment("bad;rm -rf /").is_err());
+    assert!(validate_ssh_comment("-bad").is_err());
 }

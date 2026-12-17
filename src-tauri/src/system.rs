@@ -1,3 +1,6 @@
+use crate::common::*;
+#[cfg(target_os = "linux")]
+use crate::security::{is_session_locked_internal, SESSION_UNLOCK_PERMITTED_UNTIL};
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -6,9 +9,6 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use crate::common::*;
-#[cfg(target_os = "linux")]
-use crate::security::{SESSION_UNLOCK_PERMITTED_UNTIL, is_session_locked_internal};
 
 // /proc/stat ilk satırındaki kümülatif sayaçlar: (toplam, boşta).
 fn read_cpu_counters() -> Option<(u64, u64)> {
@@ -221,10 +221,7 @@ pub(crate) fn collect_system_telemetry() -> Result<SystemTelemetry, String> {
 }
 
 #[tauri::command]
-pub async fn set_brightness(
-    level: Option<u32>,
-    value: Option<u32>,
-) -> Result<String, String> {
+pub async fn set_brightness(level: Option<u32>, value: Option<u32>) -> Result<String, String> {
     let target = level.or(value).unwrap_or(85);
     crate::power::set_hardware_brightness(target).await
 }
@@ -725,9 +722,7 @@ pub fn system_logout() -> Result<String, String> {
         let _ = Command::new("pkill")
             .args(["-u", &user, "-x", "openbox"])
             .status();
-        let _ = Command::new("pkill")
-            .args(["-u", &user, "xinit"])
-            .status();
+        let _ = Command::new("pkill").args(["-u", &user, "xinit"]).status();
         std::thread::spawn(|| {
             std::thread::sleep(Duration::from_millis(120));
             std::process::exit(0);
@@ -996,7 +991,9 @@ pub async fn set_radio_state(kind: String, enabled: bool) -> Result<RadioState, 
         }
 
         if !nm_ok && !rf_ok {
-            return Err("Ağ yöneticisi bulunamadı veya radyo değiştirilemedi (nmcli/rfkill).".to_string());
+            return Err(
+                "Ağ yöneticisi bulunamadı veya radyo değiştirilemedi (nmcli/rfkill).".to_string(),
+            );
         }
 
         std::thread::sleep(Duration::from_millis(180));
@@ -1083,7 +1080,9 @@ fn scan_wifi_networks_blocking() -> Result<Vec<WifiNetwork>, String> {
     .ok_or_else(|| "Kablosuz tarama için NetworkManager (nmcli) kurulu olmalı.".to_string())?;
 
     let mut saved_ssids = std::collections::HashSet::new();
-    if let Some(con_out) = nmcli_c_output(&["-t", "-e", "yes", "-f", "NAME,TYPE", "connection", "show"]) {
+    if let Some(con_out) =
+        nmcli_c_output(&["-t", "-e", "yes", "-f", "NAME,TYPE", "connection", "show"])
+    {
         for line in con_out.lines() {
             let f = split_nmcli_terse_fields(line);
             if f.len() >= 2 && f[1] == "802-11-wireless" && !f[0].is_empty() {
@@ -1093,7 +1092,8 @@ fn scan_wifi_networks_blocking() -> Result<Vec<WifiNetwork>, String> {
     }
 
     let mut networks: Vec<WifiNetwork> = Vec::new();
-    let mut index_by_ssid: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    let mut index_by_ssid: std::collections::HashMap<String, usize> =
+        std::collections::HashMap::new();
     for line in out.lines() {
         let f = split_nmcli_terse_fields(line);
         if f.len() < 4 {
@@ -1160,7 +1160,9 @@ fn wifi_connect_blocking(ssid: String, password: Option<String>) -> Result<Strin
         .env("LC_ALL", "C")
         .args(&args)
         .output()
-        .map_err(|_| "nmcli bulunamadı: kablosuz bağlantı için NetworkManager gerekli.".to_string())?;
+        .map_err(|_| {
+            "nmcli bulunamadı: kablosuz bağlantı için NetworkManager gerekli.".to_string()
+        })?;
     if out.status.success() {
         return Ok(format!("Bağlanıldı: {}", clean));
     }
@@ -1343,18 +1345,18 @@ pub async fn get_clipboard_text() -> Result<String, String> {
                     .and_then(|guard| *guard)
                     .map(|t| Instant::now() <= t)
                     .unwrap_or(false);
-            if !is_auth {
-                return Ok("".to_string());
+                if !is_auth {
+                    return Ok("".to_string());
+                }
             }
-        }
-        if let Ok(out) = Command::new("xclip")
-            .args(["-selection", "clipboard", "-o"])
-            .output()
-        {
-            if out.status.success() {
-                return Ok(String::from_utf8_lossy(&out.stdout).to_string());
+            if let Ok(out) = Command::new("xclip")
+                .args(["-selection", "clipboard", "-o"])
+                .output()
+            {
+                if out.status.success() {
+                    return Ok(String::from_utf8_lossy(&out.stdout).to_string());
+                }
             }
-        }
         }
         Ok("".to_string())
     })
@@ -1738,15 +1740,18 @@ pub async fn toggle_bluetooth(powered: Option<bool>, enable: Option<bool>) -> Re
             let rf_out = Command::new("rfkill")
                 .args([if state { "unblock" } else { "block" }, "bluetooth"])
                 .output();
-            let bt_ok = bt_out.as_ref().map(|o| {
-                let txt = format!(
-                    "{}{}",
-                    String::from_utf8_lossy(&o.stdout),
-                    String::from_utf8_lossy(&o.stderr)
-                )
-                .to_lowercase();
-                o.status.success() && !txt.contains("no default controller")
-            }).unwrap_or(false);
+            let bt_ok = bt_out
+                .as_ref()
+                .map(|o| {
+                    let txt = format!(
+                        "{}{}",
+                        String::from_utf8_lossy(&o.stdout),
+                        String::from_utf8_lossy(&o.stderr)
+                    )
+                    .to_lowercase();
+                    o.status.success() && !txt.contains("no default controller")
+                })
+                .unwrap_or(false);
             let rf_ok = rf_out.as_ref().map(|o| o.status.success()).unwrap_or(false);
             if bt_ok || rf_ok {
                 Ok(state)
@@ -2644,4 +2649,248 @@ pub(crate) fn configure_render_environment() {
             std::env::set_var("ANKORA_RENDER_MODE", "gpu");
         }
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DevToolVersion {
+    pub name: String,
+    pub installed: bool,
+    pub version: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DevEnvInfo {
+    pub tools: Vec<DevToolVersion>,
+    pub git_name: String,
+    pub git_email: String,
+    pub has_ssh_key: bool,
+    pub ssh_public_key: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SysvServiceStatus {
+    pub name: String,
+    pub installed: bool,
+    pub running: bool,
+}
+
+pub(crate) fn validate_git_identity_field(raw: &str, is_email: bool) -> Result<String, String> {
+    let clean = raw.trim();
+    if clean.is_empty() || clean.len() > 128 {
+        return Err("Alan boş olamaz ve 128 karakteri aşmamalıdır.".to_string());
+    }
+    if clean.starts_with('-') || clean.chars().any(|c| c.is_control()) {
+        return Err("Geçersiz karakter veya önek.".to_string());
+    }
+    if is_email && (!clean.contains('@') || clean.chars().any(|c| c.is_whitespace())) {
+        return Err("Geçerli bir e-posta adresi girin.".to_string());
+    }
+    Ok(clean.to_string())
+}
+
+pub(crate) fn validate_ssh_comment(raw: &str) -> Result<String, String> {
+    let clean = raw.trim();
+    if clean.is_empty() {
+        return Ok("ankora-dev".to_string());
+    }
+    if clean.len() > 128 || clean.starts_with('-') {
+        return Err("Geçersiz SSH açıklaması.".to_string());
+    }
+    if !clean
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '@' | '+' | '-'))
+    {
+        return Err("SSH açıklaması yalnızca güvenli ASCII karakterler içerebilir.".to_string());
+    }
+    Ok(clean.to_string())
+}
+
+#[tauri::command]
+pub async fn get_dev_environment_info() -> Result<DevEnvInfo, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let candidates: &[(&str, &str)] = &[
+            ("git", "--version"),
+            ("node", "--version"),
+            ("python3", "--version"),
+            ("rustc", "--version"),
+            ("go", "version"),
+            ("podman", "--version"),
+            ("docker", "--version"),
+            ("distrobox", "--version"),
+        ];
+        let mut tools = Vec::with_capacity(candidates.len());
+        for (bin, arg) in candidates {
+            match Command::new(bin).arg(arg).output() {
+                Ok(out) if out.status.success() => {
+                    let ver = String::from_utf8_lossy(&out.stdout)
+                        .lines()
+                        .next()
+                        .unwrap_or("")
+                        .trim()
+                        .to_string();
+                    tools.push(DevToolVersion {
+                        name: (*bin).to_string(),
+                        installed: true,
+                        version: ver,
+                    });
+                }
+                _ => tools.push(DevToolVersion {
+                    name: (*bin).to_string(),
+                    installed: false,
+                    version: String::new(),
+                }),
+            }
+        }
+        let git_name = Command::new("git")
+            .args(["config", "--global", "--get", "user.name"])
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+            .unwrap_or_default();
+        let git_email = Command::new("git")
+            .args(["config", "--global", "--get", "user.email"])
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+            .unwrap_or_default();
+
+        let pub_path = dirs::home_dir()
+            .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
+            .map(|h| h.join(".ssh").join("id_ed25519.pub"));
+        let (has_ssh_key, ssh_public_key) = match pub_path {
+            Some(p) if p.is_file() => {
+                let pub_txt = fs::read_to_string(&p)
+                    .ok()
+                    .map(|s| s.lines().next().unwrap_or("").trim().to_string())
+                    .unwrap_or_default();
+                (!pub_txt.is_empty(), pub_txt)
+            }
+            _ => (false, String::new()),
+        };
+
+        Ok(DevEnvInfo {
+            tools,
+            git_name,
+            git_email,
+            has_ssh_key,
+            ssh_public_key,
+        })
+    })
+    .await
+    .map_err(|e| format!("Geliştirici ortamı okunamadı: {}", e))?
+}
+
+#[tauri::command]
+pub async fn configure_git_identity(name: String, email: String) -> Result<bool, String> {
+    let clean_name = validate_git_identity_field(&name, false)?;
+    let clean_email = validate_git_identity_field(&email, true)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let out_n = Command::new("git")
+            .args(["config", "--global", "user.name", &clean_name])
+            .output()
+            .map_err(|e| format!("git çalıştırılamadı: {}", e))?;
+        if !out_n.status.success() {
+            return Err("git user.name ayarlanamadı.".to_string());
+        }
+        let out_e = Command::new("git")
+            .args(["config", "--global", "user.email", &clean_email])
+            .output()
+            .map_err(|e| format!("git çalıştırılamadı: {}", e))?;
+        if !out_e.status.success() {
+            return Err("git user.email ayarlanamadı.".to_string());
+        }
+        Ok(true)
+    })
+    .await
+    .map_err(|e| format!("Git yapılandırılamadı: {}", e))?
+}
+
+#[tauri::command]
+pub async fn generate_ssh_ed25519_key(comment: String) -> Result<String, String> {
+    let clean_comment = validate_ssh_comment(&comment)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let home = dirs::home_dir()
+            .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
+            .ok_or_else(|| "Ev dizini bulunamadı.".to_string())?;
+        let ssh_dir = home.join(".ssh");
+        fs::create_dir_all(&ssh_dir).map_err(|e| format!(".ssh dizini oluşturulamadı: {}", e))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = fs::set_permissions(&ssh_dir, fs::Permissions::from_mode(0o700));
+        }
+        let priv_key = ssh_dir.join("id_ed25519");
+        let pub_key = ssh_dir.join("id_ed25519.pub");
+        if !priv_key.exists() {
+            let priv_str = priv_key
+                .to_str()
+                .ok_or_else(|| "Geçersiz anahtar dosya yolu.".to_string())?;
+            let out = Command::new("ssh-keygen")
+                .args([
+                    "-t",
+                    "ed25519",
+                    "-N",
+                    "",
+                    "-C",
+                    &clean_comment,
+                    "-f",
+                    priv_str,
+                ])
+                .output()
+                .map_err(|e| format!("ssh-keygen çalıştırılamadı: {}", e))?;
+            if !out.status.success() {
+                return Err("SSH Ed25519 anahtarı üretilemedi.".to_string());
+            }
+        }
+        let pub_txt =
+            fs::read_to_string(&pub_key).map_err(|e| format!("Açık anahtar okunamadı: {}", e))?;
+        Ok(pub_txt.lines().next().unwrap_or("").trim().to_string())
+    })
+    .await
+    .map_err(|e| format!("SSH anahtar işlemi başarısız: {}", e))?
+}
+
+#[tauri::command]
+pub async fn list_sysv_services() -> Result<Vec<SysvServiceStatus>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        const SYSV_ALLOWLIST: &[&str] = &[
+            "ssh",
+            "postgresql",
+            "redis-server",
+            "mariadb",
+            "mysql",
+            "nginx",
+            "apache2",
+            "docker",
+            "cups",
+            "bluetooth",
+            "earlyoom",
+            "tlp",
+            "cron",
+            "network-manager",
+        ];
+        let mut results = Vec::new();
+        for svc in SYSV_ALLOWLIST {
+            let init_script = Path::new("/etc/init.d").join(svc);
+            if init_script.is_file() {
+                let running = Command::new("service")
+                    .args([*svc, "status"])
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .status()
+                    .map(|s| s.success())
+                    .unwrap_or(false);
+                results.push(SysvServiceStatus {
+                    name: (*svc).to_string(),
+                    installed: true,
+                    running,
+                });
+            }
+        }
+        Ok(results)
+    })
+    .await
+    .map_err(|e| format!("SysVinit servisleri okunamadı: {}", e))?
 }

@@ -49,9 +49,24 @@
       ],
       dev: [
         { id: 'git', name: 'Git', desc: 'Dağıtık sürüm kontrol sistemi', deb: 'git' },
-        { id: 'geany', name: 'Geany IDE', desc: 'Hafif ve hızlı kod düzenleyici', deb: 'geany' },
+        { id: 'neovim', name: 'Neovim', desc: 'Modern uçbirim kod düzenleyici', deb: 'neovim' },
+        { id: 'tmux', name: 'Tmux', desc: 'Bölünmüş terminal ve kalıcı oturum yöneticisi', deb: 'tmux' },
         { id: 'python3-venv', name: 'Python 3 Geliştirme', desc: 'Python sanal ortam ve paket araçları', deb: 'python3-venv' },
-        { id: 'neovim', name: 'Neovim', desc: 'Modern uçbirim kod düzenleyici', deb: 'neovim' }
+        { id: 'build-essential', name: 'Build Essential (GCC/Make)', desc: 'C/C++ derleme araç takımı', deb: 'build-essential' },
+        { id: 'podman', name: 'Podman Konteyner', desc: 'SysVinit uyumlu köksüz OCI konteyner motoru', deb: 'podman' }
+      ],
+      windows: [
+        { id: 'brave', name: 'Brave Tarayıcı', desc: 'Hızlı ve gizlilik odaklı web tarayıcısı', vendor: 'brave', deb: 'brave-browser' },
+        { id: 'libreoffice', name: 'LibreOffice', desc: 'Word, Excel ve PowerPoint belgeleriyle tam uyumlu ofis', deb: 'libreoffice' },
+        { id: 'vlc', name: 'VLC Media Player', desc: 'Tüm video ve ses biçimlerini oynatan medya aracı', deb: 'vlc' },
+        { id: 'p7zip-full', name: '7-Zip Arşiv', desc: 'ZIP, RAR ve 7z arşiv açma ve sıkıştırma', deb: '7zip' },
+        { id: 'wine', name: 'Wine Uyumluluk Katmanı', desc: 'Gerekli Windows programlarını doğrudan çalıştırır', deb: 'wine' }
+      ],
+      lowspec: [
+        { id: 'abiword', name: 'AbiWord Hafif Kelime İşlemci', desc: 'Eski PC’ler için çok az RAM tüketen belge editörü', deb: 'abiword' },
+        { id: 'gnumeric', name: 'Gnumeric Hafif Tablo', desc: 'Hızlı ve hafif hesap tablosu aracı', deb: 'gnumeric' },
+        { id: 'zathura', name: 'Zathura PDF Okuyucu', desc: 'Saniyeler içinde açılan minimalist PDF okuyucu', deb: 'zathura' },
+        { id: 'geany', name: 'Geany Hafif IDE', desc: 'Düşük bellekli hızlı kod ve metin düzenleyici', deb: 'geany' }
       ],
       school: [
         { id: 'gcompris', name: 'GCompris', desc: 'İlköğretim için etkileşimli eğitim etkinlikleri', deb: 'gcompris-qt' },
@@ -225,6 +240,13 @@
           if (!prof || !this.profiles[prof]) return;
           this.activeProfile = prof;
           document.querySelectorAll('[data-welcome-profile]').forEach((b) => b.classList.toggle('active', b === btn));
+          if (prof === 'windows' && typeof ThemeManager !== 'undefined') {
+            if (typeof FaceManager !== 'undefined' && FaceManager.setFace) FaceManager.setFace('default', true);
+            if (ThemeManager.setTaskbarAlign) ThemeManager.setTaskbarAlign('left', true);
+            toast('Windows düzeni (sol hizalı görev çubuğu + Windows kısayolları) hazır.');
+          } else if (prof === 'lowspec' && typeof ThemeManager !== 'undefined' && ThemeManager.setLowSpecMode) {
+            ThemeManager.setLowSpecMode('on', true);
+          }
           this.renderStarterList();
         });
       });

@@ -9,7 +9,7 @@
         if (document.querySelector(`link[href^="${href}"]`)) return resolve();
         const link = document.createElement('link');
         link.rel = 'stylesheet';
-        link.href = `${href}?v=5.0.7`;
+        link.href = `${href}?v=5.0.8`;
         link.onload = resolve;
         link.onerror = resolve;
         document.head.appendChild(link);
@@ -17,7 +17,7 @@
       }
       if (document.querySelector(`script[src^="${href}"]`)) return resolve();
       const s = document.createElement('script');
-      s.src = `${href}?v=5.0.7`;
+      s.src = `${href}?v=5.0.8`;
       s.onload = resolve;
       s.onerror = resolve;
       document.body.appendChild(s);
@@ -36,12 +36,20 @@
     }
     let standaloneWin = null;
     let isStandaloneBubble = false;
-    try {
-      standaloneWin = await TauriBridge.invoke('get_standalone_app');
-      if (standaloneWin) {
-        isStandaloneBubble = Boolean(await TauriBridge.invoke('is_standalone_bubble'));
-      }
-    } catch (e) { /* web önizleme fallback */ }
+    const hasNativeBridge = Boolean(
+      window.__TAURI__ ||
+      window.__TAURI_INTERNALS__ ||
+      (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.ayazIpc) ||
+      (window.location && window.location.origin && window.location.origin.includes('49152'))
+    );
+    if (hasNativeBridge) {
+      try {
+        standaloneWin = await TauriBridge.invoke('get_standalone_app');
+        if (standaloneWin) {
+          isStandaloneBubble = Boolean(await TauriBridge.invoke('is_standalone_bubble'));
+        }
+      } catch (e) { /* web önizleme fallback */ }
+    }
     if (!standaloneWin) {
       const qs = new URLSearchParams(window.location.search);
       const qApp = qs.get('app');

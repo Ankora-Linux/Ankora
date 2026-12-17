@@ -20,7 +20,10 @@ for _sys_opt in \
     acpi-support-base \
     thermald \
     intel-microcode \
-    amd64-microcode; do
+    amd64-microcode \
+    fonts-liberation2 \
+    fonts-crosextra-carlito \
+    fonts-crosextra-caladea; do
     if apt-cache show "$_sys_opt" >/dev/null 2>&1; then
         apt-get install -y --no-install-recommends "$_sys_opt" || true
     fi

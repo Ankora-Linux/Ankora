@@ -66,6 +66,45 @@
 
     const mainPanel = document.querySelector('#win-store .store-main-panel');
     const scrollBox = document.getElementById('store-content-scroll');
+    if (mainPanel && scrollBox && !document.getElementById('store-packs-bar')) {
+      const packsBar = el('div', 'store-packs-bar');
+      packsBar.id = 'store-packs-bar';
+      packsBar.appendChild(el('span', 'store-packs-label', 'Hazır Yığınlar:'));
+      const packs = [
+        { id: 'web', label: 'Web', ids: ['git', 'nodejs', 'npm', 'flatpak-vscodium'] },
+        { id: 'py', label: 'Python & AI', ids: ['python3-venv', 'thonny', 'git', 'neovim'] },
+        { id: 'sys', label: 'Sistem C/Rust/Go', ids: ['build-essential', 'cmake', 'rustc', 'cargo', 'golang-go', 'gdb'] },
+        { id: 'ctr', label: 'Konteyner (Podman)', ids: ['podman', 'distrobox', 'tmux', 'ripgrep'] },
+        { id: 'win', label: 'Windows’tan Geçenler', ids: ['flatpak-onlyoffice', 'vlc', 'p7zip-full', 'flatpak-bottles'] },
+        { id: 'low', label: 'Eski PC Hafif', ids: ['abiword', 'gnumeric', 'zathura', 'mousepad', 'geany'] }
+      ];
+      packs.forEach((pk) => {
+        const chip = el('button', 'store-pack-chip', pk.label);
+        chip.type = 'button';
+        chip.title = `${pk.label} paketlerini toplu kurulum sırasına ekle`;
+        chip.addEventListener('click', () => {
+          StoreManager._queue = StoreManager._queue || new Set();
+          let added = 0;
+          pk.ids.forEach((pid) => {
+            const p = StoreManager.packages.find((x) => x.id === pid);
+            if (p && !p.installed && !p.extUrl && !p.action && !StoreManager._queue.has(p.id)) {
+              StoreManager._queue.add(p.id);
+              added++;
+            }
+          });
+          StoreManager.updateBatchBar();
+          StoreManager.render(document.getElementById('store-search')?.value || '');
+          if (typeof ReportManager !== 'undefined' && ReportManager.showToast) {
+            ReportManager.showToast(added > 0
+              ? `${pk.label}: ${added} paket kurulum sırasına eklendi.`
+              : `${pk.label} paketleri zaten kurulu veya sırada.`);
+          }
+        });
+        packsBar.appendChild(chip);
+      });
+      mainPanel.insertBefore(packsBar, scrollBox);
+    }
+
     if (mainPanel && scrollBox && !document.getElementById('store-batch-bar')) {
       const bar = el('div', 'store-batch-bar');
       bar.id = 'store-batch-bar';

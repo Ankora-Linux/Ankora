@@ -137,6 +137,11 @@ tarihli satır olarak eklenir; silinmez.
   - Devuan 6 Excalibur / HTTPS depo (`https://deb.devuan.org/merged`) + `ca-certificates` + `devuan-keyring` GPG parmak izi denetimi eklendi; `ayaz-update-helper --stage` root bypass'ı kalıcı olarak kapatıldı (`--fetch-and-install` + SHA-256 + `gpgv`), `ankora-updater-sudoers` en az ayrıcalık ilkesine indirildi, `ayaz-pkg-helper` içinde çıkarılabilir/USB blok aygıtı zorunluluğu ve Helium GPG parmak izi (`BE677C1989D35EAB2C5F26C9351601AD01D6378E`) sabitlendi.
   - `withGlobalTauri: false`, çıplak `https:` olmayan sıkı CSP, çalışma anı `bwrap` WebKit sandbox denemesi, `validate_non_system_path`, `set_file_permissions`, `execute_desktop_program` sertleştirmeleri, SHA-sabitlenmiş CI/CD iş akışları (5 sürüm dosyası + `cargo audit` + QEMU ISO duman testi + `SHA256SUMS`/GPG imzalama) ve güncel `CHANGELOG.md` / `README.md` / `HARDWARE.md` / `SECURITY.md` dokümantasyonu tamamlandı.
 
+- 2026-12-16: v5.0.8 yayınlandı:
+  - Giriş kutuları odak hatası (Ankora AI mini/tam pencere, Başlat araması, Spotlight, Mağaza) Rust X11 `_NET_ACTIVE_WINDOW` + `XSetInputFocus` (`focus_ayaz_window`), `window.focusDesktopInput`, yapışkan `body.is-dragging` temizliği ve çift `Meta` `keydown` çakışmasının giderilmesiyle çözüldü.
+  - Arduvaz yüzü Başlat etiketi geri getirilerek CI düzeltildi; `src/guide-store.css` üzerinden tüm iç yüzeyler antislop ilkesiyle matlaştırıldı; 4 GB RAM/yazılım render için otomatik `body.low-spec` Hafif Modu ve pencere-duyarlı arka plan polling optimizasyonu eklendi.
+  - Yazılımcılar için `podman`/`distrobox`/`build-essential`/`python3-venv` + Mağaza Hazır Yığınlar, Openbox `Super+1..4` çalışma alanı ve çeyrek ekran döşeme, Spotlight önekleri (`ai`, `kur`, `~/`, `pano`) ve Ayarlar > Geliştirici & SysVinit Servisleri sekmesi eklendi; Windows'tan geçenler için `Super+E/I/R/V/A/Shift+S` / `Ctrl+Shift+Esc` kısayolları, akıllı `.exe` alternatifi diyaloğu, *Windows’tan Geçtim* / *Eski Bilgisayar* OOBE profilleri ve Office fontları eklendi.
+
 ## Not
 
 Bu repo, Ankora Linux'un resmî merkez deposudur. Tüm proje mantığı, geliştirici ve yayın akışı burada bulunur.

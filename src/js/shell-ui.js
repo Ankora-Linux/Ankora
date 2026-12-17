@@ -272,10 +272,16 @@
     },
 
     // Toplama taraması (querySelectorAll sürüleri) her tuş vuruşunda
-    // tekrarlanmasın; bir saniyelik taze sonuç arama için yeterli.
+    // tekrarlanmasın; XDG uygulama listesi değişirse önbelleği sıfırla.
     collectCached() {
-      if (this._collected && Date.now() - this._collectedAt < 1000) return this._collected;
+      const appCount = (typeof XdgDesktopEngine !== 'undefined' && Array.isArray(XdgDesktopEngine.installedApps))
+        ? XdgDesktopEngine.installedApps.length
+        : 0;
+      if (this._collected && this._collectedAppCount === appCount && Date.now() - this._collectedAt < 1000) {
+        return this._collected;
+      }
       this._collected = this.collect();
+      this._collectedAppCount = appCount;
       this._collectedAt = Date.now();
       return this._collected;
     },
@@ -300,9 +306,56 @@
       box.hidden = false;
 
       const nq = launcherNorm(query);
-      this.hits = this.collectCached().filter(it =>
+      const localHits = this.collectCached().filter(it =>
         launcherNorm(it.title).includes(nq) || launcherNorm(it.desc).includes(nq)
       ).slice(0, 8);
+
+      const storeHits = [];
+      if (localHits.length < 6 && typeof StoreManager !== 'undefined' && Array.isArray(StoreManager.packages)) {
+        const seenLocal = new Set(localHits.map(h => launcherNorm(h.title)));
+        for (const pkg of StoreManager.packages) {
+          if (storeHits.length >= 3) break;
+          const pn = launcherNorm(pkg.name || '');
+          const pd = launcherNorm(pkg.desc || '');
+          if (!pn || seenLocal.has(pn)) continue;
+          if (pn.includes(nq) || pd.includes(nq) || launcherNorm(pkg.id || '').includes(nq)) {
+            seenLocal.add(pn);
+            storeHits.push({
+              title: pkg.name,
+              desc: pkg.desc || 'Ankora Mağaza paketi',
+              kind: 'Mağaza',
+              run: () => {
+                WindowManager.open('win-store');
+                const sInput = document.getElementById('store-search');
+                if (sInput) sInput.value = pkg.name;
+                if (typeof StoreManager.openDetail === 'function') {
+                  StoreManager.openDetail(pkg);
+                } else if (typeof StoreManager.render === 'function') {
+                  StoreManager.render(pkg.name);
+                }
+              }
+            });
+          }
+        }
+      }
+
+      this.hits = localHits.concat(storeHits).slice(0, 8);
+
+      if (this.hits.length < 4 && query.length >= 2) {
+        this.hits.push({
+          title: `Mağazada "${query}" ara`,
+          desc: 'Yazılım Merkezinde paket veya WebApp ara',
+          kind: 'Mağaza',
+          run: () => {
+            WindowManager.open('win-store');
+            const sInput = document.getElementById('store-search');
+            if (sInput) sInput.value = query;
+            if (typeof StoreManager !== 'undefined' && typeof StoreManager.render === 'function') {
+              StoreManager.render(query);
+            }
+          }
+        });
+      }
 
       if (this.hits.length === 0) {
         clearEl(box);
@@ -359,7 +412,7 @@
     let toggleQuickSettings = () => {};
     let toggleCalendar = () => {};
 
-    const syncPopoverDesktopLayer = () => {
+    const syncPopoverDesktopLayer = (forceRaise = false) => {
       try {
         if (typeof LockManager !== 'undefined' && LockManager.isLocked) {
           TauriBridge.invoke('set_desktop_layer', { above: true }).catch(() => {});
@@ -373,7 +426,7 @@
           'notification-center-drawer'
         ].some(id => document.getElementById(id)?.classList.contains('open'));
         if (typeof WindowManager !== 'undefined') {
-          if (anyOpen) WindowManager.ensureDesktopLayer(true);
+          if (anyOpen) WindowManager.ensureDesktopLayer(true, Boolean(forceRaise));
           else WindowManager.checkAllMinimizedOrClosed();
         } else {
           TauriBridge.invoke('set_desktop_layer', { above: anyOpen }).catch(() => {});
@@ -393,7 +446,10 @@
       document.querySelectorAll('.bostan-start-btn, .bakir-start-btn, .civata-btn-apps').forEach(btn => {
         btn.classList.toggle('active', isOpen);
       });
-      syncPopoverDesktopLayer();
+      if (isOpen && typeof window.toggleAiMiniChat === 'function' && document.getElementById('ai-mini-popover')?.classList.contains('open')) {
+        window.toggleAiMiniChat(false);
+      }
+      syncPopoverDesktopLayer(isOpen);
       if (isOpen) {
         StartMenuManager.init();
       }
@@ -404,16 +460,15 @@
         LauncherSearch.render(startSearch.value);
       }
       if (isOpen && startSearch) {
-        setTimeout(() => {
-          try {
-            startSearch.focus({ preventScroll: true });
-          } catch (err) {
-            try { startSearch.focus(); } catch (err2) {}
-          }
-          if (window.scrollX !== 0 || window.scrollY !== 0) window.scrollTo(0, 0);
-          if (document.documentElement) document.documentElement.scrollTop = 0;
-          if (document.body) document.body.scrollTop = 0;
-        }, 50);
+        if (typeof window.focusDesktopInput === 'function') {
+          window.focusDesktopInput(startSearch, { raise: true });
+        } else {
+          setTimeout(() => {
+            try { startSearch.focus({ preventScroll: true }); } catch (err) {
+              try { startSearch.focus(); } catch (err2) {}
+            }
+          }, 50);
+        }
       }
     };
     window.toggleStartMenu = toggleStart;
@@ -439,9 +494,10 @@
 
     // Klavye Kısayolları (Super/Meta ve Esc)
     document.addEventListener('keydown', (e) => {
-      // Esc -> Başlat menüsünü, hızlı ayarları, takvimi, genel görünümü ve bağlam menüsünü kapat
+      // Esc -> Başlat menüsünü, AI mini sohbeti, hızlı ayarları, takvimi, genel görünümü ve bağlam menüsünü kapat
       if (e.key === 'Escape') {
         toggleStart(false);
+        if (typeof window.toggleAiMiniChat === 'function') window.toggleAiMiniChat(false);
         toggleQuickSettings(false);
         toggleCalendar(false);
         WorkspaceManager.closeOverview();
@@ -454,12 +510,15 @@
         if (tabMenu) tabMenu.classList.remove('open');
         const snapMenu = document.getElementById('snap-layouts-menu');
         if (snapMenu) snapMenu.classList.remove('open');
+        const exeModal = document.getElementById('win-exe-assistant-modal');
+        if (exeModal) exeModal.classList.remove('open');
         return;
       }
 
+      const isAltGraph = typeof e.getModifierState === 'function' && e.getModifierState('AltGraph');
+
       // Süper tuşunun WebKit'e ulaşmadığı ortamlar için ikiz mod: Ctrl + Alt.
-      // Mevcut Ctrl+Alt+R/S/M/T kısayollarıyla çakışmaz (yalnız oklar, N ve Tab).
-      const wsMod = (e.metaKey && e.ctrlKey) || (e.ctrlKey && e.altKey);
+      const wsMod = (e.metaKey && e.ctrlKey) || (e.ctrlKey && e.altKey && !isAltGraph);
 
       // Sol/Sağ -> çalışma alanları arasında geç
       if (wsMod && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
@@ -476,27 +535,54 @@
       }
 
       // Tab -> açık pencerelerin genel görünümü.
-      // WebKitGTK bazı ortamlarda Ctrl+Alt+Tab olayını sayfaya hiç ulaştırmıyor
-      // (v7 testinde Space okundu, Tab okunamadı); bu yüzden e.code ile ikiz
-      // Ctrl+Alt+G (G = Genel Görünüm) de bağlandı. e.code tuş yerleşiminden
-      // bağımsızdır.
       if (wsMod && (e.code === 'Tab' || e.code === 'KeyG')) {
         e.preventDefault();
         WorkspaceManager.toggleOverview();
         return;
       }
 
+      // Görev Yöneticisi: Ctrl + Shift + Escape (Windows standardı)
+      if (e.ctrlKey && e.shiftKey && e.key === 'Escape') {
+        e.preventDefault();
+        WindowManager.open('win-taskmgr');
+        return;
+      }
+
       // Terminal: Ctrl + Alt + T veya Super + Enter
-      if ((e.ctrlKey && e.altKey && (e.key === 't' || e.key === 'T')) || (e.metaKey && e.key === 'Enter')) {
+      if ((e.ctrlKey && e.altKey && !isAltGraph && (e.key === 't' || e.key === 'T')) || (e.metaKey && e.key === 'Enter')) {
         e.preventDefault();
         WindowManager.open('win-terminal');
         return;
       }
 
-      // Dosya Yöneticisi: Super + E (Masaüstü Standardı)
-      if (e.metaKey && (e.key === 'e' || e.key === 'E')) {
+      // Dosya Yöneticisi: Super + E veya Ctrl + Alt + E (ayaz-ctl)
+      if ((e.metaKey || (e.ctrlKey && e.altKey && !isAltGraph)) && (e.key === 'e' || e.key === 'E' || e.code === 'KeyE')) {
         e.preventDefault();
         WindowManager.open('win-files');
+        return;
+      }
+
+      // Sistem Ayarları: Super + I, Super + , veya Ctrl + Alt + S
+      if (
+        (e.metaKey && (e.key === 'i' || e.key === 'I' || e.key === ',')) ||
+        (e.ctrlKey && e.altKey && !isAltGraph && (e.key === 's' || e.key === 'S' || e.code === 'KeyS'))
+      ) {
+        e.preventDefault();
+        WindowManager.open('win-settings');
+        return;
+      }
+
+      // Pano Geçmişi: Super + V veya Ctrl + Alt + V
+      if ((e.metaKey || (e.ctrlKey && e.altKey && !isAltGraph)) && (e.key === 'v' || e.key === 'V' || e.code === 'KeyV')) {
+        e.preventDefault();
+        if (typeof ClipboardManager !== 'undefined') ClipboardManager.toggle();
+        return;
+      }
+
+      // Ankora AI Hızlı Sohbet: Super + A veya Ctrl + Alt + A
+      if ((e.metaKey || (e.ctrlKey && e.altKey && !isAltGraph)) && (e.key === 'a' || e.key === 'A' || e.code === 'KeyA')) {
+        e.preventDefault();
+        if (typeof window.toggleAiMiniChat === 'function') window.toggleAiMiniChat(true);
         return;
       }
 
@@ -523,10 +609,6 @@
         return;
       }
 
-      // PrintScreen artık ScreenshotManager'ın global dinleyicisinde
-      // anında yakalama (quickCapture) olarak işlenir — çift dinleyici
-      // bug nediyle buradan kaldırıldı.
-
       // Aktif Pencereyi Kapat: Alt + F4
       if (e.altKey && e.key === 'F4') {
         e.preventDefault();
@@ -534,13 +616,6 @@
         if (activeWin) {
           WindowManager.close(activeWin);
         }
-        return;
-      }
-
-      // Ayarlar: Super + ,
-      if (e.metaKey && e.key === ',') {
-        e.preventDefault();
-        WindowManager.open('win-settings');
         return;
       }
 
@@ -554,8 +629,6 @@
       }
 
       // Ctrl + Space veya tekil Super/Meta tuşu -> Başlat Menüsü Toggle.
-      // Meta yalnızca keyup'ta (aşağıdaki ayrı dinleyicide) değerlendirilir;
-      // basılı tutunca otomatik tekrar menüyü açıp kapamayıp buga sokmuyordu.
       if (e.ctrlKey && e.code === 'Space') {
         e.preventDefault();
         toggleStart();
@@ -929,6 +1002,7 @@
     window.toggleAiMiniChat = (forceState) => {
       if (!aiMiniFlyout) return;
       const isOpen = typeof forceState === 'boolean' ? forceState : !aiMiniFlyout.classList.contains('open');
+      aiMiniFlyout.classList.remove('drop-active');
       aiMiniFlyout.classList.toggle('open', isOpen);
       const faceBubble = document.getElementById('face-ai-bubble');
       if (faceBubble) {
@@ -940,6 +1014,7 @@
         aiMiniBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
       }
       if (isOpen) {
+        if (startFlyout && startFlyout.classList.contains('open')) toggleStart(false);
         if (qsFlyout) qsFlyout.classList.remove('open');
         if (calFlyout) calFlyout.classList.remove('open');
         if (AIAgent.miniFeed && AIAgent.miniFeed.children.length === 0) {
@@ -948,14 +1023,22 @@
           welcomeMsg.textContent = 'Ankora AI hazır. Uygulama açtırabilir ("Terminali aç"), yüz değiştirebilir ("Bakır yüzüne geç"), paket kurulum planı oluşturabilir ("VLC kur") veya sistem doktorunu çalıştırabilirsin.';
           AIAgent.miniFeed.appendChild(welcomeMsg);
         }
-        const miniInput = document.getElementById('ai-mini-input');
-        if (miniInput) miniInput.focus();
       }
       if (typeof window.syncAiMiniWatch === 'function') window.syncAiMiniWatch();
       const userWindow = document.getElementById('win-ai');
       const winToggle = userWindow ? document.getElementById('ai-screen-toggle') : null;
       if (winToggle) winToggle.checked = AIAgent.watchScreen;
-      syncPopoverDesktopLayer();
+      syncPopoverDesktopLayer(isOpen);
+      if (isOpen) {
+        const miniInput = document.getElementById('ai-mini-input');
+        if (miniInput) {
+          if (typeof window.focusDesktopInput === 'function') {
+            window.focusDesktopInput(miniInput, { raise: true });
+          } else {
+            miniInput.focus();
+          }
+        }
+      }
     };
 
     // Ekranı İzle açıkken ekranın çevresinde akan dalgalı mavi çizgi.

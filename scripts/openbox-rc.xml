@@ -185,9 +185,76 @@
       </action>
     </keybind>
 
+    <!-- Windows'tan Geçenler İçin Tanıdık Kısayollar -->
+    <keybind key="W-e">
+      <action name="Execute">
+        <command>/usr/bin/ayaz-ctl open-files</command>
+      </action>
+    </keybind>
+    <keybind key="W-i">
+      <action name="Execute">
+        <command>/usr/bin/ayaz-ctl open-settings</command>
+      </action>
+    </keybind>
+    <keybind key="W-r">
+      <action name="Execute">
+        <command>/usr/bin/ayaz-ctl toggle-spotlight</command>
+      </action>
+    </keybind>
+    <keybind key="W-v">
+      <action name="Execute">
+        <command>/usr/bin/ayaz-ctl open-clipboard</command>
+      </action>
+    </keybind>
+    <keybind key="W-a">
+      <action name="Execute">
+        <command>/usr/bin/ayaz-ctl toggle-ai</command>
+      </action>
+    </keybind>
+    <keybind key="W-S-s">
+      <action name="Execute">
+        <command>/usr/bin/ayaz-ctl screenshot-area</command>
+      </action>
+    </keybind>
+    <keybind key="C-S-Escape">
+      <action name="Execute">
+        <command>/usr/bin/ayaz-ctl open-taskmgr</command>
+      </action>
+    </keybind>
+
+    <!-- Çalışma Alanları (Yazılımcılar İçin Masaüstü Geçişi) -->
+    <keybind key="C-A-Left">
+      <action name="GoToDesktop">
+        <to>left</to>
+        <wrap>no</wrap>
+      </action>
+    </keybind>
+    <keybind key="C-A-Right">
+      <action name="GoToDesktop">
+        <to>right</to>
+        <wrap>no</wrap>
+      </action>
+    </keybind>
+    <keybind key="W-1"><action name="GoToDesktop"><to>1</to></action></keybind>
+    <keybind key="W-2"><action name="GoToDesktop"><to>2</to></action></keybind>
+    <keybind key="W-3"><action name="GoToDesktop"><to>3</to></action></keybind>
+    <keybind key="W-4"><action name="GoToDesktop"><to>4</to></action></keybind>
+    <keybind key="W-S-1">
+      <action name="If"><query target="default"><title>*Ayaz*</title></query><then/><else><action name="SendToDesktop"><to>1</to><follow>yes</follow></action></else></action>
+    </keybind>
+    <keybind key="W-S-2">
+      <action name="If"><query target="default"><title>*Ayaz*</title></query><then/><else><action name="SendToDesktop"><to>2</to><follow>yes</follow></action></else></action>
+    </keybind>
+    <keybind key="W-S-3">
+      <action name="If"><query target="default"><title>*Ayaz*</title></query><then/><else><action name="SendToDesktop"><to>3</to><follow>yes</follow></action></else></action>
+    </keybind>
+    <keybind key="W-S-4">
+      <action name="If"><query target="default"><title>*Ayaz*</title></query><then/><else><action name="SendToDesktop"><to>4</to><follow>yes</follow></action></else></action>
+    </keybind>
+
     <!-- ====================================================================== -->
     <!-- AERO SNAP / PENCERE DÖŞEME (TILING) KISAYOLLARI:                       -->
-    <!-- Windows ve modern DE tarzı yarı yarıya ekran bölme                     -->
+    <!-- Windows ve modern DE tarzı yarı yarıya ve çeyrek ekran bölme           -->
     <!-- (Ayaz masaüstü kabuğu asla yeniden konumlandırılmaz / küçültülmez)     -->
     <!-- ====================================================================== -->
     <!-- Super + Sol Ok: Ekranın sol yarısına yasla (%50 genişlik) -->
@@ -228,7 +295,33 @@
       </action>
     </keybind>
 
-    <!-- Super + Yukarı Ok: Maksimize Et (Alttaki 56px görev çubuğu hariç) -->
+    <!-- Super + Alt + Oklar: Çeyrek Ekran Döşeme (Sol Üst, Sağ Üst, Sol Alt, Sağ Alt) -->
+    <keybind key="W-A-Left">
+      <action name="If"><query target="default"><title>*Ayaz*</title></query><then/><else>
+        <action name="Unmaximize"/>
+        <action name="MoveResizeTo"><x>0</x><y>0</y><width>50%</width><height>50%</height></action>
+      </else></action>
+    </keybind>
+    <keybind key="W-A-Right">
+      <action name="If"><query target="default"><title>*Ayaz*</title></query><then/><else>
+        <action name="Unmaximize"/>
+        <action name="MoveResizeTo"><x>50%</x><y>0</y><width>50%</width><height>50%</height></action>
+      </else></action>
+    </keybind>
+    <keybind key="W-A-Up">
+      <action name="If"><query target="default"><title>*Ayaz*</title></query><then/><else>
+        <action name="Unmaximize"/>
+        <action name="MoveResizeTo"><x>0</x><y>50%</y><width>50%</width><height>50%</height></action>
+      </else></action>
+    </keybind>
+    <keybind key="W-A-Down">
+      <action name="If"><query target="default"><title>*Ayaz*</title></query><then/><else>
+        <action name="Unmaximize"/>
+        <action name="MoveResizeTo"><x>50%</x><y>50%</y><width>50%</width><height>50%</height></action>
+      </else></action>
+    </keybind>
+
+    <!-- Super + Yukarı Ok: Maksimize Et (Alttaki görev çubuğu hariç) -->
     <keybind key="W-Up">
       <action name="If">
         <query target="default">

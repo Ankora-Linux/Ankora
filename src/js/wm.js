@@ -3,6 +3,49 @@
 (() => {
   'use strict';
 
+  function clearStuckDraggingState() {
+    if (document.body) document.body.classList.remove('is-dragging');
+    document.querySelectorAll('.window.is-dragging').forEach((w) => w.classList.remove('is-dragging'));
+  }
+
+  window.focusDesktopInput = function focusDesktopInput(el, opts = {}) {
+    clearStuckDraggingState();
+    const shouldRaise = opts.raise !== false;
+    if (typeof TauriBridge !== 'undefined' && TauriBridge && TauriBridge.isAvailable) {
+      if (shouldRaise || !document.hasFocus()) {
+        if (shouldRaise && typeof WindowManager !== 'undefined') {
+          WindowManager._isLayerAbove = true;
+        }
+        TauriBridge.invoke('focus_ayaz_window', { raise: Boolean(shouldRaise) }).catch(() => {
+          if (shouldRaise) {
+            TauriBridge.invoke('set_desktop_layer', { above: true }).catch(() => {});
+          }
+        });
+      }
+    }
+    const doFocus = () => {
+      try { window.focus(); } catch (_) {}
+      if (!el || !el.isConnected || el.disabled) return;
+      try {
+        el.focus({ preventScroll: true });
+      } catch (_) {
+        try { el.focus(); } catch (_2) {}
+      }
+      if (window.scrollX !== 0 || window.scrollY !== 0) window.scrollTo(0, 0);
+      if (document.documentElement && document.documentElement.scrollTop !== 0) document.documentElement.scrollTop = 0;
+      if (document.body && document.body.scrollTop !== 0) document.body.scrollTop = 0;
+    };
+    doFocus();
+    if (!el) return;
+    [45, 130].forEach((delay) => {
+      setTimeout(() => {
+        if (el && el.isConnected && !el.disabled && el.offsetParent !== null && document.activeElement !== el) {
+          doFocus();
+        }
+      }, delay);
+    });
+  };
+
   // ============================================================================
   // 1. GERÇEK TAURI NATIVE WINDOW MANAGER
   // ============================================================================
@@ -86,17 +129,23 @@
     ensureDesktopLayer(above, force = false) {
       if (document.body.classList.contains('standalone-app')) return;
       const isLocked = typeof LockManager !== 'undefined' && Boolean(LockManager.isLocked);
-      const hasNative = Array.isArray(this.nativeWindows) && this.nativeWindows.some(nw => !nw.is_minimized);
-      if (!force && !isLocked && !hasNative) {
-        return;
-      }
       let want = Boolean(above);
       if (isLocked) {
         want = true;
       }
+      const hasNative = Array.isArray(this.nativeWindows) && this.nativeWindows.some(nw => !nw.is_minimized);
+      if (!force && !isLocked && !hasNative && !(want && !this._isLayerAbove)) {
+        return;
+      }
       if (!force && this._isLayerAbove === want) return;
       this._isLayerAbove = want;
-      TauriBridge.invoke('set_desktop_layer', { above: want }).catch(() => {});
+      if (want && force && typeof TauriBridge !== 'undefined' && TauriBridge?.isAvailable) {
+        TauriBridge.invoke('focus_ayaz_window', { raise: true }).catch(() => {
+          TauriBridge.invoke('set_desktop_layer', { above: true }).catch(() => {});
+        });
+      } else {
+        TauriBridge.invoke('set_desktop_layer', { above: want }).catch(() => {});
+      }
     },
 
     checkAllMinimizedOrClosed() {
@@ -124,12 +173,47 @@
         if (document.body && document.body.scrollTop !== 0) document.body.scrollTop = 0;
       }, { passive: true });
       window.addEventListener('resize', () => this.clampAllWindows(), { passive: true });
+      window.addEventListener('blur', () => {
+        clearStuckDraggingState();
+        this._isLayerAbove = false;
+      });
+      const recoverInputOnPointer = (e) => {
+        if (!e || !e.target) return;
+        const directInput = e.target.closest('input, textarea, [contenteditable="true"]');
+        if (e.buttons === 0 || directInput) {
+          clearStuckDraggingState();
+        }
+        if (directInput) {
+          if (!document.hasFocus() || document.body.classList.contains('is-dragging')) {
+            window.focusDesktopInput(directInput, { raise: false });
+          }
+          return;
+        }
+        if (e.target.closest('button, a, select, label, [role="button"]')) return;
+        const wrapper = e.target.closest('.start-search-box, .ai-mini-composer-card, .ai-composer-card, .store-search-box, .spotlight-box');
+        if (wrapper) {
+          const inp = wrapper.querySelector('input, textarea');
+          if (inp) {
+            e.preventDefault();
+            window.focusDesktopInput(inp, { raise: false });
+          }
+        }
+      };
+      document.addEventListener('pointerdown', recoverInputOnPointer, true);
+      document.addEventListener('mousedown', recoverInputOnPointer, true);
+
       this.windows = Array.from(document.querySelectorAll('.window'));
       this.tabsContainer = document.getElementById('running-tabs');
+      this._nativeTickCount = 0;
       setInterval(() => {
-        if (!document.hidden && !document.body.classList.contains('is-dragging') && !(window.LockManager && window.LockManager.isLocked)) {
-          this.refreshNativeWindows();
+        if (document.hidden || document.body.classList.contains('is-dragging') || (window.LockManager && window.LockManager.isLocked)) {
+          return;
         }
+        this._nativeTickCount = (this._nativeTickCount + 1) % 2;
+        if (document.body.classList.contains('low-spec') && this._nativeTickCount === 1) {
+          return;
+        }
+        this.refreshNativeWindows();
       }, 5000);
       this.refreshNativeWindows();
 
@@ -578,6 +662,9 @@
       win.classList.add('active');
       this.syncTabs();
       this.ensureDesktopLayer(true);
+      if (!document.hasFocus() && typeof TauriBridge !== 'undefined' && TauriBridge?.isAvailable) {
+        TauriBridge.invoke('focus_ayaz_window', { raise: false }).catch(() => {});
+      }
     },
 
     open(winId, opts) {
@@ -655,6 +742,20 @@
       if (targetId === 'win-gaming-hub' && typeof GamingHubManager !== 'undefined') {
         GamingHubManager.refresh();
       }
+      if (win.id === 'win-ai') {
+        if (typeof AIAgent !== 'undefined') {
+          AIAgent.input = document.getElementById('ai-prompt-input');
+          AIAgent.feed = document.getElementById('ai-feed');
+        }
+        window.focusDesktopInput(document.getElementById('ai-prompt-input'), { raise: true });
+      } else if (win.id === 'win-store') {
+        window.focusDesktopInput(document.getElementById('store-search'), { raise: true });
+      } else if (win.id === 'win-terminal') {
+        if (typeof Terminal !== 'undefined') {
+          Terminal.input = document.getElementById('term-input');
+        }
+        window.focusDesktopInput(document.getElementById('term-input'), { raise: true });
+      }
       SessionManager.touch();
     },
 
@@ -684,9 +785,10 @@
           this.checkAllMinimizedOrClosed();
         }
         SessionManager.touch();
-        // Tembel render: kapanış 30 sn sonra hâlâ açık değilse eleman DOM'dan
-        // çıkarılır; iframe kaynakları boşaltılır. Açılışta open() geri takar.
+        // Tembel render: kapanış 10 sn (düşük bellekte 3 sn) sonra hâlâ açık değilse
+        // eleman DOM'dan çıkarılır; iframe kaynakları boşaltılır. Açılışta open() geri takar.
         if (win.id && !this.detached.has(win.id)) {
+          const detachDelay = document.body.classList.contains('low-spec') ? 3000 : 10000;
           setTimeout(() => {
             if (win.classList.contains('open')) return;
             const cont = win.parentNode;
@@ -697,7 +799,7 @@
             this.detached.set(win.id, { el: win, cont, next: win.nextSibling });
             win.remove();
             this.syncTabs();
-          }, 10 * 1000);
+          }, detachDelay);
         }
       } catch (err) {
         console.warn('[WindowManager.close]', err);

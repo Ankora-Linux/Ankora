@@ -1145,7 +1145,13 @@
       };
 
       poll();
-      this._watchTimer = setInterval(poll, 10000);
+      let radioTick = 0;
+      this._watchTimer = setInterval(() => {
+        if (document.hidden || (window.LockManager && window.LockManager.isLocked)) return;
+        radioTick = (radioTick + 1) % 2;
+        if (document.body.classList.contains('low-spec') && radioTick === 1) return;
+        poll();
+      }, 10000);
     },
 
     async loadState() {
@@ -2122,7 +2128,13 @@
 
     init() {
       this.pollDrives(true);
-      this._timer = setInterval(() => this.pollDrives(false), 12000);
+      let usbTick = 0;
+      this._timer = setInterval(() => {
+        if (document.hidden || (window.LockManager && window.LockManager.isLocked)) return;
+        usbTick = (usbTick + 1) % 2;
+        if (document.body.classList.contains('low-spec') && usbTick === 1) return;
+        this.pollDrives(false);
+      }, 12000);
     },
 
     async pollDrives(isFirst) {
@@ -2851,14 +2863,18 @@
       this.overlay.style.display = 'flex';
       this.input.value = '';
       this.selectedIndex = 0;
-      this.input.focus();
       this.renderDefaults();
       if (typeof WindowManager !== 'undefined' && WindowManager.ensureDesktopLayer) {
-        WindowManager.ensureDesktopLayer(true);
+        WindowManager.ensureDesktopLayer(true, true);
       } else {
         try {
           TauriBridge.invoke('set_desktop_layer', { above: true }).catch(() => {});
         } catch (e) {}
+      }
+      if (typeof window.focusDesktopInput === 'function') {
+        window.focusDesktopInput(this.input, { raise: true });
+      } else {
+        this.input.focus();
       }
     },
 
@@ -3074,6 +3090,88 @@
 
       const normQ = typeof launcherNorm === 'function' ? launcherNorm(q) : q.toLowerCase();
 
+      // 2b. Geliştirici & Komut Paleti Önekleri (ai, kur/pkg, yol, pano, servis)
+      if (normQ.startsWith('ai ')) {
+        const promptText = q.slice(3).trim();
+        if (promptText) {
+          items.push({
+            title: `Ankora AI'a Sor: ${promptText}`,
+            subtitle: 'Mini sohbet penceresinde ajana gönder',
+            badge: 'AI',
+            iconSvg: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>',
+            onSelect: () => {
+              if (typeof window.toggleAiMiniChat === 'function') window.toggleAiMiniChat(true);
+              if (typeof AIAgent !== 'undefined' && AIAgent.handleQuery) AIAgent.handleQuery(promptText);
+            }
+          });
+        }
+      }
+
+      if ((normQ.startsWith('kur ') || normQ.startsWith('pkg ')) && typeof StoreManager !== 'undefined' && Array.isArray(StoreManager.packages)) {
+        const pkgQuery = normQ.slice(4).trim();
+        if (pkgQuery) {
+          StoreManager.packages
+            .filter(p => (launcherNorm ? launcherNorm(p.name) : p.name.toLowerCase()).includes(pkgQuery) || (p.id || '').toLowerCase().includes(pkgQuery))
+            .slice(0, 5)
+            .forEach(pkg => {
+              items.push({
+                title: `Mağaza: ${pkg.name}`,
+                subtitle: `${pkg.desc || ''} (${pkg.size || ''})`,
+                badge: pkg.installed ? 'KURULU' : 'PAKET',
+                iconSvg: '<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>',
+                onSelect: () => {
+                  WindowManager.open('win-store');
+                  const sIn = document.getElementById('store-search');
+                  if (sIn) sIn.value = pkg.name;
+                  if (typeof StoreManager.openDetail === 'function') StoreManager.openDetail(pkg);
+                  else if (typeof StoreManager.render === 'function') StoreManager.render(pkg.name);
+                }
+              });
+            });
+        }
+      }
+
+      if (q.startsWith('~/') || q.startsWith('/')) {
+        items.push({
+          title: `Klasöre Git: ${q}`,
+          subtitle: 'Dosya Yöneticisinde doğrudan aç',
+          badge: 'YOL',
+          iconSvg: '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>',
+          onSelect: () => {
+            WindowManager.open('win-files');
+            if (typeof FileManager !== 'undefined' && typeof FileManager.navigate === 'function') {
+              const home = FileManager.userHome || '/home/ankora';
+              const resolved = q.startsWith('~/') ? `${home}/${q.slice(2)}` : q;
+              FileManager.navigate(resolved);
+            }
+          }
+        });
+        items.push({
+          title: `Uçbirimde Aç: ${q}`,
+          subtitle: 'Konumda komut satırı oturumu aç',
+          badge: 'UÇBİRİM',
+          iconSvg: '<polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line>',
+          onSelect: () => {
+            const home = (typeof FileManager !== 'undefined' && FileManager.userHome) ? FileManager.userHome : '/home/ankora';
+            const resolved = q.startsWith('~/') ? `${home}/${q.slice(2)}` : q;
+            TauriBridge.invoke('launch_interactive_terminal', { command: null, cwd: resolved })
+              .catch(() => WindowManager.open('win-terminal'));
+          }
+        });
+      }
+
+      if (normQ === 'pano' || normQ === 'clip' || normQ.includes('clipboard')) {
+        items.push({
+          title: 'Pano Geçmişini Aç (Super+V)',
+          subtitle: 'Son kopyalanan metinler ve kod parçaları',
+          badge: 'PANO',
+          iconSvg: '<path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect>',
+          onSelect: () => {
+            if (typeof ClipboardManager !== 'undefined') ClipboardManager.toggle();
+          }
+        });
+      }
+
       // 3. Uygulamalar Araması (XdgDesktopEngine)
       if (typeof XdgDesktopEngine !== 'undefined') {
         const mergedApps = [];
@@ -3110,13 +3208,15 @@
       // 4. Ayarlar Hızlı Geçişleri
       const settingPanes = [
         { name: 'Ekran & Çözünürlük Ayarları', id: 'pane-set-display', terms: ['ekran', 'cozunurluk', 'display', 'monitör'] },
-        { name: 'Duvar Kağıdı & Görünüm Ayarları', id: 'pane-set-theme', terms: ['tema', 'duvar kagidi', 'arka plan', 'wallpaper'] },
+        { name: 'Duvar Kağıdı & Görünüm Ayarları', id: 'pane-set-theme', terms: ['tema', 'duvar kagidi', 'arka plan', 'wallpaper', 'hafif', 'low'] },
         { name: 'Ses & Bildirim Ayarları', id: 'pane-set-audio', terms: ['ses', 'audio', 'hoparlor', 'mikrofon', 'volume', 'sound'] },
         { name: 'Bluetooth Aygıtları', id: 'pane-set-bluetooth', terms: ['bluetooth', 'bt', 'kulaklik', 'kablosuz'] },
         { name: 'Klavye Kısayolları', id: 'pane-set-shortcuts', terms: ['kisayol', 'klavye', 'shortcuts', 'tus'] },
         { name: 'Bölge & Dil (Saat, Klavye, Sistem Dili)', id: 'pane-set-region', terms: ['bolge', 'dil', 'saat', 'zaman', 'klavye duzeni', 'keyboard layout', 'timezone', 'locale', 'language', 'saat dilimi', 'istanbul'] },
+        { name: 'Donanım & Sürücü', id: 'pane-set-hardware', terms: ['donanim', 'surucu', 'driver', 'gpu', 'hardware'] },
+        { name: 'Geliştirici & SysVinit Servisleri', id: 'pane-set-dev', terms: ['servis', 'service', 'gelistirici', 'git', 'ssh', 'dev', 'podman'] },
         { name: 'Depolama & Disk Yönetimi', id: 'pane-set-storage', terms: ['depolama', 'disk', 'storage', 'hdd', 'ssd'] },
-        { name: 'Güç & Kiosk Modu', id: 'pane-set-power', terms: ['guc', 'power', 'pil', 'kiosk', 'uyku'] },
+        { name: 'Güç & Kiosk Modu', id: 'pane-set-power', terms: ['guc', 'power', 'pil', 'kiosk', 'uyku', 'gece'] },
         { name: 'Sistem Bilgisi & Telemetri', id: 'pane-set-about', terms: ['sistem', 'hakkinda', 'surum', 'about', 'ankora'] }
       ];
 
@@ -3138,7 +3238,7 @@
       });
 
       // 5. Hızlı Dosya Araması (IPC)
-      if (q.length >= 2 && !q.startsWith('>') && !q.startsWith('$')) {
+      if (q.length >= 2 && !q.startsWith('>') && !q.startsWith('$') && !normQ.startsWith('ai ') && !normQ.startsWith('kur ') && !normQ.startsWith('pkg ')) {
         try {
           const files = await TauriBridge.invoke('spotlight_search_files', { query: q, maxResults: 8 });
           if (Array.isArray(files)) {
@@ -3272,12 +3372,16 @@
 
       this.update();
       if (this.pollTimer) clearInterval(this.pollTimer);
+      let mprisTick = 0;
       this.pollTimer = setInterval(() => {
-        if (!document.hidden && !document.body.classList.contains('is-dragging') && !(window.LockManager && window.LockManager.isLocked) && !this._mprisBusy) this.update();
+        if (document.hidden || document.body.classList.contains('is-dragging') || (window.LockManager && window.LockManager.isLocked) || this._mprisBusy) return;
+        mprisTick = (mprisTick + 1) % 2;
+        if (document.body.classList.contains('low-spec') && mprisTick === 1) return;
+        this.update();
       }, 8000);
       if (this.tickTimer) clearInterval(this.tickTimer);
       this.tickTimer = setInterval(() => {
-        if (!document.hidden && !document.body.classList.contains('is-dragging') && this.isPlaying()) this.paintProgress();
+        if (!document.hidden && !document.body.classList.contains('is-dragging') && !(window.LockManager && window.LockManager.isLocked) && this.isPlaying()) this.paintProgress();
       }, 1000);
     },
 

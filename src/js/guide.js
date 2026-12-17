@@ -78,21 +78,29 @@
 
   const SHORTCUT_GROUPS = [
     {
-      title: 'Masaüstü & Arama',
+      title: 'Masaüstü, Arama & Windows Kısayolları',
       items: [
-        { keys: ['Super', 'Alt+F1'], desc: 'Uygulama Menüsünü aç / kapat' },
-        { keys: ['Alt+Space'], desc: 'Hızlı Arama (Spotlight) ile dosya ve uygulama bul' },
-        { keys: ['PrintScreen'], desc: 'Ekran görüntüsü al' },
+        { keys: ['Super', 'Ctrl+Space'], desc: 'Uygulama Menüsünü aç / kapat' },
+        { keys: ['Alt+Space', 'Super+R'], desc: 'Hızlı Arama / Komut Paleti (Spotlight)' },
+        { keys: ['Super+E'], desc: 'Dosya Yöneticisini aç' },
+        { keys: ['Super+I'], desc: 'Sistem Ayarlarını aç' },
+        { keys: ['Super+V'], desc: 'Pano Geçmişini aç' },
+        { keys: ['Super+A'], desc: 'Ankora AI hızlı sohbeti aç' },
+        { keys: ['Ctrl+Shift+Esc'], desc: 'Görev Yöneticisini aç' },
+        { keys: ['PrintScreen', 'Super+Shift+S'], desc: 'Tam ekran veya seçili alan görüntüsü al' },
         { keys: ['Super+L'], desc: 'Ekranı kilitle' }
       ]
     },
     {
-      title: 'Pencere & Çalışma Alanı',
+      title: 'Pencere, Döşeme & Geliştirici Çalışma Alanları',
       items: [
         { keys: ['Alt+Tab'], desc: 'Açık pencereler arasında geçiş yap' },
         { keys: ['Alt+F4'], desc: 'Aktif pencereyi kapat' },
-        { keys: ['Ctrl+Alt+T'], desc: 'Uçbirim (Terminal) penceresini aç' },
-        { keys: ['Super+D'], desc: 'Tüm pencereleri küçültüp masaüstünü göster' }
+        { keys: ['Ctrl+Alt+T', 'Super+Enter'], desc: 'Uçbirim (Terminal) penceresini aç' },
+        { keys: ['Super+D'], desc: 'Tüm pencereleri küçültüp masaüstünü göster' },
+        { keys: ['Super+Sol/Sağ/Yukarı'], desc: 'Pencereyi sola, sağa yasla veya büyüt' },
+        { keys: ['Super+Alt+Oklar'], desc: 'Çeyrek ekran döşeme (geliştirici düzeni)' },
+        { keys: ['Super+1..4', 'Super+Shift+1..4'], desc: 'Çalışma alanına geç veya pencereyi taşı' }
       ]
     }
   ];
