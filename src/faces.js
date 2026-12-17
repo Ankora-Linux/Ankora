@@ -157,7 +157,7 @@
       if (window.TauriBridge && typeof window.TauriBridge.invoke === 'function') {
         const tbH = (window.ThemeManager && parseInt(window.ThemeManager.currentTaskbarHeight, 10))
           || parseInt(getComputedStyle(document.documentElement).getPropertyValue('--taskbar-height'), 10)
-          || 40;
+          || 46;
         const isPanelTop = document.body.classList.contains('panel-top');
         let margins = { top: 0, bottom: tbH };
         if (this.currentFace === 'default') {
@@ -183,12 +183,20 @@
       const meta = document.getElementById('face-meta-note');
       if (!topPanel || !dock || !hero || !meta) return;
 
+      topPanel.style.removeProperty('display');
+      dock.style.removeProperty('display');
       clearEl(topPanel);
       clearEl(dock);
       clearEl(hero);
       clearEl(meta);
 
-      if (this.currentFace === 'default' || this.currentFace === 'legacy') {
+      if (this.currentFace === 'default') {
+        const island = document.getElementById('dynamic-island-container');
+        if (island) island.style.setProperty('display', 'none', 'important');
+        return;
+      }
+
+      if (this.currentFace === 'legacy') {
         const island = document.getElementById('dynamic-island-container');
         if (island) {
           const diEnabled = window.DynamicIsland && typeof window.DynamicIsland.isEnabled === 'function'
