@@ -65,6 +65,6 @@ if __name__ == "__main__":
     try:
         raise SystemExit(main())
     except ValueError as exc:
-        print(f"YAML validation failed: {exc}", file=sys.stderr)
+        print(f"::error title=YAML validation failed::{exc}", file=sys.stderr)
         raise SystemExit(1)
 
