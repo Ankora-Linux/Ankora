@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 import http.server
 import json
 import os
@@ -233,30 +233,20 @@ def run_tests():
             assert('Legacy Yüz: Taskbar Görünür', getComputedStyle(document.getElementById('taskbar')).display !== 'none');
             window.FaceManager.setFace('default', false);
 
-            // Yüz 2: Bakır (GNOME 47 / Pop!_OS COSMIC)
+            // Yüz 2: Bakır (Nötr Grafit — İkili Yüzen Kapsül Görev Çubuğu + Ortalanmış Başlat)
             window.FaceManager.setFace('2', false);
             assert('Yüz 2: data-face="2"', document.documentElement.getAttribute('data-face') === '2');
             const dock2 = document.getElementById('face-bottom-dock');
-            assert('Yüz 2: Alt Dock Var', !!dock2 && dock2.children.length > 0);
+            assert('Yüz 2: Alt Yüzen Kapsül Var', !!dock2 && dock2.children.length > 0);
+            assert('Yüz 2: Alt Kapsülde Ankora logo.svg Var', !!(dock2 && dock2.querySelector('.bakir-start-btn img[src*="logo.svg"]')));
+            const status2 = document.getElementById('bakir-status-pill');
+            assert('Yüz 2: Sağ Alt Durum Kapsülü Var', !!(status2 && status2.querySelector('.tray-click-wifi') && status2.querySelector('.tray-click-audio') && status2.querySelector('.bakir-tray-time')));
             const top2 = document.getElementById('face-top-panel');
-            assert('Yüz 2: Üst Panel Var', !!top2 && top2.children.length > 0);
-            assert('Yüz 2: Üst Panelde GNOME çalışma alanı hapı ve logo.svg Var', !!(top2 && top2.querySelectorAll('.gnome-ws-dot').length === 4 && top2.querySelector('img[src*="logo.svg"]')));
+            assert('Yüz 2: Üst Panel Gizli (İkili Alt Kapsül Mimarisi)', !top2 || top2.children.length === 0 || getComputedStyle(top2).display === 'none');
             const meta2 = document.getElementById('face-meta-note');
             assert('Yüz 2: Dekoratif Meta Notu Gizli', !meta2 || getComputedStyle(meta2).display === 'none');
             const dock2Apps = Array.from(dock2 ? dock2.querySelectorAll('.face-dock-app') : []);
             assert('Yüz 2: Dock Öğeleri Yerel <button>', dock2Apps.length > 0 && dock2Apps.every(el => el.tagName === 'BUTTON'));
-            assert('Yüz 2: Medya Şeridi Var', !!(top2 && top2.querySelector('.face-media-bar')));
-            if (window.FaceManager.updateMediaBar) {
-                window.FaceManager.updateMediaBar({
-                    is_active: true, player_name: 'vlc', playback_status: 'Playing',
-                    title: 'Şerit Testi', artist: 'Ankora'
-                });
-                const mb = document.querySelector('.face-media-bar');
-                assert('Medya Şeridi Görünür Oldu', mb && mb.style.display === 'flex');
-                assert('Medya Şeridi Başlığı Yazıldı', mb && mb.querySelector('.face-media-title').textContent === 'Şerit Testi');
-                window.FaceManager.updateMediaBar(null);
-                assert('Medya Şeridi Yeniden Gizlendi', mb && mb.style.display === 'none');
-            }
             assert('Yüz 2: Taskbar Gizli', getComputedStyle(document.getElementById('taskbar')).display === 'none');
 
             // Yüz 3: Bostan
@@ -498,9 +488,10 @@ def run_tests():
                     `hit=${hit ? hit.tagName + '.' + hit.className : 'null'} @ (${Math.round(cx)},${Math.round(cy)})`);
 
                 const aiTriggerSel = f === '2' ? '.tray-click-ai' : (f === '3' ? '.bostan-tray-ai' : '.civata-btn-ai');
-                const aiTrigger = topPanel ? topPanel.querySelector(aiTriggerSel) : null;
+                const aiContainer = f === '2' ? document.getElementById('bakir-status-pill') : topPanel;
+                const aiTrigger = aiContainer ? aiContainer.querySelector(aiTriggerSel) : null;
                 const aiRect = aiTrigger ? aiTrigger.getBoundingClientRect() : null;
-                assert(`Yüz ${f}: Ankora AI üst çubuğa yerleşik ve görünür`,
+                assert(`Yüz ${f}: Ankora AI panele yerleşik ve görünür`,
                     !!(aiTrigger && aiRect && aiRect.width > 0 && aiRect.height > 0),
                     `sel=${aiTriggerSel}, rect=${aiRect ? Math.round(aiRect.width)+'x'+Math.round(aiRect.height) : 'null'}`);
                 if (aiTrigger) {
@@ -814,3 +805,4 @@ def run_tests():
 
 if __name__ == "__main__":
     sys.exit(run_tests())
+
