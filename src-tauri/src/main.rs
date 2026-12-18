@@ -242,6 +242,9 @@ fn main() {
             system::configure_git_identity,
             system::generate_ssh_ed25519_key,
             system::list_sysv_services,
+            system::get_system_version,
+            system::suggest_windows_app_alternative,
+            hardware::check_firmware_updates,
         ])
         .setup(move |app| {
             #[cfg(target_os = "linux")]

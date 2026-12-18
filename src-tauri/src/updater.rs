@@ -292,7 +292,8 @@ fn is_ayaz_system() -> bool {
 
 #[tauri::command]
 pub async fn check_de_update(repo_override: Option<String>) -> Result<UpdateReleaseInfo, String> {
-    let current_ver = env!("CARGO_PKG_VERSION");
+    let base_info = crate::common::read_ankora_base_files();
+    let current_ver = base_info.version.as_str();
     // Güvenlik: Yalnızca bilinen Ankora-Linux organizasyonu repoları kabul edilir
     let target_repo = match repo_override {
         Some(ref r) => {

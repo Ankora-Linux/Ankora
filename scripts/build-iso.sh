@@ -25,14 +25,19 @@ DEVUAN_SUITE="excalibur"
 ANKORA_DE="${ANKORA_DE:-ayaz}"
 ANKORA_WORKSHOP="${ANKORA_WORKSHOP:-0}"
 
-# Tek sürüm kaynağı: src-tauri/tauri.conf.json (devrik: VERSION).
-# ISO adı ve GRUB menü başlıkları bu sürümden türetilir; sabit sürüm
-# yazmıyoruz ki yeni sürümde workflow kırılmasın.
-AYAZ_VERSION=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$ROOT_DIR/src-tauri/tauri.conf.json" | head -n 1)
-if [ -z "$AYAZ_VERSION" ] && [ -f "$ROOT_DIR/VERSION" ]; then
-    AYAZ_VERSION=$(tr -d '[:space:]' < "$ROOT_DIR/VERSION")
+# Tek sürüm kaynağı: depo kökündeki VERSION (yedek: src-tauri/tauri.conf.json).
+# ISO adı, base-files (/etc/os-release) ve GRUB menü başlıkları tek kaynaktan türetilir.
+AYAZ_VERSION=""
+if [ -f "$ROOT_DIR/VERSION" ]; then
+    AYAZ_VERSION=$(tr -d '[:space:]\r' < "$ROOT_DIR/VERSION")
 fi
-[ -z "$AYAZ_VERSION" ] && AYAZ_VERSION="5.0.6"
+if [ -z "$AYAZ_VERSION" ] && [ -f "$ROOT_DIR/src-tauri/tauri.conf.json" ]; then
+    AYAZ_VERSION=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$ROOT_DIR/src-tauri/tauri.conf.json" | head -n 1)
+fi
+if [ -z "$AYAZ_VERSION" ]; then
+    echo "[HATA] Merkezi sürüm okunamadı: $ROOT_DIR/VERSION" >&2
+    exit 1
+fi
 
 if [ "$ANKORA_WORKSHOP" = "1" ]; then
     ISO_NAME="ankora-linux-${AYAZ_VERSION}-${ANKORA_DE}-workshop-amd64.iso"

@@ -540,3 +540,53 @@ fn test_resolve_selected_browser_bin() {
     assert_eq!(resolve_selected_browser_bin("../evil"), None);
     assert_eq!(resolve_selected_browser_bin(""), None);
 }
+
+#[test]
+fn test_parse_ankora_base_files_str() {
+    let base_raw = r#"
+# Merkezi kimlik
+ANKORA_NAME="Ankora Linux"
+ANKORA_ID="ankora"
+ANKORA_VERSION="5.0.9"
+ANKORA_CODENAME="Bora"
+ANKORA_PRETTY_NAME="Ankora Linux 5.0.9 (Bora)"
+"#;
+    let parsed = parse_ankora_base_files_str(base_raw, "/etc/ankora/base-files")
+        .expect("base-files parsed");
+    assert_eq!(parsed.version, "5.0.9");
+    assert_eq!(parsed.codename, "Bora");
+    assert_eq!(parsed.pretty_name, "Ankora Linux 5.0.9 (Bora)");
+    assert_eq!(parsed.id, "ankora");
+
+    let os_rel = r#"
+PRETTY_NAME="Ankora Linux 5.1.0 (Bora)"
+VERSION_ID="5.1.0"
+VERSION_CODENAME=bora
+ID=ankora
+"#;
+    let parsed2 =
+        parse_ankora_base_files_str(os_rel, "/etc/os-release").expect("os-release parsed");
+    assert_eq!(parsed2.version, "5.1.0");
+    assert_eq!(parsed2.codename, "Bora");
+    assert_eq!(parsed2.pretty_name, "Ankora Linux 5.1.0 (Bora)");
+
+    assert!(parse_ankora_base_files_str("# empty\nNAME=\"Ankora\"\n", "empty").is_none());
+}
+
+#[test]
+fn test_lookup_windows_app_alternative() {
+    use crate::system::lookup_windows_app_alternative;
+
+    let ps = lookup_windows_app_alternative("/home/user/Downloads/Adobe_Photoshop_Setup.exe")
+        .expect("photoshop alternative");
+    assert_eq!(ps.package_id, "gimp");
+
+    let vsc = lookup_windows_app_alternative("VSCodeSetup-x64.exe").expect("vscode alternative");
+    assert_eq!(vsc.package_id, "code");
+
+    let rufus = lookup_windows_app_alternative("rufus-4.6.exe").expect("rufus alternative");
+    assert_eq!(rufus.source, "builtin");
+
+    assert!(lookup_windows_app_alternative("bilinmeyen-ozel-arac.exe").is_none());
+    assert!(lookup_windows_app_alternative("").is_none());
+}

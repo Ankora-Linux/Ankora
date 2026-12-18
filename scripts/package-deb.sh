@@ -15,11 +15,17 @@ echo "========================================================"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-VERSION=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' src-tauri/tauri.conf.json | head -n 1)
-if [ -z "$VERSION" ] && [ -f "VERSION" ]; then
-    VERSION=$(tr -d '[:space:]' < VERSION)
+VERSION=""
+if [ -f "VERSION" ]; then
+    VERSION=$(tr -d '[:space:]\r' < VERSION)
 fi
-VERSION="${VERSION:-5.0.2}"
+if [ -z "$VERSION" ] && [ -f "src-tauri/tauri.conf.json" ]; then
+    VERSION=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' src-tauri/tauri.conf.json | head -n 1)
+fi
+if [ -z "$VERSION" ]; then
+    echo "[HATA] Merkezi sürüm okunamadı (VERSION)." >&2
+    exit 1
+fi
 
 # 1. Bağımlılık kontrolü
 MISSING_PKGS=()
@@ -78,6 +84,9 @@ dpkg-deb -R "$RAW_DEB" "$STAGE_ROOT"
 mkdir -p \
     "$STAGE_ROOT/usr/bin" \
     "$STAGE_ROOT/usr/local/bin" \
+    "$STAGE_ROOT/usr/local/sbin" \
+    "$STAGE_ROOT/etc/apt/apt.conf.d" \
+    "$STAGE_ROOT/etc/fonts/conf.d" \
     "$STAGE_ROOT/etc/sudoers.d" \
     "$STAGE_ROOT/etc/polkit-1/rules.d" \
     "$STAGE_ROOT/usr/share/polkit-1/rules.d" \
@@ -109,6 +118,22 @@ install -m 0755 "$ROOT_DIR/scripts/ankora-ollama-install.sh" "$STAGE_ROOT/usr/lo
 install -m 0755 "$ROOT_DIR/scripts/ankora-export-xfce.sh" "$STAGE_ROOT/usr/local/bin/ankora-export-xfce"
 install -m 0755 "$ROOT_DIR/scripts/ankora-export-kde.sh" "$STAGE_ROOT/usr/local/bin/ankora-export-kde"
 install -m 0755 "$ROOT_DIR/scripts/ankora-ai-toggle" "$STAGE_ROOT/usr/local/bin/ankora-ai-toggle"
+if [ -f "$ROOT_DIR/scripts/ankora-base-files.sh" ]; then
+    install -m 0755 "$ROOT_DIR/scripts/ankora-base-files.sh" "$STAGE_ROOT/usr/local/sbin/ankora-sync-base-files"
+fi
+if [ -f "$ROOT_DIR/scripts/ankora-kde/ankora-plasma-wayland" ]; then
+    install -m 0755 "$ROOT_DIR/scripts/ankora-kde/ankora-plasma-wayland" "$STAGE_ROOT/usr/local/bin/ankora-plasma-wayland"
+fi
+if [ -f "$ROOT_DIR/scripts/ankora-kde/ankora-plasma-x11" ]; then
+    install -m 0755 "$ROOT_DIR/scripts/ankora-kde/ankora-plasma-x11" "$STAGE_ROOT/usr/local/bin/ankora-plasma-x11"
+fi
+if [ -f "$ROOT_DIR/scripts/99-ankora-fonts.conf" ]; then
+    install -m 0644 "$ROOT_DIR/scripts/99-ankora-fonts.conf" "$STAGE_ROOT/etc/fonts/conf.d/99-ankora-fonts.conf"
+fi
+cat << 'APT_BASEFILES' > "$STAGE_ROOT/etc/apt/apt.conf.d/99-ankora-base-files"
+DPkg::Post-Invoke { "if [ -x /usr/local/sbin/ankora-sync-base-files ]; then /usr/local/sbin/ankora-sync-base-files --quiet || true; fi"; };
+APT_BASEFILES
+chmod 0644 "$STAGE_ROOT/etc/apt/apt.conf.d/99-ankora-base-files"
 
 install -m 0440 "$ROOT_DIR/scripts/ankora-updater-sudoers" "$STAGE_ROOT/etc/sudoers.d/ankora-updater"
 install -m 0644 "$ROOT_DIR/scripts/49-ankora-admin.rules" "$STAGE_ROOT/etc/polkit-1/rules.d/49-ankora-admin.rules"
@@ -179,13 +204,14 @@ write_app_desktop "updater" "Ankora Güncelleyici" "Sistem ve masaüstü güncel
 write_app_desktop "welcome" "Ankora Karşılayıcı" "İlk kurulum ve masaüstü rehberi" "System;Utility;" "ayaz-de"
 write_app_desktop "flasher" "Ankora USB Yazdırıcı" "ISO kalıplarını USB belleğe yaz" "System;Utility;" "ayaz-de"
 write_app_desktop "taskmgr" "Ankora Görev Yöneticisi" "RAM, CPU, disk ve çalışan işlemleri izle" "System;Monitor;" "ankora-taskmgr"
+write_app_desktop "settings" "Ankora Ayarlar" "Ankora sistem, görünüm, donanım ve güç ayarları" "Settings;System;" "ayaz-de"
 write_app_desktop "ai" "Ankora AI Asistan" "Yapay zeka asistanı ve sistem yardımcısı" "Utility;Network;" "ankora-ai"
 
 # Xfce ve KDE'de kurulum aracı Calamares'e yönlenir; Calamares yoksa Ayaz kurulumu yedek çalışır
 cat > "$STAGE_ROOT/usr/share/applications/ankora-installer.desktop" <<'EOF'
 [Desktop Entry]
 Name=Ankora Linux Kurulumu
-Comment=Ankora Linux 5.0 sistemini diske kur
+Comment=Ankora Linux sistemini diske kur
 Exec=/bin/sh -c 'if command -v calamares >/dev/null 2>&1; then exec pkexec env DISPLAY="$DISPLAY" XAUTHORITY="$XAUTHORITY" calamares; else exec /usr/bin/ayaz-de --app=installer; fi'
 TryExec=/usr/bin/ayaz-de
 Icon=ayaz-de
@@ -198,12 +224,13 @@ EOF
 chmod 0644 "$STAGE_ROOT/usr/share/applications/ankora-installer.desktop"
 
 # İlk oturumda otomatik Ankora Karşılayıcı (Xfce ve KDE; AyazDE içinde yerleşik açılır)
+# KDE ilk açılış düzeni oturmadan çakışmaması için 3 sn bekler ve Wayland'da kararlı X11 köprüsü kullanır
 cat > "$STAGE_ROOT/etc/xdg/autostart/ankora-welcome.desktop" <<'EOF'
 [Desktop Entry]
 Type=Application
 Name=Ankora Karşılayıcı
-Comment=Ankora Linux 5.0 ilk kurulum ve masaüstü rehberi
-Exec=/bin/sh -c '[ -f "$HOME/.config/ankora-welcome.done" ] || exec /usr/bin/ayaz-de --app=welcome'
+Comment=Ankora Linux ilk kurulum ve masaüstü rehberi
+Exec=/bin/sh -c '[ -f "$HOME/.config/ankora-welcome.done" ] && exit 0; case "${XDG_CURRENT_DESKTOP:-}" in *KDE*) sleep 3 ;; esac; exec env GDK_BACKEND=x11 /usr/bin/ayaz-de --app=welcome'
 TryExec=/usr/bin/ayaz-de
 Icon=ayaz-de
 Terminal=false
@@ -230,8 +257,14 @@ StartupWMClass=ayaz-de
 EOF
 chmod 0644 "$STAGE_ROOT/usr/share/applications/ankora-ai-bubble.desktop"
 
-printf '%s\n' "$VERSION" > "$STAGE_ROOT/etc/ankora/version"
-chmod 0644 "$STAGE_ROOT/etc/ankora/version"
+if [ -f "$ROOT_DIR/scripts/ankora-base-files.sh" ]; then
+    sh "$ROOT_DIR/scripts/ankora-base-files.sh" --root "$STAGE_ROOT" --version "$VERSION" --quiet
+    rm -f "$STAGE_ROOT/etc/os-release" "$STAGE_ROOT/usr/lib/os-release" \
+          "$STAGE_ROOT/etc/lsb-release" "$STAGE_ROOT/etc/issue" "$STAGE_ROOT/etc/issue.net"
+else
+    printf '%s\n' "$VERSION" > "$STAGE_ROOT/etc/ankora/version"
+    chmod 0644 "$STAGE_ROOT/etc/ankora/version"
+fi
 
 # CRLF temizliği (yalnızca metin/betik dosyaları, ikili/symlink hariç)
 for txtf in \
@@ -245,6 +278,9 @@ for txtf in \
     "$STAGE_ROOT/usr/local/bin/ankora-export-xfce" \
     "$STAGE_ROOT/usr/local/bin/ankora-export-kde" \
     "$STAGE_ROOT/usr/local/bin/ankora-ai-toggle" \
+    "$STAGE_ROOT/usr/local/bin/ankora-plasma-wayland" \
+    "$STAGE_ROOT/usr/local/bin/ankora-plasma-x11" \
+    "$STAGE_ROOT/usr/local/sbin/ankora-sync-base-files" \
     "$STAGE_ROOT/etc/sudoers.d/ankora-updater" \
     "$STAGE_ROOT/etc/polkit-1/rules.d/49-ankora-admin.rules" \
     "$STAGE_ROOT/usr/share/polkit-1/rules.d/49-ankora-admin.rules" \
@@ -288,7 +324,27 @@ chmod 0755 /usr/bin/ayaz-de /usr/bin/ayaz-session /usr/bin/ayaz-ctl /usr/bin/eta
     /usr/local/bin/ayaz-update-helper /usr/local/bin/ayaz-pkg-helper \
     /usr/local/bin/ankora-doctor /usr/local/bin/ankora-ollama-install \
     /usr/local/bin/ankora-export-xfce /usr/local/bin/ankora-export-kde \
-    /usr/local/bin/ankora-ai-toggle 2>/dev/null || true
+    /usr/local/bin/ankora-ai-toggle /usr/local/bin/ankora-plasma-wayland \
+    /usr/local/bin/ankora-plasma-x11 /usr/local/sbin/ankora-sync-base-files 2>/dev/null || true
+
+# Merkezi base-files sürüm/kimlik dosyalarını tek kaynaktan eşitle
+if [ -x /usr/local/sbin/ankora-sync-base-files ]; then
+    /usr/local/sbin/ankora-sync-base-files --quiet || true
+fi
+
+# KDE Plasma Wayland/X11 oturum girdilerini SysVinit+elogind sarmalayıcılarına bağla
+if [ -x /usr/bin/kwin_wayland ] && [ -x /usr/bin/startplasma-wayland ] && [ -x /usr/local/bin/ankora-plasma-wayland ]; then
+    for _kw in /usr/share/wayland-sessions/plasma*.desktop; do
+        [ -f "$_kw" ] || continue
+        sed -i -E 's|^Exec=.*|Exec=/usr/local/bin/ankora-plasma-wayland|' "$_kw" 2>/dev/null || true
+    done
+fi
+if [ -x /usr/bin/startplasma-x11 ] && [ -x /usr/local/bin/ankora-plasma-x11 ]; then
+    for _kx in /usr/share/xsessions/plasmax11.desktop /usr/share/xsessions/plasma.desktop; do
+        [ -f "$_kx" ] || continue
+        sed -i -E 's|^Exec=.*|Exec=/usr/local/bin/ankora-plasma-x11|' "$_kx" 2>/dev/null || true
+    done
+fi
 
 # Kurulu masaüstü kullanıcılarının .xinitrc dosyasını güncel /usr/bin/ayaz-de oturumuna geçir
 if [ -f /etc/skel/.xinitrc ]; then

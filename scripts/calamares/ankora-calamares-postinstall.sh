@@ -22,11 +22,25 @@ if [ ! -f /usr/share/xsessions/ayaz.desktop ]; then
     fi
 fi
 
-# Karşılığı olmayan ham openbox ve Wayland oturumlarını LightDM listesinden gizle
+# Karşılığı olmayan ham openbox ve Wayland oturumlarını LightDM listesinden gizle;
+# KDE Plasma Wayland/X11 oturumlarını SysVinit+elogind sarmalayıcılarına bağla
 rm -f /usr/share/xsessions/openbox.desktop \
       /usr/share/xsessions/openbox-kde.desktop 2>/dev/null || true
-if [ ! -x /usr/bin/kwin_wayland ]; then
+if [ ! -x /usr/bin/kwin_wayland ] || [ ! -x /usr/bin/startplasma-wayland ]; then
     rm -f /usr/share/wayland-sessions/plasma*.desktop 2>/dev/null || true
+elif [ -x /usr/local/bin/ankora-plasma-wayland ]; then
+    for _kde_wl in /usr/share/wayland-sessions/plasma*.desktop; do
+        [ -f "$_kde_wl" ] || continue
+        sed -i -E 's|^Exec=.*|Exec=/usr/local/bin/ankora-plasma-wayland|' "$_kde_wl" 2>/dev/null || true
+    done
+    unset _kde_wl
+fi
+if [ -x /usr/bin/startplasma-x11 ] && [ -x /usr/local/bin/ankora-plasma-x11 ]; then
+    for _kde_x11 in /usr/share/xsessions/plasmax11.desktop /usr/share/xsessions/plasma.desktop; do
+        [ -f "$_kde_x11" ] || continue
+        sed -i -E 's|^Exec=.*|Exec=/usr/local/bin/ankora-plasma-x11|' "$_kde_x11" 2>/dev/null || true
+    done
+    unset _kde_x11
 fi
 if [ ! -x /usr/bin/labwc ]; then
     rm -f /usr/share/wayland-sessions/xfce*.desktop 2>/dev/null || true
@@ -157,19 +171,36 @@ if [ -f /usr/share/xsessions/xfce.desktop ] && [ -d /usr/share/ankora/xfce ]; th
     fi
 fi
 
-# KDE Plasma kurulduysa istege bagli QML / qdbus yardimci paketlerini tek tek guvenle kur
+# KDE Plasma kurulduysa istege bagli Wayland/X11, Polkit, ekran ve QML yardimci paketlerini tek tek guvenle kur
 if [ -f /usr/share/xsessions/plasmax11.desktop ] || [ -f /usr/share/xsessions/plasma.desktop ]; then
     _KDE_OPT_PKGS=""
-    for _kp in qdbus-qt6 libkf6config-bin qml6-module-qtquick-layouts qml6-module-org-kde-kirigami; do
+    for _kp in kwin-wayland xwayland qt6-wayland polkit-kde-agent-1 kscreen powerdevil bluedevil kio-extras qdbus-qt6 libkf6config-bin qml6-module-qtquick-layouts qml6-module-org-kde-kirigami; do
         if ! dpkg -s "$_kp" >/dev/null 2>&1 && apt-cache show "$_kp" >/dev/null 2>&1; then
             _KDE_OPT_PKGS="${_KDE_OPT_PKGS} ${_kp}"
         fi
     done
     if [ -n "$_KDE_OPT_PKGS" ]; then
+        # shellcheck disable=SC2086
         DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends $_KDE_OPT_PKGS 2>/dev/null || true
         apt-get clean 2>/dev/null || true
     fi
     unset _kp _KDE_OPT_PKGS
+    if [ -x /usr/bin/kwin_wayland ] && [ -x /usr/bin/startplasma-wayland ] && [ -x /usr/local/bin/ankora-plasma-wayland ]; then
+        for _kde_wl in /usr/share/wayland-sessions/plasma*.desktop; do
+            [ -f "$_kde_wl" ] || continue
+            sed -i -E 's|^Exec=.*|Exec=/usr/local/bin/ankora-plasma-wayland|' "$_kde_wl" 2>/dev/null || true
+        done
+        unset _kde_wl
+    else
+        rm -f /usr/share/wayland-sessions/plasma*.desktop 2>/dev/null || true
+    fi
+    if [ -x /usr/bin/startplasma-x11 ] && [ -x /usr/local/bin/ankora-plasma-x11 ]; then
+        for _kde_x11 in /usr/share/xsessions/plasmax11.desktop /usr/share/xsessions/plasma.desktop; do
+            [ -f "$_kde_x11" ] || continue
+            sed -i -E 's|^Exec=.*|Exec=/usr/local/bin/ankora-plasma-x11|' "$_kde_x11" 2>/dev/null || true
+        done
+        unset _kde_x11
+    fi
 fi
 
 # 2b. SDDM kalıntılarını temizle ve LightDM'i varsayılan görüntü yöneticisi olarak garantile
@@ -218,13 +249,13 @@ ANKORA_KDE_NOWPLAYING_WIDGET=1
 KDEW_ON
 chmod 0644 /etc/ankora/kde-widgets.conf
 
-# 6. Ankora marka kimligi (/etc/os-release, /etc/issue, /etc/issue.net)
-ANKORA_VER="5.0.8"
-if [ -f /etc/ankora/version ]; then
-    ANKORA_VER=$(tr -d '[:space:]' < /etc/ankora/version)
-    [ -n "$ANKORA_VER" ] || ANKORA_VER="5.0.8"
-fi
-cat << OSREL > /etc/os-release
+# 6. Ankora marka kimligi (merkezi base-files kaynagindan otomatik esitleme)
+if [ -x /usr/local/sbin/ankora-sync-base-files ]; then
+    /usr/local/sbin/ankora-sync-base-files --quiet || true
+elif [ -f /etc/ankora/version ]; then
+    ANKORA_VER=$(tr -d '[:space:]\r' < /etc/ankora/version)
+    if [ -n "$ANKORA_VER" ]; then
+        cat << OSREL > /etc/os-release
 PRETTY_NAME="Ankora Linux ${ANKORA_VER} (Bora)"
 NAME="Ankora Linux"
 VERSION_ID="${ANKORA_VER}"
@@ -232,14 +263,17 @@ VERSION="${ANKORA_VER} (Bora)"
 VERSION_CODENAME=bora
 ID=ankora
 ID_LIKE=debian
-HOME_URL="https://github.com/Ankora-Linux/Ankora"
+HOME_URL="https://ankora-linux.github.io/"
 SUPPORT_URL="https://github.com/Ankora-Linux/Ankora/issues"
 BUG_REPORT_URL="https://github.com/Ankora-Linux/Ankora/issues"
 OSREL
-chmod 0644 /etc/os-release
-printf 'Ankora Linux %s (Bora) \\n \\l\n\n' "$ANKORA_VER" > /etc/issue
-printf 'Ankora Linux %s (Bora)\n' "$ANKORA_VER" > /etc/issue.net
-chmod 0644 /etc/issue /etc/issue.net
+        chmod 0644 /etc/os-release
+        [ -d /usr/lib ] && cp -f /etc/os-release /usr/lib/os-release 2>/dev/null || true
+        printf 'Ankora Linux %s (Bora) \\n \\l\n\n' "$ANKORA_VER" > /etc/issue
+        printf 'Ankora Linux %s (Bora)\n' "$ANKORA_VER" > /etc/issue.net
+        chmod 0644 /etc/issue /etc/issue.net
+    fi
+fi
 
 # 7. Canli sistem paketlerini temizle, Ankora GRUB/Plymouth temasi ve initramfs yenile
 dpkg --purge live-boot live-boot-initramfs-tools live-config live-config-sysvinit 2>/dev/null || true

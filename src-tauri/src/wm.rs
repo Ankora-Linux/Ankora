@@ -826,6 +826,11 @@ fn pin_ayaz_window_geometry(dims: Option<(u32, u32)>) {
         let _ = Command::new("wmctrl")
             .args(["-i", "-r", &win_id, "-b", "add,skip_taskbar,skip_pager"])
             .output();
+        if let Some((ox, oy)) = x11_lock::get_ayaz_origin(&win_id) {
+            if ox.abs() > 1 || oy.abs() > 1 {
+                x11_lock::force_ayaz_origin(&win_id, target);
+            }
+        }
         x11_lock::set_ayaz_x11_lock(&win_id, target, true, false);
     } else {
         let _ = Command::new("wmctrl")
@@ -941,8 +946,12 @@ fn ayaz_window_needs_repin(win: &tauri::WebviewWindow, check_xrandr: bool) -> bo
         Some((x, y)) => x.unsigned_abs() > 2 || y.unsigned_abs() > 2,
         None => false,
     };
+    let x11_drifted = find_ayaz_window_id()
+        .and_then(|wid| x11_lock::get_ayaz_origin(&wid))
+        .map(|(x, y)| x.unsigned_abs() > 1 || y.unsigned_abs() > 1)
+        .unwrap_or(false);
 
-    screen_changed || size_mismatch || pos_drifted
+    screen_changed || size_mismatch || pos_drifted || x11_drifted
 }
 
 #[cfg(target_os = "linux")]
@@ -967,7 +976,7 @@ pub(crate) fn spawn_ayaz_geometry_guardian(app: tauri::AppHandle) {
             }
         }
         loop {
-            std::thread::sleep(Duration::from_millis(15000));
+            std::thread::sleep(Duration::from_millis(4000));
             let Some(win) = app.get_webview_window("main") else {
                 break;
             };
@@ -990,18 +999,25 @@ pub(crate) fn spawn_ayaz_geometry_guardian(app: tauri::AppHandle) {
 
 #[cfg(target_os = "linux")]
 fn snap_ayaz_origin_immediately(win_id: &str) {
-    std::thread::sleep(Duration::from_millis(15));
-    if let Some((x, y)) = x11_lock::get_ayaz_origin(win_id) {
-        if x.abs() <= 1 && y.abs() <= 1 {
-            return;
-        }
-    }
     let dims = LAST_AYAZ_SCREEN_DIMS
         .lock()
         .ok()
         .and_then(|g| *g)
         .or_else(detect_primary_screen_dimensions);
-    x11_lock::force_ayaz_origin(win_id, dims);
+    for (idx, delay_ms) in [25u64, 95, 180].into_iter().enumerate() {
+        std::thread::sleep(Duration::from_millis(delay_ms));
+        if let Some((x, y)) = x11_lock::get_ayaz_origin(win_id) {
+            if x.abs() <= 1 && y.abs() <= 1 {
+                if idx == 0 {
+                    // İlk kontrolde oturmuş olsa da gecikmeli reconfigure kaymasını
+                    // bir kez daha denetle, yoksa ikinci turda çık.
+                    continue;
+                }
+                return;
+            }
+        }
+        x11_lock::force_ayaz_origin(win_id, dims);
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -2116,9 +2132,29 @@ pub fn sync_desktop_theme(isDark: bool, _accent: String) -> Result<bool, String>
                 if let Some(updated) = replace_openbox_theme_name(&content, ob_theme) {
                     if fs::write(&rc_path, updated).is_ok() {
                         let _ = Command::new("openbox").arg("--reconfigure").output();
+                        if let Some(win_id) = find_ayaz_window_id() {
+                            snap_ayaz_origin_immediately(&win_id);
+                        }
                     }
                 }
             }
+        }
+
+        // 5b. Qt5/Qt6 harici uygulama görsel uyumu (qt5ct / qt6ct)
+        let qt_scheme = if isDark { "darker" } else { "simple" };
+        let qt_conf = format!(
+            "[Appearance]\ncolor_scheme_path=/usr/share/qt5ct/colors/{}.conf\ncustom_palette=false\nicon_theme={}\nstandard_dialogs=gtk3\nstyle=gtk2\n\n[Fonts]\nfixed=\"DejaVu Sans Mono,10,-1,5,50,0,0,0,0,0\"\ngeneral=\"Inter,10,-1,5,50,0,0,0,0,0\"\n",
+            qt_scheme, icon_name
+        );
+        for qt_dir_name in [".config/qt5ct", ".config/qt6ct"] {
+            let qt_dir = home.join(qt_dir_name);
+            let _ = fs::create_dir_all(&qt_dir);
+            let conf_name = if qt_dir_name.ends_with("qt6ct") {
+                "qt6ct.conf"
+            } else {
+                "qt5ct.conf"
+            };
+            let _ = fs::write(qt_dir.join(conf_name), &qt_conf);
         }
 
         // 6. gsettings

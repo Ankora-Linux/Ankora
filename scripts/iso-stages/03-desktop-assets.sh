@@ -357,13 +357,34 @@ StartupWMClass=ayaz-de
 TASKMGRD
     chmod 0644 "$CHROOT_DIR/usr/share/applications/ankora-taskmgr.desktop"
 fi
+if [ ! -f "$CHROOT_DIR/usr/share/applications/ankora-settings.desktop" ]; then
+    cat << 'SETTINGSD' > "$CHROOT_DIR/usr/share/applications/ankora-settings.desktop"
+[Desktop Entry]
+Name=Ankora Ayarlar
+Comment=Ankora sistem, görünüm, donanım ve güç ayarları
+Exec=/usr/bin/ayaz-de --app=settings
+TryExec=/usr/bin/ayaz-de
+Icon=ayaz-de
+Terminal=false
+Type=Application
+Categories=Settings;System;
+NotShowIn=Ayaz;
+StartupWMClass=ayaz-de
+SETTINGSD
+    chmod 0644 "$CHROOT_DIR/usr/share/applications/ankora-settings.desktop"
+fi
+if [ -f "$ROOT_DIR/scripts/99-ankora-fonts.conf" ]; then
+    mkdir -p "$CHROOT_DIR/etc/fonts/conf.d"
+    install -m 0644 "$ROOT_DIR/scripts/99-ankora-fonts.conf" "$CHROOT_DIR/etc/fonts/conf.d/99-ankora-fonts.conf"
+fi
 for _wp in "$ROOT_DIR/assets/"wallpaper* "$ROOT_DIR/src/"wallpaper*.jpg "$ROOT_DIR/src/"wallpaper*.svg; do
     [ -f "$_wp" ] && cp "$_wp" "$CHROOT_DIR/usr/share/backgrounds/ankora/" 2>/dev/null || true
 done
 unset _wp
 
 # Tüm Ayaz duvar kağıtlarını Xfce (/usr/share/backgrounds/xfce) ve KDE Plasma 6 (/usr/share/wallpapers) içine paylaş
-if [ "$ANKORA_DE" != "ayaz" ]; then
+# (Calamares ile sonradan KDE/Xfce kurulduğunda da duvar kağıtları hazır olsun)
+if [ -d "$CHROOT_DIR/usr/share/backgrounds/ankora" ]; then
     mkdir -p "$CHROOT_DIR/usr/share/backgrounds/xfce" "$CHROOT_DIR/usr/share/wallpapers"
     for _wp_file in "$CHROOT_DIR/usr/share/backgrounds/ankora/"*.jpg "$CHROOT_DIR/usr/share/backgrounds/ankora/"*.png "$CHROOT_DIR/usr/share/backgrounds/ankora/"*.svg; do
         [ -f "$_wp_file" ] || continue
@@ -550,11 +571,24 @@ window.xfce4-panel {
 XFCE_GTKCSS
 done
 
-# LightDM oturum seçicisini temizle (karşılığı olmayan Wayland ve Openbox ham girdilerini kaldır)
+# LightDM oturum seçicisini temizle ve KDE Wayland/X11 oturumlarını SysVinit+elogind sarmalayıcılarına bağla
 rm -f "$CHROOT_DIR/usr/share/xsessions/openbox.desktop" \
       "$CHROOT_DIR/usr/share/xsessions/openbox-kde.desktop" 2>/dev/null || true
-if [ ! -x "$CHROOT_DIR/usr/bin/kwin_wayland" ]; then
+if [ ! -x "$CHROOT_DIR/usr/bin/kwin_wayland" ] || [ ! -x "$CHROOT_DIR/usr/bin/startplasma-wayland" ]; then
     rm -f "$CHROOT_DIR/usr/share/wayland-sessions/plasma"*.desktop 2>/dev/null || true
+elif [ -f "$ROOT_DIR/scripts/ankora-kde/ankora-plasma-wayland" ]; then
+    for _kde_wl in "$CHROOT_DIR/usr/share/wayland-sessions/plasma"*.desktop; do
+        [ -f "$_kde_wl" ] || continue
+        sed -i -E 's|^Exec=.*|Exec=/usr/local/bin/ankora-plasma-wayland|' "$_kde_wl" 2>/dev/null || true
+    done
+    unset _kde_wl
+fi
+if [ -x "$CHROOT_DIR/usr/bin/startplasma-x11" ] && [ -f "$ROOT_DIR/scripts/ankora-kde/ankora-plasma-x11" ]; then
+    for _kde_x11 in "$CHROOT_DIR/usr/share/xsessions/plasmax11.desktop" "$CHROOT_DIR/usr/share/xsessions/plasma.desktop"; do
+        [ -f "$_kde_x11" ] || continue
+        sed -i -E 's|^Exec=.*|Exec=/usr/local/bin/ankora-plasma-x11|' "$_kde_x11" 2>/dev/null || true
+    done
+    unset _kde_x11
 fi
 if [ ! -x "$CHROOT_DIR/usr/bin/labwc" ]; then
     rm -f "$CHROOT_DIR/usr/share/wayland-sessions/xfce"*.desktop 2>/dev/null || true
@@ -662,6 +696,12 @@ if [ -d "$ROOT_DIR/scripts/ankora-kde" ]; then
     cp -f "$ROOT_DIR/scripts/ankora-kde/ankora-kde-layout.js" "$CHROOT_DIR/usr/share/ayaz/ankora-kde-layout.js"
     chmod 0644 "$CHROOT_DIR/usr/share/ayaz/ankora-kde-layout.js"
     install -m 0755 "$ROOT_DIR/scripts/ankora-kde/ankora-kde-firstboot" "$CHROOT_DIR/usr/local/bin/ankora-kde-firstboot"
+    if [ -f "$ROOT_DIR/scripts/ankora-kde/ankora-plasma-wayland" ]; then
+        install -m 0755 "$ROOT_DIR/scripts/ankora-kde/ankora-plasma-wayland" "$CHROOT_DIR/usr/local/bin/ankora-plasma-wayland"
+    fi
+    if [ -f "$ROOT_DIR/scripts/ankora-kde/ankora-plasma-x11" ]; then
+        install -m 0755 "$ROOT_DIR/scripts/ankora-kde/ankora-plasma-x11" "$CHROOT_DIR/usr/local/bin/ankora-plasma-x11"
+    fi
     if [ -d "$ROOT_DIR/scripts/ankora-kde/plasmoids" ]; then
         cp -rf "$ROOT_DIR/scripts/ankora-kde/plasmoids/"* "$CHROOT_DIR/usr/share/plasma/plasmoids/" 2>/dev/null || true
         chmod -R a+rX "$CHROOT_DIR/usr/share/plasma/plasmoids" 2>/dev/null || true
@@ -702,6 +742,9 @@ for f in \
     "$CHROOT_DIR/usr/local/bin/ankora-lightdm-pre" \
     "$CHROOT_DIR/usr/local/bin/ankora-xfce-firstboot" \
     "$CHROOT_DIR/usr/local/bin/ankora-kde-firstboot" \
+    "$CHROOT_DIR/usr/local/bin/ankora-plasma-wayland" \
+    "$CHROOT_DIR/usr/local/bin/ankora-plasma-x11" \
+    "$CHROOT_DIR/usr/local/sbin/ankora-sync-base-files" \
     "$CHROOT_DIR/usr/local/bin/ankora-calamares-postinstall" \
     "$CHROOT_DIR/usr/local/bin/ankora-calamares-browser" \
     "$CHROOT_DIR/usr/local/sbin/ankora-grub-install" \

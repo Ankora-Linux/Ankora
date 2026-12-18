@@ -57,12 +57,18 @@ else
     printf '%s\n' "$INITRD_LIST" | sed -n '1,20p'
 fi
 
-# ISO manifest'i: kök dosya sisteminin imaj künyesi.
+# ISO manifest'i: kök dosya sisteminin imaj künyesi (merkezi VERSION -> base-files).
 echo "[MANIFEST] Sistem künyesi yazılıyor..."
-AYAZ_VERSION=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$ROOT_DIR/src-tauri/tauri.conf.json")
-AYAZ_VERSION="${AYAZ_VERSION%%$'\n'*}"
-if [ -z "$AYAZ_VERSION" ]; then
-    AYAZ_VERSION="5.0.2"
+if [ -z "${AYAZ_VERSION:-}" ]; then
+    if [ -f "$ROOT_DIR/VERSION" ]; then
+        AYAZ_VERSION=$(tr -d '[:space:]\r' < "$ROOT_DIR/VERSION")
+    elif [ -f "$ROOT_DIR/src-tauri/tauri.conf.json" ]; then
+        AYAZ_VERSION=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$ROOT_DIR/src-tauri/tauri.conf.json" | head -n 1)
+    fi
+fi
+if [ -z "${AYAZ_VERSION:-}" ]; then
+    echo "[HATA] Merkezi sürüm okunamadı (VERSION)." >&2
+    exit 1
 fi
 GIT_REV="bilinmiyor"
 if command -v git >/dev/null 2>&1; then
@@ -88,30 +94,20 @@ elif [ -f "$ROOT_DIR/.git/HEAD" ]; then
     fi
 fi
 BUILD_DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-mkdir -p "$CHROOT_DIR/usr/share/ayaz"
-mkdir -p "$CHROOT_DIR/etc/ankora"
-printf '%s\n' "${AYAZ_VERSION}" > "$CHROOT_DIR/etc/ankora/version"
+mkdir -p "$CHROOT_DIR/usr/share/ayaz" "$CHROOT_DIR/etc/ankora" "$CHROOT_DIR/usr/local/sbin" "$CHROOT_DIR/etc/apt/apt.conf.d"
 
-# Canlı sistem tamamen Ankora Linux 5.0 (Bora) kimliğini taşısın (Devuan markası görünmez)
-cat << OSREL > "$CHROOT_DIR/etc/os-release"
-PRETTY_NAME="Ankora Linux ${AYAZ_VERSION} (Bora)"
-NAME="Ankora Linux"
-VERSION_ID="${AYAZ_VERSION}"
-VERSION="${AYAZ_VERSION} (Bora)"
-VERSION_CODENAME=bora
-ID=ankora
-ID_LIKE=debian
-HOME_URL="https://github.com/Ankora-Linux/Ankora"
-SUPPORT_URL="https://github.com/Ankora-Linux/Ankora/issues"
-BUG_REPORT_URL="https://github.com/Ankora-Linux/Ankora/issues"
-OSREL
-chmod 0644 "$CHROOT_DIR/etc/os-release"
-if [ -d "$CHROOT_DIR/usr/lib" ]; then
-    cp -f "$CHROOT_DIR/etc/os-release" "$CHROOT_DIR/usr/lib/os-release" 2>/dev/null || true
+# Tek merkezden base-files üretimi (/etc/ankora/base-files, /etc/os-release, /usr/lib/os-release, /etc/issue, /etc/lsb-release)
+if [ -f "$ROOT_DIR/scripts/ankora-base-files.sh" ]; then
+    install -m 0755 "$ROOT_DIR/scripts/ankora-base-files.sh" "$CHROOT_DIR/usr/local/sbin/ankora-sync-base-files"
+    sed -i 's/\r$//' "$CHROOT_DIR/usr/local/sbin/ankora-sync-base-files" 2>/dev/null || true
+    sh "$ROOT_DIR/scripts/ankora-base-files.sh" --root "$CHROOT_DIR" --version "${AYAZ_VERSION}" --sync-calamares
+else
+    printf '%s\n' "${AYAZ_VERSION}" > "$CHROOT_DIR/etc/ankora/version"
 fi
-printf 'Ankora Linux %s (Bora) \\n \\l\n\n' "${AYAZ_VERSION}" > "$CHROOT_DIR/etc/issue"
-printf 'Ankora Linux %s (Bora)\n' "${AYAZ_VERSION}" > "$CHROOT_DIR/etc/issue.net"
-chmod 0644 "$CHROOT_DIR/etc/issue" "$CHROOT_DIR/etc/issue.net"
+cat << 'APT_BASEFILES' > "$CHROOT_DIR/etc/apt/apt.conf.d/99-ankora-base-files"
+DPkg::Post-Invoke { "if [ -x /usr/local/sbin/ankora-sync-base-files ]; then /usr/local/sbin/ankora-sync-base-files --quiet || true; fi"; };
+APT_BASEFILES
+chmod 0644 "$CHROOT_DIR/etc/apt/apt.conf.d/99-ankora-base-files"
 
 # desktop-base varsayılan duvar kağıtları/simgeleri Ankora ile değiştirilir (Devuan arka planı/logosu sızmasın)
 if [ -d "$CHROOT_DIR/usr/share/desktop-base" ] && [ -f "$CHROOT_DIR/usr/share/backgrounds/ankora/wallpaper-mountain.jpg" ]; then
