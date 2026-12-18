@@ -244,7 +244,10 @@ fn main() {
             system::list_sysv_services,
             system::get_system_version,
             system::suggest_windows_app_alternative,
+            system::get_audio_backend_info,
             hardware::check_firmware_updates,
+            wm::get_compositor_status,
+            wm::set_compositor_enabled,
         ])
         .setup(move |app| {
             #[cfg(target_os = "linux")]

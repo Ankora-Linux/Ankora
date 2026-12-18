@@ -265,10 +265,40 @@ if command -v openbox >/dev/null 2>&1; then
     fi
 fi
 
-# Ses sunucusunu kullanıcı oturumunda başlat (20 sn boşta kalınca uyku modu)
-if command -v pulseaudio >/dev/null 2>&1; then
+# Ses sunucusunu kullanıcı oturumunda başlat (PipeWire + WirePlumber, yedek PulseAudio)
+if [ -x /usr/local/bin/ankora-audio-start ]; then
+    /usr/local/bin/ankora-audio-start >/dev/null 2>&1 &
+elif command -v pulseaudio >/dev/null 2>&1; then
     pulseaudio --start --exit-idle-time=20 >/dev/null 2>&1 &
 fi
+
+# Kaydedilmiş HiDPI ekran ölçeği varsa geri yükle
+if [ -r "$HOME/.config/ankora/display-scale.conf" ]; then
+    _SAVED_DPI=$(sed -n 's/^DPI=//p' "$HOME/.config/ankora/display-scale.conf" | head -n 1 | tr -cd '0-9')
+    if [ -n "$_SAVED_DPI" ] && [ "$_SAVED_DPI" -ge 48 ] 2>/dev/null && [ "$_SAVED_DPI" -le 288 ] 2>/dev/null; then
+        command -v xrandr >/dev/null 2>&1 && xrandr --dpi "$_SAVED_DPI" 2>/dev/null || true
+        if [ -r "$HOME/.Xresources" ] && command -v xrdb >/dev/null 2>&1; then
+            xrdb -merge "$HOME/.Xresources" 2>/dev/null || true
+        fi
+    fi
+    unset _SAVED_DPI
+fi
+
+# Akıllı hafif VSync kompozitör (yalnız fiziksel GPU + >4 GB RAM)
+_COMP_ENABLED=1
+if [ -r "$HOME/.config/ankora/compositor.conf" ]; then
+    _COMP_CFG=$(sed -n 's/^ENABLED=//p' "$HOME/.config/ankora/compositor.conf" | head -n 1 | tr -cd '01')
+    [ "$_COMP_CFG" = "0" ] && _COMP_ENABLED=0
+    unset _COMP_CFG
+fi
+if [ "$_COMP_ENABLED" = "1" ] \
+   && { [ "${ANKORA_RENDER_MODE:-software}" = "gpu" ] || [ "${ANKORA_RENDER_MODE:-software}" = "gpu-nvidia" ]; } \
+   && [ -n "${MEM_KB:-}" ] && [ "$MEM_KB" -gt 4194304 ] 2>/dev/null \
+   && command -v picom >/dev/null 2>&1 \
+   && [ -r /usr/share/ayaz/picom.conf ]; then
+    picom --config /usr/share/ayaz/picom.conf -b >/dev/null 2>&1 || true
+fi
+unset _COMP_ENABLED
 
 # Kullanıcı Gece Işığı (renk sıcaklığı) tercihi varsa geri yükle
 if [ -r "$HOME/.config/ankora/night-light.conf" ] && command -v xrandr >/dev/null 2>&1; then

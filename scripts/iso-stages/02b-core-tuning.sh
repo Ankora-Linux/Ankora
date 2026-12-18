@@ -21,6 +21,8 @@ for _sys_opt in \
     thermald \
     intel-microcode \
     amd64-microcode \
+    picom \
+    grub-btrfs \
     fonts-liberation2 \
     fonts-crosextra-carlito \
     fonts-crosextra-caladea; do

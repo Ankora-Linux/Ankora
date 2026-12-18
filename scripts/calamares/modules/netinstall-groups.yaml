@@ -54,6 +54,29 @@
         - konsole
         - gwenview
 
+- name: "Ev & Ofis Paketi"
+  description: "Günlük kullanım, belge düzenleme, görsel işleme ve PDF okuma araçları."
+  critical: false
+  hidden: false
+  selected: false
+  expanded: false
+  packages:
+    - libreoffice
+    - libreoffice-l10n-tr
+    - evince
+    - gimp
+
+- name: "Oyun & Performans Paketi"
+  description: "Vulkan araçları, GameMode performans optimizasyonu ve temel oyun uyumluluk bileşenleri (Steam/Heroic Yazılım Merkezi'nden tek tıkla eklenir)."
+  critical: false
+  hidden: false
+  selected: false
+  expanded: false
+  packages:
+    - gamemode
+    - vulkan-tools
+    - wine
+
 - name: "Öğrenci Paketi"
   description: "Ders, ödev ve belge çalışmaları için ofis, matematik ve PDF okuyucu araçları."
   critical: false

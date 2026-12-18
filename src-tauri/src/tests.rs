@@ -590,3 +590,45 @@ fn test_lookup_windows_app_alternative() {
     assert!(lookup_windows_app_alternative("bilinmeyen-ozel-arac.exe").is_none());
     assert!(lookup_windows_app_alternative("").is_none());
 }
+
+#[test]
+fn test_allowed_driver_profiles_and_hidpi_audio_helpers() {
+    use crate::hardware::is_allowed_driver_id;
+    use crate::installer::SystemSnapshotInfo;
+    use crate::system::parse_audio_backend_from_pactl;
+    use crate::wm::compute_xft_dpi_scaled;
+
+    assert!(is_allowed_driver_id("pipewire-audio"));
+    assert!(is_allowed_driver_id("gaming-stack"));
+    assert!(is_allowed_driver_id("printer-drivers"));
+    assert!(is_allowed_driver_id("nvidia-driver"));
+    assert!(!is_allowed_driver_id("evil;rm -rf /"));
+    assert!(!is_allowed_driver_id("unknown-driver"));
+
+    assert_eq!(compute_xft_dpi_scaled(100.0), (96, 98_304));
+    assert_eq!(compute_xft_dpi_scaled(125.0), (120, 122_880));
+    assert_eq!(compute_xft_dpi_scaled(150.0), (144, 147_456));
+    assert_eq!(compute_xft_dpi_scaled(10.0), (48, 49_152));
+    assert_eq!(compute_xft_dpi_scaled(500.0), (288, 294_912));
+
+    assert_eq!(
+        parse_audio_backend_from_pactl("Server Name: PulseAudio (on PipeWire 1.2.7)"),
+        "pipewire"
+    );
+    assert_eq!(
+        parse_audio_backend_from_pactl("Server Name: pulseaudio"),
+        "pulseaudio"
+    );
+    assert_eq!(parse_audio_backend_from_pactl(""), "alsa");
+
+    let snap_btrfs: SystemSnapshotInfo = serde_json::from_str(
+        r#"{"id":"1700000000_auto_apt","name":"auto_apt","is_btrfs":true}"#,
+    )
+    .expect("btrfs snapshot json");
+    assert!(snap_btrfs.is_btrfs);
+
+    let snap_ext4: SystemSnapshotInfo =
+        serde_json::from_str(r#"{"id":"1700000001_manual","name":"manual"}"#)
+            .expect("ext4 snapshot json");
+    assert!(!snap_ext4.is_btrfs);
+}

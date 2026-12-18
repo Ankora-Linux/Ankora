@@ -47,8 +47,16 @@ const ALLOWED_DRIVER_IDS: &[&str] = &[
     "amd64-microcode",
     "wifi-firmware",
     "bluetooth-firmware",
+    "pipewire-audio",
+    "gaming-stack",
+    "printer-drivers",
     "touch-modules",
 ];
+
+pub(crate) fn is_allowed_driver_id(driver_id: &str) -> bool {
+    let clean = driver_id.trim().to_lowercase();
+    ALLOWED_DRIVER_IDS.contains(&clean.as_str())
+}
 
 fn is_deb_installed(pkg: &str) -> bool {
     #[cfg(target_os = "linux")]
@@ -349,6 +357,44 @@ fn scan_hardware_drivers_blocking() -> Result<HardwareReport, String> {
             recommended: false,
         });
     }
+    let pipewire_ok = is_deb_installed("pipewire")
+        && is_deb_installed("pipewire-pulse")
+        && is_deb_installed("wireplumber");
+    recommendations.push(DriverRecommendation {
+        id: "pipewire-audio".to_string(),
+        title: "PipeWire + WirePlumber Modern Ses ve Bluetooth Yığını".to_string(),
+        category: "audio".to_string(),
+        description:
+            "Bluetooth kulaklık, mikrofon ve düşük gecikmeli ekran paylaşımı için modern PipeWire ses yığınını kurar."
+                .to_string(),
+        installed: pipewire_ok,
+        recommended: !pipewire_ok,
+    });
+    let gaming_ok = is_deb_installed("gamemode")
+        && is_deb_installed("mesa-vulkan-drivers")
+        && is_deb_installed("vulkan-tools");
+    recommendations.push(DriverRecommendation {
+        id: "gaming-stack".to_string(),
+        title: "Tek Tık Oyun ve Vulkan Performans Yığını".to_string(),
+        category: "gaming".to_string(),
+        description:
+            "GameMode, Mesa Vulkan sürücüleri, vulkan-tools ve MangoHud bileşenlerini terminal açmadan kurar."
+                .to_string(),
+        installed: gaming_ok,
+        recommended: false,
+    });
+    let printer_ok =
+        is_deb_installed("cups") && is_deb_installed("printer-driver-gutenprint");
+    recommendations.push(DriverRecommendation {
+        id: "printer-drivers".to_string(),
+        title: "Yazıcı Sürücüleri (CUPS + Gutenprint + HPLIP)".to_string(),
+        category: "printer".to_string(),
+        description:
+            "USB ve ağ yazıcılarının otomatik tanınması için CUPS, Gutenprint ve HP sürücü paketlerini tamamlar."
+                .to_string(),
+        installed: printer_ok,
+        recommended: !printer_ok,
+    });
 
     let gpu_summary = if gpus.is_empty() {
         "GPU algılanmadı".to_string()
@@ -405,7 +451,7 @@ pub async fn check_hardware_drivers() -> Result<HardwareReport, String> {
 #[tauri::command]
 pub async fn install_recommended_driver(driver_id: String) -> Result<String, String> {
     let clean = driver_id.trim().to_lowercase();
-    if !ALLOWED_DRIVER_IDS.contains(&clean.as_str()) {
+    if !is_allowed_driver_id(&clean) {
         return Err(format!(
             "Güvenlik İlkesi: '{}' izin verilen sürücü listesinde yer almıyor.",
             clean
