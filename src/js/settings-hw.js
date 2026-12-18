@@ -80,14 +80,19 @@
   }
 
   function injectHardwareAndPowerSettings() {
-    // 1. Güncelleyici sabit sürüm cilası
-    const updVer = document.getElementById('updater-curr-ver');
-    if (updVer && /^v5\.0\.[0-7]$/.test(updVer.textContent.trim())) {
-      updVer.textContent = 'v5.0.8';
-    }
-    const updName = document.getElementById('updater-app-name');
-    if (updName && updName.textContent.includes('5.0')) {
-      updName.textContent = 'Ankora Linux 5.0.8 Güncelleyici';
+    // 1. Merkezi base-files sürüm bilgisini dinamik olarak oku
+    if (typeof TauriBridge !== 'undefined' && typeof TauriBridge.invoke === 'function') {
+      TauriBridge.invoke('get_system_version').then((info) => {
+        const ver = info && (info.version || info.VERSION_ID);
+        if (!ver) return;
+        const cleanVer = String(ver).replace(/^v/i, '');
+        const updVer = document.getElementById('updater-curr-ver');
+        if (updVer) updVer.textContent = `v${cleanVer}`;
+        const updName = document.getElementById('updater-app-name');
+        if (updName) updName.textContent = `Ankora Linux ${cleanVer} Güncelleyici`;
+        const profVer = document.getElementById('desktop-profile-version');
+        if (profVer) profVer.textContent = info.pretty_name || `Ankora Linux ${cleanVer}`;
+      }).catch(() => {});
     }
 
     // 1b. Görünüm & Tema > Hafif Mod (Eski Bilgisayar)
