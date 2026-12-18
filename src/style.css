@@ -57,6 +57,13 @@ body[data-face="default"].panel-top {
   --workarea-bottom: 0px;
 }
 
+html,
+body {
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+}
+
 /* ==============================================================================
    TEK RENK İKON SİSTEMİ
    ============================================================================== */
@@ -363,35 +370,35 @@ body.theme-ember .window-header {
   background: transparent;
 }
 
-/* --- Anti-Slop Çekirdek Tema Değişkenleri: Bakır, Bostan, Cıvata --- */
+/* --- Anti-Slop Çekirdek Tema Değişkenleri: Bakır (Nötr Grafit & Mavi), Bostan, Cıvata --- */
 body.theme-bakir {
-  --bg-deep: #141519;
-  --bg-base: #1b1d22;
-  --bg-panel: #141519;
-  --bg-surface: #23262d;
-  --bg-surface-hover: #2d313a;
-  --bg-surface-active: #363b45;
+  --bg-deep: #0b0d11;
+  --bg-base: #11141a;
+  --bg-panel: #0b0d11;
+  --bg-surface: #181c24;
+  --bg-surface-hover: #212631;
+  --bg-surface-active: #2a303d;
 
-  --border-subtle: rgba(234, 229, 219, 0.09);
-  --border-medium: rgba(234, 229, 219, 0.18);
-  --border-focus: rgba(209, 121, 79, 0.45);
-  --border-active-window: #d1794f;
-  --border-highlight: #eae5db;
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-medium: rgba(255, 255, 255, 0.14);
+  --border-focus: rgba(59, 130, 246, 0.45);
+  --border-active-window: #3b82f6;
+  --border-highlight: #f4f4f5;
 
-  --text-primary: #eae5db;
-  --text-secondary: #a39d92;
-  --text-muted: #7e786e;
-  --text-inverse: #141519;
+  --text-primary: #f4f4f5;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+  --text-inverse: #09090b;
 
-  --accent-white: #eae5db;
-  --accent-gray: #6e6960;
-  --accent-active: #d1794f;
+  --accent-white: #f4f4f5;
+  --accent-gray: #71717a;
+  --accent-active: #3b82f6;
 
-  --surface-flyout: #1b1d22;
-  --taskbar-bg: #141519;
-  --desktop-bg: #26201e;
-  --glass-taskbar: rgba(20, 21, 25, 0.96);
-  --glass-flyout: rgba(27, 29, 34, 0.98);
+  --surface-flyout: #11141a;
+  --taskbar-bg: rgba(17, 20, 26, 0.92);
+  --desktop-bg: #090b0f;
+  --glass-taskbar: rgba(17, 20, 26, 0.92);
+  --glass-flyout: rgba(17, 20, 26, 0.97);
 }
 
 body.theme-bostan {
