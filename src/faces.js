@@ -167,7 +167,7 @@
         } else {
           const dockH = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--dock-height'), 10)
             || Math.round(tbH * 1.36);
-          const fm = { '2': [32, dockH + 16], '3': [28, dockH + 16], '8': [46, 0] }[this.currentFace];
+          const fm = { '2': [0, 66], '3': [28, dockH + 16], '8': [46, 0] }[this.currentFace];
           if (fm) margins = { top: fm[0], bottom: fm[1] };
         }
         window.TauriBridge.invoke('set_openbox_margins', margins).catch(() => {});
@@ -189,6 +189,8 @@
       clearEl(dock);
       clearEl(hero);
       clearEl(meta);
+      const oldStatusPill = document.getElementById('bakir-status-pill');
+      if (oldStatusPill) oldStatusPill.remove();
 
       if (this.currentFace === 'default') {
         const island = document.getElementById('dynamic-island-container');
@@ -336,119 +338,57 @@
     renderBakir(topPanel, dock, meta) {
       if (meta) meta.textContent = '';
 
-      const leftGroup = document.createElement('div');
-      leftGroup.className = 'bakir-panel-left gnome-bar-left';
-
-      const wsGroup = document.createElement('div');
-      wsGroup.className = 'face-ws-group gnome-ws-dots';
-      wsGroup.setAttribute('role', 'group');
-      wsGroup.setAttribute('aria-label', 'Çalışma Alanları');
-      const activeWs = (window.WorkspaceManager && window.WorkspaceManager.active) || 1;
-      for (let i = 1; i <= 4; i++) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = `face-ws-btn gnome-ws-dot${i === activeWs ? ' active' : ''}`;
-        btn.setAttribute('data-ws', String(i));
-        btn.title = `Çalışma Alanı ${i}`;
-        btn.setAttribute('aria-label', `Çalışma Alanı ${i}`);
-        btn.addEventListener('click', () => {
-          if (window.WorkspaceManager) window.WorkspaceManager.set(i);
-          wsGroup.querySelectorAll('.face-ws-btn').forEach((b, idx) => {
-            b.classList.toggle('active', idx + 1 === i);
-          });
-        });
-        wsGroup.appendChild(btn);
-      }
-      leftGroup.appendChild(wsGroup);
-
+      // 1. Orta Yüzen Kapsül: Ankora Başlat, Arama, Görev Görünümü + Uygulamalar
       const startBtn = document.createElement('button');
       startBtn.type = 'button';
-      startBtn.className = 'bakir-start-btn ayaz-start-trigger';
-      startBtn.title = 'Uygulamalar Menüsü (Ctrl + Boşluk)';
-      startBtn.setAttribute('aria-label', 'Uygulamalar menüsünü aç');
-      const startLbl = document.createElement('span');
-      startLbl.textContent = 'Uygulamalar';
-      startBtn.appendChild(startLbl);
+      startBtn.className = 'face-dock-app bakir-start-btn ayaz-start-trigger';
+      startBtn.title = 'Ankora Başlat Menüsü (Ctrl + Boşluk)';
+      startBtn.setAttribute('aria-label', 'Ankora Başlat menüsünü aç');
+      startBtn.innerHTML = '<img src="logo.svg" width="20" height="20" alt="" aria-hidden="true">';
       startBtn.addEventListener('click', (e) => this.toggleStartMenu(e));
-      leftGroup.appendChild(startBtn);
+      dock.appendChild(startBtn);
 
-      const activePill = document.createElement('span');
-      activePill.className = 'bakir-win-pill';
-      activePill.id = 'bakir-active-title';
-      activePill.textContent = 'Ankora Linux';
-      leftGroup.appendChild(activePill);
-
-      topPanel.appendChild(leftGroup);
-
-      // GNOME 47: Tam ortalanmış tarih ve saat hapı
-      const centerClock = document.createElement('button');
-      centerClock.type = 'button';
-      centerClock.className = 'bakir-tray-time gnome-center-clock';
-      centerClock.title = 'Takvim ve Bildirimler';
-      centerClock.setAttribute('aria-label', 'Saat ve Takvim');
-      centerClock.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const clk = document.getElementById('tray-clock');
-        if (clk) clk.click();
+      const searchBtn = document.createElement('button');
+      searchBtn.type = 'button';
+      searchBtn.className = 'face-dock-app';
+      searchBtn.title = 'Uygulama ve Dosya Ara';
+      searchBtn.setAttribute('aria-label', 'Uygulama ve dosya ara');
+      searchBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg>';
+      searchBtn.addEventListener('click', (e) => {
+        const flyout = document.getElementById('start-flyout');
+        if (!flyout || !flyout.classList.contains('open')) this.toggleStartMenu(e);
+        requestAnimationFrame(() => document.getElementById('start-search')?.focus());
       });
-      topPanel.appendChild(centerClock);
+      dock.appendChild(searchBtn);
 
-      const rightWrap = document.createElement('div');
-      rightWrap.className = 'face-top-right';
-      this.ensureMediaBar(rightWrap);
+      const wsBtn = document.createElement('button');
+      wsBtn.type = 'button';
+      wsBtn.className = 'face-dock-app';
+      wsBtn.title = 'Çalışma Alanları';
+      wsBtn.setAttribute('aria-label', 'Çalışma alanlarını değiştir');
+      wsBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="12" height="11" rx="2"/><path d="M9 19h10a2 2 0 0 0 2-2V8"/></svg>';
+      wsBtn.addEventListener('click', () => {
+        if (window.WorkspaceManager) {
+          const cur = window.WorkspaceManager.active || 1;
+          window.WorkspaceManager.set(cur >= 4 ? 1 : cur + 1);
+        }
+      });
+      dock.appendChild(wsBtn);
 
-      // Sağ GNOME 47 birleşik sistem menüsü hapı
-      const tray = document.createElement('div');
-      tray.className = 'face-tray-group gnome-quick-pill';
-      tray.innerHTML = `
-        <button type="button" class="bakir-tray-btn tray-click-ai" title="Ankora AI" aria-label="Ankora AI">
-          <img src="logo.svg" width="14" height="14" alt="" aria-hidden="true">
-        </button>
-        <button type="button" class="bakir-tray-btn tray-click-wifi" title="Ağ Durumu ve Hızlı Ayarlar" aria-label="Ağ ve Hızlı Ayarlar">
-          <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15a11 11 0 0 1 16 0M7.5 18a6 6 0 0 1 9 0"/><circle cx="12" cy="20.4" r=".9"/></svg>
-        </button>
-        <button type="button" class="bakir-tray-btn tray-click-audio" title="Ses ve Parlaklık" aria-label="Ses ve Parlaklık">
-          <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
-        </button>
-        <span class="bakir-tray-tag" title="Klavye Yerleşimi">TR</span>
-      `;
-      tray.querySelector('.tray-click-ai').addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (typeof window.toggleAiMiniChat === 'function') window.toggleAiMiniChat();
-        else this.openApp('win-ai');
-      });
-      tray.querySelector('.tray-click-wifi').addEventListener('click', (e) => {
-        e.stopPropagation();
-        const el = document.getElementById('tray-wifi-btn') || document.getElementById('tray-status-island');
-        if (el) el.click();
-      });
-      tray.querySelector('.tray-click-audio').addEventListener('click', (e) => {
-        e.stopPropagation();
-        const el = document.getElementById('tray-volume-btn') || document.getElementById('tray-status-island');
-        if (el) el.click();
-      });
-      rightWrap.appendChild(tray);
-      topPanel.appendChild(rightWrap);
+      const sep = document.createElement('span');
+      sep.className = 'face-dock-sep-static';
+      sep.setAttribute('aria-hidden', 'true');
+      dock.appendChild(sep);
 
-      // Alt COSMIC Dock (Colloid gerçek ikonlarla)
       const apps = [
         { id: 'files', winId: 'win-files', title: 'Dosyalar', action: () => this.openApp('win-files') },
         { id: 'brave', winId: 'win-browser', title: 'Brave Web Tarayıcısı', action: () => this.launchOrToggleBrave() },
         { id: 'store', winId: 'win-store', title: 'Yazılım Mağazası', action: () => this.openApp('win-store') },
         { id: 'terminal', winId: 'win-terminal', title: 'Uçbirim', action: () => this.openApp('win-terminal') },
-        { id: 'settings', winId: 'win-settings', title: 'Sistem Ayarları', action: () => this.openApp('win-settings') },
-        { sep: true },
-        { id: 'start', title: 'Tüm Uygulamalar', action: (e) => this.toggleStartMenu(e) }
+        { id: 'settings', winId: 'win-settings', title: 'Sistem Ayarları', action: () => this.openApp('win-settings') }
       ];
 
       apps.forEach(app => {
-        if (app.sep) {
-          const sep = document.createElement('span');
-          sep.className = 'face-dock-sep-static';
-          sep.setAttribute('aria-hidden', 'true');
-          dock.appendChild(sep);
-          return;
-        }
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'face-dock-app';
@@ -460,6 +400,52 @@
         btn.addEventListener('click', (e) => app.action(e));
         dock.appendChild(btn);
       });
+
+      // 2. Sağ Alt Yüzen Durum Kapsülü: Hızlı Ayarlar, Wi-Fi, Ses, Pil, Saat
+      const statusPill = document.createElement('div');
+      statusPill.id = 'bakir-status-pill';
+      statusPill.setAttribute('role', 'region');
+      statusPill.setAttribute('aria-label', 'Sistem Durumu');
+      statusPill.innerHTML = `
+        <button type="button" class="bakir-tray-btn tray-click-ai" title="Ankora AI" aria-label="Ankora AI">
+          <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        </button>
+        <button type="button" class="bakir-tray-btn tray-click-wifi" title="Ağ Durumu" aria-label="Ağ Durumu">
+          <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15a11 11 0 0 1 16 0M7.5 18a6 6 0 0 1 9 0"/><circle cx="12" cy="20.4" r=".9"/></svg>
+        </button>
+        <button type="button" class="bakir-tray-btn tray-click-audio" title="Ses ve Parlaklık" aria-label="Ses ve Parlaklık">
+          <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+        </button>
+        <button type="button" class="bakir-tray-btn tray-click-power" title="Güç ve Pil" aria-label="Güç ve Pil">
+          <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="7" width="17" height="10" rx="2"/><line x1="22" y1="11" x2="22" y2="13"/></svg>
+        </button>
+        <button type="button" class="bakir-tray-time" title="Takvim ve Saat" aria-label="Takvim ve Saat"></button>
+      `;
+      statusPill.querySelector('.tray-click-ai').addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (typeof window.toggleAiMiniChat === 'function') window.toggleAiMiniChat();
+        else this.openApp('win-ai');
+      });
+      statusPill.querySelector('.tray-click-wifi').addEventListener('click', (e) => {
+        e.stopPropagation();
+        const el = document.getElementById('tray-wifi-btn') || document.getElementById('tray-status-island');
+        if (el) el.click();
+      });
+      statusPill.querySelector('.tray-click-audio').addEventListener('click', (e) => {
+        e.stopPropagation();
+        const el = document.getElementById('tray-volume-btn') || document.getElementById('tray-status-island');
+        if (el) el.click();
+      });
+      statusPill.querySelector('.tray-click-power').addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.openApp('win-settings');
+      });
+      statusPill.querySelector('.bakir-tray-time').addEventListener('click', (e) => {
+        e.stopPropagation();
+        const clk = document.getElementById('tray-clock');
+        if (clk) clk.click();
+      });
+      document.body.appendChild(statusPill);
     },
 
     // ------------------------------------------------------------------------
@@ -721,6 +707,9 @@
       document.querySelectorAll('.bostan-start-btn, .bakir-start-btn, .civata-btn-apps').forEach(btn => {
         btn.classList.toggle('active', flyoutOpen);
       });
+      if (flyoutOpen) {
+        requestAnimationFrame(() => document.getElementById('start-search')?.focus());
+      }
     },
 
     openApp(winId) {
@@ -1165,10 +1154,10 @@
       if (this._lastClockText === compactDateTime) return;
       this._lastClockText = compactDateTime;
 
-      // Yüz 2 (GNOME 47 / COSMIC — ortalanmış tarih ve saat)
+      // Yüz 2 (Bakır — sağ alt durum kapsülü saati)
       const bakirTrayTime = document.querySelector('.bakir-tray-time');
       if (bakirTrayTime) {
-        bakirTrayTime.textContent = compactDateTime;
+        bakirTrayTime.textContent = timeStr;
         bakirTrayTime.title = `${dayNum} ${monthName} ${dayName} · Takvim ve Bildirimler`;
       }
 
