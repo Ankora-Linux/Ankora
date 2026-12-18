@@ -624,7 +624,7 @@ meb_remove_cert() {
 # ---------------------------------------------------------------------
 SNAP_BASE="/var/backups/ankora-snapshots"
 
-snap_meta_python() { # $1=op(add|remove) $2=id $3=ad $4=date_str $5=timestamp $6=size $7=size_human
+snap_meta_python() { # $1=op(add|remove) $2=id $3=ad $4=date_str $5=timestamp $6=size $7=size_human $8=is_btrfs(0|1)
     python3 - "$@" <<'PYEOF'
 import json, os, sys
 path = '/var/backups/ankora-snapshots/snapshots.json'
@@ -641,6 +641,7 @@ if os.path.exists(path):
 snaps = [s for s in snaps if isinstance(s, dict) and s.get('id') != sid]
 entry = None
 if op == 'add':
+    is_btrfs = len(sys.argv) > 8 and sys.argv[8] == '1'
     entry = {
         'id': sid,
         'name': sys.argv[3],
@@ -648,6 +649,7 @@ if op == 'add':
         'timestamp': int(sys.argv[5]),
         'size_bytes': int(sys.argv[6]),
         'size_human': sys.argv[7],
+        'is_btrfs': is_btrfs,
     }
     snaps.append(entry)
 with open(path, 'w') as f:
@@ -681,11 +683,24 @@ snapshot_create() { # $1 = ad
         return 7
     fi
     chmod 0600 "$dir/etc-backup.tar.gz"
+    local is_btrfs=0
+    if command -v findmnt >/dev/null 2>&1 && command -v btrfs >/dev/null 2>&1; then
+        local root_fs
+        root_fs="$(findmnt -n -o FSTYPE / 2>/dev/null || true)"
+        if [[ "$root_fs" == "btrfs" ]]; then
+            if btrfs subvolume snapshot -r / "$dir/rootfs" >/dev/null 2>&1; then
+                is_btrfs=1
+                if [[ -x /etc/grub.d/41_snapshots-btrfs ]] && command -v update-grub >/dev/null 2>&1; then
+                    update-grub >/dev/null 2>&1 || true
+                fi
+            fi
+        fi
+    fi
     local size_bytes size_human date_str
     size_bytes="$(stat -c '%s' "$dir/etc-backup.tar.gz" 2>/dev/null || echo 0)"
     date_str="$(date '+%Y-%m-%d %H:%M')"
     size_human="$(awk -v b="$size_bytes" 'BEGIN{printf (b<1048576) ? int(b/1024)" KB" : sprintf("%.1f MB", b/1048576)}')"
-    snap_meta_python add "$id" "$clean" "$date_str" "$now" "$size_bytes" "$size_human"
+    snap_meta_python add "$id" "$clean" "$date_str" "$now" "$size_bytes" "$size_human" "$is_btrfs"
 }
 
 snapshot_restore() { # $1 = kimlik
@@ -715,6 +730,9 @@ snapshot_delete() { # $1 = kimlik
     fi
     local dir
     dir="$SNAP_BASE/$sid"
+    if [[ -d "$dir/rootfs" ]] && command -v btrfs >/dev/null 2>&1; then
+        btrfs subvolume delete "$dir/rootfs" >/dev/null 2>&1 || true
+    fi
     if [[ -d "$dir" ]]; then
         rm -rf "$dir"
     fi
@@ -946,6 +964,15 @@ helper_driver_install() {
             ;;
         bluetooth-firmware)
             pkgs=(bluez firmware-realtek firmware-atheros firmware-misc-nonfree)
+            ;;
+        pipewire-audio)
+            pkgs=(pipewire pipewire-pulse pipewire-alsa wireplumber libspa-0.2-bluetooth)
+            ;;
+        gaming-stack)
+            pkgs=(gamemode mesa-vulkan-drivers libvulkan1 vulkan-tools mangohud)
+            ;;
+        printer-drivers)
+            pkgs=(cups cups-client printer-driver-gutenprint system-config-printer hplip)
             ;;
         touch-modules)
             modprobe hid_multitouch 2>/dev/null || true

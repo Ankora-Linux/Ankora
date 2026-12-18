@@ -62,9 +62,25 @@ sync
 echo 3 > /proc/sys/vm/drop_caches 2>/dev/null || true
 
 # 6. Flatpak Deposu ve Sandbox Onarımı
-echo "[6/6] Flatpak ve OSTree depoları teftiş ediliyor..."
+echo "[6/7] Flatpak ve OSTree depoları teftiş ediliyor..."
 if command -v flatpak >/dev/null 2>&1; then
     flatpak repair 2>/dev/null || true
+fi
+
+# 7. Merkezi Kimlik (base-files), Ses Yığını ve Btrfs Anlık Görüntü Kontrolü
+echo "[7/7] Merkezi base-files kimliği, PipeWire ses yığını ve kurtarma noktaları doğrulanıyor..."
+if [ -x /usr/local/sbin/ankora-sync-base-files ]; then
+    /usr/local/sbin/ankora-sync-base-files --quiet || true
+fi
+if command -v pipewire >/dev/null 2>&1 && command -v wireplumber >/dev/null 2>&1; then
+    echo "  - Ses yığını: PipeWire + WirePlumber kurulu"
+elif command -v pulseaudio >/dev/null 2>&1; then
+    echo "  - Ses yığını: PulseAudio (yedek)"
+fi
+if command -v findmnt >/dev/null 2>&1 && [ "$(findmnt -n -o FSTYPE / 2>/dev/null || true)" = "btrfs" ]; then
+    _snap_cnt="$(find /var/backups/ankora-snapshots -maxdepth 1 -mindepth 1 -type d 2>/dev/null | wc -l || echo 0)"
+    echo "  - Kök dosya sistemi: Btrfs (kayıtlı kurtarma noktası: ${_snap_cnt})"
+    unset _snap_cnt
 fi
 
 echo "=================================================="

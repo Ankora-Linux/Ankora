@@ -54,9 +54,10 @@ if [ ! -x /usr/bin/startplasma-x11 ]; then
 fi
 
 if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && command -v dbus-run-session >/dev/null 2>&1; then
-    dbus-run-session -- /usr/bin/startplasma-x11
+    dbus-run-session -- /bin/sh -c '[ -x /usr/local/bin/ankora-audio-start ] && /usr/local/bin/ankora-audio-start >/dev/null 2>&1 & exec /usr/bin/startplasma-x11'
     _rc=$?
 else
+    [ -x /usr/local/bin/ankora-audio-start ] && /usr/local/bin/ankora-audio-start >/dev/null 2>&1 &
     /usr/bin/startplasma-x11
     _rc=$?
 fi

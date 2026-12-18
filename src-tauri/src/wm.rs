@@ -2008,20 +2008,171 @@ pub fn revert_display_mode(
     Ok(true)
 }
 
+pub(crate) fn compute_xft_dpi_scaled(percent: f32) -> (u32, u32) {
+    let pct = percent.clamp(50.0, 300.0);
+    let dpi = (96.0 * pct / 100.0).round() as u32;
+    (dpi, dpi.saturating_mul(1024))
+}
+
+#[cfg(target_os = "linux")]
+fn upsert_key_value_line(content: &str, prefix: &str, new_line: &str) -> String {
+    let mut found = false;
+    let mut lines: Vec<String> = Vec::new();
+    for line in content.lines() {
+        if line.trim_start().starts_with(prefix) {
+            if !found {
+                lines.push(new_line.to_string());
+                found = true;
+            }
+        } else {
+            lines.push(line.to_string());
+        }
+    }
+    if !found {
+        lines.push(new_line.to_string());
+    }
+    let mut out = lines.join("\n");
+    out.push('\n');
+    out
+}
+
 #[tauri::command]
 pub fn set_display_scale(percent: Option<f32>) -> Result<String, String> {
+    let pct = percent.unwrap_or(100.0).clamp(50.0, 300.0);
+    let (dpi, xsettings_dpi) = compute_xft_dpi_scaled(pct);
     #[cfg(target_os = "linux")]
     {
-        let pct = percent.unwrap_or(100.0).clamp(50.0, 300.0);
-        let dpi = (96.0 * pct / 100.0).round() as u32;
         let _ = Command::new("xrandr")
             .args(["--dpi", &dpi.to_string()])
             .output();
-        Ok(format!("Ekran ölçeği ayarlandı: %{}", pct))
+
+        let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("/home/ankora"));
+        let ankora_dir = home.join(".config/ankora");
+        let _ = fs::create_dir_all(&ankora_dir);
+        let _ = fs::write(
+            ankora_dir.join("display-scale.conf"),
+            format!("PERCENT={}\nDPI={}\n", pct.round() as u32, dpi),
+        );
+
+        let xres_path = home.join(".Xresources");
+        let cur_xres = fs::read_to_string(&xres_path).unwrap_or_default();
+        let next_xres = upsert_key_value_line(&cur_xres, "Xft.dpi:", &format!("Xft.dpi: {}", dpi));
+        if fs::write(&xres_path, next_xres).is_ok() {
+            let _ = Command::new("xrdb").args(["-merge"]).arg(&xres_path).output();
+        }
+
+        let xset_dir = home.join(".config/xsettingsd");
+        let _ = fs::create_dir_all(&xset_dir);
+        let xset_path = xset_dir.join("xsettingsd.conf");
+        let cur_xset = fs::read_to_string(&xset_path).unwrap_or_default();
+        let next_xset = upsert_key_value_line(
+            &cur_xset,
+            "Xft/DPI",
+            &format!("Xft/DPI {}", xsettings_dpi),
+        );
+        if fs::write(&xset_path, next_xset).is_ok() {
+            let _ = Command::new("pkill").args(["-HUP", "xsettingsd"]).output();
+        }
+
+        Ok(format!(
+            "Ekran ölçeği %{} ({} DPI) olarak kaydedildi ve GTK/Qt/X11 ile eşitlendi.",
+            pct.round() as u32,
+            dpi
+        ))
     }
     #[cfg(not(target_os = "linux"))]
     {
-        Ok("Simüle edildi".to_string())
+        let _ = xsettings_dpi;
+        Ok(format!("Simüle edildi (%{} / {} DPI)", pct.round() as u32, dpi))
+    }
+}
+
+#[tauri::command]
+pub fn get_compositor_status() -> Result<serde_json::Value, String> {
+    #[cfg(target_os = "linux")]
+    {
+        let installed = Command::new("which")
+            .arg("picom")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+        let running = Command::new("pgrep")
+            .args(["-x", "picom"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+        let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("/home/ankora"));
+        let cfg_path = home.join(".config/ankora/compositor.conf");
+        let enabled_pref = fs::read_to_string(&cfg_path)
+            .ok()
+            .and_then(|c| {
+                c.lines()
+                    .find_map(|l| l.strip_prefix("ENABLED=").map(|v| v.trim() != "0"))
+            })
+            .unwrap_or(true);
+        Ok(serde_json::json!({
+            "installed": installed,
+            "running": running,
+            "enabled_preference": enabled_pref,
+            "vsync_profile": "/usr/share/ayaz/picom.conf"
+        }))
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        Ok(serde_json::json!({
+            "installed": false,
+            "running": false,
+            "enabled_preference": true,
+            "vsync_profile": "/usr/share/ayaz/picom.conf"
+        }))
+    }
+}
+
+#[tauri::command]
+pub fn set_compositor_enabled(enabled: bool) -> Result<String, String> {
+    #[cfg(target_os = "linux")]
+    {
+        let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("/home/ankora"));
+        let cfg_dir = home.join(".config/ankora");
+        let _ = fs::create_dir_all(&cfg_dir);
+        let _ = fs::write(
+            cfg_dir.join("compositor.conf"),
+            format!("ENABLED={}\n", if enabled { 1 } else { 0 }),
+        );
+        if enabled {
+            let picom_cfg = Path::new("/usr/share/ayaz/picom.conf");
+            let running = Command::new("pgrep")
+                .args(["-x", "picom"])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false);
+            if !running && picom_cfg.is_file() {
+                let mut cmd = Command::new("picom");
+                cmd.args(["--config", "/usr/share/ayaz/picom.conf", "-b"])
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null());
+                let _ = spawn_reaped(&mut cmd);
+            }
+            Ok("Yırtılmasız hafif VSync kompozitör etkinleştirildi.".to_string())
+        } else {
+            let _ = Command::new("pkill").args(["-x", "picom"]).output();
+            Ok("Kompozitör kapatıldı (en düşük RAM modu).".to_string())
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        Ok(if enabled {
+            "Simüle edildi: kompozitör açıldı.".to_string()
+        } else {
+            "Simüle edildi: kompozitör kapatıldı.".to_string()
+        })
     }
 }
 

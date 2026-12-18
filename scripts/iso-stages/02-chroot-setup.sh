@@ -264,7 +264,6 @@ apt-get install -y --no-install-recommends \
     bubblewrap \
     xdg-dbus-proxy \
     alsa-utils \
-    pulseaudio \
     pulseaudio-utils \
     pavucontrol \
     network-manager \
@@ -346,6 +345,33 @@ apt-get install -y --no-install-recommends \
     libsane1 \
     simple-scan \
     calamares
+
+# Modern ses ve Bluetooth yığını: PipeWire + WirePlumber (SysVinit oturum uyumlu);
+# depoda eksik kalırsa otomatik PulseAudio yedeği kurulur.
+_PW_OK=0
+if apt-cache show pipewire >/dev/null 2>&1 \
+   && apt-cache show pipewire-pulse >/dev/null 2>&1 \
+   && apt-cache show wireplumber >/dev/null 2>&1; then
+    if apt-get install -y --no-install-recommends \
+        pipewire \
+        pipewire-pulse \
+        pipewire-alsa \
+        wireplumber; then
+        _PW_OK=1
+        if apt-cache show libspa-0.2-bluetooth >/dev/null 2>&1; then
+            apt-get install -y --no-install-recommends libspa-0.2-bluetooth || true
+        fi
+        # PulseAudio otomatik başlama çakışmasını önle
+        mkdir -p /etc/pulse/client.conf.d
+        printf 'autospawn = no\n' > /etc/pulse/client.conf.d/99-ankora-pipewire.conf
+        echo "[OK] PipeWire + WirePlumber + pipewire-pulse ses yığını kuruldu."
+    fi
+fi
+if [ "$_PW_OK" != "1" ]; then
+    echo "[UYARI] PipeWire paketleri kurulamadı; PulseAudio yedeği kuruluyor..." >&2
+    apt-get install -y --no-install-recommends pulseaudio
+fi
+unset _PW_OK
 
 # Calamares QML slayt gösterisi ve isteğe bağlı dosya sistemi / tema araçları
 for _cal_opt in \
@@ -621,11 +647,11 @@ mkdir -p /etc/X11
 echo "/usr/sbin/lightdm" > /etc/X11/default-display-manager
 chmod 0644 /etc/X11/default-display-manager
 
-# SysVinit + Plymouth DRM/KMS kilidini LightDM Xorg'u başlatmadan önce temiz bırak
+# SysVinit + Plymouth DRM/KMS kilidini kesintisiz (flicker-free) bırak
 cat << 'LDM_PRE' > /usr/local/bin/ankora-lightdm-pre
 #!/bin/sh
 if command -v plymouth >/dev/null 2>&1 && plymouth --ping >/dev/null 2>&1; then
-    timeout 3 plymouth quit --wait 2>/dev/null || plymouth quit 2>/dev/null || true
+    timeout 3 plymouth quit --retain-splash 2>/dev/null || timeout 3 plymouth quit --wait 2>/dev/null || plymouth quit 2>/dev/null || true
 fi
 exit 0
 LDM_PRE

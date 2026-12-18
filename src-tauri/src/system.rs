@@ -3093,3 +3093,71 @@ pub(crate) fn lookup_windows_app_alternative(filename: &str) -> Option<WindowsAp
 pub fn suggest_windows_app_alternative(filename: String) -> Option<WindowsAppAlternative> {
     lookup_windows_app_alternative(&filename)
 }
+
+#[derive(Debug, Serialize, Clone)]
+pub struct AudioBackendInfo {
+    pub backend: String,
+    pub server_name: String,
+    pub wireplumber_running: bool,
+    pub bluetooth_spa_available: bool,
+}
+
+pub(crate) fn parse_audio_backend_from_pactl(output: &str) -> &'static str {
+    let low = output.to_lowercase();
+    if low.contains("pipewire") {
+        "pipewire"
+    } else if low.contains("pulseaudio") {
+        "pulseaudio"
+    } else {
+        "alsa"
+    }
+}
+
+#[tauri::command]
+pub async fn get_audio_backend_info() -> Result<AudioBackendInfo, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "linux")]
+        {
+            let pactl_out = Command::new("pactl")
+                .arg("info")
+                .output()
+                .ok()
+                .filter(|o| o.status.success())
+                .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
+                .unwrap_or_default();
+            let backend = parse_audio_backend_from_pactl(&pactl_out).to_string();
+            let server_name = pactl_out
+                .lines()
+                .find_map(|l| l.strip_prefix("Server Name:").map(|v| v.trim().to_string()))
+                .unwrap_or_else(|| backend.clone());
+            let wireplumber_running = Command::new("pgrep")
+                .args(["-x", "wireplumber"])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false);
+            let bluetooth_spa_available =
+                Path::new("/usr/lib/x86_64-linux-gnu/spa-0.2/bluez5").is_dir()
+                    || Path::new("/usr/lib/spa-0.2/bluez5").is_dir();
+
+            Ok(AudioBackendInfo {
+                backend,
+                server_name,
+                wireplumber_running,
+                bluetooth_spa_available,
+            })
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            Ok(AudioBackendInfo {
+                backend: "pipewire".to_string(),
+                server_name: "PulseAudio (on PipeWire, simulated)".to_string(),
+                wireplumber_running: true,
+                bluetooth_spa_available: true,
+            })
+        }
+    })
+    .await
+    .map_err(|e| format!("Ses altyapısı bilgisi okunamadı: {}", e))?
+}

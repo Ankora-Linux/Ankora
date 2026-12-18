@@ -241,6 +241,27 @@ cp "$ROOT_DIR/scripts/ankora-ai-toggle" "$CHROOT_DIR/usr/local/bin/ankora-ai-tog
 chmod 0755 "$CHROOT_DIR/usr/local/bin/ankora-ai-toggle" || true
 chown root:root "$CHROOT_DIR/usr/local/bin/ankora-ai-toggle" 2>/dev/null || true
 
+if [ -f "$ROOT_DIR/scripts/ankora-audio-start.sh" ]; then
+    install -m 0755 "$ROOT_DIR/scripts/ankora-audio-start.sh" "$CHROOT_DIR/usr/local/bin/ankora-audio-start"
+fi
+if [ -f "$ROOT_DIR/scripts/ankora-picom.conf" ]; then
+    install -m 0644 "$ROOT_DIR/scripts/ankora-picom.conf" "$CHROOT_DIR/usr/share/ayaz/picom.conf"
+fi
+if [ -f "$ROOT_DIR/scripts/ankora-pre-upgrade-snap.sh" ]; then
+    mkdir -p "$CHROOT_DIR/usr/local/sbin" "$CHROOT_DIR/etc/apt/apt.conf.d"
+    install -m 0755 "$ROOT_DIR/scripts/ankora-pre-upgrade-snap.sh" "$CHROOT_DIR/usr/local/sbin/ankora-pre-upgrade-snap"
+    cat << 'APT_BTRFS_SNAP' > "$CHROOT_DIR/etc/apt/apt.conf.d/80-ankora-btrfs-snapshot"
+DPkg::Pre-Invoke { "if [ -x /usr/local/sbin/ankora-pre-upgrade-snap ]; then /usr/local/sbin/ankora-pre-upgrade-snap || true; fi"; };
+APT_BTRFS_SNAP
+    chmod 0644 "$CHROOT_DIR/etc/apt/apt.conf.d/80-ankora-btrfs-snapshot"
+fi
+if [ -f "$ROOT_DIR/scripts/ankora-deb-installer.sh" ]; then
+    install -m 0755 "$ROOT_DIR/scripts/ankora-deb-installer.sh" "$CHROOT_DIR/usr/local/bin/ankora-deb-installer"
+fi
+if [ -f "$ROOT_DIR/scripts/ankora-exe-advisor.sh" ]; then
+    install -m 0755 "$ROOT_DIR/scripts/ankora-exe-advisor.sh" "$CHROOT_DIR/usr/local/bin/ankora-exe-advisor"
+fi
+
 mkdir -p "$CHROOT_DIR/usr/share/backgrounds/ankora"
 cp "$ROOT_DIR/assets/wallpaper-mountain.jpg" "$CHROOT_DIR/usr/share/backgrounds/ankora/wallpaper-mountain.jpg" 2>/dev/null || true
 
@@ -377,6 +398,42 @@ if [ -f "$ROOT_DIR/scripts/99-ankora-fonts.conf" ]; then
     mkdir -p "$CHROOT_DIR/etc/fonts/conf.d"
     install -m 0644 "$ROOT_DIR/scripts/99-ankora-fonts.conf" "$CHROOT_DIR/etc/fonts/conf.d/99-ankora-fonts.conf"
 fi
+cat << 'DEBINSD' > "$CHROOT_DIR/usr/share/applications/ankora-deb-installer.desktop"
+[Desktop Entry]
+Name=Ankora Paket Kurucu (.deb)
+Comment=Yerel Debian (.deb) paketlerini güvenli şekilde kur
+Exec=/usr/local/bin/ankora-deb-installer %f
+TryExec=/usr/local/bin/ankora-deb-installer
+Icon=ayaz-de
+Terminal=false
+Type=Application
+Categories=System;PackageManager;
+MimeType=application/vnd.debian.binary-package;application/x-deb;
+NoDisplay=true
+DEBINSD
+cat << 'EXEADVD' > "$CHROOT_DIR/usr/share/applications/ankora-exe-advisor.desktop"
+[Desktop Entry]
+Name=Ankora Windows Geçiş Rehberi
+Comment=Windows kurulum dosyaları için güvenli yerel Linux alternatifi önerir
+Exec=/usr/local/bin/ankora-exe-advisor %f
+TryExec=/usr/local/bin/ankora-exe-advisor
+Icon=ayaz-de
+Terminal=false
+Type=Application
+Categories=Utility;
+MimeType=application/x-ms-dos-executable;application/x-msdownload;application/x-msi;
+NoDisplay=true
+EXEADVD
+chmod 0644 "$CHROOT_DIR/usr/share/applications/ankora-deb-installer.desktop" \
+    "$CHROOT_DIR/usr/share/applications/ankora-exe-advisor.desktop"
+for _mimef in "$CHROOT_DIR/etc/xdg/mimeapps.list" "$CHROOT_DIR/usr/share/applications/mimeapps.list" \
+              "$CHROOT_DIR/etc/skel/.config/mimeapps.list" "$CHROOT_DIR/home/ankora/.config/mimeapps.list"; do
+    if [ -f "$_mimef" ]; then
+        grep -q '^application/vnd.debian.binary-package=' "$_mimef" 2>/dev/null || \
+            printf 'application/vnd.debian.binary-package=ankora-deb-installer.desktop\napplication/x-deb=ankora-deb-installer.desktop\napplication/x-ms-dos-executable=ankora-exe-advisor.desktop\napplication/x-msi=ankora-exe-advisor.desktop\n' >> "$_mimef"
+    fi
+done
+unset _mimef
 for _wp in "$ROOT_DIR/assets/"wallpaper* "$ROOT_DIR/src/"wallpaper*.jpg "$ROOT_DIR/src/"wallpaper*.svg; do
     [ -f "$_wp" ] && cp "$_wp" "$CHROOT_DIR/usr/share/backgrounds/ankora/" 2>/dev/null || true
 done
@@ -739,6 +796,11 @@ for f in \
     "$CHROOT_DIR/usr/local/bin/ankora-export-xfce" \
     "$CHROOT_DIR/usr/local/bin/ankora-export-kde" \
     "$CHROOT_DIR/usr/local/bin/ankora-ai-toggle" \
+    "$CHROOT_DIR/usr/local/bin/ankora-audio-start" \
+    "$CHROOT_DIR/usr/local/bin/ankora-deb-installer" \
+    "$CHROOT_DIR/usr/local/bin/ankora-exe-advisor" \
+    "$CHROOT_DIR/usr/local/sbin/ankora-pre-upgrade-snap" \
+    "$CHROOT_DIR/usr/share/ayaz/picom.conf" \
     "$CHROOT_DIR/usr/local/bin/ankora-lightdm-pre" \
     "$CHROOT_DIR/usr/local/bin/ankora-xfce-firstboot" \
     "$CHROOT_DIR/usr/local/bin/ankora-kde-firstboot" \

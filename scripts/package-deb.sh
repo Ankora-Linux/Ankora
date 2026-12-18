@@ -121,6 +121,25 @@ install -m 0755 "$ROOT_DIR/scripts/ankora-ai-toggle" "$STAGE_ROOT/usr/local/bin/
 if [ -f "$ROOT_DIR/scripts/ankora-base-files.sh" ]; then
     install -m 0755 "$ROOT_DIR/scripts/ankora-base-files.sh" "$STAGE_ROOT/usr/local/sbin/ankora-sync-base-files"
 fi
+if [ -f "$ROOT_DIR/scripts/ankora-audio-start.sh" ]; then
+    install -m 0755 "$ROOT_DIR/scripts/ankora-audio-start.sh" "$STAGE_ROOT/usr/local/bin/ankora-audio-start"
+fi
+if [ -f "$ROOT_DIR/scripts/ankora-picom.conf" ]; then
+    install -m 0644 "$ROOT_DIR/scripts/ankora-picom.conf" "$STAGE_ROOT/usr/share/ayaz/picom.conf"
+fi
+if [ -f "$ROOT_DIR/scripts/ankora-pre-upgrade-snap.sh" ]; then
+    install -m 0755 "$ROOT_DIR/scripts/ankora-pre-upgrade-snap.sh" "$STAGE_ROOT/usr/local/sbin/ankora-pre-upgrade-snap"
+    cat << 'APT_BTRFS_SNAP' > "$STAGE_ROOT/etc/apt/apt.conf.d/80-ankora-btrfs-snapshot"
+DPkg::Pre-Invoke { "if [ -x /usr/local/sbin/ankora-pre-upgrade-snap ]; then /usr/local/sbin/ankora-pre-upgrade-snap || true; fi"; };
+APT_BTRFS_SNAP
+    chmod 0644 "$STAGE_ROOT/etc/apt/apt.conf.d/80-ankora-btrfs-snapshot"
+fi
+if [ -f "$ROOT_DIR/scripts/ankora-deb-installer.sh" ]; then
+    install -m 0755 "$ROOT_DIR/scripts/ankora-deb-installer.sh" "$STAGE_ROOT/usr/local/bin/ankora-deb-installer"
+fi
+if [ -f "$ROOT_DIR/scripts/ankora-exe-advisor.sh" ]; then
+    install -m 0755 "$ROOT_DIR/scripts/ankora-exe-advisor.sh" "$STAGE_ROOT/usr/local/bin/ankora-exe-advisor"
+fi
 if [ -f "$ROOT_DIR/scripts/ankora-kde/ankora-plasma-wayland" ]; then
     install -m 0755 "$ROOT_DIR/scripts/ankora-kde/ankora-plasma-wayland" "$STAGE_ROOT/usr/local/bin/ankora-plasma-wayland"
 fi
@@ -257,6 +276,35 @@ StartupWMClass=ayaz-de
 EOF
 chmod 0644 "$STAGE_ROOT/usr/share/applications/ankora-ai-bubble.desktop"
 
+cat > "$STAGE_ROOT/usr/share/applications/ankora-deb-installer.desktop" <<'EOF'
+[Desktop Entry]
+Name=Ankora Paket Kurucu (.deb)
+Comment=Yerel Debian (.deb) paketlerini güvenli şekilde kur
+Exec=/usr/local/bin/ankora-deb-installer %f
+TryExec=/usr/local/bin/ankora-deb-installer
+Icon=ayaz-de
+Terminal=false
+Type=Application
+Categories=System;PackageManager;
+MimeType=application/vnd.debian.binary-package;application/x-deb;
+NoDisplay=true
+EOF
+cat > "$STAGE_ROOT/usr/share/applications/ankora-exe-advisor.desktop" <<'EOF'
+[Desktop Entry]
+Name=Ankora Windows Geçiş Rehberi
+Comment=Windows kurulum dosyaları için güvenli yerel Linux alternatifi önerir
+Exec=/usr/local/bin/ankora-exe-advisor %f
+TryExec=/usr/local/bin/ankora-exe-advisor
+Icon=ayaz-de
+Terminal=false
+Type=Application
+Categories=Utility;
+MimeType=application/x-ms-dos-executable;application/x-msdownload;application/x-msi;
+NoDisplay=true
+EOF
+chmod 0644 "$STAGE_ROOT/usr/share/applications/ankora-deb-installer.desktop" \
+    "$STAGE_ROOT/usr/share/applications/ankora-exe-advisor.desktop"
+
 if [ -f "$ROOT_DIR/scripts/ankora-base-files.sh" ]; then
     sh "$ROOT_DIR/scripts/ankora-base-files.sh" --root "$STAGE_ROOT" --version "$VERSION" --quiet
     rm -f "$STAGE_ROOT/etc/os-release" "$STAGE_ROOT/usr/lib/os-release" \
@@ -278,6 +326,11 @@ for txtf in \
     "$STAGE_ROOT/usr/local/bin/ankora-export-xfce" \
     "$STAGE_ROOT/usr/local/bin/ankora-export-kde" \
     "$STAGE_ROOT/usr/local/bin/ankora-ai-toggle" \
+    "$STAGE_ROOT/usr/local/bin/ankora-audio-start" \
+    "$STAGE_ROOT/usr/local/bin/ankora-deb-installer" \
+    "$STAGE_ROOT/usr/local/bin/ankora-exe-advisor" \
+    "$STAGE_ROOT/usr/local/sbin/ankora-pre-upgrade-snap" \
+    "$STAGE_ROOT/usr/share/ayaz/picom.conf" \
     "$STAGE_ROOT/usr/local/bin/ankora-plasma-wayland" \
     "$STAGE_ROOT/usr/local/bin/ankora-plasma-x11" \
     "$STAGE_ROOT/usr/local/sbin/ankora-sync-base-files" \
@@ -324,8 +377,11 @@ chmod 0755 /usr/bin/ayaz-de /usr/bin/ayaz-session /usr/bin/ayaz-ctl /usr/bin/eta
     /usr/local/bin/ayaz-update-helper /usr/local/bin/ayaz-pkg-helper \
     /usr/local/bin/ankora-doctor /usr/local/bin/ankora-ollama-install \
     /usr/local/bin/ankora-export-xfce /usr/local/bin/ankora-export-kde \
-    /usr/local/bin/ankora-ai-toggle /usr/local/bin/ankora-plasma-wayland \
-    /usr/local/bin/ankora-plasma-x11 /usr/local/sbin/ankora-sync-base-files 2>/dev/null || true
+    /usr/local/bin/ankora-ai-toggle /usr/local/bin/ankora-audio-start \
+    /usr/local/bin/ankora-deb-installer /usr/local/bin/ankora-exe-advisor \
+    /usr/local/bin/ankora-plasma-wayland \
+    /usr/local/bin/ankora-plasma-x11 /usr/local/sbin/ankora-sync-base-files \
+    /usr/local/sbin/ankora-pre-upgrade-snap 2>/dev/null || true
 
 # Merkezi base-files sürüm/kimlik dosyalarını tek kaynaktan eşitle
 if [ -x /usr/local/sbin/ankora-sync-base-files ]; then

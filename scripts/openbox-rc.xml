@@ -335,7 +335,7 @@
       </action>
     </keybind>
 
-    <!-- Super + Aşağı Ok: Küçült (Minimize / Restore) -->
+    <!-- Super + Aşağı Ok: Maksimize ise geri al, değilse simge durumuna küçült -->
     <keybind key="W-Down">
       <action name="If">
         <query target="default">
@@ -343,7 +343,15 @@
         </query>
         <then/>
         <else>
-          <action name="Unmaximize"/>
+          <action name="If">
+            <maximized>yes</maximized>
+            <then>
+              <action name="Unmaximize"/>
+            </then>
+            <else>
+              <action name="Iconify"/>
+            </else>
+          </action>
         </else>
       </action>
     </keybind>
