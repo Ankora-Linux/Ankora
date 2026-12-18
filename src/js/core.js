@@ -474,12 +474,19 @@
         case 'delete_ai_credential':
           return null;
 
+        case 'get_system_version':
+          return {
+            version: '5.1',
+            pretty_name: 'Ankora Linux 5.1',
+            source: 'base-files'
+          };
+
         case 'check_de_update':
           return {
             has_update: false,
-            current_version: '5.0.2',
-            latest_version: '5.0.2',
-            release_name: 'Ankora Linux 5.0.2 (Bora)',
+            current_version: '5.1',
+            latest_version: '5.1',
+            release_name: 'Ankora Linux 5.1',
             release_notes: '## Ankora Linux 5.0\n- Ayaz DE, KDE Plasma ve Xfce masaüstü desteği.\n- SysVinit hafif sistem çekirdeği.\n- Merkezi güncelleme paneli ve yerel Ankora AI entegrasyonu.',
             download_url: null,
             published_at: new Date().toISOString(),
