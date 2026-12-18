@@ -442,3 +442,95 @@ pub async fn install_recommended_driver(driver_id: String) -> Result<String, Str
     .await
     .map_err(|e| format!("Sürücü kurulum görevi hatası: {}", e))?
 }
+
+#[derive(Debug, Serialize, Clone)]
+pub struct FirmwareStatusInfo {
+    pub tool_installed: bool,
+    pub updates_available: usize,
+    pub summary: String,
+    pub details: Vec<String>,
+}
+
+#[tauri::command]
+pub async fn check_firmware_updates() -> Result<FirmwareStatusInfo, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "linux")]
+        {
+            let has_fwupd = Command::new("which")
+                .arg("fwupdmgr")
+                .output()
+                .map(|o| o.status.success())
+                .unwrap_or(false);
+            if !has_fwupd {
+                return Ok(FirmwareStatusInfo {
+                    tool_installed: false,
+                    updates_available: 0,
+                    summary: "Donanım yazılımı aracı (fwupd) kurulu değil; isteğe bağlı olarak Yazılım Merkezi'nden eklenebilir.".to_string(),
+                    details: vec![],
+                });
+            }
+            let out = Command::new("fwupdmgr")
+                .args(["get-updates", "--no-unreported-check"])
+                .output();
+            match out {
+                Ok(o) => {
+                    let text = format!(
+                        "{}\n{}",
+                        String::from_utf8_lossy(&o.stdout),
+                        String::from_utf8_lossy(&o.stderr)
+                    );
+                    let details: Vec<String> = text
+                        .lines()
+                        .map(|l| l.trim().to_string())
+                        .filter(|l| !l.is_empty())
+                        .take(24)
+                        .collect();
+                    let lower = text.to_lowercase();
+                    let no_updates = lower.contains("no updates available")
+                        || lower.contains("no upgradable devices")
+                        || o.status.code() == Some(2);
+                    let updates_available = if no_updates || !o.status.success() {
+                        0
+                    } else {
+                        details
+                            .iter()
+                            .filter(|l| l.contains("New version:") || l.contains("Update Version:"))
+                            .count()
+                            .max(1)
+                    };
+                    let summary = if updates_available > 0 {
+                        format!(
+                            "{} adet donanım yazılımı (UEFI/BIOS veya çevre birimi) güncellemesi bulundu.",
+                            updates_available
+                        )
+                    } else {
+                        "Desteklenen donanım yazılımları güncel.".to_string()
+                    };
+                    Ok(FirmwareStatusInfo {
+                        tool_installed: true,
+                        updates_available,
+                        summary,
+                        details,
+                    })
+                }
+                Err(e) => Ok(FirmwareStatusInfo {
+                    tool_installed: true,
+                    updates_available: 0,
+                    summary: format!("Donanım yazılımı durumu okunamadı: {}", e),
+                    details: vec![],
+                }),
+            }
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            Ok(FirmwareStatusInfo {
+                tool_installed: false,
+                updates_available: 0,
+                summary: "Simülasyon modu".to_string(),
+                details: vec![],
+            })
+        }
+    })
+    .await
+    .map_err(|e| format!("Donanım yazılımı denetimi başarısız: {}", e))?
+}

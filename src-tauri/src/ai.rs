@@ -486,8 +486,9 @@ fn generate_agent_action_token(cmd: &str) -> String {
 
 fn build_local_ai_diagnostic_response(prompt: &str, mode: &str) -> AiResponse {
     let p_lower = prompt.to_lowercase();
+    let base_info = read_ankora_base_files();
     let tele = collect_system_telemetry().unwrap_or(SystemTelemetry {
-        os_name: format!("Ankora Linux {}", env!("CARGO_PKG_VERSION")),
+        os_name: base_info.pretty_name.clone(),
         kernel: "Linux 6.12 (Devuan Excalibur)".to_string(),
         init_system: "SysVinit (systemd-free)".to_string(),
         memory_used_mb: 512,
@@ -702,7 +703,7 @@ fn build_local_ai_diagnostic_response(prompt: &str, mode: &str) -> AiResponse {
         return AiResponse {
             reply: format!(
                 "Ankora Linux {} Canlı Sistem Raporu:\n• Sistem: {} ({})\n• Çekirdek: {}\n• CPU: {} Çekirdek (Yük: %{:.1})\n• RAM: {} MB / {} MB (%{})\n• Disk: {:.1} GB / {:.1} GB (%{})\n• Çalışma Süresi: {} dk\n\nAyrıntılı disk ve bellek çıktısı için aşağıdaki komutu onaylayabilirsiniz.",
-                env!("CARGO_PKG_VERSION"), tele.os_name, tele.init_system, tele.kernel, tele.cpu_cores, tele.cpu_percent, tele.memory_used_mb, tele.memory_total_mb, ram_pct, tele.disk_used_gb, tele.disk_total_gb, disk_pct, uptime_mins
+                base_info.version, tele.os_name, tele.init_system, tele.kernel, tele.cpu_cores, tele.cpu_percent, tele.memory_used_mb, tele.memory_total_mb, ram_pct, tele.disk_used_gb, tele.disk_total_gb, disk_pct, uptime_mins
             ),
             has_action: true,
             action_command: Some(cmd),
@@ -776,7 +777,11 @@ pub async fn query_local_ai(
             t.os_name, desktop_session, t.kernel, t.init_system, t.memory_used_mb, t.memory_total_mb, t.cpu_cores, t.cpu_percent, t.disk_used_gb, t.disk_total_gb
         )
     } else {
-        format!("[Sistem Özeti: Ankora Linux {} | Masaüstü: {} | Devuan Excalibur | SysVinit]", env!("CARGO_PKG_VERSION"), desktop_session)
+        let base_info = read_ankora_base_files();
+        format!(
+            "[Sistem Özeti: {} | Masaüstü: {} | SysVinit]",
+            base_info.pretty_name, desktop_session
+        )
     };
 
     let base_sys_prompt = match mode.as_str() {

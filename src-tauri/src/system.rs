@@ -93,18 +93,7 @@ pub(crate) fn collect_system_telemetry() -> Result<SystemTelemetry, String> {
         static STATIC_SYS_INFO: std::sync::OnceLock<(String, String, String, usize)> =
             std::sync::OnceLock::new();
         let (os_name, kernel, init_system, cpu_cores) = STATIC_SYS_INFO.get_or_init(|| {
-            let mut os_name = "Ankora Linux 5.0".to_string();
-            if let Ok(os_rel) = fs::read_to_string("/etc/os-release") {
-                for line in os_rel.lines() {
-                    if line.starts_with("PRETTY_NAME=") {
-                        os_name = line
-                            .trim_start_matches("PRETTY_NAME=")
-                            .trim_matches('"')
-                            .to_string();
-                        break;
-                    }
-                }
-            }
+            let os_name = read_ankora_base_files().pretty_name;
             let kernel = if let Ok(proc_ver) = fs::read_to_string("/proc/version") {
                 proc_ver
                     .split_whitespace()
@@ -2913,4 +2902,194 @@ pub async fn list_sysv_services() -> Result<Vec<SysvServiceStatus>, String> {
     })
     .await
     .map_err(|e| format!("SysVinit servisleri okunamadı: {}", e))?
+}
+
+#[tauri::command]
+pub fn get_system_version() -> AnkoraBaseFiles {
+    read_ankora_base_files()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct WindowsAppAlternative {
+    pub detected_app: String,
+    pub native_name: String,
+    pub package_id: String,
+    pub source: String,
+    pub reason: String,
+}
+
+pub(crate) fn lookup_windows_app_alternative(filename: &str) -> Option<WindowsAppAlternative> {
+    let base = Path::new(filename.trim())
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or(filename.trim())
+        .to_lowercase();
+    if base.is_empty() {
+        return None;
+    }
+
+    const MAP: &[(&[&str], &str, &str, &str, &str, &str)] = &[
+        (
+            &["photoshop", "adobe_photoshop"],
+            "Adobe Photoshop",
+            "GIMP / Krita",
+            "gimp",
+            "apt",
+            "Katmanlı fotoğraf ve dijital çizim düzenleme için yerel Linux eşdeğeri.",
+        ),
+        (
+            &["illustrator"],
+            "Adobe Illustrator",
+            "Inkscape",
+            "inkscape",
+            "apt",
+            "Vektörel çizim ve SVG tasarımı için doğrudan açık kaynak eşdeğeri.",
+        ),
+        (
+            &["premiere", "sonyvegas", "capcut"],
+            "Video Düzenleyici",
+            "Kdenlive",
+            "kdenlive",
+            "apt",
+            "Çok kanallı kurgu ve donanım hızlandırmalı yerel video düzenleyici.",
+        ),
+        (
+            &["office", "winword", "excel", "powerpnt", "microsoft365"],
+            "Microsoft Office",
+            "LibreOffice",
+            "libreoffice",
+            "apt",
+            "DOCX, XLSX ve PPTX belgeleriyle uyumlu yerel ofis paketi.",
+        ),
+        (
+            &["winrar", "7z", "7zip"],
+            "WinRAR / 7-Zip",
+            "7zip & Ark / Dosya Sıkıştırıcı",
+            "7zip",
+            "apt",
+            "ZIP, 7Z ve RAR arşivleri Ankora Linux'ta yerel olarak açılır.",
+        ),
+        (
+            &["notepad++", "notepadpp"],
+            "Notepad++",
+            "Geany / Kate",
+            "geany",
+            "apt",
+            "Hızlı sözdizimi vurgulu, hafif kod ve metin düzenleyici.",
+        ),
+        (
+            &["vscode", "code-setup", "vscodesetup"],
+            "Visual Studio Code",
+            "Visual Studio Code (Yerel Linux)",
+            "code",
+            "vendor",
+            "Ankora Yazılım Merkezi üzerinden yerel Linux sürümü tek tıkla kurulur.",
+        ),
+        (
+            &["chrome", "chromesetup"],
+            "Google Chrome",
+            "Google Chrome / Brave",
+            "google-chrome-stable",
+            "vendor",
+            "Yerel Linux sürümü çok daha hızlı ve güvenli çalışır.",
+        ),
+        (
+            &["firefox"],
+            "Mozilla Firefox",
+            "Firefox ESR (Yerel Linux)",
+            "firefox-esr",
+            "apt",
+            "Ankora deposundan Türkçe dil paketiyle yerel kurulabilir.",
+        ),
+        (
+            &["discord"],
+            "Discord",
+            "Discord (Flathub)",
+            "com.discordapp.Discord",
+            "flatpak",
+            "Korumalı alanda çalışan güncel yerel Linux istemcisi.",
+        ),
+        (
+            &["spotify"],
+            "Spotify",
+            "Spotify (Flathub)",
+            "com.spotify.Client",
+            "flatpak",
+            "Yerel Linux istemcisi ve masaüstü medya tuşları desteği.",
+        ),
+        (
+            &["vlc"],
+            "VLC Media Player",
+            "VLC (Yerel Linux)",
+            "vlc",
+            "apt",
+            "Donanım video çözme destekli yerel Linux sürümü.",
+        ),
+        (
+            &["obs-studio", "obsstudio", "obs_"],
+            "OBS Studio",
+            "OBS Studio (Yerel Linux)",
+            "obs-studio",
+            "apt",
+            "Düşük gecikmeli yerel ekran kaydı ve yayın sürümü.",
+        ),
+        (
+            &["steam", "steamsetup"],
+            "Steam",
+            "Steam + Proton",
+            "com.valvesoftware.Steam",
+            "flatpak",
+            "Proton uyumluluk katmanıyla Windows oyunlarını doğrudan çalıştırır.",
+        ),
+        (
+            &["rufus", "balenaetcher"],
+            "Rufus / USB Yazıcı",
+            "Ankora USB Yazdırıcı",
+            "flasher",
+            "builtin",
+            "Ankora Linux içinde yerleşik olarak hazır gelir.",
+        ),
+        (
+            &["autocad"],
+            "AutoCAD",
+            "LibreCAD / FreeCAD",
+            "freecad",
+            "apt",
+            "2B ve 3B teknik çizim için yerel açık kaynak CAD çözümü.",
+        ),
+        (
+            &["telegram"],
+            "Telegram Desktop",
+            "Telegram (Flathub)",
+            "org.telegram.desktop",
+            "flatpak",
+            "Hızlı yerel Linux masaüstü istemcisi.",
+        ),
+        (
+            &["zoom"],
+            "Zoom",
+            "Zoom (Flathub)",
+            "us.zoom.Zoom",
+            "flatpak",
+            "Yerel kamera ve mikrofon destekli toplantı istemcisi.",
+        ),
+    ];
+
+    for (patterns, detected, native, pkg, src, reason) in MAP {
+        if patterns.iter().any(|p| base.contains(p)) {
+            return Some(WindowsAppAlternative {
+                detected_app: (*detected).to_string(),
+                native_name: (*native).to_string(),
+                package_id: (*pkg).to_string(),
+                source: (*src).to_string(),
+                reason: (*reason).to_string(),
+            });
+        }
+    }
+    None
+}
+
+#[tauri::command]
+pub fn suggest_windows_app_alternative(filename: String) -> Option<WindowsAppAlternative> {
+    lookup_windows_app_alternative(&filename)
 }

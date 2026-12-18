@@ -565,7 +565,23 @@ if [ "${ANKORA_DE:-ayaz}" = "kde" ] || [ "${ANKORA_DE:-ayaz}" = "all" ]; then
         breeze-gtk-theme \
         $KDE_EXTRA_APPS
     unset KDE_EXTRA_APPS
-    for _kde_opt in breeze-icon-theme qt6-style-kvantum qt5-style-kvantum qdbus-qt6 libkf6config-bin libglib2.0-bin qml6-module-qtquick-layouts qml6-module-org-kde-kirigami; do
+    for _kde_opt in \
+        kwin-wayland \
+        xwayland \
+        qt6-wayland \
+        polkit-kde-agent-1 \
+        kscreen \
+        powerdevil \
+        bluedevil \
+        kio-extras \
+        breeze-icon-theme \
+        qt6-style-kvantum \
+        qt5-style-kvantum \
+        qdbus-qt6 \
+        libkf6config-bin \
+        libglib2.0-bin \
+        qml6-module-qtquick-layouts \
+        qml6-module-org-kde-kirigami; do
         if apt-cache show "$_kde_opt" >/dev/null 2>&1; then
             apt-get install -y --no-install-recommends "$_kde_opt" || true
         fi

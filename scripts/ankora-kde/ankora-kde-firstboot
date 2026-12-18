@@ -3,8 +3,9 @@
 # Ankora Linux — KDE Plasma 6 First-Boot Rice Initializer
 # Static configs (kdeglobals, plasmarc, kwinrc, breezerc) are pre-baked in
 # /etc/skel/.config and /home/ankora/.config during ISO build.
-# This script waits for plasmashell and evaluates ankora-kde-layout.js ONCE
-# cleanly so the screen never flickers on first login.
+# This script waits for plasmashell (X11 or Wayland), adapts KWin effects on
+# software/VM renderers to avoid startup flicker, detects the installed browser,
+# and evaluates ankora-kde-layout.js ONCE cleanly.
 # ==============================================================================
 
 STAMP="$HOME/.config/ankora-kde-init.done"
@@ -30,6 +31,21 @@ if [ ! -d "/usr/share/plasma/plasmoids/org.ankora.nowplaying" ] \
     ANKORA_KDE_NOWPLAYING_WIDGET=0
 fi
 
+# Disable heavy blur/translucency on software GL / virtual GPUs so X11 startup never flickers
+_is_sw_gl=0
+if command -v glxinfo >/dev/null 2>&1; then
+    if glxinfo -B 2>/dev/null | grep -qiE 'llvmpipe|softpipe|swrast'; then
+        _is_sw_gl=1
+    fi
+fi
+if [ "$_is_sw_gl" = "1" ] && [ -f "$HOME/.config/kwinrc" ]; then
+    sed -i \
+        -e 's/^blurEnabled=true$/blurEnabled=false/' \
+        -e 's/^translucencyEnabled=true$/translucencyEnabled=false/' \
+        "$HOME/.config/kwinrc" 2>/dev/null || true
+fi
+unset _is_sw_gl
+
 QDBUS_BIN=""
 for _qb in qdbus6 qdbus-qt6 qdbus; do
     if command -v "$_qb" >/dev/null 2>&1; then
@@ -40,7 +56,7 @@ done
 
 # Wait for plasmashell to register on the session D-Bus
 _try=0
-while [ "$_try" -lt 60 ]; do
+while [ "$_try" -lt 80 ]; do
     if { [ -n "$QDBUS_BIN" ] && "$QDBUS_BIN" org.kde.plasmashell /PlasmaShell >/dev/null 2>&1; } \
        || gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
             --method org.freedesktop.DBus.NameHasOwner org.kde.plasmashell 2>/dev/null | grep -q true; then
@@ -49,8 +65,35 @@ while [ "$_try" -lt 60 ]; do
     _try=$((_try + 1))
     sleep 0.3
 done
-# Brief settle so desktop containments are registered before evaluateScript
-sleep 0.5
+# Allow KWin + Plasma desktop containments to finish initial geometry registration
+sleep 1.2
+
+# Detect installed default browser .desktop entry (matches Calamares 5-browser selector)
+BROWSER_SVC="brave-browser.desktop"
+for _bd in \
+    brave-browser.desktop \
+    brave-origin.desktop \
+    google-chrome.desktop \
+    firefox-esr.desktop \
+    firefox.desktop \
+    ankora-zen-browser.desktop \
+    zen-browser.desktop; do
+    if [ -f "/usr/share/applications/${_bd}" ] || [ -f "$HOME/.local/share/applications/${_bd}" ]; then
+        BROWSER_SVC="$_bd"
+        break
+    fi
+done
+unset _bd
+
+# Choose verified wallpaper path with safe fallback
+WP_PATH="/usr/share/backgrounds/ankora/wallpaper-kde-dark.png"
+if [ ! -f "$WP_PATH" ]; then
+    if [ -f "/usr/share/backgrounds/ankora/wallpaper-mountain.jpg" ]; then
+        WP_PATH="/usr/share/backgrounds/ankora/wallpaper-mountain.jpg"
+    else
+        WP_PATH=""
+    fi
+fi
 
 # Evaluate Plasma 6 JS layout once (panel, centered tasks, wallpaper & widgets)
 LOG_FILE="$HOME/.cache/ankora-kde-firstboot.log"
@@ -68,7 +111,7 @@ if [ -f "$JS_FILE" ]; then
     MED_BOOL="false"
     [ "$ANKORA_KDE_NOWPLAYING_WIDGET" = "1" ] && MED_BOOL="true"
 
-    JS_PREAMBLE="var ANKORA_ENABLE_CLOCK = ${CLK_BOOL}; var ANKORA_ENABLE_MEDIA = ${MED_BOOL}; var ANKORA_TERM_SVC = '${TERM_SVC}';"
+    JS_PREAMBLE="var ANKORA_ENABLE_CLOCK = ${CLK_BOOL}; var ANKORA_ENABLE_MEDIA = ${MED_BOOL}; var ANKORA_TERM_SVC = '${TERM_SVC}'; var ANKORA_BROWSER_SVC = '${BROWSER_SVC}'; var ANKORA_WALLPAPER_PATH = '${WP_PATH}';"
     JS_CODE="${JS_PREAMBLE}
 $(cat "$JS_FILE")"
 

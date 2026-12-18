@@ -1,0 +1,90 @@
+#!/bin/sh
+# ==============================================================================
+# Ankora Linux — KDE Plasma 6 Wayland Oturum Sarmalayıcı (SysVinit + elogind)
+# Systemd olmayan ortamda XDG_RUNTIME_DIR, D-Bus oturum veriyolu, sanal makine
+# DRM/imleç uyumluluğu ve oturum çıkışında temiz kapanış (LightDM'e dönüş) sağlar.
+# ==============================================================================
+
+# Plymouth DRM/KMS kilidini serbest bırak
+if command -v plymouth >/dev/null 2>&1 && plymouth --ping >/dev/null 2>&1; then
+    plymouth quit 2>/dev/null || sudo -n plymouth quit 2>/dev/null || true
+fi
+
+# Ayaz/Openbox'tan kalabilecek çakışan ortam değişkenlerini temizle
+unset GTK_CSD
+
+# XDG çalışma dizini (elogind yoksa güvenli 0700 yedek)
+if [ -z "${XDG_RUNTIME_DIR:-}" ] || [ ! -d "${XDG_RUNTIME_DIR}" ]; then
+    _uid="$(id -u)"
+    if [ -d "/run/user/${_uid}" ] && [ -w "/run/user/${_uid}" ]; then
+        export XDG_RUNTIME_DIR="/run/user/${_uid}"
+    else
+        _xr="/tmp/ankora-runtime-${_uid}"
+        mkdir -p "$_xr" 2>/dev/null || true
+        chmod 0700 "$_xr" 2>/dev/null || true
+        export XDG_RUNTIME_DIR="$_xr"
+        unset _xr
+    fi
+    unset _uid
+fi
+
+export XDG_SESSION_TYPE=wayland
+export XDG_CURRENT_DESKTOP=KDE
+export XDG_SESSION_DESKTOP=KDE
+export KDE_FULL_SESSION=true
+export KDE_SESSION_VERSION=6
+export QT_QPA_PLATFORM="wayland;xcb"
+export GDK_BACKEND="wayland,x11"
+export MOZ_ENABLE_WAYLAND=1
+export PLASMA_USE_QT_SCALING=1
+export DESKTOP_SESSION=plasma
+
+_fp_user="${HOME}/.local/share/flatpak/exports/share"
+_fp_sys="/var/lib/flatpak/exports/share"
+export XDG_DATA_DIRS="${_fp_user}:${_fp_sys}:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+unset _fp_user _fp_sys
+
+# Sanal makine / eski DRM denetleyicilerinde donma ve görünmez imleç koruması
+_is_vm=0
+for _dmi in /sys/class/dmi/id/product_name /sys/class/dmi/id/sys_vendor /sys/class/dmi/id/board_vendor; do
+    if [ -r "$_dmi" ]; then
+        case "$(cat "$_dmi" 2>/dev/null)" in
+            *[Vv]irtual[Bb]ox*|*[Vv][Mm]ware*|*KVM*|*QEMU*|*[Bb]ochs*|*innotek*)
+                _is_vm=1
+                break
+                ;;
+        esac
+    fi
+done
+unset _dmi
+if [ "$_is_vm" = "1" ]; then
+    export KWIN_DRM_NO_AMS=1
+    export WLR_NO_HARDWARE_CURSORS=1
+fi
+unset _is_vm
+
+# Oturum kapanışında SysVinit + elogind altında askıda kalan alt süreçleri temizle
+# (Plasma Wayland oturumundan çıkıldığında LightDM giriş ekranına anında dönülür)
+_cleanup_wayland_session() {
+    _pid_self=$$
+    if command -v pkill >/dev/null 2>&1; then
+        pkill -TERM -P "$_pid_self" 2>/dev/null || true
+        sleep 0.4
+        pkill -KILL -P "$_pid_self" 2>/dev/null || true
+    fi
+}
+trap _cleanup_wayland_session EXIT INT TERM
+
+if [ ! -x /usr/bin/startplasma-wayland ]; then
+    exit 1
+fi
+
+if command -v dbus-run-session >/dev/null 2>&1; then
+    dbus-run-session -- /usr/bin/startplasma-wayland
+    _rc=$?
+else
+    /usr/bin/startplasma-wayland
+    _rc=$?
+fi
+
+exit "$_rc"

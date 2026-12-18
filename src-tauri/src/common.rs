@@ -77,6 +77,8 @@ pub(crate) const ALLOWED_UTILITIES: &[&str] = &[
 /// `cat` komutu ile okunmasına izin verilen güvenli telemetri dosyaları
 pub(crate) const ALLOWED_CAT_FILES: &[&str] = &[
     "/etc/os-release",
+    "/etc/ankora/base-files",
+    "/etc/ankora/version",
     "/etc/issue",
     "/proc/version",
     "/proc/meminfo",
@@ -843,3 +845,106 @@ pub(crate) fn format_file_size(bytes: u64) -> String {
 }
 
 pub const SNAP_HELPER: &str = "/usr/local/bin/ayaz-pkg-helper";
+
+/// Merkezi base-files sistem sürümü ve kimlik bilgisi.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AnkoraBaseFiles {
+    pub version: String,
+    pub codename: String,
+    pub pretty_name: String,
+    pub id: String,
+    pub source: String,
+}
+
+pub(crate) fn parse_ankora_base_files_str(raw: &str, source: &str) -> Option<AnkoraBaseFiles> {
+    let mut version = String::new();
+    let mut codename = String::new();
+    let mut pretty_name = String::new();
+    let mut id = String::new();
+
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        if let Some((k, v)) = trimmed.split_once('=') {
+            let clean_val = v.trim().trim_matches('"').trim_matches('\'').trim();
+            match k.trim() {
+                "ANKORA_VERSION" | "VERSION_ID" if version.is_empty() => {
+                    version = clean_val.to_string();
+                }
+                "ANKORA_CODENAME" if codename.is_empty() => {
+                    codename = clean_val.to_string();
+                }
+                "VERSION_CODENAME" if codename.is_empty() => {
+                    let mut chars = clean_val.chars();
+                    codename = match chars.next() {
+                        Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+                        None => String::new(),
+                    };
+                }
+                "ANKORA_PRETTY_NAME" | "PRETTY_NAME" if pretty_name.is_empty() => {
+                    pretty_name = clean_val.to_string();
+                }
+                "ANKORA_ID" | "ID" if id.is_empty() => {
+                    id = clean_val.to_string();
+                }
+                _ => {}
+            }
+        }
+    }
+
+    if version.is_empty() {
+        return None;
+    }
+    if codename.is_empty() {
+        codename = "Bora".to_string();
+    }
+    if id.is_empty() {
+        id = "ankora".to_string();
+    }
+    if pretty_name.is_empty() {
+        pretty_name = format!("Ankora Linux {} ({})", version, codename);
+    }
+
+    Some(AnkoraBaseFiles {
+        version,
+        codename,
+        pretty_name,
+        id,
+        source: source.to_string(),
+    })
+}
+
+/// Sistem sürümünü tek kaynak olan base-files katmanından okur:
+/// 1) /etc/ankora/base-files  2) /etc/os-release  3) /usr/lib/os-release
+/// 4) /etc/ankora/version     5) derleme paketi sürümü (geliştirme yedeği)
+pub fn read_ankora_base_files() -> AnkoraBaseFiles {
+    for path in ["/etc/ankora/base-files", "/etc/os-release", "/usr/lib/os-release"] {
+        if let Ok(raw) = fs::read_to_string(path) {
+            if let Some(parsed) = parse_ankora_base_files_str(&raw, path) {
+                return parsed;
+            }
+        }
+    }
+    if let Ok(raw) = fs::read_to_string("/etc/ankora/version") {
+        let ver = raw.trim().to_string();
+        if !ver.is_empty() {
+            return AnkoraBaseFiles {
+                pretty_name: format!("Ankora Linux {} (Bora)", ver),
+                version: ver,
+                codename: "Bora".to_string(),
+                id: "ankora".to_string(),
+                source: "/etc/ankora/version".to_string(),
+            };
+        }
+    }
+    let fallback_ver = env!("CARGO_PKG_VERSION").to_string();
+    AnkoraBaseFiles {
+        pretty_name: format!("Ankora Linux {} (Bora)", fallback_ver),
+        version: fallback_ver,
+        codename: "Bora".to_string(),
+        id: "ankora".to_string(),
+        source: "build-fallback".to_string(),
+    }
+}
