@@ -233,7 +233,7 @@ def run_tests():
             assert('Legacy Yüz: Taskbar Görünür', getComputedStyle(document.getElementById('taskbar')).display !== 'none');
             window.FaceManager.setFace('default', false);
 
-            // Yüz 2: Bakır (Nötr Grafit — İkili Yüzen Kapsül Görev Çubuğu + Ortalanmış Başlat)
+            // Yüz 2: Bakır (Sıcak Grafit — İkili Yüzen Kapsül Görev Çubuğu + Ortalanmış Başlat)
             window.FaceManager.setFace('2', false);
             assert('Yüz 2: data-face="2"', document.documentElement.getAttribute('data-face') === '2');
             const dock2 = document.getElementById('face-bottom-dock');
@@ -242,7 +242,11 @@ def run_tests():
             const status2 = document.getElementById('bakir-status-pill');
             assert('Yüz 2: Sağ Alt Durum Kapsülü Var', !!(status2 && status2.querySelector('.tray-click-wifi') && status2.querySelector('.tray-click-audio') && status2.querySelector('.bakir-tray-time')));
             const top2 = document.getElementById('face-top-panel');
-            assert('Yüz 2: Üst Panel Gizli (İkili Alt Kapsül Mimarisi)', !top2 || top2.children.length === 0 || getComputedStyle(top2).display === 'none');
+            const waTop2 = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--workarea-top'), 10) || 0;
+            assert('Yüz 2: Üst Panel Gizli ve workarea-top=0', (!top2 || getComputedStyle(top2).display === 'none') && waTop2 === 0, `display=${top2 ? getComputedStyle(top2).display : 'none'}, waTop=${waTop2}`);
+            const dock2H = dock2 ? Math.round(dock2.getBoundingClientRect().height) : 999;
+            const status2H = status2 ? Math.round(status2.getBoundingClientRect().height) : 999;
+            assert('Yüz 2: Alt Kapsüller Kompakt (<= 48px)', dock2H <= 48 && status2H <= 48, `dock2H=${dock2H}, status2H=${status2H}`);
             const meta2 = document.getElementById('face-meta-note');
             assert('Yüz 2: Dekoratif Meta Notu Gizli', !meta2 || getComputedStyle(meta2).display === 'none');
             const dock2Apps = Array.from(dock2 ? dock2.querySelectorAll('.face-dock-app') : []);

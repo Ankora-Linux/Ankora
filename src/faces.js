@@ -167,7 +167,7 @@
         } else {
           const dockH = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--dock-height'), 10)
             || Math.round(tbH * 1.36);
-          const fm = { '2': [0, 66], '3': [28, dockH + 16], '8': [46, 0] }[this.currentFace];
+          const fm = { '2': [0, 58], '3': [28, dockH + 16], '8': [46, 0] }[this.currentFace];
           if (fm) margins = { top: fm[0], bottom: fm[1] };
         }
         window.TauriBridge.invoke('set_openbox_margins', margins).catch(() => {});
@@ -216,6 +216,7 @@
 
 
       if (this.currentFace === '2') {
+        topPanel.style.setProperty('display', 'none', 'important');
         this.renderBakir(topPanel, dock, meta);
       } else if (this.currentFace === '3') {
         this.renderBostan(topPanel, dock, hero);

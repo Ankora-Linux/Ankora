@@ -61,9 +61,11 @@
 
     getWorkArea() {
       const rootCs = getComputedStyle(document.documentElement);
-      const isDefaultFace = document.body.getAttribute('data-face') === 'default';
+      const curFace = document.body.getAttribute('data-face');
+      const isDefaultFace = curFace === 'default';
+      const isBakirFace = curFace === '2';
       const isPanelTop = document.body.classList.contains('panel-top');
-      let top = (isDefaultFace && !isPanelTop) ? 0 : parseInt(rootCs.getPropertyValue('--workarea-top'), 10);
+      let top = ((isDefaultFace && !isPanelTop) || isBakirFace) ? 0 : parseInt(rootCs.getPropertyValue('--workarea-top'), 10);
       let bottom = parseInt(rootCs.getPropertyValue('--workarea-bottom'), 10);
       top = Number.isFinite(top) ? top : 0;
       const tbVar = parseInt(rootCs.getPropertyValue('--taskbar-height'), 10);
@@ -81,7 +83,7 @@
         }
       }
 
-      if (!isDefaultFace) {
+      if (!isDefaultFace && !isBakirFace) {
         const topPanel = document.getElementById('face-top-panel');
         if (topPanel && getComputedStyle(topPanel).display !== 'none') {
           const tpRect = topPanel.getBoundingClientRect();
