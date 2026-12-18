@@ -71,7 +71,7 @@ body[data-face="8"] .face-card-choice.active {
 }
 
 .face-preview-default {
-  background: #15171a;
+  background: #1c1c1f;
 }
 .face-preview-default .fp-preview-dock-default {
   position: absolute;
@@ -81,21 +81,15 @@ body[data-face="8"] .face-card-choice.active {
   width: 70%;
   height: 8px;
   border-radius: 3px;
-  background: #22252b;
-  border-top: 1px solid #cc5d35;
+  background: #242428;
+  border-top: 1px solid #4cc2ff;
 }
 
 .face-preview-2 {
-  background: #141519;
+  background: #181716;
 }
 .face-preview-2 .fp-preview-top-2 {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 8px;
-  background: #1c1e23;
-  border-bottom: 1px solid #d1794f;
+  display: none;
 }
 .face-preview-2 .fp-preview-dock-2 {
   position: absolute;
@@ -105,8 +99,8 @@ body[data-face="8"] .face-card-choice.active {
   width: 50%;
   height: 9px;
   border-radius: 4px;
-  background: #22242b;
-  border: 1px solid #d1794f;
+  background: #252423;
+  border: 1px solid rgba(216, 140, 90, 0.55);
 }
 
 .face-preview-3 {
@@ -342,30 +336,30 @@ body[data-face="default"] .start-flyout {
 }
 
 /* ==========================================================================
-   YÜZ 2 · BAKIR (Nötr Grafit · İkili Yüzen Kapsül Görev Çubuğu + Ortalanmış Başlat)
+   YÜZ 2 · BAKIR (Sıcak Grafit · İkili Yüzen Kapsül Görev Çubuğu + Ortalanmış Başlat)
    ========================================================================== */
 [data-face="2"] {
   --workarea-top: 0px;
-  --workarea-bottom: 66px;
-  --bg-desktop: #090b0f;
-  --copper: #3b82f6;
-  --copper-line: rgba(255, 255, 255, 0.14);
-  --panel-bg: #11141a;
-  --panel-2-bg: #181c24;
-  --text-main: #f4f4f5;
-  --dim-text: #a1a1aa;
+  --workarea-bottom: 58px;
+  --bg-desktop: #181716;
+  --copper: #d88c5a;
+  --copper-line: rgba(255, 255, 255, 0.10);
+  --panel-bg: #252423;
+  --panel-2-bg: #2d2b2a;
+  --text-main: #f5f4f2;
+  --dim-text: #c2beb9;
   --font-face-sans: "IBM Plex Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
   --font-face-mono: "IBM Plex Mono", "Cascadia Mono", ui-monospace, Consolas, monospace;
 }
 
 [data-face="2"] body {
-  background: #090b0f !important;
-  color: #f4f4f5 !important;
+  background: #181716 !important;
+  color: #f5f4f2 !important;
   font-family: var(--font-face-sans) !important;
 }
 
 [data-face="2"] .desktop-wallpaper {
-  background-color: #090b0f;
+  background-color: #181716;
 }
 
 [data-face="2"] .desktop-widgets {
@@ -375,34 +369,36 @@ body[data-face="default"] .start-flyout {
 /* Yüz 2: Üst panel gizlenir; yerini alt ikili yüzen kapsül alır */
 [data-face="2"] #face-top-panel {
   display: none !important;
+  height: 0 !important;
+  pointer-events: none !important;
 }
 
 /* Yüz 2 Sağ Alt Yüzen Durum Kapsülü */
 [data-face="2"] #bakir-status-pill {
   position: fixed;
-  right: 12px;
-  bottom: 10px;
-  height: 48px;
+  right: 10px;
+  bottom: 8px;
+  height: 44px;
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 0 12px;
-  background: rgba(17, 20, 26, 0.92);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 14px;
-  z-index: 9200;
-  color: #f4f4f5;
+  gap: 2px;
+  padding: 0 8px;
+  background: rgba(32, 31, 30, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  border-radius: 12px;
+  z-index: 99990 !important;
+  color: #f5f4f2;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
 }
 
 [data-face="2"] .bakir-tray-btn {
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: 6px;
   background: transparent;
-  color: #e4e4e7;
+  color: #e5e2de;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -424,18 +420,18 @@ body[data-face="default"] .start-flyout {
 
 [data-face="2"] .bakir-tray-tag {
   font: 600 11px var(--font-face-mono);
-  color: #a1a1aa;
+  color: #c2beb9;
   padding: 2px 6px;
 }
 
 [data-face="2"] .bakir-tray-time {
-  font: 600 12.5px var(--font-face-mono);
+  font: 600 12px var(--font-face-mono);
   font-variant-numeric: tabular-nums;
-  color: #f4f4f5;
+  color: #f5f4f2;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: 6px;
   background: transparent;
-  padding: 4px 8px;
+  padding: 4px 7px;
   cursor: pointer;
 }
 
@@ -443,32 +439,32 @@ body[data-face="default"] .start-flyout {
   background: rgba(255, 255, 255, 0.08);
 }
 
-/* Yüz 2 Ortalanmış Yüzen Alt Kapsül (48px) */
+/* Yüz 2 Ortalanmış Yüzen Alt Kapsül (44px) */
 [data-face="2"] #face-bottom-dock {
   position: fixed;
   left: 50%;
-  bottom: 10px;
+  bottom: 8px;
   transform: translateX(-50%);
-  height: 48px;
+  height: 44px;
   display: flex;
   align-items: center;
   gap: 4px;
   max-width: calc(100vw - 240px);
   overflow-x: auto;
   scrollbar-width: none;
-  background: rgba(17, 20, 26, 0.92);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 14px;
-  padding: 0 10px;
-  z-index: 9200;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  background: rgba(32, 31, 30, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  border-radius: 12px;
+  padding: 0 8px;
+  z-index: 99990;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
 }
 
 [data-face="2"] .face-dock-app {
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
   flex-shrink: 0;
-  border-radius: 9px;
+  border-radius: 7px;
   background: transparent;
   border: 1px solid transparent;
   display: inline-flex;
@@ -477,7 +473,7 @@ body[data-face="default"] .start-flyout {
   position: relative;
   cursor: pointer;
   transition: color 0.14s ease, background-color 0.14s ease, border-color 0.14s ease;
-  color: #a1a1aa;
+  color: #c2beb9;
 }
 
 [data-face="2"] .face-dock-app:hover {
@@ -486,33 +482,33 @@ body[data-face="default"] .start-flyout {
 }
 
 [data-face="2"] .face-dock-app.running {
-  color: #f4f4f5;
+  color: #f5f4f2;
 }
 
 [data-face="2"] .face-dock-app.active {
-  background: rgba(59, 130, 246, 0.18);
-  border-color: rgba(59, 130, 246, 0.4);
-  color: #60a5fa;
+  background: rgba(216, 140, 90, 0.16);
+  border-color: rgba(216, 140, 90, 0.36);
+  color: #f5f4f2;
 }
 
 [data-face="2"] .face-dock-app.running::after,
 [data-face="2"] .face-dock-app.active::after {
   content: "";
   position: absolute;
-  bottom: 2px;
+  bottom: 1px;
   left: 50%;
   transform: translateX(-50%);
-  width: 12px;
-  height: 2px;
+  width: 14px;
+  height: 2.5px;
   border-radius: 2px;
-  background: #3b82f6;
+  background: #d88c5a;
 }
 
 [data-face="2"] .face-dock-sep-static {
   width: 1px;
-  height: 22px;
-  background: rgba(255, 255, 255, 0.12);
-  margin: 0 4px;
+  height: 20px;
+  background: rgba(255, 255, 255, 0.10);
+  margin: 0 3px;
   flex-shrink: 0;
 }
 
@@ -526,38 +522,24 @@ body[data-face="default"] .start-flyout {
   stroke-linejoin: round;
 }
 
-/* Yüz 2 Ortalanmış Ankora Başlat Menüsü */
+/* Yüz 2 Ortalanmış Ankora Başlat Menüsü (Windows 11 tarzı) */
 [data-face="2"] #start-flyout {
+  top: auto !important;
   left: 50% !important;
   right: auto !important;
-  bottom: 68px !important;
-  transform: translateX(-50%) !important;
-  width: min(560px, calc(100vw - 24px)) !important;
-  max-height: min(620px, calc(100dvh - 90px)) !important;
-  border-radius: 16px !important;
-  background: #11141a !important;
-  border: 1px solid rgba(255, 255, 255, 0.14) !important;
-  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.55) !important;
+  bottom: 60px !important;
+  transform: translateX(-50%) translateY(10px) scale(0.98) !important;
+  width: min(600px, calc(100vw - 24px)) !important;
+  height: min(520px, calc(100dvh - 76px)) !important;
+  max-height: calc(100dvh - 76px) !important;
+  border-radius: 12px !important;
+  background: rgba(37, 36, 35, 0.97) !important;
+  border: 1px solid rgba(255, 255, 255, 0.11) !important;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55) !important;
 }
 
-[data-face="2"] #start-flyout .start-cat-sidebar {
-  display: none;
-}
-
-[data-face="2"] #start-flyout .start-pinned-grid {
-  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)) !important;
-  gap: 8px !important;
-}
-
-[data-face="2"] #start-flyout .pinned-app-card {
-  flex-direction: column;
-  text-align: center;
-  padding: 10px 6px;
-  gap: 6px;
-}
-
-[data-face="2"] #start-flyout .pinned-app-meta .app-desc {
-  display: none;
+[data-face="2"] #start-flyout.open {
+  transform: translateX(-50%) translateY(0) scale(1) !important;
 }
 
 /* Gerçek uygulama ikonu da dock kutusunu aşmaz. */
@@ -570,50 +552,50 @@ body[data-face="default"] .start-flyout {
   object-fit: contain;
 }
 
-/* Yüz 2 Pencereleri (Prototip ile 1:1) */
+/* Yüz 2 Pencereleri */
 [data-face="2"] .window {
-  background: #1b1d22 !important;
-  border: 1px solid rgba(234, 229, 219, 0.18) !important;
-  border-radius: 6px !important;
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5) !important;
-  color: #eae5db !important;
+  background: #201f1e !important;
+  border: 1px solid rgba(255, 255, 255, 0.10) !important;
+  border-radius: 10px !important;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.48) !important;
+  color: #f5f4f2 !important;
   font-family: var(--font-face-sans) !important;
 }
 
 [data-face="2"] .window-header {
-  height: 34px !important;
-  padding: 0 8px 0 12px !important;
-  background: #141519 !important;
-  border-bottom: 1px solid rgba(234, 229, 219, 0.09) !important;
-  color: #eae5db !important;
+  height: 36px !important;
+  padding: 0 10px 0 14px !important;
+  background: #252423 !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+  color: #f5f4f2 !important;
 }
 
 [data-face="2"] .window-meta span {
   font: 600 12.5px var(--font-face-sans) !important;
-  color: #eae5db !important;
+  color: #f5f4f2 !important;
 }
 
 [data-face="2"] .window-view {
-  background: #1b1d22 !important;
-  color: #eae5db !important;
+  background: #201f1e !important;
+  color: #f5f4f2 !important;
 }
 
 [data-face="2"] .ctrl-btn {
-  width: 24px !important;
-  height: 24px !important;
-  border-radius: 4px !important;
+  width: 26px !important;
+  height: 26px !important;
+  border-radius: 5px !important;
   border: none !important;
   background: transparent !important;
-  color: #a39d92 !important;
+  color: #c2beb9 !important;
   font-family: var(--font-face-mono) !important;
   font-size: 12px !important;
 }
 [data-face="2"] .ctrl-btn:hover {
-  background: #23262d !important;
-  color: #eae5db !important;
+  background: #363432 !important;
+  color: #f5f4f2 !important;
 }
 [data-face="2"] .ctrl-btn.close:hover {
-  background: #d14d4d !important;
+  background: #c42b1c !important;
   color: #ffffff !important;
 }
 
@@ -1718,15 +1700,7 @@ body.theme-light .ctx-submenu-list,
   border: 1px solid rgba(0, 0, 0, 0.12) !important;
 }
 
-/* 6. Başlat Menüsü Yüz Konumlandırması */
-[data-face="2"] .start-flyout {
-  top: calc(var(--workarea-top, 34px) + 6px) !important;
-  left: 10px !important;
-  bottom: auto !important;
-  border-radius: 6px !important;
-  max-height: calc(100vh - var(--workarea-top, 34px) - var(--workarea-bottom, 70px) - 12px) !important;
-}
-
+/* 6. Başlat Menüsü Yüz Konumlandırması (Yüz 2 kendi alt-orta kuralını kullanır) */
 [data-face="3"] .start-flyout {
   top: calc(var(--workarea-top, 36px) + 8px) !important;
   bottom: auto !important;
@@ -2063,8 +2037,19 @@ html.panel-top[data-face="default"] #face-ai-bubble {
   right: 16px;
 }
 
-/* Mini Sohbet Popover konumu ve yüz uyumu (konuşma balonunun tam üstünde) */
-[data-face="2"] #ai-mini-popover,
+/* Mini Sohbet Popover konumu ve yüz uyumu */
+[data-face="2"] #ai-mini-popover {
+  left: auto !important;
+  right: 10px !important;
+  bottom: 60px !important;
+  top: auto !important;
+  transform: none !important;
+  z-index: 99998 !important;
+  background: #252423 !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48) !important;
+}
+
 [data-face="3"] #ai-mini-popover {
   left: auto !important;
   right: 18px !important;
@@ -2112,12 +2097,6 @@ html.panel-top[data-face="default"] #ai-mini-popover {
   background: #f8f7ef !important;
   border: 1px solid #bdc6ae !important;
   box-shadow: 0 10px 28px rgba(35, 48, 28, 0.16) !important;
-}
-
-[data-face="2"] #ai-mini-popover {
-  background: #1b1d22 !important;
-  border: 1px solid #353a45 !important;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45) !important;
 }
 
 /* Mini sohbet etkileşimli ajan eylem kartı */
@@ -2255,11 +2234,11 @@ body.is-light-theme #ai-ollama-status-text span {
 }
 
 /* --------------------------------------------------------------------------
-   Yüz 2 · üst panel 36px; simge ızgarası panelin altından başlasın.
-   Meta notu simgelerin üstüne binmesin, sol alta taşındı.
+   Yüz 2 · üst panel yok; simge ızgarası üst kenardan başlar, altta kapsüle pay bırakır.
    -------------------------------------------------------------------------- */
 [data-face="2"] .desktop-grid {
-  top: 46px !important;
+  top: 14px !important;
+  bottom: 62px !important;
 }
 
 #face-meta-note {
@@ -2463,74 +2442,74 @@ body.is-light-theme #ai-ollama-status-text span {
   border-radius: 5px;
 }
 
-/* Yüz 2 · Bakır: açık/koyu tema sınıfı fark etmeksizin sıcak kemik/grafit kontrastı */
+/* Yüz 2 · Bakır: sıcak grafit ve okunaklı kontrast */
 [data-face="2"] .start-flyout {
-  background: #1b1d22 !important;
-  border-color: rgba(234, 229, 219, 0.18) !important;
-  color: #eae5db !important;
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5) !important;
+  background: rgba(37, 36, 35, 0.97) !important;
+  border-color: rgba(255, 255, 255, 0.11) !important;
+  color: #f5f4f2 !important;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55) !important;
 }
 [data-face="2"] .start-flyout .start-search-box {
-  background: #141519 !important;
-  border-color: rgba(234, 229, 219, 0.18) !important;
+  background: #181716 !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
 }
 [data-face="2"] .start-flyout .start-search-input {
-  color: #eae5db !important;
+  color: #f5f4f2 !important;
 }
 [data-face="2"] .start-flyout .start-section-heading,
 [data-face="2"] .start-flyout .app-title,
 [data-face="2"] .start-flyout .pinned-app-name,
 [data-face="2"] .start-flyout .recent-filename,
 [data-face="2"] .start-flyout .profile-name {
-  color: #eae5db !important;
+  color: #f5f4f2 !important;
 }
 [data-face="2"] .start-flyout .app-desc,
 [data-face="2"] .start-flyout .heading-sub,
 [data-face="2"] .start-flyout .recent-filetime,
 [data-face="2"] .start-flyout .profile-role {
-  color: #a39d92 !important;
+  color: #c2beb9 !important;
 }
 [data-face="2"] .start-flyout .pinned-app-card,
 [data-face="2"] .start-flyout .shortcut-action-row,
 [data-face="2"] .start-flyout .btn-power-item {
-  background: #23262d !important;
-  border-color: rgba(234, 229, 219, 0.12) !important;
-  color: #eae5db !important;
+  background: #2d2b2a !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+  color: #f5f4f2 !important;
 }
 [data-face="2"] .start-flyout .pinned-app-card:hover,
 [data-face="2"] .start-flyout .shortcut-action-row:hover {
-  background: #2d313a !important;
-  border-color: #d1794f !important;
+  background: #363432 !important;
+  border-color: rgba(216, 140, 90, 0.65) !important;
 }
 [data-face="2"] .start-flyout .pinned-icon-box {
-  background: #23262d !important;
-  border-color: rgba(234, 229, 219, 0.16) !important;
-  color: #eae5db !important;
+  background: #2d2b2a !important;
+  border-color: rgba(255, 255, 255, 0.10) !important;
+  color: #f5f4f2 !important;
 }
 [data-face="2"] .start-flyout .ayaz-user-footer,
 [data-face="2"] .start-flyout .start-dual-section {
-  background: #141519 !important;
-  border-color: rgba(234, 229, 219, 0.12) !important;
+  background: #181716 !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
 }
 [data-face="2"] .settings-sidebar,
 [data-face="2"] .files-sidebar,
 [data-face="2"] .store-sidebar {
-  background: #141519 !important;
-  border-right: 1px solid rgba(234, 229, 219, 0.09) !important;
-  color: #a39d92 !important;
+  background: #181716 !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.08) !important;
+  color: #c2beb9 !important;
 }
 [data-face="2"] .settings-card-group {
-  background: #23262d !important;
-  border: 1px solid rgba(234, 229, 219, 0.12) !important;
-  border-radius: 6px !important;
+  background: #2d2b2a !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 8px !important;
   padding: 16px 18px !important;
-  color: #eae5db !important;
+  color: #f5f4f2 !important;
 }
 [data-face="2"] .preview-feature-row,
 [data-face="2"] .store-card {
-  background: #23262d !important;
-  border-color: rgba(234, 229, 219, 0.12) !important;
-  color: #eae5db !important;
+  background: #2d2b2a !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+  color: #f5f4f2 !important;
 }
 [data-face="2"] .card-group-title,
 [data-face="2"] .pane-header h3,
@@ -2540,35 +2519,35 @@ body.is-light-theme #ai-ollama-status-text span {
 [data-face="2"] .window-view h2,
 [data-face="2"] .window-view h3,
 [data-face="2"] .window-view h4 {
-  color: #eae5db !important;
+  color: #f5f4f2 !important;
 }
 [data-face="2"] .pane-header p,
 [data-face="2"] .feature-desc,
 [data-face="2"] .store-card-desc,
 [data-face="2"] .store-card-pkg {
-  color: #a39d92 !important;
+  color: #c2beb9 !important;
 }
 [data-face="2"] .window-view input:not(.term-input):not([type="checkbox"]):not([type="radio"]):not([type="range"]),
 [data-face="2"] .window-view select,
 [data-face="2"] .window-view textarea {
-  background: #141519 !important;
-  border-color: rgba(234, 229, 219, 0.18) !important;
-  color: #eae5db !important;
+  background: #181716 !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  color: #f5f4f2 !important;
 }
 [data-face="2"] .desktop-context-menu,
 [data-face="2"] .taskbar-tab-menu,
 [data-face="2"] #quick-settings-popover,
 [data-face="2"] #calendar-flyout,
 [data-face="2"] .power-modal-card {
-  background: #1b1d22 !important;
-  border-color: rgba(234, 229, 219, 0.18) !important;
-  color: #eae5db !important;
-  border-radius: 6px !important;
+  background: #252423 !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  color: #f5f4f2 !important;
+  border-radius: 10px !important;
 }
 [data-face="2"] .desktop-context-menu .ctx-item,
 [data-face="2"] .power-modal-title,
 [data-face="2"] .power-modal-item {
-  color: #eae5db !important;
+  color: #f5f4f2 !important;
 }
 
 /* Yüz 3 · Bostan ve Yüz 8 · Cıvata: iç metinler, kartlar, menüler ve formlarda tam kontrast */
@@ -2724,7 +2703,6 @@ body.is-light-theme #ai-ollama-status-text span {
   border-radius: 2px !important;
   box-shadow: 3px 3px 0 #14120a !important;
 }
-body[data-face="2"] .ayaz-quick-settings-flyout,
 body[data-face="3"] .ayaz-quick-settings-flyout,
 body[data-face="8"] .ayaz-quick-settings-flyout,
 body[data-face="default"].panel-top .ayaz-quick-settings-flyout,
@@ -2733,6 +2711,14 @@ body[data-face="default"].panel-top .ayaz-calendar-flyout {
   bottom: auto !important;
   right: 12px !important;
   transform-origin: top right;
+}
+body[data-face="2"] .ayaz-quick-settings-flyout,
+body[data-face="2"] .ayaz-calendar-flyout {
+  top: auto !important;
+  bottom: 60px !important;
+  left: auto !important;
+  right: 10px !important;
+  transform-origin: bottom right !important;
 }
 [data-face="3"] .power-modal-item,
 [data-face="3"] .power-modal-title,
@@ -2816,34 +2802,34 @@ body.theme-civata .start-quick-actions {
 
 /* Yüz 2 · Bakır */
 [data-face="2"] .start-flyout .start-cat-sidebar {
-  background: #141519 !important;
-  border-right-color: rgba(234, 229, 219, 0.12) !important;
+  background: #181716 !important;
+  border-right-color: rgba(255, 255, 255, 0.08) !important;
 }
 [data-face="2"] .start-flyout .start-cat-btn {
-  color: #a39d92 !important;
+  color: #c2beb9 !important;
 }
 [data-face="2"] .start-flyout .start-cat-btn:hover {
-  background: #23262d !important;
-  color: #eae5db !important;
+  background: #2d2b2a !important;
+  color: #f5f4f2 !important;
 }
 [data-face="2"] .start-flyout .start-cat-btn.active {
-  background: #23262d !important;
-  border-color: #d1794f !important;
-  color: #eae5db !important;
+  background: #2d2b2a !important;
+  border-color: #d88c5a !important;
+  color: #f5f4f2 !important;
 }
 [data-face="2"] .start-flyout .start-pane-header {
-  border-bottom-color: rgba(234, 229, 219, 0.12) !important;
+  border-bottom-color: rgba(255, 255, 255, 0.08) !important;
 }
 [data-face="2"] .start-flyout .start-pane-title {
-  color: #eae5db !important;
+  color: #f5f4f2 !important;
 }
 [data-face="2"] .start-flyout .start-pane-count,
 [data-face="2"] .start-flyout .start-empty-cat {
-  color: #a39d92 !important;
+  color: #c2beb9 !important;
 }
 [data-face="2"] .start-flyout .start-quick-actions {
-  background: #141519 !important;
-  border-top-color: rgba(234, 229, 219, 0.12) !important;
+  background: #181716 !important;
+  border-top-color: rgba(255, 255, 255, 0.08) !important;
 }
 
 /* Yüz 3 · Bostan (AyazDE-Prototip-Bostan.html ile 1:1) */
@@ -2914,14 +2900,14 @@ body.theme-civata .start-quick-actions {
 
 /* Karşılayıcı penceresi: Bakır, Bostan ve Cıvata yüz kromu uyumu */
 body[data-face="2"] .welcome-preview-window {
-  background: #1b1d22 !important;
-  border: 1px solid rgba(234, 229, 219, 0.18) !important;
-  border-radius: 6px !important;
+  background: #201f1e !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  border-radius: 10px !important;
 }
 body[data-face="2"] .welcome-preview-window .window-header {
-  height: 34px !important;
-  background: #141519 !important;
-  border-bottom: 1px solid rgba(234, 229, 219, 0.09) !important;
+  height: 36px !important;
+  background: #252423 !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
 }
 body[data-face="3"] .welcome-preview-window {
   background: #ffffff !important;
@@ -3240,8 +3226,8 @@ body.is-light-theme .status-pill {
   transform: none !important;
   height: 10px !important;
   border-radius: 0 !important;
-  background: #181a1f !important;
-  border-top: 1px solid #2a2e37 !important;
+  background: #1c1c1f !important;
+  border-top: 1px solid rgba(76, 194, 255, 0.45) !important;
 }
 .fp-preview-dock-8 {
   position: absolute;
@@ -3501,176 +3487,61 @@ body.is-light-theme .status-pill {
 }
 
 /* ============================================================================
-   2. BAKIR (YÜZ 2) — GNOME 47 / POP!_OS COSMIC MİMARİSİ
+   2. BAKIR (YÜZ 2) — İKİLİ YÜZEN KAPSÜL MİMARİSİ (ÜST PANEL YOK)
    ============================================================================ */
 [data-face="2"] {
-  --workarea-top: 32px;
-  --workarea-bottom: calc(var(--dock-height, 60px) + 16px);
+  --workarea-top: 0px;
+  --workarea-bottom: 58px;
 }
 
 [data-face="2"] #face-top-panel {
-  top: 0 !important;
-  left: 0 !important;
-  right: 0 !important;
-  height: 32px !important;
-  padding: 0 10px !important;
-  display: grid !important;
-  grid-template-columns: 1fr auto 1fr !important;
-  align-items: center !important;
-  gap: 8px !important;
-  background: rgba(16, 15, 14, 0.94) !important;
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
-  border-bottom: 1px solid rgba(255, 245, 235, 0.07) !important;
-  color: #f0ebe3 !important;
+  display: none !important;
+  height: 0 !important;
+  pointer-events: none !important;
 }
 
-[data-face="2"] .gnome-bar-left {
-  justify-self: start;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-[data-face="2"] .gnome-ws-dots {
-  display: inline-flex !important;
-  align-items: center !important;
-  gap: 6px !important;
-  height: 24px !important;
-  padding: 0 10px !important;
-  border-radius: 999px !important;
-  background: rgba(255, 255, 255, 0.06) !important;
-}
-
-[data-face="2"] .gnome-ws-dot {
-  width: 7px !important;
-  height: 7px !important;
-  min-width: 7px !important;
-  padding: 0 !important;
-  border-radius: 999px !important;
-  border: none !important;
-  background: rgba(240, 235, 227, 0.34) !important;
-  transition: width 0.2s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.16s ease !important;
-}
-
-[data-face="2"] .gnome-ws-dot:hover {
-  background: rgba(240, 235, 227, 0.65) !important;
-}
-
-[data-face="2"] .gnome-ws-dot.active {
-  width: 22px !important;
-  background: #e08256 !important;
-}
-
-[data-face="2"] .bakir-start-btn {
-  height: 24px !important;
-  padding: 0 10px !important;
-  border: none !important;
-  border-radius: 999px !important;
-  background: transparent !important;
-  color: #f0ebe3 !important;
-  font: 600 12px var(--font-face-sans) !important;
-}
-
-[data-face="2"] .bakir-start-btn:hover,
-[data-face="2"] .bakir-start-btn.active {
-  background: rgba(255, 255, 255, 0.11) !important;
-}
-
-[data-face="2"] .bakir-win-pill {
-  font-size: 12px !important;
-  font-weight: 500 !important;
-  color: rgba(240, 235, 227, 0.58) !important;
-  border: none !important;
-  background: transparent !important;
-  padding: 0 4px !important;
-}
-
-[data-face="2"] .gnome-center-clock {
-  justify-self: center !important;
-  height: 24px !important;
-  padding: 0 12px !important;
-  border: none !important;
-  border-radius: 999px !important;
-  background: transparent !important;
-  color: #f5f0e8 !important;
-  font: 600 12.5px var(--font-face-sans) !important;
-  font-variant-numeric: tabular-nums !important;
-}
-
-[data-face="2"] .gnome-center-clock:hover {
-  background: rgba(255, 255, 255, 0.11) !important;
-}
-
-[data-face="2"] .gnome-quick-pill {
-  justify-self: end !important;
-  display: inline-flex !important;
-  align-items: center !important;
-  gap: 2px !important;
-  height: 24px !important;
-  padding: 0 7px !important;
-  border-radius: 999px !important;
-  background: rgba(255, 255, 255, 0.07) !important;
-}
-
-[data-face="2"] .gnome-quick-pill:hover {
-  background: rgba(255, 255, 255, 0.11) !important;
-}
-
-[data-face="2"] .bakir-tray-btn {
-  height: 22px !important;
-  padding: 0 5px !important;
-  border: none !important;
-  border-radius: 999px !important;
-}
-
-[data-face="2"] .bakir-tray-btn:hover {
-  background: rgba(255, 255, 255, 0.12) !important;
-}
-
-/* Bakır Alt COSMIC Dock (kullanıcı panel yüksekliğine duyarlı) */
+/* Bakır Kompakt Yüzen Alt Kapsül (44px) */
 [data-face="2"] #face-bottom-dock {
-  height: var(--dock-height, 60px) !important;
-  bottom: 10px !important;
-  border-radius: 18px !important;
-  padding: 0 12px !important;
-  gap: 7px !important;
+  height: 44px !important;
+  bottom: 8px !important;
+  border-radius: 12px !important;
+  padding: 0 8px !important;
+  gap: 4px !important;
   overflow: visible !important;
-  background: rgba(26, 24, 23, 0.86) !important;
-  -webkit-backdrop-filter: blur(26px) saturate(1.25);
-  backdrop-filter: blur(26px) saturate(1.25);
-  border: 1px solid rgba(255, 245, 235, 0.13) !important;
-  box-shadow: 0 16px 40px -6px rgba(0, 0, 0, 0.60), inset 0 1px 0 rgba(255, 255, 255, 0.07) !important;
+  background: rgba(32, 31, 30, 0.94) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  backdrop-filter: blur(18px) saturate(1.2);
+  border: 1px solid rgba(255, 255, 255, 0.10) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42) !important;
 }
 
 [data-face="2"] .face-dock-app {
-  width: var(--dock-btn-size, 46px) !important;
-  height: var(--dock-btn-size, 46px) !important;
-  border-radius: 12px !important;
+  width: 34px !important;
+  height: 34px !important;
+  border-radius: 7px !important;
   background: transparent !important;
-  border: none !important;
+  border: 1px solid transparent !important;
   overflow: visible !important;
-  transition: background-color 0.14s ease !important;
+  transition: background-color 0.14s ease, color 0.14s ease !important;
 }
 
 [data-face="2"] .face-dock-app img,
 [data-face="2"] .face-dock-app .real-app-icon,
 [data-face="2"] .face-dock-app .dock-colloid-icon {
-  width: var(--dock-icon-size, 40px) !important;
-  height: var(--dock-icon-size, 40px) !important;
-  max-width: var(--dock-icon-size, 40px) !important;
-  max-height: var(--dock-icon-size, 40px) !important;
+  width: 20px !important;
+  height: 20px !important;
+  max-width: 20px !important;
+  max-height: 20px !important;
   object-fit: contain !important;
-  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.42));
-  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1) !important;
+  filter: none !important;
+  transition: none !important;
 }
 
 [data-face="2"] .face-dock-app .dock-os-logo {
-  width: calc(var(--dock-icon-size, 40px) - 5px) !important;
-  height: calc(var(--dock-icon-size, 40px) - 5px) !important;
-  max-width: calc(var(--dock-icon-size, 40px) - 5px) !important;
-  max-height: calc(var(--dock-icon-size, 40px) - 5px) !important;
+  width: 18px !important;
+  height: 18px !important;
+  max-width: 18px !important;
+  max-height: 18px !important;
 }
 
 [data-face="2"] .face-dock-app:hover {
@@ -3679,56 +3550,60 @@ body.is-light-theme .status-pill {
 
 [data-face="2"] .face-dock-app:hover img,
 [data-face="2"] .face-dock-app:hover .dock-colloid-icon {
-  transform: translateY(-3px) scale(1.08);
+  transform: none !important;
 }
 
-[data-face="2"] .face-dock-app.running,
-[data-face="2"] .face-dock-app.active {
-  background: rgba(255, 255, 255, 0.07) !important;
+[data-face="2"] .face-dock-app.running {
+  background: rgba(255, 255, 255, 0.06) !important;
   border-color: transparent !important;
+}
+
+[data-face="2"] .face-dock-app.active {
+  background: rgba(216, 140, 90, 0.16) !important;
+  border-color: rgba(216, 140, 90, 0.36) !important;
 }
 
 [data-face="2"] .face-dock-app.running::after,
 [data-face="2"] .face-dock-app.active::after {
   content: '';
   position: absolute;
-  bottom: 0;
+  bottom: 1px;
   left: 50%;
   transform: translateX(-50%);
   width: 5px;
-  height: 3px;
+  height: 2.5px;
   border-radius: 99px;
-  background: rgba(240, 235, 227, 0.55);
+  background: rgba(245, 244, 242, 0.55);
 }
 
 [data-face="2"] .face-dock-app.active::after {
-  width: 16px;
-  background: #e08256;
+  width: 14px;
+  background: #d88c5a;
 }
 
-/* Bakır Adwaita/COSMIC Pencereleri */
+/* Bakır Pencereleri */
 [data-face="2"] .window {
-  background: #1f1d1c !important;
-  border: 1px solid rgba(255, 245, 235, 0.12) !important;
-  border-radius: 14px !important;
+  background: #201f1e !important;
+  border: 1px solid rgba(255, 255, 255, 0.10) !important;
+  border-radius: 10px !important;
   overflow: hidden;
-  box-shadow: 0 18px 42px -10px rgba(0, 0, 0, 0.56) !important;
+  box-shadow: 0 14px 34px -8px rgba(0, 0, 0, 0.52) !important;
 }
 
 [data-face="2"] .window.active {
-  border-color: rgba(255, 245, 235, 0.18) !important;
-  box-shadow: 0 28px 68px -16px rgba(0, 0, 0, 0.70), 0 8px 22px -6px rgba(0, 0, 0, 0.36) !important;
+  border-color: rgba(216, 140, 90, 0.42) !important;
+  box-shadow: 0 22px 52px -12px rgba(0, 0, 0, 0.64), 0 6px 18px -4px rgba(0, 0, 0, 0.32) !important;
 }
 
 [data-face="2"] .window-header {
-  height: 40px !important;
-  background: #262322 !important;
-  border-bottom: 1px solid rgba(255, 245, 235, 0.07) !important;
-  padding: 0 10px 0 16px !important;
+  height: 36px !important;
+  background: #252423 !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+  padding: 0 10px 0 14px !important;
 }
 
 [data-face="2"] .window-view {
-  background: #1d1b1a !important;
+  background: #201f1e !important;
 }
 
 /* ============================================================================
@@ -3743,10 +3618,10 @@ body.is-light-theme .status-pill {
   right: 0 !important;
   height: var(--taskbar-height, 46px) !important;
   padding: 0 0 0 116px !important;
-  background: #14161c !important;
+  background: #1c1c1f !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
-  border-top: 1px solid rgba(255, 255, 255, 0.10) !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
   box-shadow: none !important;
 }
 
@@ -3861,18 +3736,18 @@ body[data-face="default"].taskbar-align-left .taskbar-center-cluster {
 [data-face="default"] .window {
   border-radius: 10px !important;
   overflow: hidden;
-  background: #1b1f27 !important;
-  border: 1px solid rgba(180, 200, 225, 0.14) !important;
+  background: #202024 !important;
+  border: 1px solid rgba(255, 255, 255, 0.10) !important;
 }
 
 [data-face="default"] .window.active {
-  border-color: rgba(204, 108, 69, 0.42) !important;
-  box-shadow: 0 26px 64px -16px rgba(0, 0, 0, 0.64), 0 8px 22px -6px rgba(0, 0, 0, 0.34) !important;
+  border-color: rgba(76, 194, 255, 0.36) !important;
+  box-shadow: 0 22px 54px -14px rgba(0, 0, 0, 0.60), 0 6px 18px -4px rgba(0, 0, 0, 0.32) !important;
 }
 
 [data-face="default"] .window-header {
   height: 36px !important;
-  background: #222731 !important;
+  background: #242428 !important;
   border-bottom: 1px solid rgba(255, 255, 255, 0.07) !important;
   padding: 0 10px 0 14px !important;
 }
@@ -4203,8 +4078,8 @@ body[data-face="8"] .welcome-preview-window .ctrl-btn.close:hover {
   background: rgba(59, 114, 48, 0.10);
   font-weight: 600;
 }
-[data-face="2"] .welcome-face-chip.active { background: rgba(209, 121, 79, 0.16); border-color: #e08256; }
-[data-face="default"] .welcome-face-chip.active { background: rgba(204, 93, 53, 0.16); }
+[data-face="2"] .welcome-face-chip.active { background: rgba(216, 140, 90, 0.16); border-color: #d88c5a; }
+[data-face="default"] .welcome-face-chip.active { background: rgba(76, 194, 255, 0.16); border-color: #4cc2ff; }
 [data-face="8"] .welcome-face-chip { border-radius: 6px; border-color: rgba(20, 23, 31, 0.22); }
 [data-face="8"] .welcome-face-chip.active { background: #1d4ed8; border-color: #1d4ed8; color: #ffffff; }
 .wf-dot {
@@ -4668,24 +4543,24 @@ body[data-face="8"] .welcome-preview-window .ctrl-btn.close:hover {
 [data-face="2"] .ayaz-quick-settings-flyout,
 [data-face="2"] .ayaz-calendar-flyout,
 [data-face="2"] .desktop-context-menu {
-  background: rgba(30, 27, 26, 0.94) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(1.2) !important;
-  backdrop-filter: blur(24px) saturate(1.2) !important;
-  border: 1px solid rgba(255, 245, 235, 0.12) !important;
-  border-radius: 14px !important;
-  box-shadow: 0 24px 58px -10px rgba(0, 0, 0, 0.64) !important;
+  background: rgba(37, 36, 35, 0.96) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(1.2) !important;
+  backdrop-filter: blur(22px) saturate(1.2) !important;
+  border: 1px solid rgba(255, 255, 255, 0.11) !important;
+  border-radius: 12px !important;
+  box-shadow: 0 20px 48px -8px rgba(0, 0, 0, 0.58) !important;
 }
 
 [data-face="default"] .start-flyout,
 [data-face="default"] .ayaz-quick-settings-flyout,
 [data-face="default"] .ayaz-calendar-flyout,
 [data-face="default"] .desktop-context-menu {
-  background: rgba(24, 28, 36, 0.93) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(1.3) !important;
-  backdrop-filter: blur(24px) saturate(1.3) !important;
-  border: 1px solid rgba(255, 255, 255, 0.11) !important;
-  border-radius: 11px !important;
-  box-shadow: 0 22px 52px -10px rgba(0, 0, 0, 0.58) !important;
+  background: rgba(34, 34, 38, 0.96) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(1.2) !important;
+  backdrop-filter: blur(22px) saturate(1.2) !important;
+  border: 1px solid rgba(255, 255, 255, 0.10) !important;
+  border-radius: 10px !important;
+  box-shadow: 0 20px 48px -8px rgba(0, 0, 0, 0.56) !important;
 }
 
 [data-face="8"] .start-flyout,
@@ -4876,20 +4751,20 @@ body[data-face="8"] .welcome-preview-window .ctrl-btn.close:hover {
 [data-face="2"] #calendar-flyout,
 [data-face="2"] #notification-center-drawer,
 [data-face="2"] #ai-mini-popover {
-  --bg-deep: #141519;
-  --bg-base: #1b1d22;
-  --bg-panel: #1f1d1c;
-  --bg-surface: #262423;
-  --bg-surface-hover: #302d2b;
-  --bg-surface-active: #3a3634;
-  --bg-input: #141519;
-  --border-subtle: rgba(234, 229, 219, 0.12);
-  --border-medium: rgba(234, 229, 219, 0.22);
-  --text-primary: #f2ede4;
-  --text-secondary: #c9c1b5;
-  --text-muted: #938b7f;
-  --text-inverse: #141519;
-  --accent-active: #d1794f;
+  --bg-deep: #181716;
+  --bg-base: #201f1e;
+  --bg-panel: #252423;
+  --bg-surface: #2d2b2a;
+  --bg-surface-hover: #363432;
+  --bg-surface-active: #403d3b;
+  --bg-input: #181716;
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-medium: rgba(255, 255, 255, 0.14);
+  --text-primary: #f5f4f2;
+  --text-secondary: #c2beb9;
+  --text-muted: #8f8a84;
+  --text-inverse: #181716;
+  --accent-active: #d88c5a;
   color: var(--text-primary);
 }
 
@@ -4898,20 +4773,20 @@ body[data-face="8"] .welcome-preview-window .ctrl-btn.close:hover {
 [data-face="default"] #calendar-flyout,
 [data-face="default"] #notification-center-drawer,
 [data-face="default"] #ai-mini-popover {
-  --bg-deep: #15171a;
-  --bg-base: #1b1f27;
-  --bg-panel: #20252e;
-  --bg-surface: #252b36;
-  --bg-surface-hover: #2e3542;
-  --bg-surface-active: #374050;
-  --bg-input: #15171a;
-  --border-subtle: rgba(255, 255, 255, 0.10);
-  --border-medium: rgba(255, 255, 255, 0.18);
-  --text-primary: #edf1f7;
-  --text-secondary: #b9c2d0;
-  --text-muted: #8490a3;
-  --text-inverse: #ffffff;
-  --accent-active: #cc5d35;
+  --bg-deep: #1c1c1e;
+  --bg-base: #202024;
+  --bg-panel: #242428;
+  --bg-surface: #2b2b30;
+  --bg-surface-hover: #333339;
+  --bg-surface-active: #3c3c44;
+  --bg-input: #1c1c1e;
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-medium: rgba(255, 255, 255, 0.14);
+  --text-primary: #f3f4f6;
+  --text-secondary: #b4b8c2;
+  --text-muted: #888d99;
+  --text-inverse: #0f1115;
+  --accent-active: #4cc2ff;
   color: var(--text-primary);
 }
 
@@ -4937,6 +4812,7 @@ body[data-face="8"] .welcome-preview-window .ctrl-btn.close:hover {
 /* Paneller ve tepsi menüleri hiçbir pencerenin arkasında kalmasın */
 #face-top-panel,
 #face-bottom-dock,
+#bakir-status-pill,
 #taskbar {
   z-index: 99990 !important;
 }
@@ -4948,8 +4824,7 @@ body[data-face="8"] .welcome-preview-window .ctrl-btn.close:hover {
   z-index: 99997 !important;
 }
 
-/* Yüz 2, Yüz 3 ve Yüz 8'de saat ortada olduğu için takvim menüsü de ortada açılır */
-body[data-face="2"] .ayaz-calendar-flyout,
+/* Yüz 3 ve Yüz 8'de saat ortada olduğu için takvim menüsü de üst ortada açılır */
 body[data-face="3"] .ayaz-calendar-flyout,
 body[data-face="8"] .ayaz-calendar-flyout {
   top: calc(var(--workarea-top, 40px) + 8px) !important;

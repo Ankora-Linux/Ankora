@@ -4,34 +4,34 @@
    ============================================================================== */
 
 :root {
-  --bg-deep: #0f1114;
-  --bg-base: #15171a;
-  --bg-panel: #1a1d21;
-  --bg-surface: #22252b;
-  --bg-surface-hover: #2a2e35;
-  --bg-surface-active: #343942;
+  --bg-deep: #1c1c1e;
+  --bg-base: #202024;
+  --bg-panel: #242428;
+  --bg-surface: #2b2b30;
+  --bg-surface-hover: #333339;
+  --bg-surface-active: #3c3c44;
 
   --border-subtle: rgba(255, 255, 255, 0.08);
   --border-medium: rgba(255, 255, 255, 0.14);
-  --border-focus: #cc5d35;
-  --border-active-window: var(--accent-active, #cc5d35);
+  --border-focus: rgba(76, 194, 255, 0.55);
+  --border-active-window: var(--accent-active, #4cc2ff);
   --border-highlight: #ffffff;
 
-  --text-primary: #ececef;
-  --text-secondary: #a1a6b0;
-  --text-muted: #8b919d;
-  --text-inverse: #0f1114;
+  --text-primary: #f3f4f6;
+  --text-secondary: #b4b8c2;
+  --text-muted: #888d99;
+  --text-inverse: #0f1115;
 
   --accent-white: #ffffff;
-  --accent-gray: #8b919d;
-  --accent-active: #cc5d35;
+  --accent-gray: #888d99;
+  --accent-active: #4cc2ff;
 
   /* Masaüstü ve panel değişkenleri (tema paketleri override eder) */
-  --glass-taskbar: rgba(26, 29, 33, 0.96);
-  --glass-flyout: rgba(26, 29, 33, 0.98);
-  --surface-flyout: #1a1d21;
-  --taskbar-bg: #1a1d21;
-  --desktop-bg: #111316;
+  --glass-taskbar: rgba(28, 28, 31, 0.94);
+  --glass-flyout: rgba(34, 34, 38, 0.96);
+  --surface-flyout: #242428;
+  --taskbar-bg: #1c1c1f;
+  --desktop-bg: #18181b;
 
   --taskbar-height: 40px;
   --workarea-top: 0px;
@@ -370,35 +370,35 @@ body.theme-ember .window-header {
   background: transparent;
 }
 
-/* --- Anti-Slop Çekirdek Tema Değişkenleri: Bakır (Nötr Grafit & Mavi), Bostan, Cıvata --- */
+/* --- Anti-Slop Çekirdek Tema Değişkenleri: Bakır (Sıcak Grafit & Mat Bakır), Bostan, Cıvata --- */
 body.theme-bakir {
-  --bg-deep: #0b0d11;
-  --bg-base: #11141a;
-  --bg-panel: #0b0d11;
-  --bg-surface: #181c24;
-  --bg-surface-hover: #212631;
-  --bg-surface-active: #2a303d;
+  --bg-deep: #181716;
+  --bg-base: #201f1e;
+  --bg-panel: #252423;
+  --bg-surface: #2d2b2a;
+  --bg-surface-hover: #363432;
+  --bg-surface-active: #403d3b;
 
   --border-subtle: rgba(255, 255, 255, 0.08);
   --border-medium: rgba(255, 255, 255, 0.14);
-  --border-focus: rgba(59, 130, 246, 0.45);
-  --border-active-window: #3b82f6;
-  --border-highlight: #f4f4f5;
+  --border-focus: rgba(216, 140, 90, 0.55);
+  --border-active-window: #d88c5a;
+  --border-highlight: #f5f4f2;
 
-  --text-primary: #f4f4f5;
-  --text-secondary: #a1a1aa;
-  --text-muted: #71717a;
-  --text-inverse: #09090b;
+  --text-primary: #f5f4f2;
+  --text-secondary: #c2beb9;
+  --text-muted: #8f8a84;
+  --text-inverse: #181716;
 
-  --accent-white: #f4f4f5;
-  --accent-gray: #71717a;
-  --accent-active: #3b82f6;
+  --accent-white: #f5f4f2;
+  --accent-gray: #8f8a84;
+  --accent-active: #d88c5a;
 
-  --surface-flyout: #11141a;
-  --taskbar-bg: rgba(17, 20, 26, 0.92);
-  --desktop-bg: #090b0f;
-  --glass-taskbar: rgba(17, 20, 26, 0.92);
-  --glass-flyout: rgba(17, 20, 26, 0.97);
+  --surface-flyout: #252423;
+  --taskbar-bg: rgba(32, 31, 30, 0.94);
+  --desktop-bg: #181716;
+  --glass-taskbar: rgba(32, 31, 30, 0.94);
+  --glass-flyout: rgba(37, 36, 35, 0.96);
 }
 
 body.theme-bostan {
@@ -476,14 +476,14 @@ body.theme-civata .window {
   box-shadow: 3px 3px 0 #14120a;
 }
 body.theme-bakir .window {
-  background: #1b1d22;
+  background: #201f1e;
 }
 body.theme-bostan .window-header,
 body.theme-civata .window-header {
   background: var(--bg-deep);
 }
 body.theme-bakir .window-header {
-  background: #141519;
+  background: #252423;
 }
 body.theme-bostan .start-flyout,
 body.theme-civata .start-flyout {
@@ -492,47 +492,47 @@ body.theme-civata .start-flyout {
 
 /* Yön gömülmesi: Bakır, Bostan, Cıvata prototipleri ile birebir token dili */
 
-/* --- Bakır: grafit panel, hairline, temiz başlık --- */
+/* --- Bakır: sıcak grafit panel, hairline, temiz başlık --- */
 body.theme-bakir {
-  --radius-window: 6px;
-  --radius-ui: 4px;
+  --radius-window: 8px;
+  --radius-ui: 6px;
 }
 body.theme-bakir .taskbar {
-  background: #141519;
-  border-top: 1px solid rgba(234, 229, 219, 0.18);
+  background: #181716;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
   backdrop-filter: none;
 }
 body.theme-bakir .taskbar-pin-btn {
-  background: #23262d;
-  border-color: rgba(234, 229, 219, 0.12);
-  border-radius: 4px;
-  color: rgba(234, 229, 219, 0.88);
+  background: #2d2b2a;
+  border-color: rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+  color: rgba(245, 244, 242, 0.88);
 }
 body.theme-bakir .taskbar-pin-btn:hover {
-  background: #2d313a;
-  border-color: rgba(209, 121, 79, 0.55);
-  color: #eae5db;
+  background: #363432;
+  border-color: rgba(216, 140, 90, 0.55);
+  color: #f5f4f2;
 }
 body.theme-bakir .task-tab {
-  background: #1b1d22;
-  border-color: rgba(234, 229, 219, 0.12);
-  color: #a39d92;
+  background: #201f1e;
+  border-color: rgba(255, 255, 255, 0.08);
+  color: #c2beb9;
 }
 body.theme-bakir .task-tab.active {
-  color: #eae5db;
-  box-shadow: inset 3px 0 0 var(--accent-active, #d1794f);
-  background: #23262d;
+  color: #f5f4f2;
+  box-shadow: inset 3px 0 0 var(--accent-active, #d88c5a);
+  background: #2d2b2a;
 }
 body.theme-bakir .tray-clock {
   font-family: 'IBM Plex Mono', ui-monospace, Consolas, monospace;
   font-weight: 500;
 }
 body.theme-bakir .tray-status-island {
-  background: #23262d;
-  border: 1px solid rgba(234, 229, 219, 0.12);
+  background: #2d2b2a;
+  border: 1px solid rgba(255, 255, 255, 0.08);
 }
 body.theme-bakir .window-header {
-  border-bottom: 1px solid rgba(234, 229, 219, 0.09);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 /* --- Bostan: keten kâğıt panel, orman yeşili, sade sans başlık --- */

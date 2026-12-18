@@ -455,9 +455,9 @@
     // birlikte uygulanır (kullanıcı "bütün sistemin teması değişsin" isteği).
     // 'ankora_theme_fullsystem' kaydı ile kapatılabilir.
     THEME_BUNDLES: {
-      'theme-dark':         { wallpaper: 'wallpaper-arduvaz.jpg',      iconset: 'monokrom', accent: '#cc5d35' },
+      'theme-dark':         { wallpaper: 'wallpaper-arduvaz.jpg',      iconset: 'monokrom', accent: '#4cc2ff' },
       'theme-light':        { wallpaper: 'wallpaper-arduvaz-acik.jpg', iconset: 'outline',  accent: '#b84a24' },
-      'theme-bakir':        { wallpaper: 'wallpaper-bakir.jpg',        iconset: 'monokrom', accent: '#d1794f' },
+      'theme-bakir':        { wallpaper: 'wallpaper-bakir.jpg',        iconset: 'monokrom', accent: '#d88c5a' },
       'theme-bostan':       { wallpaper: 'wallpaper-bostan.jpg',       iconset: 'outline',  accent: '#3b7230' },
       'theme-civata':       { wallpaper: 'wallpaper-civata.jpg',       iconset: 'monokrom', accent: '#1d4ed8' },
       // Yayımlanan 4.7 Klasik Temalar (isteğe bağlı korundu)
@@ -992,9 +992,9 @@
       const list = document.getElementById('studio-theme-list');
       if (!list || typeof ThemeManager === 'undefined') return;
       const META = {
-        'theme-dark':   { name: 'Arduvaz Koyu', desc: 'Mat kömür ve terakota vurgu',    bg: '#15171a' },
+        'theme-dark':   { name: 'Arduvaz Koyu', desc: 'Sade koyu arduvaz ve açık mavi vurgu', bg: '#202024' },
         'theme-light':  { name: 'Arduvaz Açık', desc: 'Sıcak keten ve koyu mürekkep',  bg: '#eae7df' },
-        'theme-bakir':  { name: 'Bakır',        desc: 'Grafit ve sıcak bakır vurgu',    bg: '#141519' },
+        'theme-bakir':  { name: 'Bakır',        desc: 'Sıcak grafit ve mat bakır vurgu', bg: '#201f1e' },
         'theme-bostan': { name: 'Bostan',       desc: 'Adaçayı yeşili, mat açık',       bg: '#e6ebd8' },
         'theme-civata': { name: 'Cıvata',       desc: 'Teknik kâğıt, is ve kobalt',     bg: '#fcfcf9' }
       };
