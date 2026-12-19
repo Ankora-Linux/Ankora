@@ -93,7 +93,7 @@ SKEL_DMRC
 chmod 0644 /etc/skel/.dmrc
 for _u_name in $(awk -F: '$3 >= 1000 && $3 < 65000 && $1 != "ankora" { print $1 }' /etc/passwd 2>/dev/null || true); do
     _u_home="$(getent passwd "$_u_name" 2>/dev/null | cut -d: -f6 || true)"
-    if [ -n "$_u_home" ] && [ -d "$_u_home" ] && [ ! -f "$_u_home/.dmrc" ]; then
+    if [ -n "$_u_home" ] && [ -d "$_u_home" ]; then
         cp -f /etc/skel/.dmrc "$_u_home/.dmrc" 2>/dev/null || true
         chown "${_u_name}:${_u_name}" "$_u_home/.dmrc" 2>/dev/null || true
         chmod 0644 "$_u_home/.dmrc" 2>/dev/null || true

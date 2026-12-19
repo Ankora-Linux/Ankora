@@ -1094,6 +1094,12 @@ pub fn launch_calamares_installer() -> Result<bool, String> {
             return Ok(false);
         };
         crate::wm::lower_ayaz_window();
+        let _ = Command::new("xhost")
+            .arg("+SI:localuser:root")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
         let lang = std::env::var("LANG")
             .ok()
             .filter(|v| !v.trim().is_empty())
@@ -1108,29 +1114,28 @@ pub fn launch_calamares_installer() -> Result<bool, String> {
             .unwrap_or(false);
         let mut cmd = if can_sudo_nopass {
             let mut c = Command::new("sudo");
-            c.arg("-n").arg("env");
+            c.arg("-n").arg("env").arg("-u").arg("XDG_RUNTIME_DIR");
             if let Ok(dsp) = std::env::var("DISPLAY") {
                 c.arg(format!("DISPLAY={}", dsp));
             }
             if let Ok(xauth) = std::env::var("XAUTHORITY") {
                 c.arg(format!("XAUTHORITY={}", xauth));
             }
-            if let Ok(xrt) = std::env::var("XDG_RUNTIME_DIR") {
-                c.arg(format!("XDG_RUNTIME_DIR={}", xrt));
-            }
+            c.arg("QT_QPA_PLATFORM=xcb");
             c.arg(format!("LANG={}", lang));
             c.arg(calamares_bin);
             c
         } else if Path::new("/usr/bin/pkexec").is_file() {
             ensure_polkit_agent_running();
             let mut c = Command::new("/usr/bin/pkexec");
-            c.arg("env");
+            c.arg("env").arg("-u").arg("XDG_RUNTIME_DIR");
             if let Ok(dsp) = std::env::var("DISPLAY") {
                 c.arg(format!("DISPLAY={}", dsp));
             }
             if let Ok(xauth) = std::env::var("XAUTHORITY") {
                 c.arg(format!("XAUTHORITY={}", xauth));
             }
+            c.arg("QT_QPA_PLATFORM=xcb");
             c.arg(format!("LANG={}", lang));
             c.arg(calamares_bin);
             c

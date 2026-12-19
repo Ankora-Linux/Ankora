@@ -248,7 +248,7 @@ cat > "$STAGE_ROOT/usr/share/applications/ankora-installer.desktop" <<'EOF'
 [Desktop Entry]
 Name=Ankora Linux Kurulumu
 Comment=Ankora Linux sistemini diske kur
-Exec=/bin/sh -c 'if command -v calamares >/dev/null 2>&1; then exec pkexec env DISPLAY="$DISPLAY" XAUTHORITY="$XAUTHORITY" calamares; else exec /usr/bin/ayaz-de --app=installer; fi'
+Exec=/bin/sh -c 'if command -v calamares >/dev/null 2>&1; then command -v xhost >/dev/null 2>&1 && xhost +SI:localuser:root >/dev/null 2>&1 || true; if sudo -n true 2>/dev/null; then exec sudo -n env -u XDG_RUNTIME_DIR DISPLAY="$DISPLAY" XAUTHORITY="$XAUTHORITY" QT_QPA_PLATFORM=xcb LANG="${LANG:-tr_TR.UTF-8}" calamares; else exec pkexec env -u XDG_RUNTIME_DIR DISPLAY="$DISPLAY" XAUTHORITY="$XAUTHORITY" QT_QPA_PLATFORM=xcb LANG="${LANG:-tr_TR.UTF-8}" calamares; fi; else exec /usr/bin/ayaz-de --app=installer; fi'
 TryExec=/usr/bin/ayaz-de
 Icon=ayaz-de
 Terminal=false

@@ -423,9 +423,11 @@ else
                   JSC_useConcurrentGC JSC_useGenerationalGC JSC_gcMaxHeapSize \
                   JSC_maxPerThreadStackUsage MALLOC_ARENA_MAX MALLOC_TRIM_THRESHOLD_ \
                   MALLOC_MMAP_THRESHOLD_ G_SLICE
+            export ANKORA_SAFE_MODE=1
             export ANKORA_RENDER_MODE=software
             export LIBGL_ALWAYS_SOFTWARE=1
             export WEBKIT_DISABLE_DMABUF_RENDERER=1
+            export WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1
             export WEBKIT_SKIA_ENABLE_CPU_RENDERING=1
             export WEBKIT_SKIA_CPU_PAINTING_THREADS=2
             continue

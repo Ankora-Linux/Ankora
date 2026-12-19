@@ -36,6 +36,9 @@ fn main() {
     x11_lock::init_x11_safety();
     let standalone_win = init_standalone_app_from_args();
     configure_render_environment();
+    let safe_mode = std::env::var("ANKORA_SAFE_MODE")
+        .map(|v| v == "1")
+        .unwrap_or(false);
     let bwrap_supported = Command::new("bwrap")
         .args(["--ro-bind", "/", "/", "/bin/true"])
         .stdout(Stdio::null())
@@ -43,7 +46,7 @@ fn main() {
         .status()
         .map(|s| s.success())
         .unwrap_or(false);
-    if bwrap_supported {
+    if !safe_mode && bwrap_supported {
         std::env::remove_var("WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS");
     } else {
         std::env::set_var("WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS", "1");

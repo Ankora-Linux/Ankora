@@ -1,6 +1,6 @@
 {
   "name": "ankora-linux",
-  "version": "5.1.1",
+  "version": "5.1.2",
   "description": "Ankora Linux official main repo for Ayaz DE (Tauri + Rust) desktop environment",
   "private": true,
   "scripts": {
