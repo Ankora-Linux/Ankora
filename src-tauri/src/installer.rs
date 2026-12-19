@@ -1094,6 +1094,14 @@ pub fn launch_calamares_installer() -> Result<bool, String> {
             return Ok(false);
         };
         crate::wm::lower_ayaz_window();
+        if Path::new("/usr/local/bin/ankora-calamares-launch").is_file() {
+            let mut cmd = Command::new("/usr/local/bin/ankora-calamares-launch");
+            cmd.stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null());
+            spawn_reaped(&mut cmd).map_err(|e| format!("Calamares başlatılamadı: {}", e))?;
+            return Ok(true);
+        }
         let _ = Command::new("xhost")
             .arg("+SI:localuser:root")
             .stdin(Stdio::null())
@@ -1104,6 +1112,15 @@ pub fn launch_calamares_installer() -> Result<bool, String> {
             .ok()
             .filter(|v| !v.trim().is_empty())
             .unwrap_or_else(|| "tr_TR.UTF-8".to_string());
+        let xauth_path = std::env::var("XAUTHORITY")
+            .ok()
+            .filter(|v| !v.trim().is_empty())
+            .or_else(|| {
+                std::env::var("HOME")
+                    .ok()
+                    .filter(|h| !h.trim().is_empty())
+                    .map(|h| format!("{}/.Xauthority", h.trim_end_matches('/')))
+            });
         let can_sudo_nopass = Command::new("sudo")
             .args(["-n", "true"])
             .stdin(Stdio::null())
@@ -1114,11 +1131,19 @@ pub fn launch_calamares_installer() -> Result<bool, String> {
             .unwrap_or(false);
         let mut cmd = if can_sudo_nopass {
             let mut c = Command::new("sudo");
-            c.arg("-n").arg("env").arg("-u").arg("XDG_RUNTIME_DIR");
+            c.args([
+                "-n",
+                "env",
+                "-u",
+                "XDG_RUNTIME_DIR",
+                "-u",
+                "QT_QPA_PLATFORMTHEME",
+                "HOME=/root",
+            ]);
             if let Ok(dsp) = std::env::var("DISPLAY") {
                 c.arg(format!("DISPLAY={}", dsp));
             }
-            if let Ok(xauth) = std::env::var("XAUTHORITY") {
+            if let Some(ref xauth) = xauth_path {
                 c.arg(format!("XAUTHORITY={}", xauth));
             }
             c.arg("QT_QPA_PLATFORM=xcb");
@@ -1128,11 +1153,18 @@ pub fn launch_calamares_installer() -> Result<bool, String> {
         } else if Path::new("/usr/bin/pkexec").is_file() {
             ensure_polkit_agent_running();
             let mut c = Command::new("/usr/bin/pkexec");
-            c.arg("env").arg("-u").arg("XDG_RUNTIME_DIR");
+            c.args([
+                "env",
+                "-u",
+                "XDG_RUNTIME_DIR",
+                "-u",
+                "QT_QPA_PLATFORMTHEME",
+                "HOME=/root",
+            ]);
             if let Ok(dsp) = std::env::var("DISPLAY") {
                 c.arg(format!("DISPLAY={}", dsp));
             }
-            if let Ok(xauth) = std::env::var("XAUTHORITY") {
+            if let Some(ref xauth) = xauth_path {
                 c.arg(format!("XAUTHORITY={}", xauth));
             }
             c.arg("QT_QPA_PLATFORM=xcb");

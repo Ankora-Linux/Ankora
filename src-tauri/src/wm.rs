@@ -471,7 +471,7 @@ pub(crate) mod x11_lock {
     // anında istemci pencere kökünün aşağı kaymasını engeller.
     const STATIC_GRAVITY: c_long = 10;
 
-    static X11_SAFETY_INIT: std::sync::Once = std::sync::Once::new();
+    static X11_THREADS_INIT: std::sync::Once = std::sync::Once::new();
 
     extern "C" fn ayaz_x11_nonfatal_error_handler(
         _dpy: *mut c_void,
@@ -480,13 +480,22 @@ pub(crate) mod x11_lock {
         0
     }
 
+    /// GDK3 `gtk_init()` süreç-geneli `XSetErrorHandler` değerini kendi ölümcül
+    /// `gdk_x_error` işleyicisiyle ezdiği için `setup()` sonrasında ve arka plan
+    /// X11 çağrılarında güvenle yeniden çağrılabilir.
+    pub fn install_x11_error_handler() {
+        unsafe {
+            let _ = XSetErrorHandler(Some(ayaz_x11_nonfatal_error_handler));
+        }
+    }
+
     /// Çok iş parçacıklı X11 çağrıları ve geçici BadWindow/XRandR olaylarının
     /// varsayılan Xlib hata işleyicisi yüzünden ayaz-de sürecini çökertmesini önler.
     pub fn init_x11_safety() {
-        X11_SAFETY_INIT.call_once(|| unsafe {
+        X11_THREADS_INIT.call_once(|| unsafe {
             let _ = XInitThreads();
-            let _ = XSetErrorHandler(Some(ayaz_x11_nonfatal_error_handler));
         });
+        install_x11_error_handler();
     }
 
     fn parse_xid(win_id_hex: &str) -> Option<c_ulong> {
@@ -560,6 +569,7 @@ pub(crate) mod x11_lock {
         let Some(xid) = parse_xid(win_id_hex) else {
             return;
         };
+        install_x11_error_handler();
         unsafe {
             let dpy = XOpenDisplay(std::ptr::null());
             if dpy.is_null() {
@@ -659,6 +669,7 @@ pub(crate) mod x11_lock {
 
     pub fn get_ayaz_origin(win_id_hex: &str) -> Option<(i32, i32)> {
         let xid = parse_xid(win_id_hex)?;
+        install_x11_error_handler();
         unsafe {
             let dpy = XOpenDisplay(std::ptr::null());
             if dpy.is_null() {
@@ -705,6 +716,7 @@ pub(crate) mod x11_lock {
 
     pub fn ayaz_has_wm_state(win_id_hex: &str, state_atom_name: &[u8]) -> Option<bool> {
         let xid = parse_xid(win_id_hex)?;
+        install_x11_error_handler();
         unsafe {
             let dpy = XOpenDisplay(std::ptr::null());
             if dpy.is_null() {
@@ -946,6 +958,7 @@ pub(crate) mod x11_lock {
         let Some(xid) = parse_xid(win_id_hex) else {
             return false;
         };
+        install_x11_error_handler();
         unsafe {
             let dpy = XOpenDisplay(std::ptr::null());
             if dpy.is_null() {
