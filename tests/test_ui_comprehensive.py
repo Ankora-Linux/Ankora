@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 import http.server
 import json
 import os
@@ -60,15 +60,25 @@ def run_tests():
             document.body.classList.contains('theme-light') && document.body.classList.contains('is-light-theme'),
             `classes=${document.body.className}`);
         const waitMs = (ms = 60) => new Promise(r => setTimeout(r, ms));
+        const waitForCondition = async (fn, maxMs = 1000) => {
+            const t0 = Date.now();
+            while (Date.now() - t0 < maxMs) {
+                if (fn()) return true;
+                await waitMs(40);
+            }
+            return fn();
+        };
+        // WelcomeManager.init() asenkron boot sonrasında dinleyici bağlar
+        await waitMs(250);
         const welcomeToggle = document.getElementById('welcome-theme-toggle');
         if (welcomeToggle && window.ThemeManager) {
             welcomeToggle.click();
-            await waitMs(80);
+            await waitForCondition(() => !document.body.classList.contains('is-light-theme'), 800);
             assert('Karşılama Açık/Koyu düğmesi Arduvaz Açık -> Arduvaz Koyu geçer',
                 document.documentElement.getAttribute('data-face') === 'default' && !document.body.classList.contains('is-light-theme'),
                 `face=${document.documentElement.getAttribute('data-face')}, cls=${document.body.className}`);
             welcomeToggle.click();
-            await waitMs(80);
+            await waitForCondition(() => document.body.classList.contains('is-light-theme'), 800);
             assert('Karşılama Açık/Koyu düğmesi Arduvaz Koyu -> Arduvaz Açık döner',
                 document.documentElement.getAttribute('data-face') === 'default' && document.body.classList.contains('theme-light') && document.body.classList.contains('is-light-theme'),
                 `face=${document.documentElement.getAttribute('data-face')}, cls=${document.body.className}`);
