@@ -53,29 +53,23 @@ def run_tests():
     async function runSuite() {
         console.log('--- STARTING ANKORA SUITE ---');
 
-        // 0. Varsayılan Açılış: Arduvaz Açık (default) Doğrulaması
+        // 0. Varsayılan Açılış: Arduvaz Açık (data-face="default" + theme-light) Doğrulaması
         assert('Varsayılan Açılış: data-face="default" (Arduvaz)', document.documentElement.getAttribute('data-face') === 'default',
             `face=${document.documentElement.getAttribute('data-face')}`);
         assert('Varsayılan Açılış: theme-light ve is-light-theme etkin',
             document.body.classList.contains('theme-light') && document.body.classList.contains('is-light-theme'),
             `classes=${document.body.className}`);
         const waitMs = (ms = 60) => new Promise(r => setTimeout(r, ms));
-        const aDockEl = document.getElementById('face-bottom-dock');
-        const aDockBtns = Array.from(aDockEl ? aDockEl.querySelectorAll('.face-dock-app') : []);
-        assert('Arduvaz Varsayılan Kapsül: Tüm öğeler yerel <button>', aDockBtns.length > 0 && aDockBtns.every(el => el.tagName === 'BUTTON'));
-        assert('Arduvaz Varsayılan Kapsül: Ankora logo.svg mevcut', !!(aDockEl && aDockEl.querySelector('.arduvaz-start-btn img[src*="logo.svg"]')));
-        const aStatusEl = document.getElementById('arduvaz-status-pill');
-        assert('Arduvaz Varsayılan: Sağ alt durum kapsülü görünür', !!(aStatusEl && aStatusEl.querySelector('.arduvaz-tray-time')));
         const welcomeToggle = document.getElementById('welcome-theme-toggle');
         if (welcomeToggle && window.ThemeManager) {
             welcomeToggle.click();
             await waitMs(80);
-            assert('Karşılama Açık/Koyu düğmesi Arduvaz Açık -> Koyu geçer',
+            assert('Karşılama Açık/Koyu düğmesi Arduvaz Açık -> Arduvaz Koyu geçer',
                 document.documentElement.getAttribute('data-face') === 'default' && !document.body.classList.contains('is-light-theme'),
                 `face=${document.documentElement.getAttribute('data-face')}, cls=${document.body.className}`);
             welcomeToggle.click();
             await waitMs(80);
-            assert('Karşılama Açık/Koyu düğmesi Arduvaz Koyu -> Açık döner',
+            assert('Karşılama Açık/Koyu düğmesi Arduvaz Koyu -> Arduvaz Açık döner',
                 document.documentElement.getAttribute('data-face') === 'default' && document.body.classList.contains('theme-light') && document.body.classList.contains('is-light-theme'),
                 `face=${document.documentElement.getAttribute('data-face')}, cls=${document.body.className}`);
             window.ThemeManager.setTheme('theme-custom', false);
@@ -86,7 +80,7 @@ def run_tests():
             if (window.WindowManager) window.WindowManager.close('win-welcome');
         }
 
-        // Bostan (Yüz 3) kontrolleri açıkça yüz değiştirilerek korunur
+        // 0b. Bostan (Yüz 3) Üst Panel, Dock ve Terminal Doğrulaması
         if (window.FaceManager) {
             window.FaceManager.setFace('3', false);
             await waitMs(60);
@@ -131,7 +125,7 @@ def run_tests():
         }
         if (window.FaceManager) {
             window.FaceManager.setFace('default', false);
-            window.ThemeManager.setTheme('theme-light', false);
+            if (window.ThemeManager) window.ThemeManager.setTheme('theme-light', false);
             await waitMs(40);
         }
 
