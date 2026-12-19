@@ -49,6 +49,7 @@ const ALLOWED_DRIVER_IDS: &[&str] = &[
     "bluetooth-firmware",
     "pipewire-audio",
     "gaming-stack",
+    "windows-compat",
     "printer-drivers",
     "touch-modules",
 ];

@@ -1247,7 +1247,7 @@ cat << 'LEGACY_COMMENT' > /etc/apt/sources.list
 LEGACY_COMMENT
 
 cat << 'APTNET' > /etc/apt/apt.conf.d/03-ankora-network
-DPkg::Lock::Timeout "30";
+DPkg::Lock::Timeout "120";
 DPkg::Options {
    "--force-confdef";
    "--force-confold";

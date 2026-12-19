@@ -140,6 +140,22 @@ fi
 if [ -f "$ROOT_DIR/scripts/ankora-exe-advisor.sh" ]; then
     install -m 0755 "$ROOT_DIR/scripts/ankora-exe-advisor.sh" "$STAGE_ROOT/usr/local/bin/ankora-exe-advisor"
 fi
+if [ -f "$ROOT_DIR/scripts/ankora-win-runner.sh" ]; then
+    install -m 0755 "$ROOT_DIR/scripts/ankora-win-runner.sh" "$STAGE_ROOT/usr/local/bin/ankora-win-runner"
+fi
+if [ -f "$ROOT_DIR/scripts/ankora-ensure-default-session.sh" ]; then
+    install -m 0755 "$ROOT_DIR/scripts/ankora-ensure-default-session.sh" "$STAGE_ROOT/usr/local/sbin/ankora-ensure-default-session"
+    cat << 'APT_DEF_SESS' > "$STAGE_ROOT/etc/apt/apt.conf.d/98-ankora-default-session"
+DPkg::Post-Invoke { "if [ -x /usr/local/sbin/ankora-ensure-default-session ]; then /usr/local/sbin/ankora-ensure-default-session || true; fi"; };
+APT_DEF_SESS
+    chmod 0644 "$STAGE_ROOT/etc/apt/apt.conf.d/98-ankora-default-session"
+fi
+if [ -d "$ROOT_DIR/scripts/ankora-lightdm" ]; then
+    mkdir -p "$STAGE_ROOT/usr/share/ankora/lightdm"
+    install -m 0644 "$ROOT_DIR/scripts/ankora-lightdm/50-ankora.conf" "$STAGE_ROOT/usr/share/ankora/lightdm/50-ankora.conf"
+    install -m 0644 "$ROOT_DIR/scripts/ankora-lightdm/settings.ini" "$STAGE_ROOT/usr/share/ankora/lightdm/settings.ini"
+    install -m 0644 "$ROOT_DIR/scripts/ankora-lightdm/gtk.css" "$STAGE_ROOT/usr/share/ankora/lightdm/gtk.css"
+fi
 if [ -f "$ROOT_DIR/scripts/ankora-kde/ankora-plasma-wayland" ]; then
     install -m 0755 "$ROOT_DIR/scripts/ankora-kde/ankora-plasma-wayland" "$STAGE_ROOT/usr/local/bin/ankora-plasma-wayland"
 fi
@@ -187,6 +203,7 @@ install -m 0644 "$ROOT_DIR/scripts/ayaz.desktop" "$STAGE_ROOT/usr/share/applicat
 install -m 0644 "$ROOT_DIR/scripts/ayaz-session.desktop" "$STAGE_ROOT/usr/share/xsessions/ayaz.desktop"
 if [ -f "$ROOT_DIR/assets/logo.png" ]; then
     install -m 0644 "$ROOT_DIR/assets/logo.png" "$STAGE_ROOT/usr/share/icons/hicolor/512x512/apps/ayaz-de.png"
+    install -m 0644 "$ROOT_DIR/assets/logo.png" "$STAGE_ROOT/usr/share/pixmaps/ankora.png"
 fi
 if [ -f "$ROOT_DIR/assets/ankora-ai.svg" ]; then
     install -m 0644 "$ROOT_DIR/assets/ankora-ai.svg" "$STAGE_ROOT/usr/share/icons/hicolor/scalable/apps/ankora-ai.svg"
@@ -329,6 +346,8 @@ for txtf in \
     "$STAGE_ROOT/usr/local/bin/ankora-audio-start" \
     "$STAGE_ROOT/usr/local/bin/ankora-deb-installer" \
     "$STAGE_ROOT/usr/local/bin/ankora-exe-advisor" \
+    "$STAGE_ROOT/usr/local/bin/ankora-win-runner" \
+    "$STAGE_ROOT/usr/local/sbin/ankora-ensure-default-session" \
     "$STAGE_ROOT/usr/local/sbin/ankora-pre-upgrade-snap" \
     "$STAGE_ROOT/usr/share/ayaz/picom.conf" \
     "$STAGE_ROOT/usr/local/bin/ankora-plasma-wayland" \
@@ -379,6 +398,7 @@ chmod 0755 /usr/bin/ayaz-de /usr/bin/ayaz-session /usr/bin/ayaz-ctl /usr/bin/eta
     /usr/local/bin/ankora-export-xfce /usr/local/bin/ankora-export-kde \
     /usr/local/bin/ankora-ai-toggle /usr/local/bin/ankora-audio-start \
     /usr/local/bin/ankora-deb-installer /usr/local/bin/ankora-exe-advisor \
+    /usr/local/bin/ankora-win-runner /usr/local/sbin/ankora-ensure-default-session \
     /usr/local/bin/ankora-plasma-wayland \
     /usr/local/bin/ankora-plasma-x11 /usr/local/sbin/ankora-sync-base-files \
     /usr/local/sbin/ankora-pre-upgrade-snap 2>/dev/null || true
@@ -425,9 +445,14 @@ done
 if [ -d /etc/lightdm/lightdm.conf.d ] && [ -f /usr/share/xsessions/ayaz.desktop ]; then
     cat << 'LDM_AYAZ' > /etc/lightdm/lightdm.conf.d/99-ankora-session.conf
 [Seat:*]
+greeter-session=lightdm-gtk-greeter
 user-session=ayaz
 LDM_AYAZ
     chmod 0644 /etc/lightdm/lightdm.conf.d/99-ankora-session.conf 2>/dev/null || true
+fi
+
+if [ -x /usr/local/sbin/ankora-ensure-default-session ]; then
+    /usr/local/sbin/ankora-ensure-default-session || true
 fi
 
 if command -v gtk-update-icon-cache >/dev/null 2>&1; then

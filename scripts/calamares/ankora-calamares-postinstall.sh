@@ -218,6 +218,11 @@ if [ -x /usr/sbin/lightdm ]; then
     chmod 0644 /etc/X11/default-display-manager
 fi
 
+# AyazDE'yi her koşulda varsayılan oturum (LightDM + x-session-manager) olarak kilitle
+if [ -x /usr/local/sbin/ankora-ensure-default-session ]; then
+    /usr/local/sbin/ankora-ensure-default-session || true
+fi
+
 # /var/lib/ankora dizinini kurulu kullanici (sudo grubu) icin erisilebilir yap
 if [ -d /var/lib/ankora ]; then
     chown root:sudo /var/lib/ankora 2>/dev/null || true

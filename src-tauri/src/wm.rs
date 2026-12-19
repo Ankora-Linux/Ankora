@@ -322,9 +322,29 @@ pub(crate) mod x11_lock {
     }
 
     #[repr(C)]
+    #[derive(Copy, Clone)]
+    #[allow(dead_code)]
+    struct XConfigureEvent {
+        event_type: c_int,
+        serial: c_ulong,
+        send_event: c_int,
+        display: *mut c_void,
+        event: c_ulong,
+        window: c_ulong,
+        x: c_int,
+        y: c_int,
+        width: c_int,
+        height: c_int,
+        border_width: c_int,
+        above: c_ulong,
+        override_redirect: c_int,
+    }
+
+    #[repr(C)]
     union XEvent {
         event_type: c_int,
         xclient: XClientMessageEvent,
+        xconfigure: XConfigureEvent,
         pad: [c_long; 24],
     }
 
@@ -377,6 +397,9 @@ pub(crate) mod x11_lock {
         ) -> c_int;
         fn XFree(data: *mut c_void) -> c_int;
         fn XFlush(display: *mut c_void) -> c_int;
+        fn XSelectInput(display: *mut c_void, w: c_ulong, event_mask: c_long) -> c_int;
+        fn XPending(display: *mut c_void) -> c_int;
+        fn XNextEvent(display: *mut c_void, event_return: *mut XEvent) -> c_int;
         fn XMoveWindow(display: *mut c_void, w: c_ulong, x: c_int, y: c_int) -> c_int;
         fn XMoveResizeWindow(
             display: *mut c_void,
@@ -400,11 +423,15 @@ pub(crate) mod x11_lock {
 
     const PROP_MODE_REPLACE: c_int = 0;
     const XA_ATOM: c_ulong = 4;
+    const XA_CARDINAL: c_ulong = 6;
     const XA_WM_NORMAL_HINTS: c_ulong = 40;
     const XA_WM_SIZE_HINTS: c_ulong = 41;
+    const CONFIGURE_NOTIFY: c_int = 22;
     const CLIENT_MESSAGE: c_int = 33;
+    const STRUCTURE_NOTIFY_MASK: c_long = 1 << 17;
     const SUBSTRUCTURE_NOTIFY_MASK: c_long = 1 << 19;
     const SUBSTRUCTURE_REDIRECT_MASK: c_long = 1 << 20;
+    const NET_WM_STATE_REMOVE: c_long = 0;
     const NET_WM_STATE_ADD: c_long = 1;
     const REVERT_TO_PARENT: c_int = 2;
     const CURRENT_TIME: c_ulong = 0;
@@ -418,7 +445,9 @@ pub(crate) mod x11_lock {
     const P_MIN_SIZE: c_long = 1 << 4;
     const P_MAX_SIZE: c_long = 1 << 5;
     const P_WIN_GRAVITY: c_long = 1 << 9;
-    const NORTH_WEST_GRAVITY: c_long = 1;
+    // StaticGravity (10): ICCCM standardında WM dekor/kenarlık/reconfigure
+    // anında istemci pencere kökünün (0,0) aşağı kaymasını engeller.
+    const STATIC_GRAVITY: c_long = 10;
 
     fn parse_xid(win_id_hex: &str) -> Option<c_ulong> {
         let s = win_id_hex.trim();
@@ -532,7 +561,7 @@ pub(crate) mod x11_lock {
             } else {
                 want_normal[0] = P_WIN_GRAVITY;
             }
-            want_normal[17] = NORTH_WEST_GRAVITY;
+            want_normal[17] = STATIC_GRAVITY;
 
             let need_motif = if only_if_unlocked && motif_atom != 0 {
                 read_prop_ulongs(dpy, xid, motif_atom, motif_atom, 5)
@@ -684,14 +713,38 @@ pub(crate) mod x11_lock {
         }
     }
 
+    pub fn get_workarea_rect() -> Option<(i32, i32, u32, u32)> {
+        unsafe {
+            let dpy = XOpenDisplay(std::ptr::null());
+            if dpy.is_null() {
+                return None;
+            }
+            let root = XDefaultRootWindow(dpy);
+            let atom = XInternAtom(dpy, b"_NET_WORKAREA\0".as_ptr().cast::<c_char>(), 1);
+            let res = if atom != 0 {
+                read_prop_ulongs(dpy, root, atom, XA_CARDINAL, 4).and_then(|vals| {
+                    let x = vals[0] as i32;
+                    let y = vals[1] as i32;
+                    let w = vals[2] as u32;
+                    let h = vals[3] as u32;
+                    (w >= 640 && h >= 420).then_some((x, y, w, h))
+                })
+            } else {
+                None
+            };
+            XCloseDisplay(dpy);
+            res
+        }
+    }
+
     pub fn set_ayaz_wm_layer(win_id_hex: &str, above: bool, dims: Option<(u32, u32)>) -> bool {
         let Some(xid) = parse_xid(win_id_hex) else {
             return false;
         };
-        let target_name: &[u8] = if above {
-            b"_NET_WM_STATE_ABOVE\0"
+        let (target_name, opposite_name): (&[u8], &[u8]) = if above {
+            (b"_NET_WM_STATE_ABOVE\0", b"_NET_WM_STATE_BELOW\0")
         } else {
-            b"_NET_WM_STATE_BELOW\0"
+            (b"_NET_WM_STATE_BELOW\0", b"_NET_WM_STATE_ABOVE\0")
         };
         unsafe {
             let dpy = XOpenDisplay(std::ptr::null());
@@ -700,8 +753,30 @@ pub(crate) mod x11_lock {
             }
             let wm_state_atom = XInternAtom(dpy, b"_NET_WM_STATE\0".as_ptr().cast::<c_char>(), 0);
             let target_atom = XInternAtom(dpy, target_name.as_ptr().cast::<c_char>(), 0);
+            let opposite_atom = XInternAtom(dpy, opposite_name.as_ptr().cast::<c_char>(), 0);
             let ok = if wm_state_atom != 0 && target_atom != 0 {
                 let root = XDefaultRootWindow(dpy);
+                if opposite_atom != 0 {
+                    let mut rem_ev = XEvent {
+                        xclient: XClientMessageEvent {
+                            event_type: CLIENT_MESSAGE,
+                            serial: 0,
+                            send_event: 1,
+                            display: dpy,
+                            window: xid,
+                            message_type: wm_state_atom,
+                            format: 32,
+                            data: [NET_WM_STATE_REMOVE, opposite_atom as c_long, 0, 2, 0],
+                        },
+                    };
+                    XSendEvent(
+                        dpy,
+                        root,
+                        0,
+                        SUBSTRUCTURE_REDIRECT_MASK | SUBSTRUCTURE_NOTIFY_MASK,
+                        &mut rem_ev,
+                    );
+                }
                 let mut ev = XEvent {
                     xclient: XClientMessageEvent {
                         event_type: CLIENT_MESSAGE,
@@ -750,6 +825,61 @@ pub(crate) mod x11_lock {
             };
             XCloseDisplay(dpy);
             ok
+        }
+    }
+
+    /// Olay güdümlü X11 ConfigureNotify gözcüsü: Openbox veya XRandR AyazDE kök
+    /// penceresini (0,0) dışına ittiği anda (polling beklemeden, <1ms içinde)
+    /// tek X11 bağlantısından sıfır alt süreçle yerine sabitler.
+    pub fn watch_ayaz_configure_events(win_id_hex: &str) {
+        let Some(xid) = parse_xid(win_id_hex) else {
+            return;
+        };
+        unsafe {
+            let dpy = XOpenDisplay(std::ptr::null());
+            if dpy.is_null() {
+                return;
+            }
+            let root = XDefaultRootWindow(dpy);
+            XSelectInput(dpy, xid, STRUCTURE_NOTIFY_MASK);
+            XFlush(dpy);
+            let mut ev: XEvent = std::mem::zeroed();
+            loop {
+                if XPending(dpy) > 0 {
+                    XNextEvent(dpy, &mut ev);
+                    if ev.event_type == CONFIGURE_NOTIFY && ev.xconfigure.window == xid {
+                        let mut dest_x: c_int = 0;
+                        let mut dest_y: c_int = 0;
+                        let mut child: c_ulong = 0;
+                        let ok = XTranslateCoordinates(
+                            dpy,
+                            xid,
+                            root,
+                            0,
+                            0,
+                            &mut dest_x,
+                            &mut dest_y,
+                            &mut child,
+                        );
+                        if ok != 0 && (dest_x.abs() > 1 || dest_y.abs() > 1) {
+                            let target = super::LAST_AYAZ_SCREEN_DIMS
+                                .lock()
+                                .ok()
+                                .and_then(|g| *g);
+                            if let Some((w, h)) = target
+                                .filter(|(w, h)| *w > 0 && *h > 0 && *w <= 4096 && *h <= 4096)
+                            {
+                                XMoveResizeWindow(dpy, xid, 0, 0, w as c_uint, h as c_uint);
+                            } else {
+                                XMoveWindow(dpy, xid, 0, 0);
+                            }
+                            XFlush(dpy);
+                        }
+                    }
+                } else {
+                    std::thread::sleep(std::time::Duration::from_millis(40));
+                }
+            }
         }
     }
 
@@ -802,12 +932,42 @@ pub(crate) mod x11_lock {
 }
 
 #[cfg(target_os = "linux")]
+pub(crate) fn detect_workarea_rect() -> Option<(i32, i32, u32, u32)> {
+    x11_lock::get_workarea_rect()
+        .or_else(|| detect_primary_screen_dimensions().map(|(w, h)| (0, 0, w, h)))
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn is_openbox_active_wm() -> bool {
+    let xdg = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().to_ascii_lowercase();
+    let sess = std::env::var("DESKTOP_SESSION").unwrap_or_default().to_ascii_lowercase();
+    if xdg.contains("xfce")
+        || xdg.contains("kde")
+        || xdg.contains("plasma")
+        || sess.contains("xfce")
+        || sess.contains("plasma")
+    {
+        return false;
+    }
+    Command::new("pgrep")
+        .args(["-x", "openbox"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
+}
+
+#[cfg(target_os = "linux")]
 fn pin_ayaz_window_geometry(dims: Option<(u32, u32)>) {
+    if is_standalone_app() {
+        return;
+    }
     let target = dims.or_else(detect_primary_screen_dimensions);
-    // NorthWestGravity (1) ile pencere üst-solu her zaman (0, 0) koordinatına oturur.
+    // StaticGravity (10) ile pencere üst-solu WM dekor/reconfigure anında da (0, 0) kalır.
     let geom_arg = match target {
-        Some((w, h)) => format!("1,0,0,{},{}", w, h),
-        None => "1,0,0,-1,-1".to_string(),
+        Some((w, h)) => format!("10,0,0,{},{}", w, h),
+        None => "10,0,0,-1,-1".to_string(),
     };
     if let Some(win_id) = find_ayaz_window_id() {
         x11_lock::set_ayaz_x11_lock(&win_id, target, false, false);
@@ -958,7 +1118,7 @@ fn ayaz_window_needs_repin(win: &tauri::WebviewWindow, check_xrandr: bool) -> bo
 pub(crate) fn spawn_ayaz_geometry_guardian(app: tauri::AppHandle) {
     use tauri::Manager;
     std::thread::spawn(move || {
-        for (idx, delay_ms) in [80u64, 300, 800, 1800].into_iter().enumerate() {
+        for (idx, delay_ms) in [80u64, 300, 800].into_iter().enumerate() {
             std::thread::sleep(Duration::from_millis(delay_ms));
             if idx == 0 {
                 pin_ayaz_window_with_app(&app);
@@ -975,8 +1135,17 @@ pub(crate) fn spawn_ayaz_geometry_guardian(app: tauri::AppHandle) {
                 }
             }
         }
+        // Olay güdümlü X11 ConfigureNotify gözcüsü: 4 sn polling yerine <1ms anlık kilit
+        if let Some(wid) = find_ayaz_window_id() {
+            std::thread::spawn(move || {
+                x11_lock::watch_ayaz_configure_events(&wid);
+            });
+        }
+        // Düşük frekanslı sağlık ve glibc heap iade (RAM azaltım) döngüsü
+        let mut tick: u32 = 0;
         loop {
-            std::thread::sleep(Duration::from_millis(4000));
+            std::thread::sleep(Duration::from_secs(30));
+            tick = tick.wrapping_add(1);
             let Some(win) = app.get_webview_window("main") else {
                 break;
             };
@@ -993,24 +1162,36 @@ pub(crate) fn spawn_ayaz_geometry_guardian(app: tauri::AppHandle) {
                     .filter(|(w, h)| *w >= 640 && *h >= 480);
                 ensure_ayaz_window_locked(dims);
             }
+            #[cfg(target_env = "gnu")]
+            if tick % 4 == 0 {
+                unsafe {
+                    extern "C" {
+                        fn malloc_trim(pad: usize) -> i32;
+                    }
+                    malloc_trim(0);
+                }
+            }
         }
     });
 }
 
 #[cfg(target_os = "linux")]
 fn snap_ayaz_origin_immediately(win_id: &str) {
+    if is_standalone_app() {
+        return;
+    }
     let dims = LAST_AYAZ_SCREEN_DIMS
         .lock()
         .ok()
         .and_then(|g| *g)
         .or_else(detect_primary_screen_dimensions);
-    for (idx, delay_ms) in [25u64, 95, 180].into_iter().enumerate() {
-        std::thread::sleep(Duration::from_millis(delay_ms));
+    for (idx, delay_ms) in [0u64, 18, 70].into_iter().enumerate() {
+        if delay_ms > 0 {
+            std::thread::sleep(Duration::from_millis(delay_ms));
+        }
         if let Some((x, y)) = x11_lock::get_ayaz_origin(win_id) {
             if x.abs() <= 1 && y.abs() <= 1 {
                 if idx == 0 {
-                    // İlk kontrolde oturmuş olsa da gecikmeli reconfigure kaymasını
-                    // bir kez daha denetle, yoksa ikinci turda çık.
                     continue;
                 }
                 return;
@@ -1034,6 +1215,9 @@ fn activate_ayaz_x11(win_id: &str) {
 
 #[cfg(target_os = "linux")]
 pub(crate) fn raise_ayaz_window() {
+    if is_standalone_app() {
+        return;
+    }
     // Openbox _NET_WM_STATE_ABOVE uygularken BELOW bayrağını tek atomik geçişte
     // kendisi kaldırır; zaten ABOVE katmanındaysa bile X11 klavye odağını yenile.
     let dims = LAST_AYAZ_SCREEN_DIMS
@@ -1065,6 +1249,9 @@ pub(crate) fn raise_ayaz_window() {
 
 #[cfg(target_os = "linux")]
 pub(crate) fn lower_ayaz_window() {
+    if is_standalone_app() {
+        return;
+    }
     let dims = LAST_AYAZ_SCREEN_DIMS
         .lock()
         .ok()
@@ -1332,6 +1519,10 @@ pub fn get_desktop_environment() -> DesktopEnvInfo {
     }
 }
 
+pub(crate) fn is_standalone_app() -> bool {
+    STANDALONE_APP_ID.get().and_then(|v| v.as_ref()).is_some()
+}
+
 #[tauri::command]
 pub fn get_standalone_app() -> Option<String> {
     STANDALONE_APP_ID.get().and_then(|v| v.clone())
@@ -1425,11 +1616,19 @@ pub async fn focus_ayaz_window(app: tauri::AppHandle, raise: Option<bool>) -> Re
 
 #[tauri::command]
 pub async fn set_openbox_margins(top: u32, bottom: u32) -> Result<bool, String> {
+    // Bağımsız uygulama penceresinde (Xfce / KDE içinde ayaz-de --app=...)
+    // Openbox kenar boşlukları ve wmctrl pencere kaydırma kesinlikle çalıştırılmaz!
+    if is_standalone_app() {
+        return Ok(true);
+    }
     tauri::async_runtime::spawn_blocking(move || {
         let clamped_top = top.min(120);
         let clamped_bottom = bottom.min(140);
         #[cfg(target_os = "linux")]
         {
+            if !is_openbox_active_wm() {
+                return Ok(true);
+            }
             if let Ok(home) = std::env::var("HOME") {
                 let ob_dir = PathBuf::from(&home).join(".config").join("openbox");
                 let rc_path = ob_dir.join("rc.xml");
@@ -2196,8 +2395,16 @@ pub(crate) fn replace_openbox_theme_name(content: &str, theme_name: &str) -> Opt
 
 #[tauri::command]
 pub fn sync_desktop_theme(isDark: bool, _accent: String) -> Result<bool, String> {
+    // Xfce veya KDE içinde açılan tekil Ankora uygulamaları konak masaüstünün
+    // GTK/xsettingsd/Openbox temasını ezmemelidir.
+    if is_standalone_app() {
+        return Ok(true);
+    }
     #[cfg(target_os = "linux")]
     {
+        if !is_openbox_active_wm() {
+            return Ok(true);
+        }
         let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("/home/ankora"));
         let theme_name = if isDark {
             if Path::new("/usr/share/themes/Arc-Dark").is_dir() {

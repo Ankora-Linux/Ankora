@@ -261,6 +261,17 @@ fi
 if [ -f "$ROOT_DIR/scripts/ankora-exe-advisor.sh" ]; then
     install -m 0755 "$ROOT_DIR/scripts/ankora-exe-advisor.sh" "$CHROOT_DIR/usr/local/bin/ankora-exe-advisor"
 fi
+if [ -f "$ROOT_DIR/scripts/ankora-win-runner.sh" ]; then
+    install -m 0755 "$ROOT_DIR/scripts/ankora-win-runner.sh" "$CHROOT_DIR/usr/local/bin/ankora-win-runner"
+fi
+if [ -f "$ROOT_DIR/scripts/ankora-ensure-default-session.sh" ]; then
+    mkdir -p "$CHROOT_DIR/usr/local/sbin" "$CHROOT_DIR/etc/apt/apt.conf.d"
+    install -m 0755 "$ROOT_DIR/scripts/ankora-ensure-default-session.sh" "$CHROOT_DIR/usr/local/sbin/ankora-ensure-default-session"
+    cat << 'APT_DEF_SESS' > "$CHROOT_DIR/etc/apt/apt.conf.d/98-ankora-default-session"
+DPkg::Post-Invoke { "if [ -x /usr/local/sbin/ankora-ensure-default-session ]; then /usr/local/sbin/ankora-ensure-default-session || true; fi"; };
+APT_DEF_SESS
+    chmod 0644 "$CHROOT_DIR/etc/apt/apt.conf.d/98-ankora-default-session"
+fi
 
 mkdir -p "$CHROOT_DIR/usr/share/backgrounds/ankora"
 cp "$ROOT_DIR/assets/wallpaper-mountain.jpg" "$CHROOT_DIR/usr/share/backgrounds/ankora/wallpaper-mountain.jpg" 2>/dev/null || true
@@ -661,6 +672,11 @@ LDM_HOME="$(chroot "$CHROOT_DIR" getent passwd lightdm 2>/dev/null | cut -d: -f6
 [ -n "$LDM_HOME" ] || LDM_HOME="/var/lib/lightdm"
 mkdir -p "${CHROOT_DIR}${LDM_HOME}/.config/gtk-3.0"
 if [ -d "$ROOT_DIR/scripts/ankora-lightdm" ]; then
+    mkdir -p "$CHROOT_DIR/usr/share/ankora/lightdm"
+    cp --remove-destination "$ROOT_DIR/scripts/ankora-lightdm/50-ankora.conf" "$CHROOT_DIR/usr/share/ankora/lightdm/50-ankora.conf"
+    cp --remove-destination "$ROOT_DIR/scripts/ankora-lightdm/settings.ini" "$CHROOT_DIR/usr/share/ankora/lightdm/settings.ini"
+    cp --remove-destination "$ROOT_DIR/scripts/ankora-lightdm/gtk.css" "$CHROOT_DIR/usr/share/ankora/lightdm/gtk.css"
+    chmod 0644 "$CHROOT_DIR/usr/share/ankora/lightdm/"* 2>/dev/null || true
     cp --remove-destination "$ROOT_DIR/scripts/ankora-lightdm/50-ankora.conf" "$CHROOT_DIR/etc/lightdm/lightdm-gtk-greeter.conf.d/50-ankora.conf"
     cp --remove-destination "$ROOT_DIR/scripts/ankora-lightdm/50-ankora.conf" "$CHROOT_DIR/etc/lightdm/lightdm-gtk-greeter.conf.d/99-ankora.conf"
     cp --remove-destination "$ROOT_DIR/scripts/ankora-lightdm/50-ankora.conf" "$CHROOT_DIR/etc/lightdm/lightdm-gtk-greeter.conf"
@@ -799,6 +815,8 @@ for f in \
     "$CHROOT_DIR/usr/local/bin/ankora-audio-start" \
     "$CHROOT_DIR/usr/local/bin/ankora-deb-installer" \
     "$CHROOT_DIR/usr/local/bin/ankora-exe-advisor" \
+    "$CHROOT_DIR/usr/local/bin/ankora-win-runner" \
+    "$CHROOT_DIR/usr/local/sbin/ankora-ensure-default-session" \
     "$CHROOT_DIR/usr/local/sbin/ankora-pre-upgrade-snap" \
     "$CHROOT_DIR/usr/share/ayaz/picom.conf" \
     "$CHROOT_DIR/usr/local/bin/ankora-lightdm-pre" \

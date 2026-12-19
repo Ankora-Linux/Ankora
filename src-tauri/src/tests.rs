@@ -632,3 +632,48 @@ fn test_allowed_driver_profiles_and_hidpi_audio_helpers() {
             .expect("ext4 snapshot json");
     assert!(!snap_ext4.is_btrfs);
 }
+
+#[test]
+fn test_package_update_parsers_and_windows_compat_guards() {
+    use crate::hardware::is_allowed_driver_id;
+    use crate::updater::{parse_apt_upgradable_lines, parse_flatpak_updates_lines};
+    use crate::webapps::is_supported_windows_binary_path;
+
+    let apt_sample = "\
+Listing... Done
+openssl/excalibur-security 3.5.0-2 amd64 [upgradable from: 3.5.0-1]
+mesa-vulkan-drivers/excalibur 25.0.2-1 amd64 [upgradable from: 25.0.1-1]
+WARNING: apt does not have a stable CLI interface.
+";
+    let apt_items = parse_apt_upgradable_lines(apt_sample);
+    assert_eq!(apt_items.len(), 2);
+    assert_eq!(apt_items[0].name, "openssl");
+    assert_eq!(apt_items[0].current_version, "3.5.0-1");
+    assert_eq!(apt_items[0].new_version, "3.5.0-2");
+    assert!(apt_items[0].is_security);
+    assert_eq!(apt_items[0].source, "apt");
+    assert!(!apt_items[1].is_security);
+
+    let fp_sample = "com.spotify.Client\t1.2.50\norg.mozilla.firefox\t134.0\ninvalidline\n";
+    let fp_items = parse_flatpak_updates_lines(fp_sample);
+    assert_eq!(fp_items.len(), 2);
+    assert_eq!(fp_items[0].name, "com.spotify.Client");
+    assert_eq!(fp_items[0].new_version, "1.2.50");
+    assert_eq!(fp_items[0].source, "flatpak");
+
+    assert!(is_supported_windows_binary_path("/home/user/Downloads/setup.exe"));
+    assert!(is_supported_windows_binary_path("/home/user/Downloads/app.MSI"));
+    assert!(!is_supported_windows_binary_path("/home/user/script.sh"));
+    assert!(!is_supported_windows_binary_path("/home/user/bad\n.exe"));
+    assert!(!is_supported_windows_binary_path(""));
+
+    assert!(is_allowed_driver_id("windows-compat"));
+    assert!(is_passwordless_polkit_helper(
+        "/usr/local/bin/ayaz-pkg-helper",
+        &["apt-list-upgradable"]
+    ));
+    assert!(!is_passwordless_polkit_helper(
+        "/usr/local/bin/ayaz-pkg-helper",
+        &["driver-install", "windows-compat"]
+    ));
+}

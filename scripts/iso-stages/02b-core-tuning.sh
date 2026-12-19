@@ -38,12 +38,13 @@ mkdir -p /etc/sysctl.d
 cat << 'SYSCTL_ZRAM' > /etc/sysctl.d/99-zram.conf
 vm.swappiness = 130
 vm.page-cluster = 0
-vm.vfs_cache_pressure = 120
+vm.vfs_cache_pressure = 130
 vm.watermark_boost_factor = 0
 vm.watermark_scale_factor = 125
 vm.dirty_background_bytes = 16777216
 vm.dirty_bytes = 67108864
 vm.min_free_kbytes = 32768
+kernel.sched_autogroup_enabled = 1
 SYSCTL_ZRAM
 
 # FAZ-1/2/3 dokunmatik çekirdek modüllerini açılışta garantiye al
@@ -201,6 +202,15 @@ update-rc.d ankora-power defaults 20 80 2>/dev/null || true
 if [ -f /etc/inittab ]; then
     sed -i -E 's/^([3-6]:[0-9]+:respawn:.*getty.*tty[3-6])/#\1/' /etc/inittab 2>/dev/null || true
 fi
+
+# Boşta gereksiz bellek tüketen isteğe bağlı SysVinit arka plan servislerini açılıştan kaldır
+# (Yerel tarama simple-scan ve ağ/yazıcı temel akışı etkilenmez; gerekirse elle başlatılabilir)
+for _idle_svc in cups-browsed saned avahi-daemon exim4 rsync rpcbind; do
+    if [ -f "/etc/init.d/$_idle_svc" ]; then
+        update-rc.d -f "$_idle_svc" remove 2>/dev/null || true
+    fi
+done
+unset _idle_svc
 CORETUNING
 
 # Donanım ekran parlaklığı udev kuralını (video grubu) chroot'a yerleştir
