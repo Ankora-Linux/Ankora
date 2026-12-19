@@ -7,18 +7,18 @@
   // ============================================================================
 
   const FaceManager = {
-    currentFace: '3',
+    currentFace: 'default',
 
     init() {
       // 1. Kabuk DOM kapsayıcılarını oluştur
       this.ensureShellContainers();
 
-      // 2. Kayıtlı yüzü veya URL önizleme parametresini yükle (varsayılan: Bostan '3')
+      // 2. Kayıtlı yüzü veya URL önizleme parametresini yükle (varsayılan: Arduvaz 'default')
       const urlFace = new URLSearchParams(window.location.search).get('face');
       if (urlFace && ['default', 'legacy', '2', '3', '8'].includes(urlFace)) {
         this.setFace(urlFace, false, true, true);
       } else {
-        const savedFace = (window.SafeStorage && window.SafeStorage.getItem('ankora_face')) || '3';
+        const savedFace = (window.SafeStorage && window.SafeStorage.getItem('ankora_face')) || 'default';
         this.setFace(savedFace, false);
       }
 
@@ -108,7 +108,7 @@
     },
 
     setFace(faceId, persist = true, syncTheme = true, forceThemeSync = false) {
-      let id = String(faceId || '3');
+      let id = String(faceId || 'default');
       if (!['default', 'legacy', '2', '3', '8'].includes(id)) id = '3';
       this.currentFace = id;
       document.documentElement.setAttribute('data-face', this.currentFace);

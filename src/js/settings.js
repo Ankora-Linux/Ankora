@@ -447,7 +447,7 @@
   // TEMA & KİŞİSELLEŞTİRME YÖNETİCİSİ (THEME MANAGER)
   // ============================================================================
   const ThemeManager = {
-    currentTheme: 'theme-bostan',
+    currentTheme: 'theme-light',
     // Açık temaları ayrı liste olarak yürüt; GTK tarafına da bunlar 'isDark=false' gider.
     LIGHT_THEMES: ['theme-light', 'theme-arctic', 'theme-bostan', 'theme-civata'],
     // TÜM SİSTEM TEMA PAKETLERİ: Bir tema seçildiğinde yalnızca pencere
@@ -474,8 +474,8 @@
       // Varsayılan: açık (kullanıcı isteği: tema tüm sistemi kapsasın).
       return SafeStorage.getItem('ankora_theme_fullsystem') !== 'false';
     },
-    currentAccent: '#3b7230',
-    currentWallpaper: 'wallpaper-bostan.jpg',
+    currentAccent: '#2563eb',
+    currentWallpaper: 'wallpaper-arduvaz-acik.jpg',
     currentRadius: '6px',
     currentGlass: 'solid',
     currentTaskbarAlign: 'left',
@@ -485,9 +485,9 @@
 
     init() {
       // 1. Kaydedilmiş tercihleri yükle (kaldırılmış tema ID'leri Bostan'a düşer; 'theme-custom' korunur)
-      const rawSavedTheme = SafeStorage.getItem('ankora_theme_mode') || 'theme-bostan';
-      const savedTheme = (rawSavedTheme === 'theme-custom' || this.THEME_BUNDLES[rawSavedTheme]) ? rawSavedTheme : 'theme-bostan';
-      const savedAccent = SafeStorage.getItem('ankora_accent_color') || '#3b7230';
+      const rawSavedTheme = SafeStorage.getItem('ankora_theme_mode') || 'theme-light';
+      const savedTheme = (rawSavedTheme === 'theme-custom' || this.THEME_BUNDLES[rawSavedTheme]) ? rawSavedTheme : 'theme-light';
+      const savedAccent = SafeStorage.getItem('ankora_accent_color') || '#2563eb';
       const legacySvgToNatural = {
         'wallpaper-bostan.svg': 'wallpaper-bostan.jpg',
         'wallpaper-bakir.svg': 'wallpaper-bakir.jpg',
@@ -495,7 +495,7 @@
         'wallpaper-arduvaz-acik.svg': 'wallpaper-arduvaz-acik.jpg',
         'wallpaper-civata.svg': 'wallpaper-civata.jpg'
       };
-      const rawSavedWp = SafeStorage.getItem('ankora_wallpaper') || 'wallpaper-bostan.jpg';
+      const rawSavedWp = SafeStorage.getItem('ankora_wallpaper') || 'wallpaper-arduvaz-acik.jpg';
       const savedWp = legacySvgToNatural[rawSavedWp] || rawSavedWp;
       if (legacySvgToNatural[rawSavedWp]) {
         SafeStorage.setItem('ankora_wallpaper', savedWp);
@@ -615,7 +615,7 @@
 
     setTheme(themeName, persist = true, applyBundle = false) {
       if (themeName !== 'theme-custom' && !this.THEME_BUNDLES[themeName]) {
-        themeName = 'theme-bostan';
+        themeName = 'theme-light';
       }
       this.currentTheme = themeName;
       // Tüm theme-* sınıfları kaldırılır; yalnızca aktif tema eklenir.
@@ -682,7 +682,7 @@
     },
 
     toggleLightDark() {
-      const curFace = (window.FaceManager && window.FaceManager.currentFace) || '3';
+      const curFace = (window.FaceManager && window.FaceManager.currentFace) || 'default';
       const isLight = document.body.classList.contains('is-light-theme')
         || this.LIGHT_THEMES.includes(this.currentTheme);
       if ((curFace === '3' || curFace === '8') && window.FaceManager && typeof window.FaceManager.setFace === 'function') {
@@ -830,7 +830,7 @@
         WindowManager.clampAllWindows();
       }
       if (typeof TauriBridge !== 'undefined' && typeof TauriBridge.invoke === 'function') {
-        const curFace = (window.FaceManager && window.FaceManager.currentFace) || '3';
+        const curFace = (window.FaceManager && window.FaceManager.currentFace) || 'default';
         let margins = null;
         if (curFace === 'default' || curFace === 'legacy') {
           const isTop = curFace === 'default' && this.currentPanelPos === 'top';
