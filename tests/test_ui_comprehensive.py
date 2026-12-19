@@ -53,13 +53,38 @@ def run_tests():
     async function runSuite() {
         console.log('--- STARTING ANKORA SUITE ---');
 
-        // 0. Varsayılan Açılış: Bostan (Yüz 3) Doğrulaması
-        assert('Varsayılan Açılış: data-face="3" (Bostan)', document.documentElement.getAttribute('data-face') === '3',
+        // 0. Varsayılan Açılış: Arduvaz Açık (data-face="default" + theme-light) Doğrulaması
+        assert('Varsayılan Açılış: data-face="default" (Arduvaz)', document.documentElement.getAttribute('data-face') === 'default',
             `face=${document.documentElement.getAttribute('data-face')}`);
-        assert('Varsayılan Açılış: theme-bostan ve is-light-theme etkin',
-            document.body.classList.contains('theme-bostan') && document.body.classList.contains('is-light-theme'),
+        assert('Varsayılan Açılış: theme-light ve is-light-theme etkin',
+            document.body.classList.contains('theme-light') && document.body.classList.contains('is-light-theme'),
             `classes=${document.body.className}`);
         const waitMs = (ms = 60) => new Promise(r => setTimeout(r, ms));
+        const welcomeToggle = document.getElementById('welcome-theme-toggle');
+        if (welcomeToggle && window.ThemeManager) {
+            welcomeToggle.click();
+            await waitMs(80);
+            assert('Karşılama Açık/Koyu düğmesi Arduvaz Açık -> Arduvaz Koyu geçer',
+                document.documentElement.getAttribute('data-face') === 'default' && !document.body.classList.contains('is-light-theme'),
+                `face=${document.documentElement.getAttribute('data-face')}, cls=${document.body.className}`);
+            welcomeToggle.click();
+            await waitMs(80);
+            assert('Karşılama Açık/Koyu düğmesi Arduvaz Koyu -> Arduvaz Açık döner',
+                document.documentElement.getAttribute('data-face') === 'default' && document.body.classList.contains('theme-light') && document.body.classList.contains('is-light-theme'),
+                `face=${document.documentElement.getAttribute('data-face')}, cls=${document.body.className}`);
+            window.ThemeManager.setTheme('theme-custom', false);
+            assert('Stüdyo Özel Tema (theme-custom) korunur',
+                document.body.classList.contains('theme-custom') && window.ThemeManager.currentTheme === 'theme-custom',
+                `theme=${window.ThemeManager.currentTheme}`);
+            window.ThemeManager.setTheme('theme-light', false);
+            if (window.WindowManager) window.WindowManager.close('win-welcome');
+        }
+
+        // 0b. Bostan (Yüz 3) Üst Panel, Dock ve Terminal Doğrulaması
+        if (window.FaceManager) {
+            window.FaceManager.setFace('3', false);
+            await waitMs(60);
+        }
         const bMenuItems = document.querySelectorAll('#face-top-panel .mac-menu-item');
         assert('Bostan Üst Panel: Yerel menü öğeleri var', bMenuItems.length >= 3, `sayı=${bMenuItems.length}`);
         const bTrayWifi = document.querySelector('#face-top-panel .bostan-tray-wifi');
@@ -98,24 +123,10 @@ def run_tests():
             }
             window.WindowManager.close('win-terminal');
         }
-        const welcomeToggle = document.getElementById('welcome-theme-toggle');
-        if (welcomeToggle && window.ThemeManager) {
-            welcomeToggle.click();
-            await waitMs(80);
-            assert('Karşılama Açık/Koyu düğmesi Bostan -> Bakır (2) geçer',
-                document.documentElement.getAttribute('data-face') === '2' && document.body.classList.contains('theme-bakir'),
-                `face=${document.documentElement.getAttribute('data-face')}, cls=${document.body.className}`);
-            welcomeToggle.click();
-            await waitMs(80);
-            assert('Karşılama Açık/Koyu düğmesi Bakır -> Bostan (3) döner',
-                document.documentElement.getAttribute('data-face') === '3' && document.body.classList.contains('theme-bostan'),
-                `face=${document.documentElement.getAttribute('data-face')}, cls=${document.body.className}`);
-            window.ThemeManager.setTheme('theme-custom', false);
-            assert('Stüdyo Özel Tema (theme-custom) korunur',
-                document.body.classList.contains('theme-custom') && window.ThemeManager.currentTheme === 'theme-custom',
-                `theme=${window.ThemeManager.currentTheme}`);
-            window.ThemeManager.setTheme('theme-bostan', false);
-            if (window.WindowManager) window.WindowManager.close('win-welcome');
+        if (window.FaceManager) {
+            window.FaceManager.setFace('default', false);
+            if (window.ThemeManager) window.ThemeManager.setTheme('theme-light', false);
+            await waitMs(40);
         }
 
         // 1. Temel Sayfa Yüklemesi

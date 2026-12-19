@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="tr" data-face="3">
+<html lang="tr" data-face="default" class="is-light-theme">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="fonts/fonts.css">
   <link rel="stylesheet" href="faces.css">
 </head>
-<body class="desktop-body theme-bostan is-light-theme" data-face="3">
+<body class="desktop-body theme-light is-light-theme" data-face="default">
 
   <!-- Tek renk ikon ailesi: renkli emoji yerine bu sembollere <use> ile başvurulur. -->
   <svg class="icon-sprite" aria-hidden="true" focusable="false">
@@ -389,7 +389,7 @@
                 <div class="wslide-ayaz-only" id="welcome-ayaz-faces-block">
                   <span class="wslide-mini-label">Ayaz Masaüstü Yüzü</span>
                   <div class="welcome-face-swatches" id="welcome-face-swatches" role="group" aria-label="Masaüstü Yüzü Seçimi">
-                    <button type="button" class="welcome-face-chip active" data-face="3" title="Alt dock ve üst çubuk düzeni">
+                    <button type="button" class="welcome-face-chip" data-face="3" title="Alt dock ve üst çubuk düzeni">
                       <span class="wf-dot" style="background:#3b7230;"></span>
                       <span>Bostan</span>
                     </button>
@@ -397,8 +397,8 @@
                       <span class="wf-dot" style="background:#c46d43;"></span>
                       <span>Bakır</span>
                     </button>
-                    <button type="button" class="welcome-face-chip" data-face="default" title="Klasik alt görev çubuğu">
-                      <span class="wf-dot" style="background:#334155;"></span>
+                    <button type="button" class="welcome-face-chip active" data-face="default" title="İkili yüzen kapsül alt panel (Açık/Koyu)">
+                      <span class="wf-dot" style="background:#2563eb;"></span>
                       <span>Arduvaz</span>
                     </button>
                     <button type="button" class="welcome-face-chip" data-face="8" title="Kompakt geliştirici düzeni">
@@ -415,11 +415,11 @@
                 </div>
 
                 <div class="oobe-theme-pills" role="group" aria-label="Renk Teması">
-                  <button type="button" class="oobe-theme-pill active" data-oobe-theme="theme-bostan">Bostan</button>
+                  <button type="button" class="oobe-theme-pill" data-oobe-theme="theme-bostan">Bostan</button>
                   <button type="button" class="oobe-theme-pill" data-oobe-theme="theme-bakir">Bakır</button>
                   <button type="button" class="oobe-theme-pill" data-oobe-theme="theme-arduvaz">Arduvaz</button>
                   <button type="button" class="oobe-theme-pill" data-oobe-theme="theme-civata">Cıvata</button>
-                  <button type="button" class="oobe-theme-pill" data-oobe-theme="theme-light">Açık</button>
+                  <button type="button" class="oobe-theme-pill active" data-oobe-theme="theme-light">Açık</button>
                   <button type="button" class="oobe-theme-pill" data-oobe-theme="theme-dark">Koyu</button>
                 </div>
 
@@ -1615,13 +1615,13 @@
                 <span class="card-group-title">Arayüz Yüzü &amp; Masaüstü Mimarisi</span>
                 <p style="font-size:12px;color:var(--text-muted);margin:4px 0 12px;line-height:1.5;">4 özgün masaüstü mimarisinden birini seçin veya isteğe bağlı olarak 4.7 klasik cam arayüzüne dönün.</p>
                 <div class="face-picker-grid">
-                  <div class="face-card-choice" data-face="default">
+                  <div class="face-card-choice active" data-face="default">
                     <div class="face-preview-box face-preview-default">
                       <div class="fp-preview-desk-default"></div>
                       <div class="fp-preview-dock-default"></div>
                     </div>
-                    <strong>Yüz 1 · Arduvaz</strong>
-                    <span>Tam genişlik görev çubuğu, üretken klasik masaüstü düzeni ve alt/üst panel desteği</span>
+                    <strong>Yüz 1 · Arduvaz (Varsayılan)</strong>
+                    <span>İkili yüzen kapsül alt panel, Ankora logosu, açık/koyu tema ve alt/üst panel desteği</span>
                   </div>
                   <div class="face-card-choice" data-face="2">
                     <div class="face-preview-box face-preview-2">
@@ -1632,13 +1632,13 @@
                     <strong>Yüz 2 · Bakır</strong>
                     <span>Dinamik çalışma alanı haplı koyu üst bar, birleşik hızlı ayarlar ve koyu alt dock</span>
                   </div>
-                  <div class="face-card-choice active" data-face="3">
+                  <div class="face-card-choice" data-face="3">
                     <div class="face-preview-box face-preview-3">
                       <div class="fp-preview-top-3"></div>
                       <div class="fp-preview-desk-3"></div>
                       <div class="fp-preview-dock-3"></div>
                     </div>
-                    <strong>Yüz 3 · Bostan (Varsayılan)</strong>
+                    <strong>Yüz 3 · Bostan</strong>
                     <span>28px buzlu menü çubuğu, ortalanmış saat ve yüzen yarı saydam cam dock</span>
                   </div>
                   <div class="face-card-choice" data-face="8">
@@ -1691,13 +1691,13 @@
                     <strong>Arduvaz Koyu</strong>
                     <span>Düz koyu arduvaz, 1px kenarlık, sıcak terakota vurgu</span>
                   </div>
-                  <div class="theme-card-choice" data-theme="theme-light">
+                  <div class="theme-card-choice active" data-theme="theme-light">
                     <div class="theme-preview-box light">
                       <div class="preview-mini-bar"></div>
                       <div class="preview-mini-card"></div>
                     </div>
-                    <strong>Arduvaz Açık</strong>
-                    <span>Sıcak keten açık zemin, koyu mürekkep ve mat kontrast</span>
+                    <strong>Arduvaz Açık (Varsayılan)</strong>
+                    <span>Sade açık arduvaz zemin, koyu yazı ve mavi vurgu</span>
                   </div>
                   <div class="theme-card-choice" data-theme="theme-bakir">
                     <div class="theme-preview-box bakir">
@@ -1707,7 +1707,7 @@
                     <strong>Bakır</strong>
                     <span>Sıcak grafit yüzeyler, kemik yazı ve bakır vurgu</span>
                   </div>
-                  <div class="theme-card-choice active" data-theme="theme-bostan">
+                  <div class="theme-card-choice" data-theme="theme-bostan">
                     <div class="theme-preview-box bostan">
                       <div class="preview-mini-bar"></div>
                       <div class="preview-mini-card"></div>
