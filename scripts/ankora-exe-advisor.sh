@@ -31,22 +31,22 @@ case "$LOWER" in
     *) ALT_NAME="Yazılım Merkezi veya Oyun & Windows Merkezi (Wine/Bottles)"; TARGET_APP="gaming-hub" ;;
 esac
 
-MSG="'${BASENAME}' bir Windows kurulum dosyasıdır.\n\nÖnerilen güvenli Ankora alternatifi:\n• ${ALT_NAME}\n\nİlgili Ankora merkezini şimdi açmak ister misiniz?"
+MSG="$(printf "'%s' bir Windows kurulum dosyasıdır.\n\nÖnerilen güvenli Ankora alternatifi:\n• %s\n\nİlgili Ankora merkezini şimdi açmak ister misiniz?" "$BASENAME" "$ALT_NAME")"
 
 OPEN_NOW=0
 if command -v kdialog >/dev/null 2>&1 && [ -n "${DISPLAY:-}" ]; then
-    if kdialog --title "Ankora Windows Geçiş Rehberi" --yesno "$(printf '%b' "$MSG")"; then
+    if kdialog --title "Ankora Windows Geçiş Rehberi" --yesno "$MSG"; then
         OPEN_NOW=1
     fi
 elif command -v zenity >/dev/null 2>&1 && [ -n "${DISPLAY:-}" ]; then
-    if zenity --question --title="Ankora Windows Geçiş Rehberi" --width=440 --text="$(printf '%b' "$MSG")"; then
+    if zenity --question --no-markup --title="Ankora Windows Geçiş Rehberi" --width=440 --text="$MSG"; then
         OPEN_NOW=1
     fi
 else
     if command -v notify-send >/dev/null 2>&1; then
         notify-send -a "Ankora Geçiş Rehberi" "Windows Dosyası Algılandı: ${BASENAME}" "Önerilen alternatif: ${ALT_NAME}" 2>/dev/null || true
     fi
-    OPEN_NOW=1
+    OPEN_NOW=0
 fi
 
 if [ "$OPEN_NOW" = "1" ] && [ -x /usr/bin/ayaz-de ]; then
