@@ -647,11 +647,11 @@ mkdir -p /etc/X11
 echo "/usr/sbin/lightdm" > /etc/X11/default-display-manager
 chmod 0644 /etc/X11/default-display-manager
 
-# SysVinit + Plymouth DRM/KMS kilidini kesintisiz (flicker-free) bırak
+# SysVinit + Plymouth DRM/KMS kilidini LightDM Xorg'u başlatmadan önce temiz bırak
 cat << 'LDM_PRE' > /usr/local/bin/ankora-lightdm-pre
 #!/bin/sh
 if command -v plymouth >/dev/null 2>&1 && plymouth --ping >/dev/null 2>&1; then
-    timeout 3 plymouth quit --retain-splash 2>/dev/null || timeout 3 plymouth quit --wait 2>/dev/null || plymouth quit 2>/dev/null || true
+    timeout 3 plymouth quit --wait 2>/dev/null || plymouth quit 2>/dev/null || true
 fi
 exit 0
 LDM_PRE

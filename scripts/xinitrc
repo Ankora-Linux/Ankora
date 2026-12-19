@@ -58,34 +58,26 @@ else
     export WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1
 fi
 
-# Düşük RAM optimizasyonları (600 MB altı sistem hedefi)
+# Düşük RAM optimizasyonları (kararlı WebKitGTK 2.54+ uyumlu profil)
 # Glibc thread arena kısıtlaması: WebKit thread patlamasını ve bellek şişmesini önler
 export MALLOC_ARENA_MAX=2
 # WebKitGTK önbellek modelini masaüstü/kiosk için hafif tutar
 export WEBKIT_CACHE_MODEL=DOCUMENT_VIEWER
-# JavaScriptCore ağır JIT havuzlarını (FTL/DFG/BBQ/OMG) ve ek GC iş parçacıklarını kapatır
+# JavaScriptCore ağır üst-kademe JIT havuzlarını kapatır (kararlı GC ayarları korunur)
 export JSC_useFTLJIT=0
 export JSC_useDFGJIT=0
 export JSC_useBBQJIT=0
 export JSC_useOMGJIT=0
-export JSC_useConcurrentGC=0
-export JSC_useGenerationalGC=1
-export JSC_maxPerThreadStackUsage=524288
 _AYAZ_MEM_KB=$(grep -m1 MemTotal /proc/meminfo 2>/dev/null | awk '{print $2}')
 if [ -n "${_AYAZ_MEM_KB:-}" ] && [ "$_AYAZ_MEM_KB" -le 4194304 ] 2>/dev/null; then
-    export JSC_gcMaxHeapSize=100663296
+    export JSC_gcMaxHeapSize=167772160
 else
-    export JSC_gcMaxHeapSize=201326592
+    unset JSC_gcMaxHeapSize
 fi
 unset _AYAZ_MEM_KB
-# Ekran okuyucu (orca) kurulu değilse kullanılmayan at-spi2 köprüsü için RAM harcanmaz
-if ! command -v orca >/dev/null 2>&1; then
-    export NO_AT_BRIDGE=1
-fi
 # WebKit içinde gereksiz GStreamer eklenti taramasının RAM şişirmesini önler
 export GST_REGISTRY_UPDATE=no
-# Glib dilim ayırıcısının boşa çıkan belleği OS'a hemen iade etmesini sağlar
-export G_SLICE=always-malloc
+# Glibc ayrılmış blokları çekirdeğe daha hızlı iade eder
 export MALLOC_TRIM_THRESHOLD_=65536
 export MALLOC_MMAP_THRESHOLD_=65536
 export MESA_SHADER_CACHE_MAX_SIZE=16M
@@ -247,6 +239,54 @@ fi
 
 # Ankora Openbox Yapılandırmasını Hazırla ve Başlat
 mkdir -p "$HOME/.config/openbox"
+# Çoklu monitör otomatik kurulum ve kayıtlı düzen geri yükleme (POSIX sh uyumlu)
+if command -v xrandr >/dev/null 2>&1; then
+    _MON_LIST="$(xrandr --query 2>/dev/null | awk '/ connected/{print $1}')"
+    _MON_COUNT="$(printf '%s\n' "$_MON_LIST" | awk 'NF{c++} END{print c+0}')"
+    if [ "$_MON_COUNT" -ge 2 ]; then
+        _MON_PRI="$(xrandr --query 2>/dev/null | awk '/ connected primary/{print $1; exit}')"
+        [ -z "$_MON_PRI" ] && _MON_PRI="$(printf '%s\n' "$_MON_LIST" | head -n 1)"
+        _MON_LAYOUT="auto"
+        _MON_CFG_PRI=""
+        _MON_CFG_SEC=""
+        if [ -r "$HOME/.config/ankora/monitors.conf" ]; then
+            _MON_LAYOUT="$(sed -n 's/^LAYOUT=//p' "$HOME/.config/ankora/monitors.conf" | head -n 1 | tr -cd 'a-z0-9-')"
+            _MON_CFG_PRI="$(sed -n 's/^PRIMARY=//p' "$HOME/.config/ankora/monitors.conf" | head -n 1 | tr -cd 'A-Za-z0-9_.-')"
+            _MON_CFG_SEC="$(sed -n 's/^SECONDARY=//p' "$HOME/.config/ankora/monitors.conf" | head -n 1 | tr -cd 'A-Za-z0-9_.-')"
+        fi
+        if [ -n "$_MON_CFG_PRI" ] && printf '%s\n' "$_MON_LIST" | grep -qx "$_MON_CFG_PRI"; then
+            _MON_PRI="$_MON_CFG_PRI"
+        fi
+        set -- --output "$_MON_PRI" --auto --primary
+        _PREV_OUT="$_MON_PRI"
+        if [ -n "$_MON_CFG_SEC" ] && [ "$_MON_CFG_SEC" != "$_MON_PRI" ] && printf '%s\n' "$_MON_LIST" | grep -qx "$_MON_CFG_SEC"; then
+            case "$_MON_LAYOUT" in
+                extend-left)    set -- "$@" --output "$_MON_CFG_SEC" --auto --left-of "$_PREV_OUT"; _PREV_OUT="$_MON_CFG_SEC" ;;
+                extend-above)   set -- "$@" --output "$_MON_CFG_SEC" --auto --above "$_PREV_OUT"; _PREV_OUT="$_MON_CFG_SEC" ;;
+                extend-below)   set -- "$@" --output "$_MON_CFG_SEC" --auto --below "$_PREV_OUT"; _PREV_OUT="$_MON_CFG_SEC" ;;
+                mirror)         set -- "$@" --output "$_MON_CFG_SEC" --auto --same-as "$_MON_PRI" ;;
+                single-primary) set -- "$@" --output "$_MON_CFG_SEC" --off ;;
+                *)              set -- "$@" --output "$_MON_CFG_SEC" --auto --right-of "$_PREV_OUT"; _PREV_OUT="$_MON_CFG_SEC" ;;
+            esac
+        fi
+        for _other in $_MON_LIST; do
+            [ "$_other" = "$_MON_PRI" ] && continue
+            [ "$_other" = "$_MON_CFG_SEC" ] && continue
+            case "$_MON_LAYOUT" in
+                extend-left)    set -- "$@" --output "$_other" --auto --left-of "$_PREV_OUT"; _PREV_OUT="$_other" ;;
+                extend-above)   set -- "$@" --output "$_other" --auto --above "$_PREV_OUT"; _PREV_OUT="$_other" ;;
+                extend-below)   set -- "$@" --output "$_other" --auto --below "$_PREV_OUT"; _PREV_OUT="$_other" ;;
+                mirror)         set -- "$@" --output "$_other" --auto --same-as "$_MON_PRI" ;;
+                single-primary) set -- "$@" --output "$_other" --off ;;
+                *)              set -- "$@" --output "$_other" --auto --right-of "$_PREV_OUT"; _PREV_OUT="$_other" ;;
+            esac
+        done
+        xrandr "$@" 2>/dev/null || xrandr --auto 2>/dev/null || true
+        unset _PREV_OUT _other
+    fi
+    unset _MON_LIST _MON_COUNT _MON_PRI _MON_LAYOUT _MON_CFG_PRI _MON_CFG_SEC
+fi
+
 if [ -f /usr/share/ayaz/openbox-rc.xml ]; then
     cp -f /usr/share/ayaz/openbox-rc.xml "$HOME/.config/openbox/rc.xml"
 fi
@@ -360,6 +400,7 @@ if [ -z "$AYAZ_BIN" ]; then
     AYAZ_RC=127
 else
     _RESTART_USER_FLAG="${HOME}/.cache/ayaz-restart-requested"
+    _SAFE_RETRIED=0
     while :; do
         rm -f /tmp/ayaz-restart-requested "$_RESTART_USER_FLAG" 2>/dev/null || true
         "$AYAZ_BIN" >>"$AYAZ_LOG" 2>&1
@@ -371,6 +412,22 @@ else
             if [ -x /usr/bin/ayaz-de ]; then
                 AYAZ_BIN=/usr/bin/ayaz-de
             fi
+            _SAFE_RETRIED=0
+            continue
+        fi
+        if [ "$AYAZ_RC" -ne 0 ] && [ "$_SAFE_RETRIED" -eq 0 ]; then
+            _SAFE_RETRIED=1
+            printf '[Ayaz] İlk deneme çıkış kodu %s ile sonlandı; güvenli yazılım kipi deneniyor...\n' "$AYAZ_RC" >>"$AYAZ_LOG" 2>/dev/null || true
+            pkill -u "$(id -u)" -x picom 2>/dev/null || true
+            unset JSC_useFTLJIT JSC_useDFGJIT JSC_useBBQJIT JSC_useOMGJIT \
+                  JSC_useConcurrentGC JSC_useGenerationalGC JSC_gcMaxHeapSize \
+                  JSC_maxPerThreadStackUsage MALLOC_ARENA_MAX MALLOC_TRIM_THRESHOLD_ \
+                  MALLOC_MMAP_THRESHOLD_ G_SLICE
+            export ANKORA_RENDER_MODE=software
+            export LIBGL_ALWAYS_SOFTWARE=1
+            export WEBKIT_DISABLE_DMABUF_RENDERER=1
+            export WEBKIT_SKIA_ENABLE_CPU_RENDERING=1
+            export WEBKIT_SKIA_CPU_PAINTING_THREADS=2
             continue
         fi
         break

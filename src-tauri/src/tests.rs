@@ -677,3 +677,70 @@ WARNING: apt does not have a stable CLI interface.
         &["driver-install", "windows-compat"]
     ));
 }
+
+#[test]
+fn test_multimonitor_rect_validation_and_xrandr_args() {
+    use crate::wm::{
+        build_xrandr_layout_args, is_valid_xrandr_output_name, parse_xrandr_output_rect,
+    };
+
+    assert_eq!(
+        parse_xrandr_output_rect("DP-1 connected primary 2560x1440+1920+0 (normal)"),
+        Some((1920, 0, 2560, 1440))
+    );
+    assert_eq!(
+        parse_xrandr_output_rect("HDMI-A-1 connected 1920x1080+0+1080 (normal)"),
+        Some((0, 1080, 1920, 1080))
+    );
+    assert_eq!(
+        parse_xrandr_output_rect("DP-2 connected 5120x1440+0+0 (normal)"),
+        Some((0, 0, 5120, 1440))
+    );
+    assert_eq!(parse_xrandr_output_rect("HDMI-2 disconnected"), None);
+
+    assert!(is_valid_xrandr_output_name("eDP-1"));
+    assert!(is_valid_xrandr_output_name("HDMI-A-1"));
+    assert!(is_valid_xrandr_output_name("DP-1.2"));
+    assert!(!is_valid_xrandr_output_name(""));
+    assert!(!is_valid_xrandr_output_name("--output"));
+    assert!(!is_valid_xrandr_output_name("DP-1; rm -rf /"));
+
+    let args_right = build_xrandr_layout_args(
+        "extend-right",
+        "eDP-1",
+        &["HDMI-1".to_string(), "DP-1".to_string()],
+    );
+    assert_eq!(
+        args_right,
+        vec![
+            "--output", "eDP-1", "--auto", "--primary", "--output", "HDMI-1", "--auto",
+            "--right-of", "eDP-1", "--output", "DP-1", "--auto", "--right-of", "HDMI-1"
+        ]
+    );
+
+    let args_left = build_xrandr_layout_args("extend-left", "eDP-1", &["HDMI-1".to_string()]);
+    assert_eq!(
+        args_left,
+        vec![
+            "--output", "eDP-1", "--auto", "--primary", "--output", "HDMI-1", "--auto",
+            "--left-of", "eDP-1"
+        ]
+    );
+
+    let args_mirror = build_xrandr_layout_args("mirror", "eDP-1", &["HDMI-1".to_string()]);
+    assert_eq!(
+        args_mirror,
+        vec![
+            "--output", "eDP-1", "--auto", "--primary", "--output", "HDMI-1", "--auto",
+            "--same-as", "eDP-1"
+        ]
+    );
+
+    let args_single = build_xrandr_layout_args("single-primary", "eDP-1", &["HDMI-1".to_string()]);
+    assert_eq!(
+        args_single,
+        vec![
+            "--output", "eDP-1", "--auto", "--primary", "--output", "HDMI-1", "--off"
+        ]
+    );
+}

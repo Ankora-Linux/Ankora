@@ -27,11 +27,13 @@ use crate::system::take_screenshot_core;
 use crate::wm::init_standalone_app_from_args;
 #[cfg(target_os = "linux")]
 use crate::wm::{
-    detect_primary_screen_dimensions, detect_workarea_rect, is_standalone_bubble,
-    spawn_ayaz_geometry_guardian, standalone_app_spec,
+    detect_primary_monitor_rect, detect_workarea_rect, is_standalone_bubble,
+    spawn_ayaz_geometry_guardian, standalone_app_spec, x11_lock,
 };
 
 fn main() {
+    #[cfg(target_os = "linux")]
+    x11_lock::init_x11_safety();
     let standalone_win = init_standalone_app_from_args();
     configure_render_environment();
     let bwrap_supported = Command::new("bwrap")
@@ -327,19 +329,21 @@ fn main() {
                     let _ = win.set_min_size(Option::<tauri::Size>::None);
                     let _ = win.set_max_size(Option::<tauri::Size>::None);
                     let _ = win.set_resizable(true);
-                    let size = detect_primary_screen_dimensions()
-                        .map(|(w, h)| tauri::PhysicalSize::new(w, h))
-                        .or_else(|| {
-                            win.current_monitor()
-                                .or_else(|_| win.primary_monitor())
-                                .ok()
-                                .flatten()
-                                .map(|m| *m.size())
-                        });
-                    if let Some(size) = size {
-                        let _ = win.set_size(tauri::Size::Physical(size));
+                    let rect = detect_primary_monitor_rect().or_else(|| {
+                        win.primary_monitor()
+                            .or_else(|_| win.current_monitor())
+                            .ok()
+                            .flatten()
+                            .map(|m| {
+                                let p = m.position();
+                                let s = m.size();
+                                (p.x, p.y, s.width, s.height)
+                            })
+                    });
+                    if let Some((x, y, w, h)) = rect {
+                        let _ = win.set_size(tauri::Size::Physical(tauri::PhysicalSize::new(w, h)));
                         let _ = win.set_position(tauri::Position::Physical(
-                            tauri::PhysicalPosition::new(0, 0),
+                            tauri::PhysicalPosition::new(x, y),
                         ));
                     }
                     spawn_ayaz_geometry_guardian(app.handle().clone());

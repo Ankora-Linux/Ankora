@@ -24,7 +24,7 @@
     <policy>Smart</policy>
     <center>yes</center>
     <monitor>Primary</monitor>
-    <primaryMonitor>1</primaryMonitor>
+    <primaryMonitor>Primary</primaryMonitor>
   </placement>
 
   <theme>
@@ -567,6 +567,7 @@
       <position>
         <x>0</x>
         <y>0</y>
+        <monitor>primary</monitor>
       </position>
       <maximized>no</maximized>
       <focus>yes</focus>
@@ -580,6 +581,7 @@
       <position>
         <x>0</x>
         <y>0</y>
+        <monitor>primary</monitor>
       </position>
       <maximized>no</maximized>
       <focus>yes</focus>
@@ -593,6 +595,7 @@
       <position>
         <x>0</x>
         <y>0</y>
+        <monitor>primary</monitor>
       </position>
       <maximized>no</maximized>
       <focus>yes</focus>
@@ -606,6 +609,7 @@
       <position>
         <x>0</x>
         <y>0</y>
+        <monitor>primary</monitor>
       </position>
       <maximized>no</maximized>
       <focus>yes</focus>
@@ -619,6 +623,7 @@
       <position>
         <x>0</x>
         <y>0</y>
+        <monitor>primary</monitor>
       </position>
       <maximized>no</maximized>
       <focus>yes</focus>

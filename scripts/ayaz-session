@@ -1,9 +1,10 @@
 #!/bin/bash
 # ==============================================================================
-# Ankora Linux 4.0.1 — Ayaz DE Oturum Başlatıcı (ayaz-session)
-# Openbox pencere yöneticisini, uyumluluk köprüsünü ve Ayaz arayüzünü başlatır.
+# Ankora Linux 5.1 — Ayaz DE Oturum Başlatıcı (ayaz-session)
+# Openbox pencere yöneticisini, çoklu monitör düzenini ve Ayaz arayüzünü başlatır.
+# Not: set -e bilinçli olarak kullanılmaz; yardımcı bir X11 aracının uyarısı
+# tüm masaüstü oturumunu sessizce düşürmemelidir.
 # ==============================================================================
-set -e
 
 # Açılış ekranından X'e geçiş: Plymouth çalışıyorsa DRM/KMS kilidini bırakması için kapatılır
 if command -v plymouth >/dev/null 2>&1 && plymouth --ping >/dev/null 2>&1; then
@@ -38,7 +39,7 @@ _FP_SYS="/var/lib/flatpak/exports/share"
 export XDG_DATA_DIRS="${_FP_USER}:${_FP_SYS}:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 unset _FP_USER _FP_SYS
 if command -v xsetroot >/dev/null 2>&1; then
-    xsetroot -solid "#13141b"
+    xsetroot -solid "#13141b" 2>/dev/null || true
 fi
 if command -v xset >/dev/null 2>&1; then
     xset -dpms || true
@@ -60,34 +61,26 @@ else
     export WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1
 fi
 
-# Düşük RAM optimizasyonları (600 MB altı sistem hedefi)
+# Düşük RAM optimizasyonları (kararlı WebKitGTK 2.54+ uyumlu profil)
 # Glibc thread arena kısıtlaması: WebKit thread patlamasını ve bellek şişmesini önler
 export MALLOC_ARENA_MAX=2
 # WebKitGTK önbellek modelini masaüstü/kiosk için hafif tutar
 export WEBKIT_CACHE_MODEL=DOCUMENT_VIEWER
-# JavaScriptCore ağır JIT havuzlarını (FTL/DFG/BBQ/OMG) ve ek GC iş parçacıklarını kapatır
+# JavaScriptCore ağır üst-kademe JIT havuzlarını kapatır (kararlı GC ayarları korunur)
 export JSC_useFTLJIT=0
 export JSC_useDFGJIT=0
 export JSC_useBBQJIT=0
 export JSC_useOMGJIT=0
-export JSC_useConcurrentGC=0
-export JSC_useGenerationalGC=1
-export JSC_maxPerThreadStackUsage=524288
 _AYAZ_MEM_KB=$(grep -m1 MemTotal /proc/meminfo 2>/dev/null | awk '{print $2}')
 if [ -n "${_AYAZ_MEM_KB:-}" ] && [ "$_AYAZ_MEM_KB" -le 4194304 ] 2>/dev/null; then
-    export JSC_gcMaxHeapSize=100663296
+    export JSC_gcMaxHeapSize=167772160
 else
-    export JSC_gcMaxHeapSize=201326592
+    unset JSC_gcMaxHeapSize
 fi
 unset _AYAZ_MEM_KB
-# Ekran okuyucu (orca) kurulu değilse kullanılmayan at-spi2 köprüsü için RAM harcanmaz
-if ! command -v orca >/dev/null 2>&1; then
-    export NO_AT_BRIDGE=1
-fi
 # WebKit içinde gereksiz GStreamer eklenti taramasının RAM şişirmesini önler
 export GST_REGISTRY_UPDATE=no
-# Glib dilim ayırıcısının boşa çıkan belleği OS'a hemen iade etmesini sağlar
-export G_SLICE=always-malloc
+# Glibc ayrılmış blokları çekirdeğe daha hızlı iade eder
 export MALLOC_TRIM_THRESHOLD_=65536
 export MALLOC_MMAP_THRESHOLD_=65536
 export MESA_SHADER_CACHE_MAX_SIZE=16M
@@ -220,14 +213,106 @@ if command -v xinput >/dev/null 2>&1; then
     unset _dev _name
 fi
 
+# 1b. Çoklu Monitör Otomatik Yapılandırma ve Kayıtlı Düzen Geri Yükleme
+if command -v xrandr >/dev/null 2>&1; then
+    _MON_OUTS=()
+    _MON_PRI=""
+    while IFS= read -r _mline; do
+        case "$_mline" in
+            *" connected"*)
+                _mname="${_mline%% *}"
+                [ -n "$_mname" ] || continue
+                _MON_OUTS+=("$_mname")
+                case "$_mline" in
+                    *" primary"*) [ -z "$_MON_PRI" ] && _MON_PRI="$_mname" ;;
+                esac
+                ;;
+        esac
+    done <<EOF_XR
+$(xrandr --query 2>/dev/null || true)
+EOF_XR
+    if [ "${#_MON_OUTS[@]}" -ge 1 ]; then
+        [ -z "$_MON_PRI" ] && _MON_PRI="${_MON_OUTS[0]}"
+        _MON_LAYOUT="auto"
+        _MON_CFG_PRI=""
+        _MON_CFG_SEC=""
+        if [ -r "$HOME/.config/ankora/monitors.conf" ]; then
+            _MON_LAYOUT=$(sed -n 's/^LAYOUT=//p' "$HOME/.config/ankora/monitors.conf" | head -n 1 | tr -cd 'a-z0-9-')
+            _MON_CFG_PRI=$(sed -n 's/^PRIMARY=//p' "$HOME/.config/ankora/monitors.conf" | head -n 1 | tr -cd 'A-Za-z0-9_.-')
+            _MON_CFG_SEC=$(sed -n 's/^SECONDARY=//p' "$HOME/.config/ankora/monitors.conf" | head -n 1 | tr -cd 'A-Za-z0-9_.-')
+        fi
+        # Kayıtlı birincil çıkış hâlâ bağlıysa kullan
+        if [ -n "$_MON_CFG_PRI" ]; then
+            for _m in "${_MON_OUTS[@]}"; do
+                if [ "$_m" = "$_MON_CFG_PRI" ]; then
+                    _MON_PRI="$_MON_CFG_PRI"
+                    break
+                fi
+            done
+        fi
+        if [ "${#_MON_OUTS[@]}" -ge 2 ]; then
+            _XR_ARGS=(--output "$_MON_PRI" --auto --primary)
+            _PREV_OUT="$_MON_PRI"
+            _ORDERED_OTHERS=()
+            if [ -n "$_MON_CFG_SEC" ] && [ "$_MON_CFG_SEC" != "$_MON_PRI" ]; then
+                for _m in "${_MON_OUTS[@]}"; do
+                    if [ "$_m" = "$_MON_CFG_SEC" ]; then
+                        _ORDERED_OTHERS+=("$_m")
+                        break
+                    fi
+                done
+            fi
+            for _m in "${_MON_OUTS[@]}"; do
+                [ "$_m" = "$_MON_PRI" ] && continue
+                [ "$_m" = "$_MON_CFG_SEC" ] && continue
+                _ORDERED_OTHERS+=("$_m")
+            done
+            for _other in "${_ORDERED_OTHERS[@]}"; do
+                case "$_MON_LAYOUT" in
+                    extend-left)
+                        _XR_ARGS+=(--output "$_other" --auto --left-of "$_PREV_OUT")
+                        _PREV_OUT="$_other"
+                        ;;
+                    extend-above)
+                        _XR_ARGS+=(--output "$_other" --auto --above "$_PREV_OUT")
+                        _PREV_OUT="$_other"
+                        ;;
+                    extend-below)
+                        _XR_ARGS+=(--output "$_other" --auto --below "$_PREV_OUT")
+                        _PREV_OUT="$_other"
+                        ;;
+                    mirror)
+                        _XR_ARGS+=(--output "$_other" --auto --same-as "$_MON_PRI")
+                        ;;
+                    single-primary)
+                        _XR_ARGS+=(--output "$_other" --off)
+                        ;;
+                    *)
+                        _XR_ARGS+=(--output "$_other" --auto --right-of "$_PREV_OUT")
+                        _PREV_OUT="$_other"
+                        ;;
+                esac
+            done
+            xrandr "${_XR_ARGS[@]}" 2>/dev/null || xrandr --auto 2>/dev/null || true
+            unset _XR_ARGS _PREV_OUT _ORDERED_OTHERS _other
+        fi
+        if [ -r "$HOME/.config/ankora/wallpaper" ] && command -v feh >/dev/null 2>&1; then
+            _SAVED_WP="$(head -n 1 "$HOME/.config/ankora/wallpaper" 2>/dev/null || true)"
+            [ -n "$_SAVED_WP" ] && [ -f "$_SAVED_WP" ] && feh --bg-fill "$_SAVED_WP" 2>/dev/null || true
+            unset _SAVED_WP
+        fi
+    fi
+    unset _MON_OUTS _MON_PRI _MON_LAYOUT _MON_CFG_PRI _MON_CFG_SEC _mline _mname _m
+fi
+
 # 2. Openbox Yapılandırmasını Hazırla
 OPENBOX_DIR="$HOME/.config/openbox"
-mkdir -p "$OPENBOX_DIR"
+mkdir -p "$OPENBOX_DIR" 2>/dev/null || true
 
 if [ -f "/usr/share/ayaz/openbox-rc.xml" ]; then
-    cp -f "/usr/share/ayaz/openbox-rc.xml" "$OPENBOX_DIR/rc.xml"
+    cp -f "/usr/share/ayaz/openbox-rc.xml" "$OPENBOX_DIR/rc.xml" 2>/dev/null || true
 elif [ -f "/etc/xdg/openbox/rc.xml" ] && [ ! -f "$OPENBOX_DIR/rc.xml" ]; then
-    cp "/etc/xdg/openbox/rc.xml" "$OPENBOX_DIR/rc.xml"
+    cp "/etc/xdg/openbox/rc.xml" "$OPENBOX_DIR/rc.xml" 2>/dev/null || true
 fi
 
 # 3. Pencere Yöneticisi (Openbox) Başlat
@@ -337,17 +422,42 @@ elif [ -x "$(dirname "$0")/../src-tauri/target/release/ayaz-de" ]; then
 fi
 
 if [ -n "$AYAZ_BIN" ]; then
+    _AYAZ_LOG="${XDG_RUNTIME_DIR:-/tmp}/ayaz-session.log"
+    if ! : > "$_AYAZ_LOG" 2>/dev/null; then
+        _AYAZ_LOG="/dev/null"
+    fi
     _RESTART_USER_FLAG="${HOME}/.cache/ayaz-restart-requested"
+    _SAFE_RETRIED=0
     while :; do
         rm -f /tmp/ayaz-restart-requested "$_RESTART_USER_FLAG" 2>/dev/null || true
-        set +e
-        "$AYAZ_BIN"
+        "$AYAZ_BIN" >>"$_AYAZ_LOG" 2>&1
         AYAZ_RC=$?
-        set -e
         if [ "$AYAZ_RC" -eq 0 ] && { [ -f /tmp/ayaz-restart-requested ] || [ -f "$_RESTART_USER_FLAG" ]; }; then
             rm -f /tmp/ayaz-restart-requested "$_RESTART_USER_FLAG" 2>/dev/null || true
             [ -x /usr/bin/ayaz-de ] && AYAZ_BIN="/usr/bin/ayaz-de"
+            _SAFE_RETRIED=0
             continue
+        fi
+        # İlk açılışta GPU/kompozitör/JSC çakışmasıyla beklenmedik çıkış olursa
+        # bir kez güvenli yazılım kipinde otomatik yeniden dene.
+        if [ "$AYAZ_RC" -ne 0 ] && [ "$_SAFE_RETRIED" -eq 0 ]; then
+            _SAFE_RETRIED=1
+            printf '[Ayaz] İlk deneme çıkış kodu %s ile sonlandı; güvenli yazılım kipi deneniyor...\n' "$AYAZ_RC" >>"$_AYAZ_LOG" 2>/dev/null || true
+            pkill -u "$(id -u)" -x picom 2>/dev/null || true
+            unset JSC_useFTLJIT JSC_useDFGJIT JSC_useBBQJIT JSC_useOMGJIT \
+                  JSC_useConcurrentGC JSC_useGenerationalGC JSC_gcMaxHeapSize \
+                  JSC_maxPerThreadStackUsage MALLOC_ARENA_MAX MALLOC_TRIM_THRESHOLD_ \
+                  MALLOC_MMAP_THRESHOLD_ G_SLICE
+            export ANKORA_RENDER_MODE=software
+            export LIBGL_ALWAYS_SOFTWARE=1
+            export WEBKIT_DISABLE_DMABUF_RENDERER=1
+            export WEBKIT_SKIA_ENABLE_CPU_RENDERING=1
+            export WEBKIT_SKIA_CPU_PAINTING_THREADS=2
+            continue
+        fi
+        if [ "$AYAZ_RC" -ne 0 ] && command -v xterm >/dev/null 2>&1; then
+            xterm -T "Ayaz DE — Başlatma Günlüğü" -fa Monospace -fs 11 -geometry 110x32 \
+                -e sh -c 'tail -n 45 "$1" 2>/dev/null; printf "\n--- Ayaz DE başlatılamadı (kod %s). Kabuk hazır. ---\n" "$2"; exec sh' sh "$_AYAZ_LOG" "$AYAZ_RC" || true
         fi
         exit "$AYAZ_RC"
     done
