@@ -204,20 +204,29 @@ def run_tests():
 
         // 6. Yüzler (FaceManager) ve Dock Denetimleri
         if (window.FaceManager) {
-            // Yüz Default (Arduvaz — KDE Plasma 6 Görev Çubuğu)
+            // Yüz Default (Arduvaz — İkili Yüzen Kapsül Görev Çubuğu + Açık/Koyu Tema)
             window.FaceManager.setFace('default', false);
             assert('Default Yüz: data-face="default"', document.documentElement.getAttribute('data-face') === 'default');
-            assert('Default Yüz: Taskbar Görünür', getComputedStyle(document.getElementById('taskbar')).display !== 'none');
-            const sbDefault = document.getElementById('start-btn');
-            const sbLabel = sbDefault ? sbDefault.querySelector('.start-btn-label') : null;
-            assert('Default Yüz: Başlat düğmesinde logo.svg ve etiket görünür', !!(sbDefault && sbDefault.querySelector('img[src*="logo.svg"]') && sbLabel && getComputedStyle(sbLabel).display !== 'none'));
+            assert('Default Yüz: Eski Taskbar Gizli', getComputedStyle(document.getElementById('taskbar')).display === 'none');
+            const dockDefault = document.getElementById('face-bottom-dock');
+            assert('Default Yüz: Alt Yüzen Kapsül Var', !!dockDefault && dockDefault.children.length > 0);
+            assert('Default Yüz: Alt Kapsülde Ankora logo.svg Var', !!(dockDefault && dockDefault.querySelector('.arduvaz-start-btn img[src*="logo.svg"]')));
+            const statusDefault = document.getElementById('arduvaz-status-pill');
+            assert('Default Yüz: Sağ Alt Durum Kapsülü Var', !!(statusDefault && statusDefault.querySelector('.tray-click-wifi') && statusDefault.querySelector('.arduvaz-tray-time')));
+            if (window.ThemeManager && window.ThemeManager.setTheme) {
+                window.ThemeManager.setTheme('theme-light', false);
+                const lightOn = document.documentElement.classList.contains('is-light-theme') && document.body.classList.contains('is-light-theme');
+                window.ThemeManager.setTheme('theme-dark', false);
+                const darkOn = !document.documentElement.classList.contains('is-light-theme') && !document.body.classList.contains('is-light-theme');
+                assert('Default Yüz: Açık/Koyu tema değişimi çalışır', lightOn && darkOn, `light=${lightOn}, dark=${darkOn}`);
+            }
             if (window.ThemeManager && window.ThemeManager.setTaskbarHeight) {
                 window.ThemeManager.setTaskbarHeight('36px', false);
-                const h36 = Math.round(document.getElementById('taskbar').getBoundingClientRect().height);
+                const h36 = Math.round(document.getElementById('face-bottom-dock').getBoundingClientRect().height);
                 window.ThemeManager.setTaskbarHeight('52px', false);
-                const h52 = Math.round(document.getElementById('taskbar').getBoundingClientRect().height);
+                const h52 = Math.round(document.getElementById('face-bottom-dock').getBoundingClientRect().height);
                 window.ThemeManager.setTaskbarHeight('44px', false);
-                assert('Default Yüz: Alt panel yüksekliği dinamik ayarlanır (36px -> 52px)', h36 === 36 && h52 === 52, `h36=${h36}, h52=${h52}`);
+                assert('Default Yüz: Alt kapsül yüksekliği dinamik ayarlanır (36px -> 52px)', h36 === 36 && h52 === 52, `h36=${h36}, h52=${h52}`);
             }
             const diEl = document.getElementById('dynamic-island-container');
             assert('Default Yüz: Dinamik Ada varsayılan olarak gizli',
@@ -368,7 +377,7 @@ def run_tests():
 
             // Tekrar Default Yüze Dönüş
             window.FaceManager.setFace('default', false);
-            assert('Geri Dönüş: Taskbar Görünür', getComputedStyle(document.getElementById('taskbar')).display !== 'none');
+            assert('Geri Dönüş: Arduvaz Yüzen Kapsül Görünür', getComputedStyle(document.getElementById('face-bottom-dock')).display !== 'none' && !!document.getElementById('arduvaz-status-pill'));
         }
 
         // 6b. Görev çubuğu sabitlemesi: gerçek simge + ölçü sınırı (Bakır/Bostan)

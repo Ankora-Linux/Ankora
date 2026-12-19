@@ -456,7 +456,7 @@
     // 'ankora_theme_fullsystem' kaydı ile kapatılabilir.
     THEME_BUNDLES: {
       'theme-dark':         { wallpaper: 'wallpaper-arduvaz.jpg',      iconset: 'monokrom', accent: '#4cc2ff' },
-      'theme-light':        { wallpaper: 'wallpaper-arduvaz-acik.jpg', iconset: 'outline',  accent: '#b84a24' },
+      'theme-light':        { wallpaper: 'wallpaper-arduvaz-acik.jpg', iconset: 'outline',  accent: '#2563eb' },
       'theme-bakir':        { wallpaper: 'wallpaper-bakir.jpg',        iconset: 'monokrom', accent: '#d88c5a' },
       'theme-bostan':       { wallpaper: 'wallpaper-bostan.jpg',       iconset: 'outline',  accent: '#3b7230' },
       'theme-civata':       { wallpaper: 'wallpaper-civata.jpg',       iconset: 'monokrom', accent: '#1d4ed8' },
@@ -993,7 +993,7 @@
       if (!list || typeof ThemeManager === 'undefined') return;
       const META = {
         'theme-dark':   { name: 'Arduvaz Koyu', desc: 'Sade koyu arduvaz ve açık mavi vurgu', bg: '#202024' },
-        'theme-light':  { name: 'Arduvaz Açık', desc: 'Sıcak keten ve koyu mürekkep',  bg: '#eae7df' },
+        'theme-light':  { name: 'Arduvaz Açık', desc: 'Sade açık arduvaz ve mavi vurgu',  bg: '#eef2f6' },
         'theme-bakir':  { name: 'Bakır',        desc: 'Sıcak grafit ve mat bakır vurgu', bg: '#201f1e' },
         'theme-bostan': { name: 'Bostan',       desc: 'Adaçayı yeşili, mat açık',       bg: '#e6ebd8' },
         'theme-civata': { name: 'Cıvata',       desc: 'Teknik kâğıt, is ve kobalt',     bg: '#fcfcf9' }

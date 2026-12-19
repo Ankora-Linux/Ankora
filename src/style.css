@@ -2392,6 +2392,7 @@ html, body {
   left: 0 !important;
   width: 100% !important;
   height: calc(100vh - var(--workarea-top, 0px) - var(--workarea-bottom, var(--taskbar-height))) !important;
+  height: calc(100dvh - var(--workarea-top, 0px) - var(--workarea-bottom, var(--taskbar-height))) !important;
   border-radius: 0 !important;
   border: none !important;
   transform: none !important;
@@ -5990,6 +5991,7 @@ body[data-face="default"].panel-top .desktop-widgets {
   height: 500px;
   max-width: calc(100vw - 24px);
   max-height: calc(100vh - var(--workarea-top, 0px) - var(--workarea-bottom, var(--taskbar-height)) - 22px);
+  max-height: calc(100dvh - var(--workarea-top, 0px) - var(--workarea-bottom, var(--taskbar-height)) - 22px);
   background: #12141c;
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 12px;
@@ -8882,11 +8884,11 @@ body.is-light-theme .ai-mini-composer-card:focus-within {
   font-weight: 600;
   padding: 2px 8px;
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--bg-surface-hover);
   border: 1px solid var(--border-subtle);
   color: var(--text-secondary);
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.4px;
 }
 
 .updater-badge.up-to-date {
@@ -8959,7 +8961,7 @@ body.is-light-theme .ai-mini-composer-card:focus-within {
 }
 
 .updater-notes-box::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--border-medium);
   border-radius: 3px;
 }
 
@@ -9004,9 +9006,12 @@ body.is-light-theme .ai-mini-composer-card:focus-within {
 
 .updater-actions-bar {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  padding-top: 6px;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
 }
 
 .updater-repo-hint {
@@ -9016,13 +9021,15 @@ body.is-light-theme .ai-mini-composer-card:focus-within {
 
 .updater-repo-hint code {
   font-family: var(--font-mono);
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
   padding: 2px 5px;
   border-radius: 4px;
 }
 
 .updater-buttons {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
