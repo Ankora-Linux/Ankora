@@ -7,13 +7,63 @@
   // 11. ANKORA GÜNCELLEYİCİ (ANKORA DE UPDATE MANAGER)
   // ============================================================================
   const UpdaterManager = {
-    currentVersion: '5.0.2',
+    currentVersion: '5.1.0',
     latestRelease: null,
     desktopEnv: { id: 'ayaz', label: 'Ayaz DE', is_standalone: false },
 
+    setInlineStatus({ badgeClass, badgeText, heroClass, noteTitle, noteBody, progressVisible, progressLabel, progressPct }) {
+      const badge = document.getElementById('updater-status-badge');
+      const heroIcon = document.getElementById('updater-hero-icon');
+      const notesBox = document.getElementById('updater-notes-box');
+      const progressSec = document.getElementById('updater-progress-section');
+      const progressLbl = document.getElementById('updater-progress-label');
+      const progressPctEl = document.getElementById('updater-progress-pct');
+      const progressFill = document.getElementById('updater-progress-fill');
+
+      if (badge && badgeText) {
+        badge.className = `updater-badge ${badgeClass || ''}`.trim();
+        badge.textContent = badgeText;
+      }
+      if (heroIcon && heroClass !== undefined) {
+        heroIcon.className = `updater-hero-icon ${heroClass}`.trim();
+      }
+      if (progressSec && progressVisible !== undefined) {
+        progressSec.style.display = progressVisible ? 'flex' : 'none';
+      }
+      if (progressLbl && progressLabel !== undefined) progressLbl.textContent = progressLabel;
+      if (progressPctEl && progressPct !== undefined) progressPctEl.textContent = `${progressPct}%`;
+      if (progressFill && progressPct !== undefined) progressFill.style.width = `${progressPct}%`;
+      if (notesBox && (noteTitle || noteBody)) {
+        notesBox.textContent = '';
+        if (noteTitle) {
+          const h = document.createElement('h3');
+          h.textContent = noteTitle;
+          notesBox.appendChild(h);
+        }
+        if (noteBody) {
+          const p = document.createElement('p');
+          p.className = 'updater-notes-placeholder';
+          p.style.whiteSpace = 'pre-wrap';
+          p.textContent = noteBody;
+          notesBox.appendChild(p);
+        }
+      }
+    },
+
     init() {
       const currVerInit = document.getElementById('updater-curr-ver');
+      const appNameEl = document.getElementById('updater-app-name');
       if (currVerInit) currVerInit.textContent = `v${this.currentVersion}`;
+
+      TauriBridge.invoke('get_system_version', {}).then((verInfo) => {
+        const ver = (typeof verInfo === 'string' ? verInfo : (verInfo && (verInfo.version || verInfo.pretty_version || verInfo.release))) || '';
+        const clean = String(ver).trim().replace(/^v/i, '');
+        if (clean) {
+          this.currentVersion = clean;
+          if (currVerInit) currVerInit.textContent = `v${clean}`;
+          if (appNameEl) appNameEl.textContent = `Ankora Linux ${clean.split('.').slice(0, 2).join('.')} Güncelleyici`;
+        }
+      }).catch(() => {});
 
       TauriBridge.invoke('get_desktop_environment', {}).then((de) => {
         if (de && de.id) {
@@ -43,23 +93,51 @@
       if (btnApt) {
         btnApt.addEventListener('click', async () => {
           btnApt.disabled = true;
-          btnApt.textContent = 'Paket Listesi Denetleniyor...';
+          btnApt.textContent = 'Kontrol Ediliyor...';
+          this.setInlineStatus({
+            badgeClass: 'checking',
+            badgeText: 'Denetleniyor...',
+            heroClass: '',
+            noteTitle: 'Paket Listeleri Yenileniyor',
+            noteBody: 'Sistem ve uygulama depoları kontrol ediliyor. Lütfen bekleyin.',
+            progressVisible: true,
+            progressLabel: 'Paket depoları taranıyor...',
+            progressPct: 35
+          });
           Terminal.log('[APT] Sistem paket güncellemeleri kontrol ediliyor (apt-get update)...', 'cmd');
           try {
-            // Terminal beyaz listesi yerine onaylı root_command köprüsü:
-            // "Güvenlik İlkesi İhlali" uyarısı artık beklenmez.
             const out = await TauriBridge.invoke('system_update_apt', { doUpgrade: false });
             if (out) Terminal.log(out, 'muted');
             Terminal.log('[APT] Paket depoları başarıyla güncellendi.', 'success');
+            const summary = out ? String(out).trim().split('\n').slice(-6).join('\n') : 'Tüm paket kaynakları güncel ve hazır.';
+            this.setInlineStatus({
+              badgeClass: 'up-to-date',
+              badgeText: 'Depolar Hazır',
+              heroClass: 'up-to-date',
+              noteTitle: 'Paket Listeleri Yenilendi',
+              noteBody: `${summary}\n\nYeni paket sürümlerini kurmak için "Paketleri ve Sistemi Güncelle" düğmesine tıklayabilirsiniz.`,
+              progressVisible: false
+            });
             if (typeof ReportManager !== 'undefined' && ReportManager.showToast) {
-              ReportManager.showToast('Ankora Linux paket listeleri başarıyla güncellendi.');
+              ReportManager.showToast('Paket listeleri yenilendi.');
             }
           } catch (e) {
-            Terminal.log(`[APT HATA] ${e.message || e}`, 'muted');
-            ReportManager.showToast(`Paket listesi güncellenemedi: ${e.message || e}`);
+            const msg = e.message || String(e);
+            Terminal.log(`[APT HATA] ${msg}`, 'muted');
+            this.setInlineStatus({
+              badgeClass: 'update-available',
+              badgeText: 'Hata Oluştu',
+              heroClass: 'update-available',
+              noteTitle: 'Paket Listesi Yenilenemedi',
+              noteBody: msg,
+              progressVisible: false
+            });
+            if (typeof ReportManager !== 'undefined' && ReportManager.showToast) {
+              ReportManager.showToast(`Paket listesi güncellenemedi: ${msg}`);
+            }
           } finally {
             btnApt.disabled = false;
-            btnApt.textContent = 'Paket Listesini Yenile (APT)';
+            btnApt.textContent = 'Paketleri Kontrol Et';
           }
         });
       }
@@ -68,21 +146,53 @@
       if (btnUpgrade) {
         btnUpgrade.addEventListener('click', async () => {
           btnUpgrade.disabled = true;
-          btnUpgrade.textContent = 'Sistem Yükseltiliyor...';
+          btnUpgrade.textContent = 'Güncelleniyor...';
+          this.setInlineStatus({
+            badgeClass: 'checking',
+            badgeText: 'Güncelleniyor...',
+            heroClass: '',
+            noteTitle: 'Paketler ve Sistem Güncelleniyor',
+            noteBody: 'Uygulama ve sistem paketleri indiriliyor ve kuruluyor. İşlem bitene kadar pencereyi kapatmayın.',
+            progressVisible: true,
+            progressLabel: 'Paketler güncelleniyor...',
+            progressPct: 60
+          });
           Terminal.log('[APT] Tüm sistem yükseltmesi başlatılıyor (apt-get update && apt-get upgrade -y)...', 'cmd');
           try {
             const out = await TauriBridge.invoke('system_update_apt', { doUpgrade: true });
             if (out) Terminal.log(out, 'muted');
             Terminal.log('[APT] Tüm paketler başarıyla en son sürüme yükseltildi.', 'success');
+            const summary = out ? String(out).trim().split('\n').slice(-8).join('\n') : 'Kurulu tüm paketler en güncel sürüme taşındı.';
+            this.setInlineStatus({
+              badgeClass: 'up-to-date',
+              badgeText: 'Güncel',
+              heroClass: 'up-to-date',
+              noteTitle: 'Güncelleme Tamamlandı',
+              noteBody: summary,
+              progressVisible: true,
+              progressLabel: 'Tamamlandı',
+              progressPct: 100
+            });
             if (typeof ReportManager !== 'undefined' && ReportManager.showToast) {
-              ReportManager.showToast('Tüm Ankora Linux sistem paketleri en son sürüme yükseltildi.');
+              ReportManager.showToast('Tüm sistem ve uygulama paketleri güncellendi.');
             }
           } catch (e) {
-            Terminal.log(`[APT HATA] ${e.message || e}`, 'muted');
-            ReportManager.showToast(`Sistem yükseltilemedi: ${e.message || e}`);
+            const msg = e.message || String(e);
+            Terminal.log(`[APT HATA] ${msg}`, 'muted');
+            this.setInlineStatus({
+              badgeClass: 'update-available',
+              badgeText: 'Hata Oluştu',
+              heroClass: 'update-available',
+              noteTitle: 'Güncelleme Tamamlanamadı',
+              noteBody: msg,
+              progressVisible: false
+            });
+            if (typeof ReportManager !== 'undefined' && ReportManager.showToast) {
+              ReportManager.showToast(`Sistem yükseltilemedi: ${msg}`);
+            }
           } finally {
             btnUpgrade.disabled = false;
-            btnUpgrade.textContent = 'Tüm Sistemi Güncelle (Upgrade)';
+            btnUpgrade.textContent = 'Paketleri ve Sistemi Güncelle';
           }
         });
       }

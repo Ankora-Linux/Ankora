@@ -131,6 +131,8 @@
           ? window.ThemeManager.isFullSystemTheme()
           : true;
         if (isFull || forceThemeSync) {
+          const curTheme = window.ThemeManager.currentTheme;
+          const keepArduvazTheme = this.currentFace === 'default' && !forceThemeSync && (curTheme === 'theme-light' || curTheme === 'theme-dark');
           const faceThemes = {
             default: 'theme-dark',
             '2': 'theme-bakir',
@@ -139,7 +141,7 @@
             legacy: 'theme-classic-dark'
           };
           const targetTheme = faceThemes[this.currentFace];
-          if (targetTheme && (window.ThemeManager.currentTheme !== targetTheme || forceThemeSync)) {
+          if (targetTheme && !keepArduvazTheme && (curTheme !== targetTheme || forceThemeSync)) {
             window.ThemeManager.setTheme(targetTheme, persist, true);
           }
         }
@@ -161,7 +163,8 @@
         const isPanelTop = document.body.classList.contains('panel-top');
         let margins = { top: 0, bottom: tbH };
         if (this.currentFace === 'default') {
-          margins = isPanelTop ? { top: tbH, bottom: 0 } : { top: 0, bottom: tbH };
+          const arduvazMargin = Math.max(58, tbH + 16);
+          margins = isPanelTop ? { top: arduvazMargin, bottom: 0 } : { top: 0, bottom: arduvazMargin };
         } else if (this.currentFace === 'legacy') {
           margins = { top: 0, bottom: tbH };
         } else {
@@ -191,10 +194,18 @@
       clearEl(meta);
       const oldStatusPill = document.getElementById('bakir-status-pill');
       if (oldStatusPill) oldStatusPill.remove();
+      const oldArduvazPill = document.getElementById('arduvaz-status-pill');
+      if (oldArduvazPill) oldArduvazPill.remove();
 
       if (this.currentFace === 'default') {
         const island = document.getElementById('dynamic-island-container');
         if (island) island.style.setProperty('display', 'none', 'important');
+        topPanel.style.setProperty('display', 'none', 'important');
+        this.renderArduvaz(topPanel, dock, meta);
+        this.updateClockDisplay();
+        this.syncRunningState();
+        if (typeof window.syncTrayWifiUi === 'function') window.syncTrayWifiUi();
+        if (typeof window.syncTrayAudioUi === 'function') window.syncTrayAudioUi();
         return;
       }
 
@@ -330,6 +341,117 @@
       const src = map[id];
       if (!src) return '';
       return `<img class="dock-colloid-icon" src="${src}" width="38" height="38" alt="" draggable="false">`;
+    },
+
+    // ------------------------------------------------------------------------
+    // YÜZ 1: ARDUVAZ — İkili Yüzen Kapsül Alt Panel (Açık / Koyu Tema Uyumlu)
+    // (Sol/orta kapsülde Ankora logosu + Arama + Çalışma Alanları + Uygulamalar;
+    //  sağ kapsülde Hızlı Izgara + Wi-Fi + Ses + Pil + Saat)
+    // ------------------------------------------------------------------------
+    renderArduvaz(topPanel, dock, meta) {
+      if (meta) meta.textContent = '';
+
+      const startBtn = document.createElement('button');
+      startBtn.type = 'button';
+      startBtn.className = 'face-dock-app arduvaz-start-btn ayaz-start-trigger';
+      startBtn.title = 'Ankora Başlat Menüsü (Ctrl + Boşluk)';
+      startBtn.setAttribute('aria-label', 'Ankora Başlat menüsünü aç');
+      startBtn.innerHTML = '<img src="logo.svg" width="20" height="20" alt="Ankora" aria-hidden="true">';
+      startBtn.addEventListener('click', (e) => this.toggleStartMenu(e));
+      dock.appendChild(startBtn);
+
+      const searchBtn = document.createElement('button');
+      searchBtn.type = 'button';
+      searchBtn.className = 'face-dock-app arduvaz-search-btn';
+      searchBtn.title = 'Uygulama ve Dosya Ara';
+      searchBtn.setAttribute('aria-label', 'Uygulama ve dosya ara');
+      searchBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg>';
+      searchBtn.addEventListener('click', (e) => {
+        const flyout = document.getElementById('start-flyout');
+        if (!flyout || !flyout.classList.contains('open')) this.toggleStartMenu(e);
+        requestAnimationFrame(() => document.getElementById('start-search')?.focus());
+      });
+      dock.appendChild(searchBtn);
+
+      const wsBtn = document.createElement('button');
+      wsBtn.type = 'button';
+      wsBtn.className = 'face-dock-app arduvaz-ws-btn';
+      wsBtn.title = 'Çalışma Alanları';
+      wsBtn.setAttribute('aria-label', 'Çalışma alanlarını değiştir');
+      wsBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="12" height="11" rx="2" fill="currentColor" opacity="0.2"/><rect x="3" y="4" width="12" height="11" rx="2"/><rect x="9" y="9" width="12" height="11" rx="2"/></svg>';
+      wsBtn.addEventListener('click', () => {
+        if (window.WorkspaceManager) {
+          const cur = window.WorkspaceManager.active || 1;
+          window.WorkspaceManager.set(cur >= 4 ? 1 : cur + 1);
+        }
+      });
+      dock.appendChild(wsBtn);
+
+      const apps = [
+        { id: 'files', winId: 'win-files', title: 'Dosyalar', action: () => this.openApp('win-files') },
+        { id: 'brave', winId: 'win-browser', title: 'Brave Web Tarayıcısı', action: () => this.launchOrToggleBrave() },
+        { id: 'store', winId: 'win-store', title: 'Yazılım Mağazası', action: () => this.openApp('win-store') },
+        { id: 'terminal', winId: 'win-terminal', title: 'Uçbirim', action: () => this.openApp('win-terminal') },
+        { id: 'settings', winId: 'win-settings', title: 'Sistem Ayarları', action: () => this.openApp('win-settings') }
+      ];
+
+      apps.forEach(app => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'face-dock-app';
+        btn.setAttribute('data-app-id', app.id);
+        if (app.winId) btn.setAttribute('data-win-id', app.winId);
+        btn.title = app.title;
+        btn.setAttribute('aria-label', app.title);
+        btn.innerHTML = this.getNativeDockIcon(app.id);
+        btn.addEventListener('click', (e) => app.action(e));
+        dock.appendChild(btn);
+      });
+
+      const statusPill = document.createElement('div');
+      statusPill.id = 'arduvaz-status-pill';
+      statusPill.setAttribute('role', 'region');
+      statusPill.setAttribute('aria-label', 'Sistem Durumu');
+      statusPill.innerHTML = `
+        <button type="button" class="arduvaz-tray-btn tray-click-apps" title="Hızlı Ayarlar ve Tema" aria-label="Hızlı ayarlar ve tema">
+          <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        </button>
+        <button type="button" class="arduvaz-tray-btn tray-click-wifi" title="Ağ Durumu" aria-label="Ağ Durumu">
+          <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14a11 11 0 0 1 16 0M7.5 17.5a6 6 0 0 1 9 0"/><circle cx="12" cy="20.2" r="1" fill="currentColor"/></svg>
+        </button>
+        <button type="button" class="arduvaz-tray-btn tray-click-audio" title="Ses ve Parlaklık" aria-label="Ses ve Parlaklık">
+          <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+        </button>
+        <button type="button" class="arduvaz-tray-btn tray-click-power" title="Güç ve Pil" aria-label="Güç ve Pil">
+          <svg width="17" height="15" viewBox="0 0 24 24" aria-hidden="true"><rect x="1.5" y="6.5" width="18" height="11" rx="2.5"/><rect class="arduvaz-batt-fill" x="3.8" y="8.8" width="11.5" height="6.4" rx="1.2"/><line x1="22" y1="10.2" x2="22" y2="13.8"/></svg>
+        </button>
+        <button type="button" class="arduvaz-tray-time" title="Takvim ve Saat" aria-label="Takvim ve Saat"></button>
+      `;
+      statusPill.querySelector('.tray-click-apps').addEventListener('click', (e) => {
+        e.stopPropagation();
+        const el = document.getElementById('tray-status-island');
+        if (el) el.click();
+      });
+      statusPill.querySelector('.tray-click-wifi').addEventListener('click', (e) => {
+        e.stopPropagation();
+        const el = document.getElementById('tray-wifi-btn') || document.getElementById('tray-status-island');
+        if (el) el.click();
+      });
+      statusPill.querySelector('.tray-click-audio').addEventListener('click', (e) => {
+        e.stopPropagation();
+        const el = document.getElementById('tray-volume-btn') || document.getElementById('tray-status-island');
+        if (el) el.click();
+      });
+      statusPill.querySelector('.tray-click-power').addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.openApp('win-settings');
+      });
+      statusPill.querySelector('.arduvaz-tray-time').addEventListener('click', (e) => {
+        e.stopPropagation();
+        const clk = document.getElementById('tray-clock');
+        if (clk) clk.click();
+      });
+      document.body.appendChild(statusPill);
     },
 
     // ------------------------------------------------------------------------
@@ -1154,6 +1276,13 @@
       const compactDateTime = `${dayNum} ${monthName}  ${timeStr}`;
       if (this._lastClockText === compactDateTime) return;
       this._lastClockText = compactDateTime;
+
+      // Yüz 1 (Arduvaz — sağ alt durum kapsülü saati)
+      const arduvazTrayTime = document.querySelector('.arduvaz-tray-time');
+      if (arduvazTrayTime) {
+        arduvazTrayTime.textContent = timeStr;
+        arduvazTrayTime.title = `${dayNum} ${monthName} ${dayName} · Takvim ve Bildirimler`;
+      }
 
       // Yüz 2 (Bakır — sağ alt durum kapsülü saati)
       const bakirTrayTime = document.querySelector('.bakir-tray-time');
