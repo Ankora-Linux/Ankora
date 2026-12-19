@@ -237,12 +237,11 @@ pub fn minimize_all_windows() -> Result<(), String> {
 }
 
 #[cfg(target_os = "linux")]
-static LAST_AYAZ_SCREEN_DIMS: Mutex<Option<(u32, u32)>> = Mutex::new(None);
+static LAST_AYAZ_SCREEN_RECT: Mutex<Option<(i32, i32, u32, u32)>> = Mutex::new(None);
 
 #[cfg(target_os = "linux")]
 static AYAZ_GEOMETRY_PIN_LOCK: Mutex<()> = Mutex::new(());
 
-#[cfg(target_os = "linux")]
 pub(crate) fn parse_screen_wxh(token: &str) -> Option<(u32, u32)> {
     let (w_s, h_s) = token.split_once('x')?;
     let w = w_s.trim().parse::<u32>().ok()?;
@@ -250,12 +249,67 @@ pub(crate) fn parse_screen_wxh(token: &str) -> Option<(u32, u32)> {
     (w >= 640 && h >= 480).then_some((w, h))
 }
 
+/// xrandr çıktı satırından `WxH+X+Y` tam monitör geometrisini ayrıştırır
+/// (çoklu monitörde birincil ekranın (0,0) dışında olduğu düzenler dahil).
+pub(crate) fn parse_xrandr_output_rect(line: &str) -> Option<(i32, i32, u32, u32)> {
+    for tok in line.split_whitespace() {
+        let mut parts = tok.split('+');
+        let res = parts.next()?;
+        let x_str = parts.next();
+        let y_str = parts.next();
+        if let (Some(xs), Some(ys)) = (x_str, y_str) {
+            if let (Some((w, h)), Ok(x), Ok(y)) = (
+                parse_screen_wxh(res),
+                xs.trim().parse::<i32>(),
+                ys.trim().parse::<i32>(),
+            ) {
+                return Some((x, y, w, h));
+            }
+        }
+    }
+    None
+}
+
 #[cfg(target_os = "linux")]
 pub(crate) fn parse_xrandr_output_mode(line: &str) -> Option<(u32, u32)> {
-    for tok in line.split_whitespace() {
-        if let Some((res, _)) = tok.split_once('+') {
-            if let Some(dims) = parse_screen_wxh(res) {
-                return Some(dims);
+    parse_xrandr_output_rect(line).map(|(_, _, w, h)| (w, h))
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn detect_primary_monitor_rect() -> Option<(i32, i32, u32, u32)> {
+    let out = Command::new("xrandr").arg("--current").output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    for line in stdout.lines() {
+        if line.contains(" connected") && line.contains(" primary") {
+            if let Some(rect) = parse_xrandr_output_rect(line) {
+                return Some(rect);
+            }
+        }
+    }
+    for line in stdout.lines() {
+        if line.contains(" connected") && !line.contains(" disconnected") {
+            if let Some(rect) = parse_xrandr_output_rect(line) {
+                return Some(rect);
+            }
+        }
+    }
+    for line in stdout.lines() {
+        if (line.starts_with(' ') || line.starts_with('\t')) && line.contains('*') {
+            if let Some((w, h)) = line.split_whitespace().next().and_then(parse_screen_wxh) {
+                return Some((0, 0, w, h));
+            }
+        }
+    }
+    for line in stdout.lines() {
+        if let Some(rest) = line.split("current ").nth(1) {
+            if let Some(seg) = rest.split(',').next() {
+                let compact: String = seg.chars().filter(|c| !c.is_whitespace()).collect();
+                if let Some((w, h)) = parse_screen_wxh(&compact) {
+                    return Some((0, 0, w, h));
+                }
             }
         }
     }
@@ -264,43 +318,7 @@ pub(crate) fn parse_xrandr_output_mode(line: &str) -> Option<(u32, u32)> {
 
 #[cfg(target_os = "linux")]
 pub(crate) fn detect_primary_screen_dimensions() -> Option<(u32, u32)> {
-    let out = Command::new("xrandr").arg("--current").output().ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    for line in stdout.lines() {
-        if line.contains(" connected") && line.contains(" primary") {
-            if let Some(dims) = parse_xrandr_output_mode(line) {
-                return Some(dims);
-            }
-        }
-    }
-    for line in stdout.lines() {
-        if line.contains(" connected") && !line.contains(" disconnected") {
-            if let Some(dims) = parse_xrandr_output_mode(line) {
-                return Some(dims);
-            }
-        }
-    }
-    for line in stdout.lines() {
-        if (line.starts_with(' ') || line.starts_with('\t')) && line.contains('*') {
-            if let Some(dims) = line.split_whitespace().next().and_then(parse_screen_wxh) {
-                return Some(dims);
-            }
-        }
-    }
-    for line in stdout.lines() {
-        if let Some(rest) = line.split("current ").nth(1) {
-            if let Some(seg) = rest.split(',').next() {
-                let compact: String = seg.chars().filter(|c| !c.is_whitespace()).collect();
-                if let Some(dims) = parse_screen_wxh(&compact) {
-                    return Some(dims);
-                }
-            }
-        }
-    }
-    None
+    detect_primary_monitor_rect().map(|(_, _, w, h)| (w, h))
 }
 
 #[cfg(target_os = "linux")]
@@ -350,6 +368,10 @@ pub(crate) mod x11_lock {
 
     #[link(name = "X11")]
     extern "C" {
+        fn XInitThreads() -> c_int;
+        fn XSetErrorHandler(
+            handler: Option<extern "C" fn(*mut c_void, *mut c_void) -> c_int>,
+        ) -> *mut c_void;
         fn XOpenDisplay(display_name: *const c_char) -> *mut c_void;
         fn XCloseDisplay(display: *mut c_void) -> c_int;
         fn XDefaultRootWindow(display: *mut c_void) -> c_ulong;
@@ -446,8 +468,26 @@ pub(crate) mod x11_lock {
     const P_MAX_SIZE: c_long = 1 << 5;
     const P_WIN_GRAVITY: c_long = 1 << 9;
     // StaticGravity (10): ICCCM standardında WM dekor/kenarlık/reconfigure
-    // anında istemci pencere kökünün (0,0) aşağı kaymasını engeller.
+    // anında istemci pencere kökünün aşağı kaymasını engeller.
     const STATIC_GRAVITY: c_long = 10;
+
+    static X11_SAFETY_INIT: std::sync::Once = std::sync::Once::new();
+
+    extern "C" fn ayaz_x11_nonfatal_error_handler(
+        _dpy: *mut c_void,
+        _err: *mut c_void,
+    ) -> c_int {
+        0
+    }
+
+    /// Çok iş parçacıklı X11 çağrıları ve geçici BadWindow/XRandR olaylarının
+    /// varsayılan Xlib hata işleyicisi yüzünden ayaz-de sürecini çökertmesini önler.
+    pub fn init_x11_safety() {
+        X11_SAFETY_INIT.call_once(|| unsafe {
+            let _ = XInitThreads();
+            let _ = XSetErrorHandler(Some(ayaz_x11_nonfatal_error_handler));
+        });
+    }
 
     fn parse_xid(win_id_hex: &str) -> Option<c_ulong> {
         let s = win_id_hex.trim();
@@ -547,7 +587,7 @@ pub(crate) mod x11_lock {
             let mut want_normal: [c_long; 18] = [0; 18];
             if lock {
                 if let Some((w, h)) =
-                    dims.filter(|(w, h)| *w > 0 && *h > 0 && *w <= 4096 && *h <= 4096)
+                    dims.filter(|(w, h)| *w > 0 && *h > 0 && *w <= 16384 && *h <= 8192)
                 {
                     want_normal[0] =
                         US_POSITION | P_POSITION | P_MIN_SIZE | P_MAX_SIZE | P_WIN_GRAVITY;
@@ -639,18 +679,22 @@ pub(crate) mod x11_lock {
         }
     }
 
-    pub fn force_ayaz_origin(win_id_hex: &str, dims: Option<(u32, u32)>) {
+    pub fn force_ayaz_origin(win_id_hex: &str, rect: Option<(i32, i32, u32, u32)>) {
         let Some(xid) = parse_xid(win_id_hex) else {
             return;
         };
+        init_x11_safety();
         unsafe {
             let dpy = XOpenDisplay(std::ptr::null());
             if dpy.is_null() {
                 return;
             }
-            if let Some((w, h)) = dims.filter(|(w, h)| *w > 0 && *h > 0 && *w <= 4096 && *h <= 4096)
+            if let Some((x, y, w, h)) =
+                rect.filter(|(_, _, w, h)| *w > 0 && *h > 0 && *w <= 16384 && *h <= 8192)
             {
-                XMoveResizeWindow(dpy, xid, 0, 0, w as c_uint, h as c_uint);
+                XMoveResizeWindow(dpy, xid, x as c_int, y as c_int, w as c_uint, h as c_uint);
+            } else if let Some((x, y, _, _)) = rect {
+                XMoveWindow(dpy, xid, x as c_int, y as c_int);
             } else {
                 XMoveWindow(dpy, xid, 0, 0);
             }
@@ -737,15 +781,21 @@ pub(crate) mod x11_lock {
         }
     }
 
-    pub fn set_ayaz_wm_layer(win_id_hex: &str, above: bool, dims: Option<(u32, u32)>) -> bool {
+    pub fn set_ayaz_wm_layer(
+        win_id_hex: &str,
+        above: bool,
+        rect: Option<(i32, i32, u32, u32)>,
+    ) -> bool {
         let Some(xid) = parse_xid(win_id_hex) else {
             return false;
         };
+        init_x11_safety();
         let (target_name, opposite_name): (&[u8], &[u8]) = if above {
             (b"_NET_WM_STATE_ABOVE\0", b"_NET_WM_STATE_BELOW\0")
         } else {
             (b"_NET_WM_STATE_BELOW\0", b"_NET_WM_STATE_ABOVE\0")
         };
+        let (tx, ty) = rect.map(|(x, y, _, _)| (x, y)).unwrap_or((0, 0));
         unsafe {
             let dpy = XOpenDisplay(std::ptr::null());
             if dpy.is_null() {
@@ -809,13 +859,13 @@ pub(crate) mod x11_lock {
                     &mut dest_y,
                     &mut child,
                 );
-                if translated == 0 || dest_x.abs() > 1 || dest_y.abs() > 1 {
-                    if let Some((w, h)) =
-                        dims.filter(|(w, h)| *w > 0 && *h > 0 && *w <= 4096 && *h <= 4096)
+                if translated == 0 || (dest_x as i32 - tx).abs() > 1 || (dest_y as i32 - ty).abs() > 1 {
+                    if let Some((x, y, w, h)) =
+                        rect.filter(|(_, _, w, h)| *w > 0 && *h > 0 && *w <= 16384 && *h <= 8192)
                     {
-                        XMoveResizeWindow(dpy, xid, 0, 0, w as c_uint, h as c_uint);
+                        XMoveResizeWindow(dpy, xid, x as c_int, y as c_int, w as c_uint, h as c_uint);
                     } else {
-                        XMoveWindow(dpy, xid, 0, 0);
+                        XMoveWindow(dpy, xid, tx as c_int, ty as c_int);
                     }
                 }
                 XFlush(dpy);
@@ -829,12 +879,13 @@ pub(crate) mod x11_lock {
     }
 
     /// Olay güdümlü X11 ConfigureNotify gözcüsü: Openbox veya XRandR AyazDE kök
-    /// penceresini (0,0) dışına ittiği anda (polling beklemeden, <1ms içinde)
+    /// penceresini birincil ekran köşesi dışına ittiği anda (<1ms içinde)
     /// tek X11 bağlantısından sıfır alt süreçle yerine sabitler.
     pub fn watch_ayaz_configure_events(win_id_hex: &str) {
         let Some(xid) = parse_xid(win_id_hex) else {
             return;
         };
+        init_x11_safety();
         unsafe {
             let dpy = XOpenDisplay(std::ptr::null());
             if dpy.is_null() {
@@ -861,17 +912,25 @@ pub(crate) mod x11_lock {
                             &mut dest_y,
                             &mut child,
                         );
-                        if ok != 0 && (dest_x.abs() > 1 || dest_y.abs() > 1) {
-                            let target = super::LAST_AYAZ_SCREEN_DIMS
-                                .lock()
-                                .ok()
-                                .and_then(|g| *g);
-                            if let Some((w, h)) = target
-                                .filter(|(w, h)| *w > 0 && *h > 0 && *w <= 4096 && *h <= 4096)
+                        let target = super::LAST_AYAZ_SCREEN_RECT
+                            .lock()
+                            .ok()
+                            .and_then(|g| *g);
+                        let (tx, ty) = target.map(|(x, y, _, _)| (x, y)).unwrap_or((0, 0));
+                        if ok != 0 && ((dest_x as i32 - tx).abs() > 1 || (dest_y as i32 - ty).abs() > 1) {
+                            if let Some((x, y, w, h)) = target
+                                .filter(|(_, _, w, h)| *w > 0 && *h > 0 && *w <= 16384 && *h <= 8192)
                             {
-                                XMoveResizeWindow(dpy, xid, 0, 0, w as c_uint, h as c_uint);
+                                XMoveResizeWindow(
+                                    dpy,
+                                    xid,
+                                    x as c_int,
+                                    y as c_int,
+                                    w as c_uint,
+                                    h as c_uint,
+                                );
                             } else {
-                                XMoveWindow(dpy, xid, 0, 0);
+                                XMoveWindow(dpy, xid, tx as c_int, ty as c_int);
                             }
                             XFlush(dpy);
                         }
@@ -933,8 +992,7 @@ pub(crate) mod x11_lock {
 
 #[cfg(target_os = "linux")]
 pub(crate) fn detect_workarea_rect() -> Option<(i32, i32, u32, u32)> {
-    x11_lock::get_workarea_rect()
-        .or_else(|| detect_primary_screen_dimensions().map(|(w, h)| (0, 0, w, h)))
+    x11_lock::get_workarea_rect().or_else(detect_primary_monitor_rect)
 }
 
 #[cfg(target_os = "linux")]
@@ -959,18 +1017,20 @@ pub(crate) fn is_openbox_active_wm() -> bool {
 }
 
 #[cfg(target_os = "linux")]
-fn pin_ayaz_window_geometry(dims: Option<(u32, u32)>) {
+fn pin_ayaz_window_geometry(rect: Option<(i32, i32, u32, u32)>) {
     if is_standalone_app() {
         return;
     }
-    let target = dims.or_else(detect_primary_screen_dimensions);
-    // StaticGravity (10) ile pencere üst-solu WM dekor/reconfigure anında da (0, 0) kalır.
+    let target = rect.or_else(detect_primary_monitor_rect);
+    let target_dims = target.map(|(_, _, w, h)| (w, h));
+    let (tx, ty) = target.map(|(x, y, _, _)| (x, y)).unwrap_or((0, 0));
+    // StaticGravity (10) ile pencere üst-solu birincil monitör köşesinde (tx, ty) kalır.
     let geom_arg = match target {
-        Some((w, h)) => format!("10,0,0,{},{}", w, h),
+        Some((x, y, w, h)) => format!("10,{},{},{},{}", x, y, w, h),
         None => "10,0,0,-1,-1".to_string(),
     };
     if let Some(win_id) = find_ayaz_window_id() {
-        x11_lock::set_ayaz_x11_lock(&win_id, target, false, false);
+        x11_lock::set_ayaz_x11_lock(&win_id, target_dims, false, false);
         let _ = Command::new("wmctrl")
             .args([
                 "-i",
@@ -987,11 +1047,11 @@ fn pin_ayaz_window_geometry(dims: Option<(u32, u32)>) {
             .args(["-i", "-r", &win_id, "-b", "add,skip_taskbar,skip_pager"])
             .output();
         if let Some((ox, oy)) = x11_lock::get_ayaz_origin(&win_id) {
-            if ox.abs() > 1 || oy.abs() > 1 {
+            if (ox - tx).abs() > 1 || (oy - ty).abs() > 1 {
                 x11_lock::force_ayaz_origin(&win_id, target);
             }
         }
-        x11_lock::set_ayaz_x11_lock(&win_id, target, true, false);
+        x11_lock::set_ayaz_x11_lock(&win_id, target_dims, true, false);
     } else {
         let _ = Command::new("wmctrl")
             .args([
@@ -1029,41 +1089,43 @@ fn pin_ayaz_window_with_app(app: &tauri::AppHandle) {
         pin_ayaz_window_geometry(None);
         return;
     };
-    let dims = detect_primary_screen_dimensions().or_else(|| {
-        win.current_monitor()
-            .or_else(|_| win.primary_monitor())
+    let rect = detect_primary_monitor_rect().or_else(|| {
+        win.primary_monitor()
+            .or_else(|_| win.current_monitor())
             .ok()
             .flatten()
             .map(|m| {
+                let p = m.position();
                 let s = m.size();
-                (s.width, s.height)
+                (p.x, p.y, s.width, s.height)
             })
-            .filter(|(w, h)| *w >= 640 && *h >= 480)
+            .filter(|(_, _, w, h)| *w >= 640 && *h >= 480)
     });
 
-    // DİKKAT: set_resizable(false) / set_min_size / set_max_size GTK3'te
-    // 800x600 fixed-size geri düşüşü yapar; set_position(0,0) ise her
-    // çağrıldığında Openbox ConfigureRequest (0,0)->(0,36) itmesi ve 60ms
-    // sonra wmctrl ile geri çekilme sıçraması üretir. Boyutu yalnız
-    // gerektiğinde güncelleyip kilidi doğrudan X11 özelliklerine yazarız.
-    if let Some((w, h)) = dims {
+    if let Some((x, y, w, h)) = rect {
         let cur_size = win.inner_size().ok().map(|s| (s.width, s.height));
+        let cur_pos = win.outer_position().ok().map(|p| (p.x, p.y));
         let size_differs = cur_size
             .map(|(cw, ch)| cw.abs_diff(w) > 2 || ch.abs_diff(h) > 2)
             .unwrap_or(true);
-        if size_differs {
+        let pos_differs = cur_pos
+            .map(|(cx, cy)| (cx - x).abs() > 2 || (cy - y).abs() > 2)
+            .unwrap_or(true);
+        if size_differs || pos_differs {
             if let Some(win_id) = find_ayaz_window_id() {
                 x11_lock::set_ayaz_x11_lock(&win_id, Some((w, h)), false, false);
             }
             let phys_size = tauri::PhysicalSize::new(w, h);
             let _ = win.set_size(tauri::Size::Physical(phys_size));
+            let _ = win.set_position(tauri::Position::Physical(
+                tauri::PhysicalPosition::new(x, y),
+            ));
             std::thread::sleep(Duration::from_millis(45));
         }
-        pin_ayaz_window_geometry(Some((w, h)));
-
-        if let Ok(mut last) = LAST_AYAZ_SCREEN_DIMS.lock() {
-            *last = Some((w, h));
+        if let Ok(mut last) = LAST_AYAZ_SCREEN_RECT.lock() {
+            *last = Some((x, y, w, h));
         }
+        pin_ayaz_window_geometry(Some((x, y, w, h)));
     } else {
         pin_ayaz_window_geometry(None);
     }
@@ -1071,44 +1133,46 @@ fn pin_ayaz_window_with_app(app: &tauri::AppHandle) {
 
 #[cfg(target_os = "linux")]
 fn ayaz_window_needs_repin(win: &tauri::WebviewWindow, check_xrandr: bool) -> bool {
-    let mon_dims = win
-        .current_monitor()
-        .or_else(|_| win.primary_monitor())
+    let mon_rect = win
+        .primary_monitor()
+        .or_else(|_| win.current_monitor())
         .ok()
         .flatten()
         .map(|m| {
+            let p = m.position();
             let s = m.size();
-            (s.width, s.height)
+            (p.x, p.y, s.width, s.height)
         })
-        .filter(|(w, h)| *w >= 640 && *h >= 480);
+        .filter(|(_, _, w, h)| *w >= 640 && *h >= 480);
 
-    let xrandr_dims = if check_xrandr {
-        detect_primary_screen_dimensions()
+    let xrandr_rect = if check_xrandr {
+        detect_primary_monitor_rect()
     } else {
         None
     };
 
-    let last_dims = LAST_AYAZ_SCREEN_DIMS.lock().ok().and_then(|g| *g);
+    let last_rect = LAST_AYAZ_SCREEN_RECT.lock().ok().and_then(|g| *g);
     let cur_size = win.inner_size().ok().map(|s| (s.width, s.height));
     let cur_pos = win.outer_position().ok().map(|p| (p.x, p.y));
 
-    let target = xrandr_dims.or(mon_dims).or(last_dims);
+    let target = xrandr_rect.or(mon_rect).or(last_rect);
+    let (tx, ty) = target.map(|(x, y, _, _)| (x, y)).unwrap_or((0, 0));
     let size_mismatch = match (target, cur_size) {
-        (Some((tw, th)), Some((cw, ch))) => tw.abs_diff(cw) > 2 || th.abs_diff(ch) > 2,
+        (Some((_, _, tw, th)), Some((cw, ch))) => tw.abs_diff(cw) > 2 || th.abs_diff(ch) > 2,
         _ => false,
     };
-    let screen_changed = match (xrandr_dims.or(mon_dims), last_dims) {
+    let screen_changed = match (xrandr_rect.or(mon_rect), last_rect) {
         (Some(cur), Some(last)) => cur != last,
         (Some(_), None) => true,
         _ => false,
     };
     let pos_drifted = match cur_pos {
-        Some((x, y)) => x.unsigned_abs() > 2 || y.unsigned_abs() > 2,
+        Some((x, y)) => (x - tx).abs() > 2 || (y - ty).abs() > 2,
         None => false,
     };
     let x11_drifted = find_ayaz_window_id()
         .and_then(|wid| x11_lock::get_ayaz_origin(&wid))
-        .map(|(x, y)| x.unsigned_abs() > 1 || y.unsigned_abs() > 1)
+        .map(|(x, y)| (x - tx).abs() > 1 || (y - ty).abs() > 1)
         .unwrap_or(false);
 
     screen_changed || size_mismatch || pos_drifted || x11_drifted
@@ -1141,10 +1205,10 @@ pub(crate) fn spawn_ayaz_geometry_guardian(app: tauri::AppHandle) {
                 x11_lock::watch_ayaz_configure_events(&wid);
             });
         }
-        // Düşük frekanslı sağlık ve glibc heap iade (RAM azaltım) döngüsü
+        // Düşük frekanslı sağlık, monitör tak-çıkar (hotplug) algılama ve glibc heap iade döngüsü
         let mut tick: u32 = 0;
         loop {
-            std::thread::sleep(Duration::from_secs(30));
+            std::thread::sleep(Duration::from_secs(15));
             tick = tick.wrapping_add(1);
             let Some(win) = app.get_webview_window("main") else {
                 break;
@@ -1152,7 +1216,7 @@ pub(crate) fn spawn_ayaz_geometry_guardian(app: tauri::AppHandle) {
             if win.is_minimized().unwrap_or(false) {
                 continue;
             }
-            if ayaz_window_needs_repin(&win, false) {
+            if ayaz_window_needs_repin(&win, true) {
                 pin_ayaz_window_with_app(&app);
             } else {
                 let dims = win
@@ -1163,7 +1227,7 @@ pub(crate) fn spawn_ayaz_geometry_guardian(app: tauri::AppHandle) {
                 ensure_ayaz_window_locked(dims);
             }
             #[cfg(target_env = "gnu")]
-            if tick % 4 == 0 {
+            if tick % 8 == 0 {
                 unsafe {
                     extern "C" {
                         fn malloc_trim(pad: usize) -> i32;
@@ -1180,24 +1244,25 @@ fn snap_ayaz_origin_immediately(win_id: &str) {
     if is_standalone_app() {
         return;
     }
-    let dims = LAST_AYAZ_SCREEN_DIMS
+    let rect = LAST_AYAZ_SCREEN_RECT
         .lock()
         .ok()
         .and_then(|g| *g)
-        .or_else(detect_primary_screen_dimensions);
+        .or_else(detect_primary_monitor_rect);
+    let (tx, ty) = rect.map(|(x, y, _, _)| (x, y)).unwrap_or((0, 0));
     for (idx, delay_ms) in [0u64, 18, 70].into_iter().enumerate() {
         if delay_ms > 0 {
             std::thread::sleep(Duration::from_millis(delay_ms));
         }
         if let Some((x, y)) = x11_lock::get_ayaz_origin(win_id) {
-            if x.abs() <= 1 && y.abs() <= 1 {
+            if (x - tx).abs() <= 1 && (y - ty).abs() <= 1 {
                 if idx == 0 {
                     continue;
                 }
                 return;
             }
         }
-        x11_lock::force_ayaz_origin(win_id, dims);
+        x11_lock::force_ayaz_origin(win_id, rect);
     }
 }
 
@@ -1220,17 +1285,17 @@ pub(crate) fn raise_ayaz_window() {
     }
     // Openbox _NET_WM_STATE_ABOVE uygularken BELOW bayrağını tek atomik geçişte
     // kendisi kaldırır; zaten ABOVE katmanındaysa bile X11 klavye odağını yenile.
-    let dims = LAST_AYAZ_SCREEN_DIMS
+    let rect = LAST_AYAZ_SCREEN_RECT
         .lock()
         .ok()
         .and_then(|g| *g)
-        .or_else(detect_primary_screen_dimensions);
+        .or_else(detect_primary_monitor_rect);
     if let Some(win_id) = find_ayaz_window_id() {
         if x11_lock::ayaz_has_wm_state(&win_id, b"_NET_WM_STATE_ABOVE\0") == Some(true) {
             activate_ayaz_x11(&win_id);
             return;
         }
-        if !x11_lock::set_ayaz_wm_layer(&win_id, true, dims) {
+        if !x11_lock::set_ayaz_wm_layer(&win_id, true, rect) {
             let _ = Command::new("wmctrl")
                 .args(["-i", "-r", &win_id, "-b", "add,above"])
                 .output();
@@ -1252,16 +1317,16 @@ pub(crate) fn lower_ayaz_window() {
     if is_standalone_app() {
         return;
     }
-    let dims = LAST_AYAZ_SCREEN_DIMS
+    let rect = LAST_AYAZ_SCREEN_RECT
         .lock()
         .ok()
         .and_then(|g| *g)
-        .or_else(detect_primary_screen_dimensions);
+        .or_else(detect_primary_monitor_rect);
     if let Some(win_id) = find_ayaz_window_id() {
         if x11_lock::ayaz_has_wm_state(&win_id, b"_NET_WM_STATE_BELOW\0") == Some(true) {
             return;
         }
-        if !x11_lock::set_ayaz_wm_layer(&win_id, false, dims) {
+        if !x11_lock::set_ayaz_wm_layer(&win_id, false, rect) {
             let _ = Command::new("wmctrl")
                 .args(["-i", "-r", &win_id, "-b", "add,below"])
                 .output();
@@ -2019,6 +2084,96 @@ pub fn get_all_monitors() -> Result<MultiDisplayStatus, String> {
     }
 }
 
+pub(crate) fn is_valid_xrandr_output_name(name: &str) -> bool {
+    let trimmed = name.trim();
+    !trimmed.is_empty()
+        && trimmed.len() <= 64
+        && !trimmed.starts_with('-')
+        && trimmed
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+}
+
+pub(crate) fn build_xrandr_layout_args(
+    layout: &str,
+    primary: &str,
+    others: &[String],
+) -> Vec<String> {
+    if others.is_empty() {
+        return vec![
+            "--output".into(),
+            primary.into(),
+            "--auto".into(),
+            "--primary".into(),
+        ];
+    }
+    let mut args = vec![
+        "--output".into(),
+        primary.into(),
+        "--auto".into(),
+        "--primary".into(),
+    ];
+    let mut prev = primary.to_string();
+    for out in others {
+        match layout {
+            "extend-left" => {
+                args.extend([
+                    "--output".into(),
+                    out.clone(),
+                    "--auto".into(),
+                    "--left-of".into(),
+                    prev.clone(),
+                ]);
+                prev = out.clone();
+            }
+            "extend-above" => {
+                args.extend([
+                    "--output".into(),
+                    out.clone(),
+                    "--auto".into(),
+                    "--above".into(),
+                    prev.clone(),
+                ]);
+                prev = out.clone();
+            }
+            "extend-below" => {
+                args.extend([
+                    "--output".into(),
+                    out.clone(),
+                    "--auto".into(),
+                    "--below".into(),
+                    prev.clone(),
+                ]);
+                prev = out.clone();
+            }
+            "mirror" => {
+                args.extend([
+                    "--output".into(),
+                    out.clone(),
+                    "--auto".into(),
+                    "--same-as".into(),
+                    primary.into(),
+                ]);
+            }
+            "single-primary" => {
+                args.extend(["--output".into(), out.clone(), "--off".into()]);
+            }
+            // "extend-right" ve "auto": tüm bağlı ekranları birincilin sağından zincirle
+            _ => {
+                args.extend([
+                    "--output".into(),
+                    out.clone(),
+                    "--auto".into(),
+                    "--right-of".into(),
+                    prev.clone(),
+                ]);
+                prev = out.clone();
+            }
+        }
+    }
+    args
+}
+
 #[tauri::command]
 pub fn set_multi_monitor_layout(
     app: tauri::AppHandle,
@@ -2026,106 +2181,117 @@ pub fn set_multi_monitor_layout(
     primary: Option<String>,
     secondary: Option<String>,
 ) -> Result<String, String> {
+    let clean_layout = match layout.trim() {
+        "extend-right" | "extend-left" | "extend-above" | "extend-below" | "mirror"
+        | "single-primary" | "auto" => layout.trim().to_string(),
+        _ => "auto".to_string(),
+    };
     #[cfg(target_os = "linux")]
     {
-        let pri = primary.unwrap_or_else(|| {
-            if let Ok(info) = get_all_monitors() {
-                info.primary_output.unwrap_or_else(|| "eDP-1".to_string())
-            } else {
-                "eDP-1".to_string()
-            }
+        let status = get_all_monitors().unwrap_or(MultiDisplayStatus {
+            primary_output: None,
+            monitors: vec![],
+            connected_count: 0,
         });
+        let connected: Vec<String> = status
+            .monitors
+            .iter()
+            .filter(|m| m.connected && is_valid_xrandr_output_name(&m.name))
+            .map(|m| m.name.clone())
+            .collect();
 
-        let sec = secondary.unwrap_or_else(|| {
-            if let Ok(info) = get_all_monitors() {
-                info.monitors
-                    .iter()
-                    .find(|m| m.connected && m.name != pri)
-                    .map(|m| m.name.clone())
-                    .unwrap_or_else(|| "HDMI-1".to_string())
+        let pri = primary
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| is_valid_xrandr_output_name(s))
+            .map(str::to_string)
+            .or_else(|| status.primary_output.filter(|s| is_valid_xrandr_output_name(s)))
+            .or_else(|| connected.first().cloned())
+            .ok_or_else(|| "Bağlı monitör algılanamadı.".to_string())?;
+
+        let mut others: Vec<String> = Vec::new();
+        if let Some(sec_req) = secondary
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| is_valid_xrandr_output_name(s) && *s != pri)
+        {
+            others.push(sec_req.to_string());
+        }
+        for name in &connected {
+            if name != &pri && !others.contains(name) {
+                others.push(name.clone());
+            }
+        }
+
+        let xr_args = build_xrandr_layout_args(&clean_layout, &pri, &others);
+        let out = Command::new("xrandr")
+            .args(&xr_args)
+            .output()
+            .map_err(|e| format!("xrandr çalıştırılamadı: {}", e))?;
+        if !out.status.success() {
+            let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            return Err(if err.is_empty() {
+                "xrandr çoklu ekran düzenini uygulayamadı.".to_string()
             } else {
-                "HDMI-1".to_string()
-            }
-        });
+                format!("xrandr hatası: {}", err)
+            });
+        }
 
-        let msg = match layout.as_str() {
-            "extend-right" => {
-                let _ = Command::new("xrandr")
-                    .args([
-                        "--output",
-                        &pri,
-                        "--auto",
-                        "--primary",
-                        "--output",
-                        &sec,
-                        "--auto",
-                        "--right-of",
-                        &pri,
-                    ])
-                    .output();
-                format!("Ekran sağa genişletildi: {} -> {}", pri, sec)
+        // Düzeni kalıcı yap (~/.config/ankora/monitors.conf)
+        let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("/home/ankora"));
+        let ankora_dir = home.join(".config/ankora");
+        let _ = fs::create_dir_all(&ankora_dir);
+        let first_sec = others.first().cloned().unwrap_or_default();
+        let _ = fs::write(
+            ankora_dir.join("monitors.conf"),
+            format!(
+                "LAYOUT={}\nPRIMARY={}\nSECONDARY={}\n",
+                clean_layout, pri, first_sec
+            ),
+        );
+
+        // Yeni etkinleşen monitörlerin siyah kalmaması için kayıtlı duvar kağıdını yenile
+        if let Ok(wp_raw) = fs::read_to_string(ankora_dir.join("wallpaper")) {
+            let wp = wp_raw.trim();
+            if !wp.is_empty() && Path::new(wp).is_file() {
+                let _ = Command::new("feh").args(["--bg-fill", wp]).output();
+                let _ = Command::new("xwallpaper").args(["--zoom", wp]).output();
             }
-            "extend-left" => {
-                let _ = Command::new("xrandr")
-                    .args([
-                        "--output",
-                        &pri,
-                        "--auto",
-                        "--primary",
-                        "--output",
-                        &sec,
-                        "--auto",
-                        "--left-of",
-                        &pri,
-                    ])
-                    .output();
-                format!("Ekran sola genişletildi: {} <- {}", sec, pri)
-            }
-            "mirror" => {
-                let _ = Command::new("xrandr")
-                    .args([
-                        "--output",
-                        &pri,
-                        "--auto",
-                        "--primary",
-                        "--output",
-                        &sec,
-                        "--auto",
-                        "--same-as",
-                        &pri,
-                    ])
-                    .output();
-                format!("Ekranlar klonlandı (Ayna modu): {} == {}", pri, sec)
-            }
-            "single-primary" => {
-                let _ = Command::new("xrandr")
-                    .args([
-                        "--output",
-                        &pri,
-                        "--auto",
-                        "--primary",
-                        "--output",
-                        &sec,
-                        "--off",
-                    ])
-                    .output();
-                format!("Yalnızca birincil ekran etkinleştirildi: {}", pri)
-            }
-            "auto" | _ => {
-                let _ = Command::new("xrandr").arg("--auto").output();
-                "Monitörler otomatik yapılandırıldı.".to_string()
+        }
+
+        let msg = if others.is_empty() {
+            format!("Tek ekran etkinleştirildi: {}", pri)
+        } else {
+            let others_joined = others.join(", ");
+            match clean_layout.as_str() {
+                "extend-right" => format!("Ekran sağa genişletildi: {} -> {}", pri, others_joined),
+                "extend-left" => format!("Ekran sola genişletildi: {} <- {}", others_joined, pri),
+                "extend-above" => format!("Ekran yukarı genişletildi: {} ^ {}", pri, others_joined),
+                "extend-below" => format!("Ekran aşağı genişletildi: {} v {}", pri, others_joined),
+                "mirror" => format!("Ekranlar klonlandı (Ayna modu): {} == {}", pri, others_joined),
+                "single-primary" => format!("Yalnızca birincil ekran etkinleştirildi: {}", pri),
+                _ => format!(
+                    "Çoklu ekran otomatik yapılandırıldı: {} + {}",
+                    pri, others_joined
+                ),
             }
         };
         {
             let h = app.clone();
-            std::thread::spawn(move || pin_ayaz_window_with_app(&h));
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(120));
+                pin_ayaz_window_with_app(&h);
+            });
         }
         Ok(msg)
     }
     #[cfg(not(target_os = "linux"))]
     {
         let _ = (&app, &primary, &secondary);
-        Ok(format!("Simüle çoklu ekran düzeni uygulandı: {}", layout))
+        Ok(format!(
+            "Simüle çoklu ekran düzeni uygulandı: {}",
+            clean_layout
+        ))
     }
 }
 
