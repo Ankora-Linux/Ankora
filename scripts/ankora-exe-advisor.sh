@@ -64,49 +64,52 @@ open_ankora_center() {
 
 if [ "$HAS_WINE" = "1" ] && [ -n "${DISPLAY:-}" ]; then
     if [ "$HAS_KNOWN_ALT" = "1" ]; then
-        MSG="'${BASENAME}' bir Windows dosyasıdır.\n\nÖnerilen yerel Ankora alternatifi:\n• ${ALT_NAME}\n\nYine de Wine ile çalıştırmak veya alternatif için Ankora merkezini açmak ister misiniz?"
+        MSG="$(printf "'%s' bir Windows dosyasıdır.\n\nÖnerilen yerel Ankora alternatifi:\n• %s\n\nYine de Wine ile çalıştırmak veya alternatif için Ankora merkezini açmak ister misiniz?" "$BASENAME" "$ALT_NAME")"
     else
-        MSG="'${BASENAME}' bir Windows uygulamasıdır.\n\nSistemde Wine hazır. İzole Ankora Wine ortamında doğrudan çalıştırabilir veya Oyun & Windows Merkezi'ni açabilirsiniz."
+        MSG="$(printf "'%s' bir Windows uygulamasıdır.\n\nSistemde Wine hazır. İzole Ankora Wine ortamında doğrudan çalıştırabilir veya Oyun & Windows Merkezi'ni açabilirsiniz." "$BASENAME")"
     fi
     if command -v kdialog >/dev/null 2>&1; then
         kdialog --title "Ankora Windows Uyumluluk Rehberi" \
             --yes-label "Wine ile Çalıştır" \
             --no-label "Ankora Merkezini Aç" \
             --cancel-label "İptal" \
-            --yesnocancel "$(printf '%b' "$MSG")"
+            --yesnocancel "$MSG"
         RC=$?
         [ "$RC" -eq 0 ] && run_with_wine
         [ "$RC" -eq 1 ] && open_ankora_center
         exit 0
     elif command -v zenity >/dev/null 2>&1; then
-        if zenity --question --title="Ankora Windows Uyumluluk Rehberi" --width=460 \
+        if zenity --question --no-markup --title="Ankora Windows Uyumluluk Rehberi" --width=460 \
             --ok-label="Wine ile Çalıştır" --cancel-label="Ankora Merkezini Aç" \
-            --text="$(printf '%b' "$MSG")"; then
+            --text="$MSG"; then
             run_with_wine
         else
             open_ankora_center
         fi
     else
-        run_with_wine
+        if command -v notify-send >/dev/null 2>&1; then
+            notify-send -a "Ankora Windows Rehberi" "Windows Dosyası Algılandı: ${BASENAME}" "Onay penceresi bulunamadı; güvenlik nedeniyle otomatik çalıştırılmadı." 2>/dev/null || true
+        fi
+        exit 0
     fi
 fi
 
-MSG="'${BASENAME}' bir Windows kurulum dosyasıdır.\n\nÖnerilen güvenli Ankora yolu:\n• ${ALT_NAME}\n\nWindows uygulamalarını çalıştırmak için Oyun & Windows Merkezi'nden Wine/Bottles kurabilirsiniz. Şimdi açmak ister misiniz?"
+MSG="$(printf "'%s' bir Windows kurulum dosyasıdır.\n\nÖnerilen güvenli Ankora yolu:\n• %s\n\nWindows uygulamalarını çalıştırmak için Oyun & Windows Merkezi'nden Wine/Bottles kurabilirsiniz. Şimdi açmak ister misiniz?" "$BASENAME" "$ALT_NAME")"
 
 OPEN_NOW=0
 if command -v kdialog >/dev/null 2>&1 && [ -n "${DISPLAY:-}" ]; then
-    if kdialog --title "Ankora Windows Uyumluluk Rehberi" --yesno "$(printf '%b' "$MSG")"; then
+    if kdialog --title "Ankora Windows Uyumluluk Rehberi" --yesno "$MSG"; then
         OPEN_NOW=1
     fi
 elif command -v zenity >/dev/null 2>&1 && [ -n "${DISPLAY:-}" ]; then
-    if zenity --question --title="Ankora Windows Uyumluluk Rehberi" --width=460 --text="$(printf '%b' "$MSG")"; then
+    if zenity --question --no-markup --title="Ankora Windows Uyumluluk Rehberi" --width=460 --text="$MSG"; then
         OPEN_NOW=1
     fi
 else
     if command -v notify-send >/dev/null 2>&1; then
         notify-send -a "Ankora Windows Rehberi" "Windows Dosyası Algılandı: ${BASENAME}" "Önerilen: ${ALT_NAME}" 2>/dev/null || true
     fi
-    OPEN_NOW=1
+    OPEN_NOW=0
 fi
 
 if [ "$OPEN_NOW" = "1" ]; then

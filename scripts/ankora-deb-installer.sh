@@ -39,15 +39,15 @@ PKG_NAME="$(dpkg-deb -f "$REAL_DEB" Package 2>/dev/null || basename "$REAL_DEB")
 PKG_VER="$(dpkg-deb -f "$REAL_DEB" Version 2>/dev/null || echo '?')"
 PKG_DESC="$(dpkg-deb -f "$REAL_DEB" Description 2>/dev/null | head -n 1 || echo 'Debian yazılım paketi')"
 
-CONFIRM_TEXT="Paket: ${PKG_NAME} (${PKG_VER})\nAçıklama: ${PKG_DESC}\n\nBu yerel paketi Ankora Linux sisteminize kurmak istiyor musunuz?"
+CONFIRM_TEXT="$(printf 'Paket: %s (%s)\nAçıklama: %s\n\nBu yerel paketi Ankora Linux sisteminize kurmak istiyor musunuz?' "$PKG_NAME" "$PKG_VER" "$PKG_DESC")"
 
 CONFIRMED=0
 if command -v kdialog >/dev/null 2>&1 && [ -n "${DISPLAY:-}" ]; then
-    if kdialog --title "Ankora Paket Kurucu" --yesno "$(printf '%b' "$CONFIRM_TEXT")"; then
+    if kdialog --title "Ankora Paket Kurucu" --yesno "$CONFIRM_TEXT"; then
         CONFIRMED=1
     fi
 elif command -v zenity >/dev/null 2>&1 && [ -n "${DISPLAY:-}" ]; then
-    if zenity --question --title="Ankora Paket Kurucu" --width=420 --text="$(printf '%b' "$CONFIRM_TEXT")"; then
+    if zenity --question --no-markup --title="Ankora Paket Kurucu" --width=420 --text="$CONFIRM_TEXT"; then
         CONFIRMED=1
     fi
 elif command -v xterm >/dev/null 2>&1 && [ -n "${DISPLAY:-}" ]; then
@@ -66,7 +66,8 @@ elif command -v xterm >/dev/null 2>&1 && [ -n "${DISPLAY:-}" ]; then
         esac
     ' _ "$PKG_NAME" "$PKG_VER" "$PKG_DESC" "$REAL_DEB"
 else
-    CONFIRMED=1
+    notify_msg "Onay Aracı Bulunamadı" "Güvenlik nedeniyle onay penceresi olmadan yerel .deb paketi kurulamaz."
+    exit 1
 fi
 
 if [ "$CONFIRMED" != "1" ]; then

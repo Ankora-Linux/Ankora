@@ -34,13 +34,13 @@ jobs:
         run: cargo fmt --check || echo "::warning::Rust biçimlendirme farkı saptandı (cargo fmt ile düzeltilebilir)"
         working-directory: src-tauri
       - name: Kompilasyon Denetimi (cargo check)
-        run: cargo check --all-targets
+        run: cargo check --all-targets --locked
         working-directory: src-tauri
       - name: Birim Testleri (cargo test)
-        run: cargo test --all-targets
+        run: cargo test --all-targets --locked
         working-directory: src-tauri
       - name: Clippy Doğruluk ve Güvenlik Denetimi
-        run: cargo clippy --all-targets -- -D clippy::correctness -D clippy::suspicious
+        run: cargo clippy --all-targets --locked -- -D clippy::correctness -D clippy::suspicious
         working-directory: src-tauri
       - name: cargo-audit Kur (Hazır İkili)
         uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
@@ -65,6 +65,13 @@ jobs:
             npm ci --no-audit --no-fund
           else
             npm install --no-audit --no-fund
+          fi
+      - name: NPM Güvenlik Denetimi (yüksek ve kritik)
+        run: |
+          if [ -f package-lock.json ]; then
+            npm audit --audit-level=high
+          else
+            echo "::notice::package-lock.json bulunamadı; npm audit atlandı."
           fi
       - name: JS Söz Dizimi (node --check)
         run: |
