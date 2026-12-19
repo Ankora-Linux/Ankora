@@ -27,8 +27,8 @@ use crate::system::take_screenshot_core;
 use crate::wm::init_standalone_app_from_args;
 #[cfg(target_os = "linux")]
 use crate::wm::{
-    detect_primary_screen_dimensions, is_standalone_bubble, spawn_ayaz_geometry_guardian,
-    standalone_app_spec,
+    detect_primary_screen_dimensions, detect_workarea_rect, is_standalone_bubble,
+    spawn_ayaz_geometry_guardian, standalone_app_spec,
 };
 
 fn main() {
@@ -124,6 +124,8 @@ fn main() {
             updater::check_de_update,
             updater::download_and_apply_de_update,
             updater::restart_desktop_process,
+            updater::check_package_updates,
+            updater::install_package_updates,
             files::list_directory,
             files::copy_path_c,
             files::create_symlink,
@@ -232,6 +234,8 @@ fn main() {
             webapps::phone_connect_setup,
             webapps::phone_connect_action,
             webapps::gaming_hub_status,
+            webapps::install_windows_compat_stack,
+            webapps::run_windows_executable,
             wm::get_standalone_app,
             wm::is_standalone_bubble,
             wm::launch_standalone_app,
@@ -274,26 +278,44 @@ fn main() {
                             tauri::LogicalSize::new(min_w, min_h),
                         )));
                         let _ = win.set_max_size(Option::<tauri::Size>::None);
+                        let scale = win.scale_factor().unwrap_or(1.0).max(0.5);
+                        let (eff_w, eff_h) = if let Some((_, _, wa_w, wa_h)) = detect_workarea_rect()
+                        {
+                            let max_log_w = ((wa_w as f64 / scale) - 32.0).max(min_w);
+                            let max_log_h = ((wa_h as f64 / scale) - 64.0).max(min_h);
+                            (
+                                (spec.width as f64).min(max_log_w).max(min_w),
+                                (spec.height as f64).min(max_log_h).max(min_h),
+                            )
+                        } else {
+                            (spec.width as f64, spec.height as f64)
+                        };
                         let _ = win.set_size(tauri::Size::Logical(tauri::LogicalSize::new(
-                            spec.width as f64,
-                            spec.height as f64,
+                            eff_w, eff_h,
                         )));
                         if spec.is_bubble {
                             let _ = win.set_always_on_top(true);
-                            if let Some((screen_w, screen_h)) = detect_primary_screen_dimensions() {
-                                let scale = win.scale_factor().unwrap_or(1.0).max(0.5);
-                                let phys_w = (spec.width as f64 * scale).round() as i32;
-                                let phys_h = (spec.height as f64 * scale).round() as i32;
-                                let margin_x = (20.0 * scale).round() as i32;
-                                let taskbar_gap = (76.0 * scale).round() as i32;
-                                let pos_x = (screen_w as i32 - phys_w - margin_x).max(margin_x);
-                                let pos_y = (screen_h as i32 - phys_h - taskbar_gap).max(margin_x);
+                            if let Some((wa_x, wa_y, wa_w, wa_h)) = detect_workarea_rect() {
+                                let phys_w = (eff_w * scale).round() as i32;
+                                let phys_h = (eff_h * scale).round() as i32;
+                                let margin_x = (16.0 * scale).round() as i32;
+                                let margin_y = (16.0 * scale).round() as i32;
+                                let pos_x = (wa_x + wa_w as i32 - phys_w - margin_x).max(wa_x + margin_x);
+                                let pos_y = (wa_y + wa_h as i32 - phys_h - margin_y).max(wa_y + margin_y);
                                 let _ = win.set_position(tauri::Position::Physical(
                                     tauri::PhysicalPosition::new(pos_x, pos_y),
                                 ));
                             } else {
                                 let _ = win.center();
                             }
+                        } else if let Some((wa_x, wa_y, wa_w, wa_h)) = detect_workarea_rect() {
+                            let phys_w = (eff_w * scale).round() as i32;
+                            let phys_h = (eff_h * scale).round() as i32;
+                            let pos_x = wa_x + ((wa_w as i32 - phys_w) / 2).max(0);
+                            let pos_y = wa_y + ((wa_h as i32 - phys_h) / 2).max(0);
+                            let _ = win.set_position(tauri::Position::Physical(
+                                tauri::PhysicalPosition::new(pos_x, pos_y),
+                            ));
                         } else {
                             let _ = win.center();
                         }
@@ -316,6 +338,9 @@ fn main() {
                         });
                     if let Some(size) = size {
                         let _ = win.set_size(tauri::Size::Physical(size));
+                        let _ = win.set_position(tauri::Position::Physical(
+                            tauri::PhysicalPosition::new(0, 0),
+                        ));
                     }
                     spawn_ayaz_geometry_guardian(app.handle().clone());
                 }

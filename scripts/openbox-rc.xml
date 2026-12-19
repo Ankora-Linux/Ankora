@@ -559,10 +559,12 @@
   <!-- Ayaz DE Kiosk Penceresi İçin Özel Ayarlar                              -->
   <!-- ====================================================================== -->
   <applications>
-    <!-- Ayaz Masaüstü Kabuğu: Çerçevesiz, tam ekran sabitlenmiş (0,0), görev çubuğunda görünmez -->
+    <!-- Ayaz Masaüstü Kabuğu: Çerçevesiz, tam ekran (0,0), görev çubuğunda görünmez.
+         force="yes" kullanılmaz; aksi halde Openbox reconfigure anında pencereyi
+         workarea üst kenar boşluğu kadar aşağı kaydırıp geri oturtur. -->
     <application class="ayaz-de">
       <decor>no</decor>
-      <position force="yes">
+      <position>
         <x>0</x>
         <y>0</y>
       </position>
@@ -575,7 +577,7 @@
     </application>
     <application name="*ayaz*">
       <decor>no</decor>
-      <position force="yes">
+      <position>
         <x>0</x>
         <y>0</y>
       </position>
@@ -588,7 +590,7 @@
     </application>
     <application class="*ayaz*">
       <decor>no</decor>
-      <position force="yes">
+      <position>
         <x>0</x>
         <y>0</y>
       </position>
@@ -601,7 +603,7 @@
     </application>
     <application class="*Ayaz*">
       <decor>no</decor>
-      <position force="yes">
+      <position>
         <x>0</x>
         <y>0</y>
       </position>
@@ -614,7 +616,7 @@
     </application>
     <application title="*Ayaz*">
       <decor>no</decor>
-      <position force="yes">
+      <position>
         <x>0</x>
         <y>0</y>
       </position>

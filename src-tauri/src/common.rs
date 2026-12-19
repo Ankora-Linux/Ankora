@@ -530,7 +530,7 @@ pub(crate) fn pkexec_available() -> bool {
 pub(crate) fn polkit_agent_running() -> bool {
     let out = Command::new("pgrep")
         .arg("-f")
-        .arg("polkit.*agent|lxpolkit|mate-polkit")
+        .arg("polkit.*agent|lxpolkit|mate-polkit|xfce-polkit|polkit-kde")
         .output();
     if let Ok(o) = out {
         if o.status.success() {
@@ -586,9 +586,13 @@ pub(crate) fn ensure_polkit_agent_running() {
     #[cfg(target_os = "linux")]
     if !polkit_agent_running() && std::env::var("DISPLAY").is_ok() {
         for agent in [
+            "/usr/lib/x86_64-linux-gnu/libexec/polkit-kde-authentication-agent-1",
+            "/usr/libexec/polkit-kde-authentication-agent-1",
             "/usr/bin/lxpolkit",
+            "/usr/lib/x86_64-linux-gnu/xfce-polkit/xfce-polkit",
             "/usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1",
             "/usr/libexec/polkit-gnome-authentication-agent-1",
+            "/usr/lib/x86_64-linux-gnu/polkit-mate/polkit-mate-authentication-agent-1",
         ] {
             if Path::new(agent).exists() {
                 let mut cmd = Command::new(agent);
@@ -612,6 +616,7 @@ pub(crate) fn is_passwordless_polkit_helper(prog: &str, args: &[&str]) -> bool {
             args.first().copied(),
             Some(
                 "apt-update"
+                    | "apt-list-upgradable"
                     | "apt-upgrade"
                     | "mebcert"
                     | "mebcert-remove"

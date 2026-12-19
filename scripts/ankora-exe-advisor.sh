@@ -1,8 +1,8 @@
 #!/bin/bash
 # ==============================================================================
-# Ankora Linux — Windows (.exe / .msi) Uygulama Geçiş Rehberi
-# Bilinmeyen .exe dosyalarını doğrudan çalıştırmak yerine güvenli yerel Linux
-# eşdeğerini önerir ve ilgili Ankora aracını (Yazılım veya Oyun Merkezi) açar.
+# Ankora Linux — Windows (.exe / .msi) Uyumluluk ve Geçiş Rehberi
+# Yerel Linux eşdeğerini önerir; kullanıcı isterse kurulu Wine/Bottles katmanı
+# üzerinden doğrudan çalıştırma veya Oyun & Windows Merkezi'ni açma seçeneği sunar.
 # ==============================================================================
 set -u
 
@@ -12,6 +12,7 @@ LOWER="${BASENAME,,}"
 
 ALT_NAME=""
 TARGET_APP="store"
+HAS_KNOWN_ALT=1
 
 case "$LOWER" in
     *photoshop*) ALT_NAME="GIMP / Krita (yerel görüntü düzenleyici)" ;;
@@ -28,28 +29,93 @@ case "$LOWER" in
     *spotify*) ALT_NAME="Spotify (Flathub sürümü)" ;;
     *vlc*) ALT_NAME="VLC (yerel Linux paketi)" ;;
     *chrome*) ALT_NAME="Google Chrome / Brave (yerel tarayıcı)" ;;
-    *) ALT_NAME="Yazılım Merkezi veya Oyun & Windows Merkezi (Wine/Bottles)"; TARGET_APP="gaming-hub" ;;
+    *) ALT_NAME="Oyun & Windows Uyumluluk Merkezi (Wine 32/64-bit / Bottles)"; TARGET_APP="gaming-hub"; HAS_KNOWN_ALT=0 ;;
 esac
 
-MSG="$(printf "'%s' bir Windows kurulum dosyasıdır.\n\nÖnerilen güvenli Ankora alternatifi:\n• %s\n\nİlgili Ankora merkezini şimdi açmak ister misiniz?" "$BASENAME" "$ALT_NAME")"
+HAS_WINE=0
+if command -v wine >/dev/null 2>&1 && [ -x /usr/local/bin/ankora-win-runner ]; then
+    HAS_WINE=1
+fi
+HAS_BOTTLES=0
+if command -v flatpak >/dev/null 2>&1 && flatpak info com.usebottles.bottles >/dev/null 2>&1; then
+    HAS_BOTTLES=1
+fi
+
+run_with_wine() {
+    if [ -n "$FILE_PATH" ] && [ -f "$FILE_PATH" ] && [ "$HAS_WINE" = "1" ]; then
+        nohup /usr/local/bin/ankora-win-runner "$FILE_PATH" >/dev/null 2>&1 &
+        exit 0
+    fi
+}
+
+run_with_bottles() {
+    if [ "$HAS_BOTTLES" = "1" ]; then
+        nohup flatpak run com.usebottles.bottles >/dev/null 2>&1 &
+        exit 0
+    fi
+}
+
+open_ankora_center() {
+    if [ -x /usr/bin/ayaz-de ]; then
+        nohup /usr/bin/ayaz-de --app="$TARGET_APP" >/dev/null 2>&1 &
+    fi
+    exit 0
+}
+
+if [ "$HAS_WINE" = "1" ] && [ -n "${DISPLAY:-}" ]; then
+    if [ "$HAS_KNOWN_ALT" = "1" ]; then
+        MSG="$(printf "'%s' bir Windows dosyasıdır.\n\nÖnerilen yerel Ankora alternatifi:\n• %s\n\nYine de Wine ile çalıştırmak veya alternatif için Ankora merkezini açmak ister misiniz?" "$BASENAME" "$ALT_NAME")"
+    else
+        MSG="$(printf "'%s' bir Windows uygulamasıdır.\n\nSistemde Wine hazır. İzole Ankora Wine ortamında doğrudan çalıştırabilir veya Oyun & Windows Merkezi'ni açabilirsiniz." "$BASENAME")"
+    fi
+    if command -v kdialog >/dev/null 2>&1; then
+        kdialog --title "Ankora Windows Uyumluluk Rehberi" \
+            --yes-label "Wine ile Çalıştır" \
+            --no-label "Ankora Merkezini Aç" \
+            --cancel-label "İptal" \
+            --yesnocancel "$MSG"
+        RC=$?
+        [ "$RC" -eq 0 ] && run_with_wine
+        [ "$RC" -eq 1 ] && open_ankora_center
+        exit 0
+    elif command -v zenity >/dev/null 2>&1; then
+        if zenity --question --no-markup --title="Ankora Windows Uyumluluk Rehberi" --width=460 \
+            --ok-label="Wine ile Çalıştır" --cancel-label="Ankora Merkezini Aç" \
+            --text="$MSG"; then
+            run_with_wine
+        else
+            open_ankora_center
+        fi
+    else
+        if command -v notify-send >/dev/null 2>&1; then
+            notify-send -a "Ankora Windows Rehberi" "Windows Dosyası Algılandı: ${BASENAME}" "Onay penceresi bulunamadı; güvenlik nedeniyle otomatik çalıştırılmadı." 2>/dev/null || true
+        fi
+        exit 0
+    fi
+fi
+
+MSG="$(printf "'%s' bir Windows kurulum dosyasıdır.\n\nÖnerilen güvenli Ankora yolu:\n• %s\n\nWindows uygulamalarını çalıştırmak için Oyun & Windows Merkezi'nden Wine/Bottles kurabilirsiniz. Şimdi açmak ister misiniz?" "$BASENAME" "$ALT_NAME")"
 
 OPEN_NOW=0
 if command -v kdialog >/dev/null 2>&1 && [ -n "${DISPLAY:-}" ]; then
-    if kdialog --title "Ankora Windows Geçiş Rehberi" --yesno "$MSG"; then
+    if kdialog --title "Ankora Windows Uyumluluk Rehberi" --yesno "$MSG"; then
         OPEN_NOW=1
     fi
 elif command -v zenity >/dev/null 2>&1 && [ -n "${DISPLAY:-}" ]; then
-    if zenity --question --no-markup --title="Ankora Windows Geçiş Rehberi" --width=440 --text="$MSG"; then
+    if zenity --question --no-markup --title="Ankora Windows Uyumluluk Rehberi" --width=460 --text="$MSG"; then
         OPEN_NOW=1
     fi
 else
     if command -v notify-send >/dev/null 2>&1; then
-        notify-send -a "Ankora Geçiş Rehberi" "Windows Dosyası Algılandı: ${BASENAME}" "Önerilen alternatif: ${ALT_NAME}" 2>/dev/null || true
+        notify-send -a "Ankora Windows Rehberi" "Windows Dosyası Algılandı: ${BASENAME}" "Önerilen: ${ALT_NAME}" 2>/dev/null || true
     fi
     OPEN_NOW=0
 fi
 
-if [ "$OPEN_NOW" = "1" ] && [ -x /usr/bin/ayaz-de ]; then
-    nohup /usr/bin/ayaz-de --app="$TARGET_APP" >/dev/null 2>&1 &
+if [ "$OPEN_NOW" = "1" ]; then
+    if [ "$HAS_BOTTLES" = "1" ] && [ "$HAS_KNOWN_ALT" = "0" ]; then
+        run_with_bottles
+    fi
+    open_ankora_center
 fi
 exit 0

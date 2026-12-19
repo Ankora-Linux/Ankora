@@ -595,3 +595,299 @@ pub fn restart_desktop_process() -> Result<(), String> {
     }
     Ok(())
 }
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct PackageUpdateItem {
+    pub name: String,
+    pub current_version: String,
+    pub new_version: String,
+    pub is_security: bool,
+    pub source: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct SystemPackageUpdatesInfo {
+    pub total_count: usize,
+    pub security_count: usize,
+    pub apt_count: usize,
+    pub flatpak_count: usize,
+    pub packages: Vec<PackageUpdateItem>,
+}
+
+/// `apt list --upgradable` satırlarını ayrıştırır:
+/// Örnek: `openssl/excalibur-security 3.5.0-2 amd64 [upgradable from: 3.5.0-1]`
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) fn parse_apt_upgradable_lines(raw: &str) -> Vec<PackageUpdateItem> {
+    let mut items = Vec::new();
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty()
+            || trimmed.starts_with("Listing")
+            || trimmed.starts_with("WARNING:")
+            || !trimmed.contains('/')
+        {
+            continue;
+        }
+        let Some((name_suite, rest)) = trimmed.split_once(char::is_whitespace) else {
+            continue;
+        };
+        let Some((pkg_name, suite)) = name_suite.split_once('/') else {
+            continue;
+        };
+        let pkg_name = pkg_name.trim();
+        if pkg_name.is_empty() {
+            continue;
+        }
+        let rest_tokens: Vec<&str> = rest.split_whitespace().collect();
+        let new_version = rest_tokens.first().copied().unwrap_or("").to_string();
+        if new_version.is_empty() {
+            continue;
+        }
+        let current_version = rest
+            .split("from:")
+            .nth(1)
+            .map(|s| s.trim().trim_end_matches(']').trim().to_string())
+            .unwrap_or_default();
+        let is_security = suite.to_ascii_lowercase().contains("security");
+        items.push(PackageUpdateItem {
+            name: pkg_name.to_string(),
+            current_version,
+            new_version,
+            is_security,
+            source: "apt".to_string(),
+        });
+    }
+    items
+}
+
+/// `flatpak remote-ls --updates --app --columns=application,version` çıktılarını ayrıştırır.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) fn parse_flatpak_updates_lines(raw: &str) -> Vec<PackageUpdateItem> {
+    let mut items = Vec::new();
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let mut cols = trimmed.split('\t');
+        let app_id = cols.next().unwrap_or("").trim();
+        if app_id.is_empty() || !app_id.contains('.') {
+            continue;
+        }
+        let new_ver = cols.next().unwrap_or("güncel").trim();
+        items.push(PackageUpdateItem {
+            name: app_id.to_string(),
+            current_version: "kurulu".to_string(),
+            new_version: if new_ver.is_empty() {
+                "güncel".to_string()
+            } else {
+                new_ver.to_string()
+            },
+            is_security: false,
+            source: "flatpak".to_string(),
+        });
+    }
+    items
+}
+
+#[tauri::command]
+pub async fn check_package_updates() -> Result<SystemPackageUpdatesInfo, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "linux")]
+        {
+            use std::process::Command;
+
+            let helper = "/usr/local/bin/ayaz-pkg-helper";
+            let apt_raw = if Path::new(helper).exists() {
+                match root_command(helper, &["apt-list-upgradable"]) {
+                    Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).to_string(),
+                    Ok(o) => {
+                        let _ = root_command(helper, &["apt-update"]);
+                        let list_out = Command::new("apt")
+                            .args(["list", "--upgradable"])
+                            .env("LC_ALL", "C")
+                            .output()
+                            .ok()
+                            .map(|lo| String::from_utf8_lossy(&lo.stdout).to_string())
+                            .unwrap_or_default();
+                        if list_out.is_empty() {
+                            String::from_utf8_lossy(&o.stdout).to_string()
+                        } else {
+                            list_out
+                        }
+                    }
+                    Err(_) => String::new(),
+                }
+            } else {
+                let _ = root_command("apt-get", &["update"]);
+                Command::new("apt")
+                    .args(["list", "--upgradable"])
+                    .env("LC_ALL", "C")
+                    .output()
+                    .ok()
+                    .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
+                    .unwrap_or_default()
+            };
+
+            let mut packages = parse_apt_upgradable_lines(&apt_raw);
+            let apt_count = packages.len();
+
+            let mut flatpak_items = Vec::new();
+            if Path::new("/usr/bin/flatpak").exists() {
+                if let Ok(fp_out) = Command::new("flatpak")
+                    .args([
+                        "remote-ls",
+                        "--user",
+                        "--updates",
+                        "--app",
+                        "--columns=application,version",
+                    ])
+                    .env("GIO_USE_VFS", "local")
+                    .output()
+                {
+                    if fp_out.status.success() {
+                        flatpak_items =
+                            parse_flatpak_updates_lines(&String::from_utf8_lossy(&fp_out.stdout));
+                    }
+                }
+            }
+            let flatpak_count = flatpak_items.len();
+            packages.extend(flatpak_items);
+            let security_count = packages.iter().filter(|p| p.is_security).count();
+            let total_count = packages.len();
+
+            Ok(SystemPackageUpdatesInfo {
+                total_count,
+                security_count,
+                apt_count,
+                flatpak_count,
+                packages,
+            })
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            Ok(SystemPackageUpdatesInfo {
+                total_count: 0,
+                security_count: 0,
+                apt_count: 0,
+                flatpak_count: 0,
+                packages: vec![],
+            })
+        }
+    })
+    .await
+    .map_err(|e| format!("Paket güncelleme denetimi başarısız: {}", e))?
+}
+
+#[tauri::command]
+pub async fn install_package_updates(
+    window: tauri::Window,
+    include_flatpak: Option<bool>,
+) -> Result<String, String> {
+    let update_fp = include_flatpak.unwrap_or(true);
+    let _ = window.emit(
+        "update-progress",
+        UpdateProgressPayload {
+            percent: 15,
+            stage: "apt-update".to_string(),
+            message: "Sistem paket depoları yenileniyor...".to_string(),
+        },
+    );
+
+    let win_clone = window.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "linux")]
+        {
+            use std::process::Command;
+
+            let helper = "/usr/local/bin/ayaz-pkg-helper";
+            let use_helper = Path::new(helper).exists();
+
+            let upd = if use_helper {
+                root_command(helper, &["apt-update"])
+            } else {
+                root_command("apt-get", &["update"])
+            }
+            .map_err(|e| format!("Depo yenileme başarısız: {}", e))?;
+
+            if !upd.status.success() {
+                let err = String::from_utf8_lossy(&upd.stderr).trim().to_string();
+                let out = String::from_utf8_lossy(&upd.stdout).trim().to_string();
+                return Err(format!(
+                    "Paket depoları güncellenemedi: {}",
+                    if err.is_empty() { out } else { err }
+                ));
+            }
+
+            let _ = win_clone.emit(
+                "update-progress",
+                UpdateProgressPayload {
+                    percent: 45,
+                    stage: "apt-upgrade".to_string(),
+                    message: "Sistem paket güncellemeleri güvenli şekilde kuruluyor...".to_string(),
+                },
+            );
+
+            let upg = if use_helper {
+                root_command(helper, &["apt-upgrade"])
+            } else {
+                root_command(
+                    "apt-get",
+                    &["upgrade", "-y", "--with-new-pkgs", "--no-install-recommends"],
+                )
+            }
+            .map_err(|e| format!("Paket yükseltme başarısız: {}", e))?;
+
+            if !upg.status.success() {
+                let err = String::from_utf8_lossy(&upg.stderr).trim().to_string();
+                let out = String::from_utf8_lossy(&upg.stdout).trim().to_string();
+                return Err(format!(
+                    "Paket yükseltme tamamlanamadı: {}",
+                    if err.is_empty() { out } else { err }
+                ));
+            }
+
+            let mut fp_note = "";
+            if update_fp && Path::new("/usr/bin/flatpak").exists() {
+                let _ = win_clone.emit(
+                    "update-progress",
+                    UpdateProgressPayload {
+                        percent: 82,
+                        stage: "flatpak-update".to_string(),
+                        message: "Flatpak uygulamaları güncelleniyor...".to_string(),
+                    },
+                );
+                if let Ok(fp) = Command::new("flatpak")
+                    .args(["update", "--user", "-y", "--noninteractive"])
+                    .env("GIO_USE_VFS", "local")
+                    .output()
+                {
+                    if fp.status.success() {
+                        fp_note = " ve Flatpak uygulamaları";
+                    }
+                }
+            }
+
+            let summary = format!(
+                "Tüm sistem paketleri{} başarıyla en güncel sürüme yükseltildi.",
+                fp_note
+            );
+            let _ = win_clone.emit(
+                "update-progress",
+                UpdateProgressPayload {
+                    percent: 100,
+                    stage: "completed".to_string(),
+                    message: summary.clone(),
+                },
+            );
+            Ok(summary)
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = (&win_clone, update_fp);
+            Ok("Paket güncellemeleri önizleme modunda tamamlandı.".to_string())
+        }
+    })
+    .await
+    .map_err(|e| format!("Paket yükseltme iş parçacığı hatası: {}", e))?
+}

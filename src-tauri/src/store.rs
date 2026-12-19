@@ -1261,27 +1261,41 @@ pub async fn install_flatpak_app(app_id: String) -> Result<String, String> {
             };
             let mut out = run_fp_install();
             if let Ok(ref o) = out {
-                if !o.status.success() && helper.exists() {
+                if !o.status.success() {
                     let combined_l = format!(
                         "{}{}",
                         String::from_utf8_lossy(&o.stdout),
                         String::from_utf8_lossy(&o.stderr)
                     )
                     .to_lowercase();
-                    if combined_l.contains("certificate")
-                        || combined_l.contains("not yet valid")
-                        || combined_l.contains("expired")
-                        || combined_l.contains("tls")
-                        || combined_l.contains("signature")
-                        || combined_l.contains("unacceptable tls")
-                        || combined_l.contains("could not resolve")
-                        || combined_l.contains("temporary failure")
-                        || combined_l.contains("unable to connect")
+                    if helper.exists()
+                        && (combined_l.contains("certificate")
+                            || combined_l.contains("not yet valid")
+                            || combined_l.contains("expired")
+                            || combined_l.contains("tls")
+                            || combined_l.contains("signature")
+                            || combined_l.contains("unacceptable tls")
+                            || combined_l.contains("could not resolve")
+                            || combined_l.contains("temporary failure")
+                            || combined_l.contains("unable to connect"))
                     {
                         let _ = root_command("/usr/local/bin/ayaz-pkg-helper", &["sync-ntp"]);
-                        relax_overlay_ostree();
-                        out = run_fp_install();
                     }
+                    // Bozuk OSTree / bayat appstream metadata varsa tek seferlik otomatik onarım + tekrar dene
+                    let _ = Command::new("flatpak")
+                        .args(["repair", "--user"])
+                        .env("GIO_USE_VFS", "local")
+                        .output();
+                    let _ = Command::new("flatpak")
+                        .args(["remote-modify", "--user", "--enable", "flathub"])
+                        .env("GIO_USE_VFS", "local")
+                        .output();
+                    let _ = Command::new("flatpak")
+                        .args(["update", "--user", "--appstream", "-y", "--noninteractive"])
+                        .env("GIO_USE_VFS", "local")
+                        .output();
+                    relax_overlay_ostree();
+                    out = run_fp_install();
                 }
             }
             match out {
@@ -1454,7 +1468,10 @@ pub async fn system_update_apt(do_upgrade: Option<bool>) -> Result<String, Strin
             let up = if use_helper {
                 root_command(helper, &["apt-upgrade"])
             } else {
-                root_command("apt-get", &["upgrade", "-y", "--no-install-recommends"])
+                root_command(
+                    "apt-get",
+                    &["upgrade", "-y", "--with-new-pkgs", "--no-install-recommends"],
+                )
             }
             .map_err(|e| format!("apt-get upgrade çalıştırılamadı: {}", e))?;
             combined.push_str(&String::from_utf8_lossy(&up.stdout));

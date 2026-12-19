@@ -81,6 +81,23 @@ ensure_apt_dirs() {
     fi
 }
 
+ensure_devuan_components() {
+    local src="/etc/apt/sources.list.d/devuan.sources"
+    if [[ -f "$src" ]] && grep -q '^Components:' "$src" 2>/dev/null; then
+        if ! grep -q 'non-free-firmware' "$src" 2>/dev/null || ! grep -q 'contrib' "$src" 2>/dev/null; then
+            sed -i -E 's|^Components:.*|Components: main contrib non-free non-free-firmware|' "$src" 2>/dev/null || true
+        fi
+    fi
+}
+
+enable_i386_multiarch() {
+    if ! /usr/bin/dpkg --print-foreign-architectures 2>/dev/null | grep -qx 'i386'; then
+        /usr/bin/dpkg --add-architecture i386 >/dev/null 2>&1 || true
+        return 0
+    fi
+    return 1
+}
+
 ensure_dns_working() {
     if command -v ip >/dev/null 2>&1 && ! ip -4 route show default 2>/dev/null | grep -q .; then
         if command -v nmcli >/dev/null 2>&1; then
@@ -126,11 +143,12 @@ ensure_dns_working() {
 safe_apt_get() {
     ensure_dns_working
     ensure_apt_dirs
+    ensure_devuan_components
     local -a opts=(
-        -o "DPkg::Lock::Timeout=30"
+        -o "DPkg::Lock::Timeout=120"
         -o "Acquire::Retries=3"
-        -o "Acquire::http::Timeout=20"
-        -o "Acquire::https::Timeout=20"
+        -o "Acquire::http::Timeout=25"
+        -o "Acquire::https::Timeout=25"
         -o "APT::Keep-Downloaded-Packages=false"
     )
     if command -v ip >/dev/null 2>&1 && ! ip -6 route show default 2>/dev/null | grep -q .; then
@@ -159,6 +177,7 @@ safe_apt_get() {
 safe_apt_update() {
     ensure_dns_working
     ensure_apt_dirs
+    ensure_devuan_components
     rm -rf /var/lib/apt/lists/partial/* 2>/dev/null || true
     mkdir -p /var/lib/apt/lists/partial 2>/dev/null || true
     ensure_apt_keyrings_readable
@@ -167,10 +186,10 @@ safe_apt_update() {
         timeout 3 chronyc -a makestep >/dev/null 2>&1 || true
     fi
     local -a opts=(
-        -o "DPkg::Lock::Timeout=30"
+        -o "DPkg::Lock::Timeout=120"
         -o "Acquire::Retries=3"
-        -o "Acquire::http::Timeout=20"
-        -o "Acquire::https::Timeout=20"
+        -o "Acquire::http::Timeout=25"
+        -o "Acquire::https::Timeout=25"
     )
     if command -v ip >/dev/null 2>&1 && ! ip -6 route show default 2>/dev/null | grep -q .; then
         opts+=(-o "Acquire::ForceIPv4=true")
@@ -266,10 +285,18 @@ safe_apt_update_source() {
 vendor_brave() {
     need_net_tools
     rm -f /etc/apt/sources.list.d/brave-browser-release.list /etc/apt/sources.list.d/brave-browser.sources
-    curl -fsSL --retry 2 --max-time 30 -o /usr/share/keyrings/brave-browser-archive-keyring.gpg \
-        https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg
+    local tmp_key
+    tmp_key=$(mktemp /tmp/brave-key.XXXXXX.gpg)
+    if ! curl -fsSL --path-as-is --proto '=https' --tlsv1.2 --retry 2 --max-time 30 -o "$tmp_key" \
+        https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg \
+        || ! gpg --batch --with-colons --show-keys "$tmp_key" 2>/dev/null | grep -q '^fpr:'; then
+        rm -f "$tmp_key"
+        echo "[HATA] Güvenlik: Brave GPG imza anahtarı doğrulanamadı." >&2
+        exit 6
+    fi
+    mv -f "$tmp_key" /usr/share/keyrings/brave-browser-archive-keyring.gpg
     chmod 0644 /usr/share/keyrings/brave-browser-archive-keyring.gpg
-    if ! curl -fsSL --retry 2 --max-time 30 -o /etc/apt/sources.list.d/brave-browser-release.sources \
+    if ! curl -fsSL --path-as-is --proto '=https' --tlsv1.2 --retry 2 --max-time 30 -o /etc/apt/sources.list.d/brave-browser-release.sources \
         https://brave-browser-apt-release.s3.brave.com/brave-browser.sources \
         || ! grep -qi '^Types:' /etc/apt/sources.list.d/brave-browser-release.sources 2>/dev/null; then
         cat << 'BRAVESRC' > /etc/apt/sources.list.d/brave-browser-release.sources
@@ -327,8 +354,17 @@ HELIUMSRC
 vendor_antigravity() {
     need_net_tools
     mkdir -p /etc/apt/keyrings
-    curl -fsSL --retry 2 --max-time 30 https://us-central1-apt.pkg.dev/doc/repo-signing-key.gpg \
-        | gpg --dearmor --yes -o /etc/apt/keyrings/antigravity-repo-key.gpg
+    local tmp_key
+    tmp_key=$(mktemp /tmp/antigravity-key.XXXXXX.asc)
+    if ! curl -fsSL --path-as-is --proto '=https' --tlsv1.2 --retry 2 --max-time 30 \
+        https://us-central1-apt.pkg.dev/doc/repo-signing-key.gpg -o "$tmp_key" \
+        || ! gpg --batch --with-colons --show-keys "$tmp_key" 2>/dev/null | grep -q '^fpr:'; then
+        rm -f "$tmp_key"
+        echo "[HATA] Güvenlik: Antigravity GPG imza anahtarı doğrulanamadı." >&2
+        exit 6
+    fi
+    gpg --dearmor --yes -o /etc/apt/keyrings/antigravity-repo-key.gpg "$tmp_key"
+    rm -f "$tmp_key"
     chmod 0644 /etc/apt/keyrings/antigravity-repo-key.gpg
     rm -f /etc/apt/sources.list.d/antigravity.list
     cat << 'AGYSRC' > /etc/apt/sources.list.d/antigravity.sources
@@ -969,7 +1005,17 @@ helper_driver_install() {
             pkgs=(pipewire pipewire-pulse pipewire-alsa wireplumber libspa-0.2-bluetooth)
             ;;
         gaming-stack)
-            pkgs=(gamemode mesa-vulkan-drivers libvulkan1 vulkan-tools mangohud)
+            enable_i386_multiarch || true
+            pkgs=(gamemode mesa-vulkan-drivers libvulkan1 vulkan-tools mangohud libvulkan1:i386 mesa-vulkan-drivers:i386)
+            ;;
+        windows-compat)
+            enable_i386_multiarch || true
+            pkgs=(
+                wine wine64 wine32:i386 libwine:i386 winetricks cabextract 7zip
+                libvulkan1 libvulkan1:i386 mesa-vulkan-drivers mesa-vulkan-drivers:i386
+                dxvk fonts-wine fonts-liberation2 fonts-liberation
+                fonts-crosextra-carlito fonts-crosextra-caladea zenity
+            )
             ;;
         printer-drivers)
             pkgs=(cups cups-client printer-driver-gutenprint system-config-printer hplip)
@@ -1130,8 +1176,22 @@ helper_apt_update() {
     safe_apt_update
 }
 
+helper_apt_list_upgradable() {
+    safe_apt_update >/dev/null 2>&1 || true
+    LC_ALL=C LANG=C /usr/bin/apt list --upgradable 2>/dev/null | grep -v '^Listing' || true
+}
+
 helper_apt_upgrade() {
-    safe_apt_get -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" upgrade -y --no-install-recommends
+    /usr/bin/dpkg --configure -a >/dev/null 2>&1 || true
+    safe_apt_get -f install -y --no-install-recommends >/dev/null 2>&1 || true
+    safe_apt_get -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" upgrade -y --with-new-pkgs --no-install-recommends
+    /usr/bin/apt-get clean >/dev/null 2>&1 || true
+    if [[ -x /usr/local/sbin/ankora-sync-base-files ]]; then
+        /usr/local/sbin/ankora-sync-base-files --quiet >/dev/null 2>&1 || true
+    fi
+    if [[ -x /usr/local/sbin/ankora-ensure-default-session ]]; then
+        /usr/local/sbin/ankora-ensure-default-session >/dev/null 2>&1 || true
+    fi
 }
 
 # ---------------------------------------------------------------------
@@ -1203,6 +1263,10 @@ case "$ACTION" in
         ;;
     apt-update)
         helper_apt_update
+        exit $?
+        ;;
+    apt-list-upgradable)
+        helper_apt_list_upgradable
         exit $?
         ;;
     apt-upgrade)
@@ -1283,11 +1347,34 @@ case "$ACTION" in
         export DEBIAN_FRONTEND=noninteractive
         ensure_dns_working
         ensure_apt_dirs
+        ensure_devuan_components
         /usr/bin/dpkg --configure -a >/dev/null 2>&1 || true
         rm -rf /var/lib/apt/lists/partial/* 2>/dev/null || true
+        if [[ "$PKG" == "fatih-kalem" && -x /usr/bin/fatih-kalem ]]; then
+            echo "[AYAZ] fatih-kalem sistemde zaten kurulu."
+            exit 0
+        fi
+        if [[ "$PKG" == "brave-browser" ]] && ! /usr/bin/apt-cache show brave-browser >/dev/null 2>&1; then
+            vendor_brave
+            exit $?
+        fi
+        if [[ "$PKG" == "helium-bin" ]] && ! /usr/bin/apt-cache show helium-bin >/dev/null 2>&1; then
+            vendor_helium
+            exit $?
+        fi
+        if [[ "$PKG" == "antigravity" ]] && ! /usr/bin/apt-cache show antigravity >/dev/null 2>&1; then
+            vendor_antigravity
+            exit $?
+        fi
+        ADDED_I386=0
+        if [[ "$PKG" == "wine" || "$PKG" == "playonlinux" ]]; then
+            if enable_i386_multiarch; then
+                ADDED_I386=1
+            fi
+        fi
         UPDATED_NOW=0
         UPD_ERR=""
-        if ! compgen -G "/var/lib/apt/lists/*Packages*" >/dev/null || ! /usr/bin/apt-cache show "$PKG" >/dev/null 2>&1; then
+        if [[ "$ADDED_I386" == "1" ]] || ! compgen -G "/var/lib/apt/lists/*Packages*" >/dev/null || ! /usr/bin/apt-cache show "$PKG" >/dev/null 2>&1; then
             UPD_ERR=$(safe_apt_update 2>&1) || true
             UPDATED_NOW=1
         fi
@@ -1296,18 +1383,27 @@ case "$ACTION" in
             /usr/bin/apt-get clean >/dev/null 2>&1 || true
             exit 0
         fi
-        if ! safe_apt_get -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" install -y --no-install-recommends -- "$PKG"; then
+        INSTALL_TARGETS=("$PKG")
+        if [[ "$PKG" == "wine" ]] && /usr/bin/apt-cache show wine32:i386 >/dev/null 2>&1; then
+            INSTALL_TARGETS+=(wine32:i386)
+        fi
+        if ! safe_apt_get -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" install -y --no-install-recommends -- "${INSTALL_TARGETS[@]}"; then
             /usr/bin/dpkg --configure -a >/dev/null 2>&1 || true
             safe_apt_get -f install -y --no-install-recommends >/dev/null 2>&1 || true
             if [[ "$UPDATED_NOW" == "0" ]]; then
                 UPD_ERR=$(safe_apt_update 2>&1) || true
             fi
-            if ! safe_apt_get -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" install -y --no-install-recommends -- "$PKG"; then
-                if [[ -n "$UPD_ERR" ]]; then
-                    echo "[HATA] Paket listeleri yenilenemedi / ağ veya DNS hatası: $(printf '%s' "$UPD_ERR" | tail -n 4 | tr '\n' ' ')" >&2
+            if ! safe_apt_get -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" install -y --no-install-recommends -- "${INSTALL_TARGETS[@]}"; then
+                if ! safe_apt_get -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" install -y -- "$PKG"; then
+                    if [[ -n "$UPD_ERR" ]]; then
+                        echo "[HATA] Paket listeleri yenilenemedi / ağ veya DNS hatası: $(printf '%s' "$UPD_ERR" | tail -n 4 | tr '\n' ' ')" >&2
+                    fi
+                    exit 100
                 fi
-                exit 100
             fi
+        fi
+        if [[ -x /usr/local/sbin/ankora-ensure-default-session ]]; then
+            /usr/local/sbin/ankora-ensure-default-session >/dev/null 2>&1 || true
         fi
         /usr/bin/apt-get clean >/dev/null 2>&1 || true
         ;;

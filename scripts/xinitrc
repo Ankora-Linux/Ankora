@@ -58,24 +58,30 @@ else
     export WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1
 fi
 
-# Düşük RAM optimizasyonları (650 MB sistem hedefi)
+# Düşük RAM optimizasyonları (600 MB altı sistem hedefi)
 # Glibc thread arena kısıtlaması: WebKit thread patlamasını ve bellek şişmesini önler
 export MALLOC_ARENA_MAX=2
 # WebKitGTK önbellek modelini masaüstü/kiosk için hafif tutar
 export WEBKIT_CACHE_MODEL=DOCUMENT_VIEWER
-# JavaScriptCore ağır JIT havuzlarını (FTL/DFG/BBQ/OMG) kapatıp yığın ve heap sınırını daraltır
+# JavaScriptCore ağır JIT havuzlarını (FTL/DFG/BBQ/OMG) ve ek GC iş parçacıklarını kapatır
 export JSC_useFTLJIT=0
 export JSC_useDFGJIT=0
 export JSC_useBBQJIT=0
 export JSC_useOMGJIT=0
+export JSC_useConcurrentGC=0
+export JSC_useGenerationalGC=1
 export JSC_maxPerThreadStackUsage=524288
 _AYAZ_MEM_KB=$(grep -m1 MemTotal /proc/meminfo 2>/dev/null | awk '{print $2}')
 if [ -n "${_AYAZ_MEM_KB:-}" ] && [ "$_AYAZ_MEM_KB" -le 4194304 ] 2>/dev/null; then
-    export JSC_gcMaxHeapSize=134217728
+    export JSC_gcMaxHeapSize=100663296
 else
-    export JSC_gcMaxHeapSize=268435456
+    export JSC_gcMaxHeapSize=201326592
 fi
 unset _AYAZ_MEM_KB
+# Ekran okuyucu (orca) kurulu değilse kullanılmayan at-spi2 köprüsü için RAM harcanmaz
+if ! command -v orca >/dev/null 2>&1; then
+    export NO_AT_BRIDGE=1
+fi
 # WebKit içinde gereksiz GStreamer eklenti taramasının RAM şişirmesini önler
 export GST_REGISTRY_UPDATE=no
 # Glib dilim ayırıcısının boşa çıkan belleği OS'a hemen iade etmesini sağlar

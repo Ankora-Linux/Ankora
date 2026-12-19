@@ -751,18 +751,39 @@ pub async fn gaming_hub_status() -> Result<serde_json::Value, String> {
                 .read_dir()
                 .map(|mut d| d.next().is_some())
                 .unwrap_or(false);
-            let win_fonts = is_deb_package_installed("fonts-liberation")
+            let win_fonts = (is_deb_package_installed("fonts-liberation")
+                || is_deb_package_installed("fonts-liberation2"))
                 && is_deb_package_installed("fonts-crosextra-carlito");
+            let multiarch_i386 = Command::new("dpkg")
+                .arg("--print-foreign-architectures")
+                .output()
+                .ok()
+                .map(|o| {
+                    String::from_utf8_lossy(&o.stdout)
+                        .lines()
+                        .any(|l| l.trim() == "i386")
+                })
+                .unwrap_or(false);
+            let wine_installed = is_deb_package_installed("wine") || which_exists("wine");
+            let wine32_installed = is_deb_package_installed("wine32:i386")
+                || is_deb_package_installed("wine32");
+            let dxvk_installed = is_deb_package_installed("dxvk") || vulkan_ready;
+            let win_runner_ready =
+                wine_installed && Path::new("/usr/local/bin/ankora-win-runner").exists();
 
             Ok(serde_json::json!({
                 "vulkan_ready": vulkan_ready,
+                "multiarch_i386": multiarch_i386,
+                "wine32_ready": wine32_installed,
+                "dxvk_ready": dxvk_installed,
+                "win_runner_ready": win_runner_ready,
                 "demo": false,
                 "items": {
                     "steam": has_fp("com.valvesoftware.Steam"),
                     "heroic": has_fp("com.heroicgameslauncher.hgl"),
                     "lutris": has_fp("net.lutris.Lutris"),
                     "bottles": has_fp("com.usebottles.bottles"),
-                    "wine": is_deb_package_installed("wine"),
+                    "wine": wine_installed,
                     "winetricks": is_deb_package_installed("winetricks"),
                     "gamemode": is_deb_package_installed("gamemode"),
                     "win_fonts": win_fonts,
@@ -774,6 +795,10 @@ pub async fn gaming_hub_status() -> Result<serde_json::Value, String> {
         {
             Ok(serde_json::json!({
                 "vulkan_ready": false,
+                "multiarch_i386": false,
+                "wine32_ready": false,
+                "dxvk_ready": false,
+                "win_runner_ready": false,
                 "demo": true,
                 "items": {
                     "steam": false,
@@ -791,4 +816,81 @@ pub async fn gaming_hub_status() -> Result<serde_json::Value, String> {
     })
     .await
     .map_err(|e| format!("Oyun Merkezi durum hatası: {}", e))?
+}
+
+#[tauri::command]
+pub async fn install_windows_compat_stack() -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "linux")]
+        {
+            let helper = Path::new("/usr/local/bin/ayaz-pkg-helper");
+            if !helper.exists() {
+                return Err(
+                    "Paket yardımcısı bulunamadı (/usr/local/bin/ayaz-pkg-helper).".to_string(),
+                );
+            }
+            let out = root_command("/usr/local/bin/ayaz-pkg-helper", &["driver-install", "windows-compat"])
+                .map_err(|e| format!("Windows uyumluluk kurulumu başlatılamadı: {}", e))?;
+            if out.status.success() {
+                Ok("Windows uyumluluk yığını (Wine 32/64-bit, Winetricks, Vulkan 32/64-bit, DXVK ve ofis yazı tipleri) başarıyla kuruldu.".to_string())
+            } else {
+                let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                Err(format!(
+                    "Windows uyumluluk yığını kurulamadı: {}",
+                    if err.is_empty() { stdout } else { err }
+                ))
+            }
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            Ok("Windows uyumluluk yığını önizleme modunda hazır.".to_string())
+        }
+    })
+    .await
+    .map_err(|e| format!("Windows uyumluluk kurulum hatası: {}", e))?
+}
+
+pub(crate) fn is_supported_windows_binary_path(raw: &str) -> bool {
+    let clean = raw.trim();
+    if clean.is_empty() || clean.contains('\0') || clean.contains('\n') || clean.contains('\r') {
+        return false;
+    }
+    let low = clean.to_ascii_lowercase();
+    low.ends_with(".exe") || low.ends_with(".msi")
+}
+
+#[tauri::command]
+pub async fn run_windows_executable(file_path: String) -> Result<String, String> {
+    let clean = file_path.trim().to_string();
+    if !is_supported_windows_binary_path(&clean) {
+        return Err("Yalnızca .exe veya .msi uzantılı Windows dosyaları çalıştırılabilir.".to_string());
+    }
+    let path = PathBuf::from(&clean);
+    validate_non_system_path(&path, false)?;
+    if !path.is_file() {
+        return Err("Belirtilen Windows kurulum veya uygulama dosyası bulunamadı.".to_string());
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let runner = Path::new("/usr/local/bin/ankora-win-runner");
+        if !runner.exists() || !which_exists("wine") {
+            return Err("Wine henüz kurulu değil. Önce Oyun & Windows Merkezi'nden Windows uyumluluk paketini kurun.".to_string());
+        }
+        let mut cmd = Command::new(runner);
+        cmd.arg(&path)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        spawn_reaped(&mut cmd)
+            .map_err(|e| format!("Windows uygulaması başlatılamadı: {}", e))?;
+        Ok(format!(
+            "{} izole Ankora Wine ortamında başlatıldı.",
+            path.file_name().unwrap_or_default().to_string_lossy()
+        ))
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        Ok("Windows uygulaması önizleme modunda başlatıldı.".to_string())
+    }
 }

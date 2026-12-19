@@ -11,7 +11,27 @@
 
 STAMP="$HOME/.config/ankora-xfce-init.done"
 WP="/usr/share/backgrounds/ankora/wallpaper-mountain.jpg"
-[ -f "$STAMP" ] && exit 0
+
+# Her Xfce oturumunda alt panel taşma/kayma korumasını hızlıca doğrula
+if [ -f "$STAMP" ]; then
+    if command -v xfconf-query >/dev/null 2>&1; then
+        _cur_mtop="$(xfconf-query -c xfwm4 -p /general/margin_top 2>/dev/null || echo 0)"
+        _cur_mbot="$(xfconf-query -c xfwm4 -p /general/margin_bottom 2>/dev/null || echo 0)"
+        [ "$_cur_mtop" != "0" ] && xfconf-query -c xfwm4 -p /general/margin_top --create -t int -s 0 2>/dev/null || true
+        [ "$_cur_mbot" != "0" ] && xfconf-query -c xfwm4 -p /general/margin_bottom --create -t int -s 0 2>/dev/null || true
+        _cur_p1="$(xfconf-query -c xfce4-panel -p /panels/panel-1/position 2>/dev/null || true)"
+        case "$_cur_p1" in
+            p=8\;*) ;;
+            ?*)
+                xfconf-query -c xfce4-panel -p /panels/panel-1/position -s "p=8;x=0;y=0" 2>/dev/null || true
+                xfconf-query -c xfce4-panel -p /panels/panel-1/enable-struts --create -t bool -s true 2>/dev/null || true
+                xfconf-query -c xfce4-panel -p /panels/panel-1/disable-struts --create -t bool -s false 2>/dev/null || true
+                command -v xfce4-panel >/dev/null 2>&1 && xfce4-panel -r >/dev/null 2>&1 || true
+                ;;
+        esac
+    fi
+    exit 0
+fi
 
 # Wait for xfconfd and xfce4-panel to initialize
 _try=0
