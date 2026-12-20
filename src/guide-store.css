@@ -26,7 +26,7 @@ html.ankora-night-light body {
   cursor: pointer;
 }
 .btn-pkg-queue.is-queued {
-  background: var(--accent, #2f855a);
+  background: var(--accent, #2563eb);
   color: #fff;
   border-color: transparent;
 }
@@ -37,13 +37,13 @@ html.ankora-night-light body {
 .guide-shell { display: grid; grid-template-columns: 200px 1fr; height: 100%; min-height: 0; }
 .guide-sidebar { display: flex; flex-direction: column; gap: 6px; padding: 14px 12px; border-right: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.2)); }
 .guide-nav-btn { text-align: left; padding: 9px 12px; border-radius: 8px; border: none; background: transparent; color: inherit; font-size: 13px; cursor: pointer; }
-.guide-nav-btn.active { background: var(--accent-soft, rgba(47, 133, 90, 0.16)); font-weight: 600; }
+.guide-nav-btn.active { background: var(--accent-soft, rgba(37, 99, 235, 0.16)); font-weight: 600; }
 .guide-main { padding: 18px 22px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
 .guide-title { margin: 0 0 4px; font-size: 18px; }
 .guide-sub { margin: 0; font-size: 13px; opacity: 0.8; }
 .guide-progress-meta { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 6px; }
 .guide-progress-track { height: 7px; border-radius: 999px; background: rgba(128, 128, 128, 0.2); overflow: hidden; }
-.guide-progress-fill { height: 100%; background: var(--accent, #2f855a); transition: width 0.2s ease; }
+.guide-progress-fill { height: 100%; background: var(--accent, #2563eb); transition: width 0.2s ease; }
 .guide-step-list, .guide-shortcut-list { display: flex; flex-direction: column; gap: 10px; }
 .guide-step-card { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.2)); }
 .guide-step-card.is-done { opacity: 0.72; }
@@ -53,18 +53,17 @@ html.ankora-night-light body {
 .guide-map-card, .guide-school-card, .guide-trouble-detail, .guide-shortcut-box { padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.2)); }
 .guide-map-pair { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; }
 .guide-map-from { opacity: 0.75; }
-.guide-inline-link { margin-top: 8px; padding: 0; border: none; background: none; color: var(--accent, #2f855a); font-size: 12px; font-weight: 600; cursor: pointer; }
+.guide-inline-link { margin-top: 8px; padding: 0; border: none; background: none; color: var(--accent, #2563eb); font-size: 12px; font-weight: 600; cursor: pointer; }
 .guide-shortcut-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
 .guide-group-title { margin: 0 0 10px; font-size: 14px; }
 .guide-shortcut-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 12.5px; }
 .guide-keys kbd { padding: 2px 6px; border-radius: 5px; border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.35)); font-size: 11px; }
 .guide-chip-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .guide-chip { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.28)); background: transparent; color: inherit; font-size: 12.5px; cursor: pointer; }
-.guide-chip.active { background: var(--accent, #2f855a); color: #fff; border-color: transparent; }
+.guide-chip.active { background: var(--accent, #2563eb); color: #fff; border-color: transparent; }
 .guide-trouble-title { margin: 0 0 8px; font-size: 15px; }
 .guide-trouble-steps { margin: 0 0 12px; padding-left: 18px; font-size: 13px; line-height: 1.5; }
 
-/* ============================================================================
 /* ============================================================================
    ARDUVAZ (DEFAULT) — İKİLİ YÜZEN KAPSÜL ALT PANEL (faces.css ile uyumlu)
    Not: Eski tam genişlikli #taskbar ve #face-bottom-dock gizleme kuralı
@@ -414,6 +413,11 @@ body.is-light-theme .exe-assistant-card {
 }
 
 /* Dosya Yoneticisi Ctrl+L Yol Cubugu */
+.files-path-input:focus-visible {
+  outline: 2px solid var(--accent, #2563eb);
+  outline-offset: 2px;
+}
+
 .files-path-input {
   width: 100%;
   padding: 4px 8px;
