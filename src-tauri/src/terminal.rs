@@ -16,19 +16,28 @@ pub(crate) fn is_terminal_command_permitted(command: &str) -> Result<(), String>
         return Ok(());
     }
 
-    let forbidden_chars = [';', '&', '|', '`', '$', '\n', '\r', '>', '<', '(', ')'];
+    let forbidden_chars = [
+        ';', '&', '|', '`', '$', '\n', '\r', '>', '<', '(', ')', '{', '}', '\\',
+    ];
     for fc in forbidden_chars {
         if trimmed.contains(fc) {
             return Err(format!("Güvenlik İlkesi İhlali: Komutta yetkisiz kabuk operatörü veya karakter tespit edildi ('{}').", fc));
         }
     }
 
-    let parts: Vec<&str> = trimmed.split_whitespace().collect();
+    let parts = split_exec_args(trimmed);
     if parts.is_empty() {
         return Ok(());
     }
 
-    let bin = parts[0];
+    let bin = parts[0].as_str();
+
+    if bin.contains('=') {
+        return Err(
+            "Güvenlik İlkesi İhlali: Komut başında ortam değişkeni atamasına izin verilmez."
+                .to_string(),
+        );
+    }
 
     if FORBIDDEN_LAUNCH_BINARIES.contains(&bin) {
         return Err(format!("Güvenlik İlkesi İhlali: '{}' komutu güvenlik politikası gereği doğrudan çalıştırılamaz.", bin));
@@ -38,10 +47,17 @@ pub(crate) fn is_terminal_command_permitted(command: &str) -> Result<(), String>
         return Err(format!("Güvenlik İlkesi İhlali: '{}' komutu izin verilenler listesinde (whitelist) yer almıyor.", bin));
     }
 
-    for arg in &parts[1..] {
-        let arg_lower = arg.to_lowercase();
-        for pattern in SENSITIVE_FILE_PATTERNS {
-            if arg_lower.contains(&pattern.to_lowercase()) {
+    let raw_lower = trimmed.to_lowercase();
+    for pattern in SENSITIVE_FILE_PATTERNS {
+        let pat_low = pattern.to_lowercase();
+        if raw_lower.contains(&pat_low) {
+            return Err(format!(
+                "Güvenlik İlkesi İhlali: Hassas dosya/sistem yoluna erişim engellendi: '{}'.",
+                pattern
+            ));
+        }
+        for arg in &parts[1..] {
+            if arg.to_lowercase().contains(&pat_low) {
                 return Err(format!(
                     "Güvenlik İlkesi İhlali: Hassas dosya/sistem yoluna erişim engellendi: '{}'.",
                     pattern
@@ -54,8 +70,14 @@ pub(crate) fn is_terminal_command_permitted(command: &str) -> Result<(), String>
         let home_dir = dirs::home_dir().unwrap_or_else(|| PathBuf::from("/home/ankora"));
         let home_real = fs::canonicalize(&home_dir).unwrap_or_else(|_| home_dir.clone());
         let home_str = home_real.to_string_lossy().to_string();
+        let mut non_flag_idx = 0usize;
         for arg in &parts[1..] {
             if arg.starts_with('-') {
+                continue;
+            }
+            let is_grep_pattern = bin == "grep" && non_flag_idx == 0;
+            non_flag_idx += 1;
+            if is_grep_pattern {
                 continue;
             }
             if arg.contains("..") || arg.starts_with('~') {
@@ -64,11 +86,9 @@ pub(crate) fn is_terminal_command_permitted(command: &str) -> Result<(), String>
                     arg
                 ));
             }
-            if (arg.contains('*') || arg.contains('?') || arg.contains('['))
-                && !arg.starts_with(&format!("{}/", home_str))
-            {
+            if arg.contains('*') || arg.contains('?') || arg.contains('[') || arg.contains(']') {
                 return Err(format!(
-                    "Güvenlik İlkesi İhlali: '{}' kalıbı ev dizini dışında kullanılamaz.",
+                    "Güvenlik İlkesi İhlali: '{}' kalıbında joker karakter kullanılamaz.",
                     arg
                 ));
             }
@@ -76,7 +96,16 @@ pub(crate) fn is_terminal_command_permitted(command: &str) -> Result<(), String>
                 let canon_arg = fs::canonicalize(arg)
                     .map(|p| p.to_string_lossy().to_string())
                     .unwrap_or_else(|_| arg.to_string());
-                let is_allowed_cat = ALLOWED_CAT_FILES.contains(arg)
+                let canon_lower = canon_arg.to_lowercase();
+                for pattern in SENSITIVE_FILE_PATTERNS {
+                    if canon_lower.contains(&pattern.to_lowercase()) {
+                        return Err(format!(
+                            "Güvenlik İlkesi İhlali: Hassas dosya/sistem yoluna erişim engellendi: '{}'.",
+                            pattern
+                        ));
+                    }
+                }
+                let is_allowed_cat = ALLOWED_CAT_FILES.contains(&arg.as_str())
                     || ALLOWED_CAT_FILES.contains(&canon_arg.as_str());
                 let is_in_home = canon_arg == home_str
                     || canon_arg.starts_with(&format!("{}/", home_str));
@@ -357,32 +386,64 @@ fn run_terminal_command_blocking(command: String) -> Result<String, String> {
 
     #[cfg(target_os = "linux")]
     {
-        let child = Command::new("/bin/bash")
-            .arg("-c")
-            .arg(cmd_trimmed)
-            .env("TERM", "xterm-256color")
-            .env("PAGER", "cat")
-            .output();
-
-        match child {
-            Ok(out) => {
-                let stdout = String::from_utf8_lossy(&out.stdout).to_string();
-                let stderr = String::from_utf8_lossy(&out.stderr).to_string();
-                let mut combined = stdout;
-                if !stderr.is_empty() {
-                    if !combined.is_empty() && !combined.ends_with('\n') {
-                        combined.push('\n');
-                    }
-                    combined.push_str(&stderr);
+        let format_output = |out: std::process::Output| -> String {
+            let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+            let stderr = String::from_utf8_lossy(&out.stderr).to_string();
+            let mut combined = stdout;
+            if !stderr.is_empty() {
+                if !combined.is_empty() && !combined.ends_with('\n') {
+                    combined.push('\n');
                 }
-                if combined.len() > 1_000_000 {
-                    combined.truncate(1_000_000);
-                    combined.push_str("\n... [Güvenlik Sınırı: Çıktı boyutu 1 MB sınırını aştığı için kırpıldı.]");
-                }
-                Ok(combined)
+                combined.push_str(&stderr);
             }
-            Err(e) => Err(format!("Komut yürütülemedi: {}", e)),
+            combined
+        };
+
+        let mut combined = if cmd_trimmed == "df -h / && free -m" {
+            let df_out = Command::new("df")
+                .args(["-h", "/"])
+                .env("TERM", "xterm-256color")
+                .env("PAGER", "cat")
+                .output()
+                .map_err(|e| format!("df çalıştırılamadı: {}", e))?;
+            let free_out = Command::new("free")
+                .arg("-m")
+                .env("TERM", "xterm-256color")
+                .env("PAGER", "cat")
+                .output()
+                .map_err(|e| format!("free çalıştırılamadı: {}", e))?;
+            let mut joined = format_output(df_out);
+            let free_txt = format_output(free_out);
+            if !free_txt.is_empty() {
+                if !joined.is_empty() && !joined.ends_with('\n') {
+                    joined.push('\n');
+                }
+                joined.push_str(&free_txt);
+            }
+            joined
+        } else {
+            let parts = split_exec_args(cmd_trimmed);
+            let Some((bin, rest)) = parts.split_first() else {
+                return Ok(String::new());
+            };
+            let out = Command::new(bin)
+                .args(rest)
+                .env("TERM", "xterm-256color")
+                .env("PAGER", "cat")
+                .output()
+                .map_err(|e| format!("Komut yürütülemedi: {}", e))?;
+            format_output(out)
+        };
+
+        if combined.len() > 1_000_000 {
+            let mut cut = 1_000_000;
+            while cut > 0 && !combined.is_char_boundary(cut) {
+                cut -= 1;
+            }
+            combined.truncate(cut);
+            combined.push_str("\n... [Güvenlik Sınırı: Çıktı boyutu 1 MB sınırını aştığı için kırpıldı.]");
         }
+        Ok(combined)
     }
 
     #[cfg(not(target_os = "linux"))]
@@ -392,6 +453,53 @@ fn run_terminal_command_blocking(command: String) -> Result<String, String> {
             cmd_trimmed
         ))
     }
+}
+
+pub(crate) fn validate_interactive_terminal_command(
+    cmd_str: &str,
+) -> Result<(String, Vec<String>), String> {
+    let forbidden_chars = [
+        ';', '&', '|', '`', '$', '\n', '\r', '>', '<', '(', ')', '{', '}', '\\',
+    ];
+    for fc in forbidden_chars {
+        if cmd_str.contains(fc) {
+            return Err(format!(
+                "Güvenlik İlkesi İhlali: Terminal komutunda yasaklı kabuk karakteri ('{}') tespit edildi.",
+                fc
+            ));
+        }
+    }
+    let parts = split_exec_args(cmd_str);
+    let Some((first_word, rest)) = parts.split_first() else {
+        return Err("Geçersiz terminal komutu.".to_string());
+    };
+    if first_word.contains('=') {
+        return Err(
+            "Güvenlik İlkesi İhlali: Komut başında ortam değişkeni atamasına izin verilmez."
+                .to_string(),
+        );
+    }
+    let base_first = Path::new(first_word)
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or(first_word.as_str());
+    if first_word.contains("..") || FORBIDDEN_LAUNCH_BINARIES.contains(&base_first) {
+        return Err(format!(
+            "Güvenlik İlkesi İhlali: '{}' komutu doğrudan başlatılamaz.",
+            base_first
+        ));
+    }
+    let raw_low = cmd_str.to_lowercase();
+    for pat in SENSITIVE_FILE_PATTERNS {
+        let pat_low = pat.to_lowercase();
+        if raw_low.contains(&pat_low) || parts.iter().any(|p| p.to_lowercase().contains(&pat_low)) {
+            return Err(format!(
+                "Güvenlik İlkesi İhlali: Hassas sisteme erişim engellendi: '{}'.",
+                pat
+            ));
+        }
+    }
+    Ok((first_word.clone(), rest.to_vec()))
 }
 
 #[tauri::command]
@@ -425,33 +533,11 @@ pub async fn launch_interactive_terminal(
 
         let term_bin = chosen_term.unwrap_or_else(|| "xterm".to_string());
         let cmd_str = command.unwrap_or_default().trim().to_string();
-        if !cmd_str.is_empty() {
-            let forbidden_chars = [';', '&', '|', '`', '$', '\n', '\r', '>', '<', '(', ')'];
-            for fc in forbidden_chars {
-                if cmd_str.contains(fc) {
-                    return Err(format!("Güvenlik İlkesi İhlali: Terminal komutunda yasaklı kabuk karakteri ('{}') tespit edildi.", fc));
-                }
-            }
-            let first_word = cmd_str.split_whitespace().next().unwrap_or("");
-            let base_first = Path::new(first_word)
-                .file_name()
-                .and_then(|s| s.to_str())
-                .unwrap_or(first_word);
-            if first_word.contains("..") || FORBIDDEN_LAUNCH_BINARIES.contains(&base_first) {
-                return Err(format!(
-                    "Güvenlik İlkesi İhlali: '{}' komutu doğrudan başlatılamaz.",
-                    base_first
-                ));
-            }
-            for pat in SENSITIVE_FILE_PATTERNS {
-                if cmd_str.to_lowercase().contains(&pat.to_lowercase()) {
-                    return Err(format!(
-                        "Güvenlik İlkesi İhlali: Hassas sisteme erişim engellendi: '{}'.",
-                        pat
-                    ));
-                }
-            }
-        }
+        let parsed_cmd = if !cmd_str.is_empty() {
+            Some(validate_interactive_terminal_command(&cmd_str)?)
+        } else {
+            None
+        };
 
         let mut spawn_cmd = Command::new(&term_bin);
         spawn_cmd.env(
@@ -473,9 +559,17 @@ pub async fn launch_interactive_terminal(
             }
         }
 
-        if !cmd_str.is_empty() {
-            let script = format!("{}; echo; echo '[İşlem tamamlandı, pencereyi kapatmak için Enter tuşuna basın]'; read -r _", cmd_str);
-            spawn_cmd.args(["-e", "bash", "-c", &script]);
+        if let Some((bin, rest)) = parsed_cmd {
+            spawn_cmd
+                .args([
+                    "-e",
+                    "sh",
+                    "-c",
+                    "\"$@\"; printf '\\n[İşlem tamamlandı, pencereyi kapatmak için Enter tuşuna basın]'; read -r _",
+                    "--",
+                    &bin,
+                ])
+                .args(&rest);
         }
 
         match spawn_reaped(&mut spawn_cmd) {

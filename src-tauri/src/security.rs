@@ -1,14 +1,86 @@
 use base64::Engine;
 use sha2::{Digest, Sha256};
 use std::fs;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use crate::common::*;
 #[cfg(target_os = "linux")]
 use crate::wm::{is_ayaz_wmctrl_entry, raise_ayaz_window};
+
+static PRIVATE_TMP_SEQ: AtomicU64 = AtomicU64::new(0);
+
+/// Hassas dosyaları sembolik bağ izlemeden ve Unix'te 0600 izinle atomik olarak yazar.
+pub(crate) fn write_private_file(path: &Path, data: &[u8]) -> Result<(), String> {
+    if let Ok(meta) = fs::symlink_metadata(path) {
+        if meta.file_type().is_symlink() {
+            return Err(
+                "Güvenlik Hatası: Sembolik bağ üzerine hassas dosya yazılamaz.".to_string(),
+            );
+        }
+    }
+    let parent = path
+        .parent()
+        .ok_or_else(|| "Geçersiz dosya yolu.".to_string())?;
+    fs::create_dir_all(parent).map_err(|e| format!("Hedef dizin oluşturulamadı: {}", e))?;
+
+    let seq = PRIVATE_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let tmp_name = format!(".ankora-priv-{}-{}-{}.tmp", std::process::id(), nanos, seq);
+    let tmp_path = parent.join(tmp_name);
+
+    let mut opts = fs::OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+
+    let mut file = opts
+        .open(&tmp_path)
+        .map_err(|e| format!("Geçici güvenli dosya oluşturulamadı: {}", e))?;
+    if let Err(e) = file.write_all(data) {
+        drop(file);
+        let _ = fs::remove_file(&tmp_path);
+        return Err(format!("Hassas dosya yazılamadı: {}", e));
+    }
+    let _ = file.sync_all();
+    drop(file);
+
+    if let Err(e) = fs::rename(&tmp_path, path) {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(format!("Hassas dosya hedefe taşınamadı: {}", e));
+    }
+    Ok(())
+}
+
+pub(crate) fn validate_lock_file_integrity(path: &Path) -> Result<(), String> {
+    let meta = fs::symlink_metadata(path)
+        .map_err(|e| format!("Kilit dosyası okunamadı: {}", e))?;
+    if meta.file_type().is_symlink() {
+        return Err(
+            "Güvenlik Hatası: Sembolik bağ üzerinden kilit dosyası kabul edilmez.".to_string(),
+        );
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if meta.nlink() > 1 {
+            return Err(
+                "Güvenlik Hatası: Kilit dosyası çoklu bağlantıya (hard link) sahip, erişim reddedildi."
+                    .to_string(),
+            );
+        }
+    }
+    Ok(())
+}
 
 fn get_credentials_path() -> PathBuf {
     get_ankora_config_dir().join("credentials.dat")
@@ -108,12 +180,7 @@ fn get_machine_key() -> [u8; 32] {
 
     if !loaded {
         fill_secure_random_bytes(&mut user_secret);
-        let _ = fs::write(&secret_path, &user_secret);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = fs::set_permissions(&secret_path, fs::Permissions::from_mode(0o600));
-        }
+        let _ = write_private_file(&secret_path, &user_secret);
     }
 
     // 2. Makine kimliği + Kullanıcı adı + Gizli anahtar ile PBKDF2-HMAC-SHA256 türetimi (60.000 tur)
@@ -264,13 +331,7 @@ fn save_credentials(map: &std::collections::HashMap<String, String>) -> Result<(
     let path = get_credentials_path();
     let json_bytes = serde_json::to_vec(map).map_err(|e| e.to_string())?;
     let encrypted = encrypt_vault_payload(&json_bytes);
-    fs::write(&path, encrypted).map_err(|e| e.to_string())?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(&path, fs::Permissions::from_mode(0o600));
-    }
-    Ok(())
+    write_private_file(&path, &encrypted)
 }
 
 #[tauri::command]
@@ -359,19 +420,10 @@ pub(crate) fn compute_salted_pin_hash(salt: &[u8], pin: &str) -> [u8; 32] {
 #[tauri::command]
 pub fn is_lock_configured() -> Result<bool, String> {
     let path = get_lock_hash_path();
-    if !path.exists() {
+    if fs::symlink_metadata(&path).is_err() {
         return Ok(false);
     }
-    // Hard-link koruması: nlink > 1 ise dosya reddedilir
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        if let Ok(meta) = fs::metadata(&path) {
-            if meta.nlink() > 1 {
-                return Err("Güvenlik Hatası: Kilit dosyası çoklu bağlantıya (hard link) sahip, erişim reddedildi.".to_string());
-            }
-        }
-    }
+    validate_lock_file_integrity(&path)?;
     let data = fs::read(&path).map_err(|e| e.to_string())?;
     if data.len() < 48 {
         return Err(
@@ -386,28 +438,19 @@ pub fn is_lock_configured() -> Result<bool, String> {
 pub fn set_lock_credentials(current_pin: Option<String>, new_pin: String) -> Result<(), String> {
     let clean_new = new_pin.trim();
     if clean_new.len() < 4 {
-        return Err("Yeni PIN/Parola en az 4 karakter olmalıdır.".to_string());
+        return Err("Yeni PIN veya parola en az 4 karakter olmalıdır.".to_string());
     }
 
-    let is_configured = is_lock_configured().unwrap_or(false);
+    let is_configured = is_lock_configured()?;
     if is_configured {
         let cur = current_pin.unwrap_or_default();
         if !verify_lock_credentials(cur)? {
-            return Err("Mevcut PIN hatalı! PIN değiştirme reddedildi.".to_string());
+            return Err("Mevcut PIN hatalı, değişiklik uygulanmadı.".to_string());
         }
     }
 
     let mut salt = [0u8; 16];
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_nanos();
-    for (i, b) in now.to_le_bytes().iter().enumerate() {
-        salt[i] = *b ^ ((i as u8 + 1) * 31);
-    }
-    if let Ok(mut f) = fs::File::open("/dev/urandom") {
-        let _ = f.read_exact(&mut salt);
-    }
+    fill_secure_random_bytes(&mut salt);
 
     let hash = compute_salted_pin_hash(&salt, clean_new);
 
@@ -415,21 +458,10 @@ pub fn set_lock_credentials(current_pin: Option<String>, new_pin: String) -> Res
     let mut out = Vec::with_capacity(48);
     out.extend_from_slice(&salt);
     out.extend_from_slice(&hash);
-    if let Err(e) = fs::write(&path, &out) {
+    if let Err(e) = write_private_file(&path, &out) {
         let fallback_path = get_ankora_config_dir().join("lock.hash");
-        fs::write(&fallback_path, &out)
+        write_private_file(&fallback_path, &out)
             .map_err(|e2| format!("Kilit dosyası yazılamadı: {} / {}", e, e2))?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = fs::set_permissions(&fallback_path, fs::Permissions::from_mode(0o600));
-        }
-    } else {
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = fs::set_permissions(&path, fs::Permissions::from_mode(0o600));
-        }
     }
 
     if let Ok(mut lock) = LOCK_ATTEMPTS.lock() {
@@ -457,7 +489,7 @@ pub fn verify_lock_credentials(pin: String) -> Result<bool, String> {
             if elapsed < penalty_duration {
                 let remaining = (penalty_duration - elapsed).as_secs();
                 return Err(format!(
-                    "Çok fazla hatalı deneme! Lütfen {} saniye bekleyin.",
+                    "Çok fazla hatalı deneme yapıldı. {} saniye sonra tekrar deneyin.",
                     remaining + 1
                 ));
             }
@@ -465,9 +497,10 @@ pub fn verify_lock_credentials(pin: String) -> Result<bool, String> {
     }
 
     let path = get_lock_hash_path();
-    if !path.exists() {
+    if fs::symlink_metadata(&path).is_err() {
         return Ok(false);
     }
+    validate_lock_file_integrity(&path)?;
 
     let data = fs::read(&path).map_err(|e| e.to_string())?;
     if data.len() < 48 {
@@ -516,13 +549,8 @@ pub fn engage_session_lock() -> Result<bool, String> {
         *auth = None;
     }
     let active_path = get_lock_active_path();
-    fs::write(&active_path, b"1")
+    write_private_file(&active_path, b"1")
         .map_err(|e| format!("Kilit oturum işareti yazılamadı: {}", e))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(&active_path, fs::Permissions::from_mode(0o600));
-    }
     #[cfg(target_os = "linux")]
     {
         if let Ok(out) = Command::new("wmctrl").args(["-l", "-x"]).output() {
