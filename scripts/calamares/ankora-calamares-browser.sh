@@ -38,17 +38,20 @@ ensure_apt_basics() {
 
 check_connectivity() {
     local url
-    for url in \
-        "https://deb.devuan.org/merged/dists/excalibur/InRelease" \
-        "https://brave-browser-apt-release.s3.brave.com/brave-browser.sources" \
-        "https://dl.flathub.org/repo/flathub.flatpakrepo"; do
-        if command -v curl >/dev/null 2>&1; then
-            if curl -4 -fsSI --proto '=https' --tlsv1.2 --connect-timeout 5 --max-time 8 "$url" >/dev/null 2>&1 \
-                || curl -fsSI --proto '=https' --tlsv1.2 --connect-timeout 5 --max-time 8 "$url" >/dev/null 2>&1; then
+    if command -v curl >/dev/null 2>&1; then
+        if curl -fsSI --proto '=http' --connect-timeout 5 --max-time 8 \
+            "http://deb.devuan.org/merged/dists/excalibur/InRelease" >/dev/null 2>&1; then
+            return 0
+        fi
+        for url in \
+            "https://brave-browser-apt-release.s3.brave.com/brave-browser.sources" \
+            "https://dl.flathub.org/repo/flathub.flatpakrepo" \
+            "https://ankora-linux.github.io/"; do
+            if curl -fsSI --proto '=https' --tlsv1.2 --connect-timeout 5 --max-time 8 "$url" >/dev/null 2>&1; then
                 return 0
             fi
-        fi
-    done
+        done
+    fi
     return 1
 }
 
@@ -57,7 +60,6 @@ safe_apt_update_all() {
     apt-get \
         -o DPkg::Lock::Timeout=30 \
         -o Acquire::Retries=3 \
-        -o Acquire::ForceIPv4=true \
         -o Acquire::http::Timeout=25 \
         -o Acquire::https::Timeout=25 \
         update -qq >/dev/null 2>&1
@@ -68,7 +70,6 @@ safe_apt_install() {
     apt-get \
         -o DPkg::Lock::Timeout=30 \
         -o Acquire::Retries=3 \
-        -o Acquire::ForceIPv4=true \
         -o Acquire::http::Timeout=25 \
         -o Acquire::https::Timeout=25 \
         -o APT::Keep-Downloaded-Packages=false \

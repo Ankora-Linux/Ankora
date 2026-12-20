@@ -267,6 +267,7 @@ apt-get install -y --no-install-recommends \
     pulseaudio-utils \
     pavucontrol \
     network-manager \
+    orphan-sysvinit-scripts \
     bluez \
     udisks2 \
     polkitd \
@@ -935,6 +936,9 @@ start_iface() {
 
 ensure_dns_fallback() {
     has_real=0
+    if [ -L /etc/resolv.conf ] && [ ! -e /etc/resolv.conf ]; then
+        rm -f /etc/resolv.conf 2>/dev/null || true
+    fi
     if [ -r /etc/resolv.conf ]; then
         if grep -vE '^[[:space:]]*(#|$)' /etc/resolv.conf 2>/dev/null \
            | grep -E '^[[:space:]]*nameserver[[:space:]]+' \
@@ -951,7 +955,11 @@ ensure_dns_fallback() {
 
 nm_and_dhcp_watchdog() {
     sleep 4
-    if ip -4 route show default 2>/dev/null | grep -q .; then
+    if [ -x /etc/init.d/network-manager ] && ! pgrep -x NetworkManager >/dev/null 2>&1; then
+        /etc/init.d/network-manager start >/dev/null 2>&1 || true
+        sleep 2
+    fi
+    if ip -4 route show default 2>/dev/null | grep -q . || ip -6 route show default 2>/dev/null | grep -q .; then
         ensure_dns_fallback
         return 0
     fi
@@ -1063,9 +1071,68 @@ fi
 if [ -f /etc/init.d/elogind ]; then
     update-rc.d elogind defaults 2>/dev/null || true
 fi
-if [ -f /etc/init.d/network-manager ]; then
+if [ ! -x /etc/init.d/network-manager ] && [ -x /usr/sbin/NetworkManager ]; then
+    cat << 'NMINIT' > /etc/init.d/network-manager
+#!/bin/sh
+### BEGIN INIT INFO
+# Provides:          network-manager
+# Required-Start:    $remote_fs dbus udev
+# Required-Stop:     $remote_fs dbus udev
+# Should-Start:      $syslog
+# Should-Stop:       $syslog
+# Default-Start:     2 3 4 5
+# Default-Stop:      0 1 6
+# Short-Description: NetworkManager ag yonetimi servisi
+### END INIT INFO
+
+PATH=/sbin:/bin:/usr/sbin:/usr/bin
+DAEMON=/usr/sbin/NetworkManager
+PIDFILE=/run/NetworkManager/NetworkManager.pid
+
+[ -x "$DAEMON" ] || exit 0
+
+case "$1" in
+    start)
+        mkdir -p /run/NetworkManager
+        start-stop-daemon --start --quiet --oknodo --pidfile "$PIDFILE" --exec "$DAEMON" -- --pid-file="$PIDFILE"
+        ;;
+    stop)
+        start-stop-daemon --stop --quiet --oknodo --retry=TERM/10/KILL/5 --pidfile "$PIDFILE" --exec "$DAEMON"
+        ;;
+    restart|force-reload)
+        "$0" stop
+        sleep 1
+        "$0" start
+        ;;
+    status)
+        if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE" 2>/dev/null)" 2>/dev/null; then
+            echo "NetworkManager calisiyor"
+            exit 0
+        fi
+        if pgrep -x NetworkManager >/dev/null 2>&1; then
+            echo "NetworkManager calisiyor"
+            exit 0
+        fi
+        echo "NetworkManager durduruldu"
+        exit 3
+        ;;
+    *)
+        echo "Kullanim: $0 {start|stop|restart|force-reload|status}" >&2
+        exit 1
+        ;;
+esac
+exit 0
+NMINIT
+    chmod 0755 /etc/init.d/network-manager
+fi
+if [ -x /etc/init.d/network-manager ]; then
     update-rc.d network-manager defaults 2>/dev/null || true
 fi
+if [ ! -x /etc/init.d/network-manager ] || ! ls /etc/rc2.d/S*network-manager >/dev/null 2>&1; then
+    echo "[HATA] /etc/init.d/network-manager veya rc2.d baslatma bagi eksik; canli ve kurulu sistemde ag yoneticisi baslamaz!" >&2
+    exit 1
+fi
+echo "[OK] NetworkManager SysVinit servisi dogrulandi."
 if [ -f /etc/init.d/cups ]; then
     update-rc.d cups defaults 2>/dev/null || true
 fi
@@ -1255,7 +1322,6 @@ DPkg::Options {
 APT::Install-Recommends "false";
 APT::Install-Suggests "false";
 Acquire::Retries "5";
-Acquire::ForceIPv4 "true";
 Acquire::http::Timeout "30";
 Acquire::https::Timeout "30";
 Acquire::http::Pipeline-Depth "5";
@@ -1302,6 +1368,9 @@ if [ "$APT_VERIFY_RC" -ne 0 ] || grep -qiE '^(E:|W:.*(GPG|NO_PUBKEY|EXPKEYSIG|BA
 fi
 rm -f /tmp/apt-final-verify.log
 echo "[OK] Final APT 3.0 depo güvenlik ve OpenPGP imza denetimi hatasız geçti."
+
+# Derleme sirasindaki gecici IPv4 kilidini kaldir (ISO'ya sizmasin; /etc/gai.conf cift-yigin onceligini yonetir)
+rm -f /etc/apt/apt.conf.d/02-build-forceipv4
 
 # Son temizlik
 apt-get clean

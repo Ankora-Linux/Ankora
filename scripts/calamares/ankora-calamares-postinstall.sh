@@ -311,4 +311,16 @@ fi
 # 8. Canli-only live-config isaretlerini temizle
 rm -rf /var/lib/live/config 2>/dev/null || true
 
+# 9. Kurulu sistemde NetworkManager servisini ve /etc/resolv.conf sagligini garantiye al
+if [ -x /etc/init.d/network-manager ]; then
+    update-rc.d network-manager defaults >/dev/null 2>&1 || true
+fi
+if [ -L /etc/resolv.conf ] && [ ! -e /etc/resolv.conf ]; then
+    rm -f /etc/resolv.conf 2>/dev/null || true
+fi
+if [ ! -s /etc/resolv.conf ]; then
+    printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' > /etc/resolv.conf 2>/dev/null || true
+    chmod 0644 /etc/resolv.conf 2>/dev/null || true
+fi
+
 exit 0

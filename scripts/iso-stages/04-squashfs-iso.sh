@@ -157,6 +157,7 @@ umount -lf "$CHROOT_DIR/sys" 2>/dev/null || true
 # Squashfs öncesi güvenli boyut temizliği, izinler ve DNS sağlığı
 mkdir -p "$CHROOT_DIR/tmp" "$CHROOT_DIR/var/tmp"
 chmod 1777 "$CHROOT_DIR/tmp" "$CHROOT_DIR/var/tmp" 2>/dev/null || true
+rm -f "$CHROOT_DIR/etc/apt/apt.conf.d/02-build-forceipv4"
 rm -f "$CHROOT_DIR/etc/resolv.conf"
 printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' > "$CHROOT_DIR/etc/resolv.conf"
 chmod 0644 "$CHROOT_DIR/etc/resolv.conf"

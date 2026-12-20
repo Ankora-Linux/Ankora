@@ -116,6 +116,10 @@ if [ -d "$ROOT_DIR/scripts/calamares" ]; then
         install -m 0755 "$ROOT_DIR/scripts/calamares/ankora-calamares-browser.sh" \
             "$CHROOT_DIR/usr/local/bin/ankora-calamares-browser"
     fi
+    if [ -f "$ROOT_DIR/scripts/calamares/ankora-calamares-apt-prep.sh" ]; then
+        install -m 0755 "$ROOT_DIR/scripts/calamares/ankora-calamares-apt-prep.sh" \
+            "$CHROOT_DIR/usr/local/bin/ankora-calamares-apt-prep"
+    fi
     if [ -f "$ROOT_DIR/scripts/calamares/ankora-calamares-launch.sh" ]; then
         install -m 0755 "$ROOT_DIR/scripts/calamares/ankora-calamares-launch.sh" \
             "$CHROOT_DIR/usr/local/bin/ankora-calamares-launch"
@@ -133,6 +137,8 @@ if [ -d "$ROOT_DIR/scripts/calamares" ]; then
         "$CHROOT_DIR/etc/calamares/modules/mount.conf" \
         "$CHROOT_DIR/etc/calamares/modules/packagechooser-browser.conf" \
         "$CHROOT_DIR/etc/calamares/modules/contextualprocess-browser.conf" \
+        "$CHROOT_DIR/etc/calamares/modules/shellprocess-aptprep.conf" \
+        "$CHROOT_DIR/usr/local/bin/ankora-calamares-apt-prep" \
         "$CHROOT_DIR/usr/local/bin/ankora-calamares-browser" \
         "$CHROOT_DIR/usr/local/bin/ankora-calamares-launch" \
         "$CHROOT_DIR/usr/local/sbin/ankora-grub-install" \
