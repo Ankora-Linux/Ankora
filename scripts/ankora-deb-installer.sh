@@ -1,6 +1,6 @@
 #!/bin/bash
 # ==============================================================================
-# Ankora Linux — Çift Tık Yerel .deb Paket Kurucu (ankora-deb-installer)
+# Ankora Linux: Çift Tık Yerel .deb Paket Kurucu (ankora-deb-installer)
 # İndirilen .deb paketlerinin bilgisini gösterir ve kullanıcı onayıyla
 # pkexec üzerinden güvenli ayaz-pkg-helper install-deb-file akışını çalıştırır.
 # ==============================================================================
@@ -59,7 +59,7 @@ elif command -v xterm >/dev/null 2>&1 && [ -n "${DISPLAY:-}" ]; then
             E|e|Y|y|"")
                 pkexec /usr/local/bin/ayaz-pkg-helper install-deb-file "$4"
                 rc=$?
-                printf "\nİşlem kodu: %s — kapatmak için Enter tuşuna basın..." "$rc"
+                printf "\nİşlem kodu: %s. Kapatmak için Enter tuşuna basın..." "$rc"
                 read -r _
                 exit "$rc"
                 ;;

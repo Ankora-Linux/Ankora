@@ -25,8 +25,8 @@ polkit.addRule(function(action, subject) {
             return polkit.Result.AUTH_ADMIN_KEEP;
         }
         var safeNoArg = /^\/usr\/local\/bin\/ayaz-pkg-helper\s+(?:apt-update|apt-list-upgradable|apt-upgrade|mebcert|mebcert-remove|sync-ntp|drop-caches|suspend)$/;
-        var safeOneArg = /^\/usr\/local\/bin\/ayaz-pkg-helper\s+(?:set-timezone|set-keyboard|set-language|set-brightness|set-power-profile|set-charge-limit|snapshot-create)\s+\S+$/;
-        if (safeNoArg.test(cmd) || safeOneArg.test(cmd)) {
+        var safeOneArg = /^\/usr\/local\/bin\/ayaz-pkg-helper\s+(?:set-timezone\s+[A-Za-z0-9/_+-]{1,64}|set-keyboard\s+(?:tr|tr_f|us|de|fr|gb)|set-language\s+(?:tr_TR\.UTF-8|en_US\.UTF-8)|set-brightness\s+(?:[5-9]|[1-9][0-9]|100)|set-power-profile\s+(?:performance|balanced|schedutil|ondemand|conservative|powersave)|set-charge-limit\s+(?:[6-9][0-9]|100)|snapshot-create\s+[A-Za-z0-9_-]{1,64})$/;
+        if (cmd.indexOf("..") === -1 && (safeNoArg.test(cmd) || safeOneArg.test(cmd))) {
             return polkit.Result.YES;
         }
         return polkit.Result.AUTH_ADMIN_KEEP;

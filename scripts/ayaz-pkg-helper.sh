@@ -390,10 +390,54 @@ PARDUS_EBA_CERTS_URL_HTTPS="https://depo.pardus.org.tr/pardus/pool/main/e/eba-ce
 PARDUS_EBA_CERTS_URL_HTTP="http://depo.pardus.org.tr/pardus/pool/main/e/eba-certs/eba-certs_1.0.0_amd64.deb"
 PARDUS_EBA_CERTS_SHA256="920c934e5c1a98267e9ac1edba5fd44c324546d3d3bf0f0371977bfc634f195e"
 
+meb_is_safe_user_dir() {
+    local home="$1" target="$2"
+    [[ -n "$home" && -n "$target" && ! -L "$home" && -d "$home" ]] || return 1
+    local home_real
+    home_real="$(/usr/bin/readlink -f -- "$home" 2>/dev/null || true)"
+    [[ -n "$home_real" && -d "$home_real" ]] || return 1
+    local rel="${target#"$home"/}"
+    [[ "$rel" != "$target" && -n "$rel" && "$rel" != *".."* ]] || return 1
+    local cur="$home" part
+    local -a parts=()
+    IFS='/' read -r -a parts <<< "$rel"
+    for part in "${parts[@]}"; do
+        [[ -n "$part" ]] || continue
+        cur="${cur}/${part}"
+        if [[ -L "$cur" ]]; then
+            return 1
+        fi
+        if [[ -e "$cur" && ! -d "$cur" ]]; then
+            return 1
+        fi
+    done
+    if [[ -e "$target" ]]; then
+        local target_real
+        target_real="$(/usr/bin/readlink -f -- "$target" 2>/dev/null || true)"
+        [[ "$target_real" == "${home_real}/"* ]] || return 1
+    fi
+    return 0
+}
+
 meb_inject_nss() {
-    local db="$1" user="$2" cert="$3" nick="${4:-MEB}"
+    local home="$1" db="$2" user="$3" cert="$4" nick="${5:-MEB}"
     command -v certutil >/dev/null 2>&1 || return 1
+    meb_is_safe_user_dir "$home" "$db" || return 1
+
+    # Kullanıcı dizinine root olarak chown/yazma yapmadan önce yetki düşür (CWE-59 koruması)
+    if [[ "$user" != "root" ]] && id "$user" >/dev/null 2>&1 && command -v runuser >/dev/null 2>&1; then
+        runuser -u "$user" -- mkdir -p "$db" 2>/dev/null || return 1
+        meb_is_safe_user_dir "$home" "$db" || return 1
+        if [[ ! -f "$db/cert9.db" && ! -f "$db/cert8.db" ]]; then
+            runuser -u "$user" -- certutil -d "sql:$db" -N --empty-password >/dev/null 2>&1 || true
+        fi
+        runuser -u "$user" -- certutil -d "sql:$db" -D -n "$nick" >/dev/null 2>&1 || true
+        runuser -u "$user" -- certutil -d "sql:$db" -A -t "CT,C,C" -n "$nick" -i "$cert" >/dev/null 2>&1
+        return $?
+    fi
+
     mkdir -p "$db" 2>/dev/null || return 1
+    meb_is_safe_user_dir "$home" "$db" || return 1
 
     if [[ ! -f "$db/cert9.db" && ! -f "$db/cert8.db" ]]; then
         certutil -d "sql:$db" -N --empty-password >/dev/null 2>&1 || true
@@ -404,12 +448,17 @@ meb_inject_nss() {
     local add_ok=0
     certutil -d "sql:$db" -A -t "CT,C,C" -n "$nick" -i "$cert" >/dev/null 2>&1 || add_ok=1
 
-    # DB root olarak oluşturulduysa sahipliği (kullanıcı:grup) geri ver
-    if id "$user" >/dev/null 2>&1; then
-        local grp
+    # Yedek yol: yalnızca sembolik bağ olmadığı doğrulanan dizinlere -h ile sahiplik ver
+    if [[ "$user" != "root" ]] && id "$user" >/dev/null 2>&1; then
+        local grp parent_dir
         grp="$(id -gn "$user" 2>/dev/null || printf '%s' "$user")"
-        chown "$user:$grp" "$(dirname "$db")" 2>/dev/null || true
-        chown -R "$user:$grp" "$db" 2>/dev/null || true
+        parent_dir="$(dirname -- "$db")"
+        if meb_is_safe_user_dir "$home" "$parent_dir"; then
+            chown -h "$user:$grp" "$parent_dir" 2>/dev/null || true
+        fi
+        if meb_is_safe_user_dir "$home" "$db"; then
+            chown -hR "$user:$grp" "$db" 2>/dev/null || true
+        fi
     fi
     return $add_ok
 }
@@ -491,7 +540,7 @@ meb_install_cert() {
     local source_used=""
     local idx=0
 
-    # Kaynak 1: Resmî MEB HTTPS (sertifika.meb.gov.tr — -k kullanılmaz)
+    # Kaynak 1: Resmî MEB HTTPS (sertifika.meb.gov.tr, -k kullanılmaz)
     local raw_meb="$workdir/raw-meb.cer"
     if meb_curl_https "$raw_meb" "https://sertifika.meb.gov.tr/MEB_SERTIFIKASI.cer" && [ -s "$raw_meb" ]; then
         if meb_validate_cert_file "$raw_meb" "$collected_dir/meb-kok.crt"; then
@@ -579,18 +628,18 @@ meb_install_cert() {
     if command -v certutil >/dev/null 2>&1; then
         local home user n_idx nick prof
         for home in /home/* /root; do
-            [ -d "$home" ] || continue
-            user="$(basename "$home")"
+            [[ ! -L "$home" && -d "$home" ]] || continue
+            user="$(basename -- "$home")"
             n_idx=0
             for dst_f in "${installed_paths[@]}"; do
                 nick="MEB"
                 [[ "$n_idx" -gt 0 ]] && nick="MEB-${n_idx}"
-                if meb_inject_nss "$home/.pki/nssdb" "$user" "$dst_f" "$nick"; then
+                if meb_inject_nss "$home" "$home/.pki/nssdb" "$user" "$dst_f" "$nick"; then
                     injected=1
                 fi
                 for prof in "$home"/.mozilla/firefox/*.default*; do
-                    [ -d "$prof" ] || continue
-                    meb_inject_nss "$prof" "$user" "$dst_f" "$nick" || true
+                    [[ ! -L "$prof" && -d "$prof" ]] || continue
+                    meb_inject_nss "$home" "$prof" "$user" "$dst_f" "$nick" || true
                 done
                 n_idx=$((n_idx + 1))
             done
@@ -634,12 +683,19 @@ meb_remove_cert() {
     done
 
     if command -v certutil >/dev/null 2>&1; then
-        local home db nick
+        local home user db nick
         for home in /home/* /root; do
+            [[ ! -L "$home" && -d "$home" ]] || continue
+            user="$(basename -- "$home")"
             for db in "$home/.pki/nssdb" "$home"/.mozilla/firefox/*.default*; do
+                meb_is_safe_user_dir "$home" "$db" || continue
                 [[ -d "$db" ]] || continue
                 for nick in MEB MEB-1 MEB-2 MEB-3; do
-                    if certutil -d "sql:$db" -D -n "$nick" >/dev/null 2>&1; then
+                    if [[ "$user" != "root" ]] && id "$user" >/dev/null 2>&1 && command -v runuser >/dev/null 2>&1; then
+                        if runuser -u "$user" -- certutil -d "sql:$db" -D -n "$nick" >/dev/null 2>&1; then
+                            removed=1
+                        fi
+                    elif certutil -d "sql:$db" -D -n "$nick" >/dev/null 2>&1; then
                         removed=1
                     fi
                 done
@@ -1197,83 +1253,111 @@ helper_apt_upgrade() {
 # ---------------------------------------------------------------------
 # EYLEM YÖNLENDİRİCİSİ (ACTION DISPATCHER)
 # ---------------------------------------------------------------------
+require_argc() {
+    local min_n="$1" max_n="$2" actual="$3"
+    if [[ "$actual" -lt "$min_n" || "$actual" -gt "$max_n" ]]; then
+        echo "[HATA] Güvenlik İlkesi: '$ACTION' işlemi için geçersiz argüman sayısı ($actual)." >&2
+        exit 2
+    fi
+}
+
 if [[ "$ACTION" == "mebcert" ]]; then
+    require_argc 1 1 "$#"
     meb_install_cert
     exit $?
 fi
 
 if [[ "$ACTION" == "mebcert-remove" ]]; then
+    require_argc 1 1 "$#"
     meb_remove_cert
     exit $?
 fi
 
 if [[ "$ACTION" == "snapshot-create" || "$ACTION" == "snapshot-restore" || "$ACTION" == "snapshot-delete" ]]; then
+    require_argc 2 2 "$#"
     run_snapshot_action "$ACTION" "$PKG"
     exit $?
 fi
 
 case "$ACTION" in
     set-timezone)
+        require_argc 2 2 "$#"
         helper_set_timezone "$PKG"
         exit $?
         ;;
     set-keyboard)
+        require_argc 2 2 "$#"
         helper_set_keyboard "$PKG"
         exit $?
         ;;
     set-language)
+        require_argc 2 2 "$#"
         helper_set_language "$PKG"
         exit $?
         ;;
     sync-ntp)
+        require_argc 1 1 "$#"
         helper_sync_ntp
         exit $?
         ;;
     drop-caches)
+        require_argc 1 1 "$#"
         helper_drop_caches
         exit $?
         ;;
     set-brightness)
+        require_argc 2 2 "$#"
         helper_set_brightness "$PKG"
         exit $?
         ;;
     set-power-profile)
+        require_argc 2 2 "$#"
         helper_set_power_profile "$PKG"
         exit $?
         ;;
     set-charge-limit)
+        require_argc 2 2 "$#"
         helper_set_charge_limit "$PKG"
         exit $?
         ;;
     driver-install)
+        require_argc 2 2 "$#"
         helper_driver_install "$PKG"
         exit $?
         ;;
     suspend)
+        require_argc 1 1 "$#"
         helper_suspend
         exit $?
         ;;
     usb-flash)
+        require_argc 3 3 "$#"
         helper_usb_flash "$PKG" "${3:-}"
         exit $?
         ;;
     usb-format)
+        require_argc 2 4 "$#"
         helper_usb_format "$PKG" "${3:-vfat}" "${4:-ANKORA}"
         exit $?
         ;;
     apt-update)
+        require_argc 1 1 "$#"
         helper_apt_update
         exit $?
         ;;
     apt-list-upgradable)
+        require_argc 1 1 "$#"
         helper_apt_list_upgradable
         exit $?
         ;;
     apt-upgrade)
+        require_argc 1 1 "$#"
         helper_apt_upgrade
         exit $?
         ;;
 esac
+
+require_argc 2 2 "$#"
 
 if [[ -z "$PKG" ]]; then
     echo "[HATA] Kullanım: ayaz-pkg-helper <install|remove|vendor> <paket_adi>" >&2

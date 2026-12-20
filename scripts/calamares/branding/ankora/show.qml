@@ -31,22 +31,18 @@ Presentation {
 
             Rectangle {
                 anchors.fill: parent
-                gradient: Gradient {
-                    GradientStop { position: 0.0; color: "#cc090d16" }
-                    GradientStop { position: 0.6; color: "#990f172a" }
-                    GradientStop { position: 1.0; color: "#ee090d16" }
-                }
+                color: "#b80b1120"
             }
 
             Column {
                 anchors.centerIn: parent
-                width: parent.width * 0.82
-                spacing: 14
+                width: parent.width * 0.80
+                spacing: 16
 
                 Image {
                     source: "logo.png"
-                    width: 72
-                    height: 72
+                    width: 68
+                    height: 68
                     fillMode: Image.PreserveAspectFit
                     anchors.horizontalCenter: parent.horizontalCenter
                 }
@@ -55,13 +51,13 @@ Presentation {
                     text: "Ankora Linux 5.1.2 (Bora)"
                     color: "#f8fafc"
                     font.pixelSize: 28
-                    font.bold: true
+                    font.weight: Font.DemiBold
                     horizontalAlignment: Text.AlignHCenter
                     width: parent.width
                 }
 
                 Text {
-                    text: "Hafif, hızlı ve modern masaüstü deneyimi. Kurulum tamamlanırken sisteminiz sizin için hazırlanıyor."
+                    text: "Ankora Linux kuruluyor. Kurulum bitince masaüstünüz kullanıma hazır olacak."
                     color: "#cbd5e1"
                     font.pixelSize: 15
                     wrapMode: Text.WordWrap
@@ -87,25 +83,25 @@ Presentation {
 
             Rectangle {
                 anchors.fill: parent
-                color: "#a60b1120"
+                color: "#b80b1120"
             }
 
             Column {
                 anchors.centerIn: parent
-                width: parent.width * 0.82
-                spacing: 14
+                width: parent.width * 0.80
+                spacing: 16
 
                 Text {
-                    text: "Üç Masaüstü, Tek Sistem"
-                    color: "#38bdf8"
+                    text: "Üç masaüstü, tek sistem"
+                    color: "#60a5fa"
                     font.pixelSize: 26
-                    font.bold: true
+                    font.weight: Font.DemiBold
                     horizontalAlignment: Text.AlignHCenter
                     width: parent.width
                 }
 
                 Text {
-                    text: "Kendi geliştirdiğimiz AyazDE, modern cam efektli KDE Plasma 6 ve hafif Xfce oturumları ile donanımınıza en uygun arayüzü seçin."
+                    text: "AyazDE, KDE Plasma 6 ve Xfce oturumlarından bilgisayarınıza uygun olanı seçin."
                     color: "#e2e8f0"
                     font.pixelSize: 15
                     wrapMode: Text.WordWrap
@@ -131,25 +127,25 @@ Presentation {
 
             Rectangle {
                 anchors.fill: parent
-                color: "#a60b1120"
+                color: "#b80b1120"
             }
 
             Column {
                 anchors.centerIn: parent
-                width: parent.width * 0.82
-                spacing: 14
+                width: parent.width * 0.80
+                spacing: 16
 
                 Text {
-                    text: "Ankora AI Masaüstünde"
-                    color: "#38bdf8"
+                    text: "Ankora AI masaüstünde"
+                    color: "#60a5fa"
                     font.pixelSize: 26
-                    font.bold: true
+                    font.weight: Font.DemiBold
                     horizontalAlignment: Text.AlignHCenter
                     width: parent.width
                 }
 
                 Text {
-                    text: "Görev çubuğundan tek tıkla ulaşılabilen Ankora AI, sistem ayarlarında, uygulama kurulumunda ve günlük işlerde yanınızda."
+                    text: "Görev çubuğundan açılan Ankora AI ile sistem ayarlarını yapın, uygulama kurun ve teknik sorularınızı yanıtlayın."
                     color: "#e2e8f0"
                     font.pixelSize: 15
                     wrapMode: Text.WordWrap
@@ -175,25 +171,25 @@ Presentation {
 
             Rectangle {
                 anchors.fill: parent
-                color: "#a60b1120"
+                color: "#b80b1120"
             }
 
             Column {
                 anchors.centerIn: parent
-                width: parent.width * 0.82
-                spacing: 14
+                width: parent.width * 0.80
+                spacing: 16
 
                 Text {
-                    text: "Okul, Geliştirme ve Günlük Kullanım"
-                    color: "#38bdf8"
+                    text: "Okul, geliştirme ve günlük kullanım"
+                    color: "#60a5fa"
                     font.pixelSize: 26
-                    font.bold: true
+                    font.weight: Font.DemiBold
                     horizontalAlignment: Text.AlignHCenter
                     width: parent.width
                 }
 
                 Text {
-                    text: "Fatih Kalem ve akıllı tahta dokunmatik desteği, Yazılım Merkezi ve Flathub entegrasyonu ile ihtiyacınız olan araçlar elinizin altında."
+                    text: "Fatih Kalem, akıllı tahta dokunmatik desteği, Yazılım Merkezi ve Flathub kurulumla birlikte gelir."
                     color: "#e2e8f0"
                     font.pixelSize: 15
                     wrapMode: Text.WordWrap
@@ -219,25 +215,25 @@ Presentation {
 
             Rectangle {
                 anchors.fill: parent
-                color: "#a60b1120"
+                color: "#b80b1120"
             }
 
             Column {
                 anchors.centerIn: parent
-                width: parent.width * 0.82
-                spacing: 14
+                width: parent.width * 0.80
+                spacing: 16
 
                 Text {
-                    text: "Gizlilik, Sadelik ve Hız"
-                    color: "#38bdf8"
+                    text: "Gizlilik, sadelik ve hız"
+                    color: "#60a5fa"
                     font.pixelSize: 26
-                    font.bold: true
+                    font.weight: Font.DemiBold
                     horizontalAlignment: Text.AlignHCenter
                     width: parent.width
                 }
 
                 Text {
-                    text: "SysVinit tabanlı hafif mimari, ZRAM bellek optimizasyonu ve telemetrisiz yapı ile eski ve yeni tüm bilgisayarlarda akıcı çalışır."
+                    text: "SysVinit açılış yapısı, ZRAM bellek yönetimi ve telemetrisiz kurulum sayesinde eski bilgisayarlarda bile hızlı açılır."
                     color: "#e2e8f0"
                     font.pixelSize: 15
                     wrapMode: Text.WordWrap
