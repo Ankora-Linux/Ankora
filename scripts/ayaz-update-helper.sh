@@ -203,6 +203,10 @@ EXPECTED_VERSION=""
 DOWNLOAD_URL=""
 
 if [[ "$MODE" == "--fetch-and-install" ]]; then
+    if [[ $# -lt 3 || $# -gt 4 ]]; then
+        echo "[HATA] Güvenlik İlkesi: --fetch-and-install için geçersiz argüman sayısı ($#)." >&2
+        exit 9
+    fi
     DOWNLOAD_URL="${2:-}"
     EXPECTED_SHA="${3:-}"
     EXPECTED_VERSION="${4:-}"
@@ -287,6 +291,10 @@ if [[ "$MODE" == "--fetch-and-install" ]]; then
     mv -f "$INCOMING" "$STAGING_DIR/ayaz-update.deb"
     DEB_PATH="$STAGING_DIR/ayaz-update.deb"
 elif [[ "$MODE" == "--check-and-apply" || -z "$MODE" ]]; then
+    if [[ $# -gt 2 ]]; then
+        echo "[HATA] Güvenlik İlkesi: --check-and-apply için geçersiz argüman sayısı ($#)." >&2
+        exit 9
+    fi
     if [[ -f "$STAGING_DIR/ayaz-update.deb" ]]; then
         DEB_PATH="$STAGING_DIR/ayaz-update.deb"
         EXPECTED_VERSION="${2:-}"
@@ -295,12 +303,16 @@ elif [[ "$MODE" == "--check-and-apply" || -z "$MODE" ]]; then
         exit 1
     fi
 else
+    if [[ $# -gt 2 ]]; then
+        echo "[HATA] Güvenlik İlkesi: Geçersiz argüman sayısı ($#)." >&2
+        exit 9
+    fi
     # Yalnızca /var/cache/ayaz-updates/ayaz-update.deb (uid=0) doğrudan yol olarak kabul edilir
     DEB_PATH="$MODE"
     EXPECTED_VERSION="${2:-}"
 fi
 
-# 2. Dosya yolu güvenlik kontrolü — yalnızca root staging dizini kabul edilir
+# 2. Dosya yolu güvenlik kontrolü: yalnızca root staging dizini kabul edilir
 CANONICAL_PATH=$(readlink -f "$DEB_PATH" 2>/dev/null || echo "")
 if [[ -z "$CANONICAL_PATH" || ! -f "$CANONICAL_PATH" ]]; then
     echo "[HATA] Güncelleme paketi bulunamadı veya geçersiz yol: $DEB_PATH" >&2
@@ -313,7 +325,7 @@ if [[ "$CANONICAL_PATH" != "${STAGING_DIR}/"* ]]; then
     exit 2
 fi
 
-# 3. Symlink kontrolü — dosyanın kendisi symlink olmamalı
+# 3. Symlink kontrolü: dosyanın kendisi symlink olmamalı
 if [[ -L "$DEB_PATH" ]]; then
     echo "[HATA] Güvenlik: Sembolik bağlantılar kabul edilmez: $DEB_PATH" >&2
     exit 3
@@ -325,7 +337,7 @@ if [[ "$CANONICAL_PATH" != *.deb ]]; then
     exit 4
 fi
 
-# 5. Paket adı doğrulaması — yalnızca bilinen Ayaz/Ankora paketleri
+# 5. Paket adı doğrulaması: yalnızca bilinen Ayaz/Ankora paketleri
 PKG_NAME=$(dpkg-deb --showformat='${Package}' -W "$CANONICAL_PATH" 2>/dev/null || echo "unknown")
 case "$PKG_NAME" in
     ayaz-de|ankora-de|ankora-ayaz-de)
@@ -336,7 +348,7 @@ case "$PKG_NAME" in
         ;;
 esac
 
-# 6. Dosya sahipliği kontrolü — root tarafından oluşturulmuş olmalı
+# 6. Dosya sahipliği kontrolü: root tarafından oluşturulmuş olmalı
 FILE_OWNER=$(stat -c '%u' "$CANONICAL_PATH" 2>/dev/null || echo "-1")
 if [[ "$FILE_OWNER" != "0" ]]; then
     echo "[HATA] Güvenlik: Paket dosyası root sahipliğinde değil (uid=$FILE_OWNER)." >&2
@@ -349,7 +361,7 @@ echo "[AYAZ GÜNCELLEYİCİ] Güvenlik doğrulamaları geçildi. Kurulum: $CANON
 # ATOMİK KURULUM DURUM MAKİNESİ
 #   installing -> committed  (kurulum doğrulandı)
 #   installing -> failed     (hata, önceki sürüme geri alındı)
-#   installing -> broken     (hata, geri alma mümkün değil — elle müdahale)
+#   installing -> broken     (hata, geri alma mümkün değil, elle müdahale gerekir)
 # ==============================================================================
 STATE_FILE="$STAGING_DIR/update-state"
 PREV_VERSION=$(dpkg-query -W -f='${Version}' "$PKG_NAME" 2>/dev/null || echo "")

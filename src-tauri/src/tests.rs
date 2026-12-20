@@ -758,3 +758,59 @@ fn test_calamares_desktop_wrapper_passes_launch_filter() {
     let legacy_shell_exec = "/bin/sh -c 'if sudo -n true 2>/dev/null; then exec sudo -n env calamares; fi'";
     assert!(has_disallowed_shell_metachars(legacy_shell_exec));
 }
+
+#[test]
+fn test_terminal_shell_interpolation_and_quote_bypass_blocked() {
+    use crate::terminal::validate_interactive_terminal_command;
+
+    assert!(is_terminal_command_permitted("cat /home/ankora/.config/ankora/.vault_''secret").is_err());
+    assert!(is_terminal_command_permitted("cat /home/ankora/.{s,x}sh/id_{r,x}sa").is_err());
+    assert!(is_terminal_command_permitted("cat /home/ankora/.config/ankora/.vault_s*").is_err());
+    assert!(is_terminal_command_permitted("FOO=1 cat /etc/os-release").is_err());
+    assert!(is_terminal_command_permitted("grep 'Ankora' /etc/os-release").is_ok());
+
+    assert!(validate_interactive_terminal_command("nano notlar.txt").is_ok());
+    assert!(validate_interactive_terminal_command("htop").is_ok());
+    assert!(validate_interactive_terminal_command("FOO=1 sh").is_err());
+    assert!(validate_interactive_terminal_command("'sh'").is_err());
+    assert!(validate_interactive_terminal_command("{sudo,id}").is_err());
+    assert!(validate_interactive_terminal_command("sudo ls").is_err());
+    assert!(validate_interactive_terminal_command("nano /etc/shadow").is_err());
+}
+
+#[test]
+fn test_archive_entry_and_mime_validation() {
+    use crate::files::{is_safe_archive_entry, is_valid_mime_type};
+
+    assert!(is_safe_archive_entry("belgeler/rapor.pdf"));
+    assert!(is_safe_archive_entry("src/main.rs"));
+    assert!(!is_safe_archive_entry("../.bashrc"));
+    assert!(!is_safe_archive_entry("/etc/cron.d/backdoor"));
+    assert!(!is_safe_archive_entry(".ssh/authorized_keys"));
+    assert!(!is_safe_archive_entry("home/.config/autostart/evil.desktop"));
+    assert!(!is_safe_archive_entry("backup/.vault_secret"));
+
+    assert!(is_valid_mime_type("text/plain"));
+    assert!(is_valid_mime_type("application/vnd.oasis.opendocument.text"));
+    assert!(!is_valid_mime_type("-rf"));
+    assert!(!is_valid_mime_type("text/plain;rm -rf /"));
+    assert!(!is_valid_mime_type("invalid"));
+}
+
+#[test]
+fn test_private_file_write_and_lock_integrity() {
+    use crate::security::{validate_lock_file_integrity, write_private_file};
+
+    let tmp_dir = std::env::temp_dir().join(format!("ankora-sec-test-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&tmp_dir);
+    let target = tmp_dir.join("lock.hash");
+    write_private_file(&target, &[0xAB; 48]).expect("private file write");
+    assert!(validate_lock_file_integrity(&target).is_ok());
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&target).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+    }
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+}

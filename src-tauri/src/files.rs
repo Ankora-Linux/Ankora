@@ -629,33 +629,14 @@ pub async fn open_path(path: String) -> Result<String, String> {
         );
     }
     if lower.ends_with(".appimage") {
-        #[cfg(target_os = "linux")]
-        {
-            let canonical =
-                fs::canonicalize(clean).map_err(|_| "Geçersiz dosya yolu.".to_string())?;
-            let canon_str = canonical.to_string_lossy().to_string();
-            let home_str = dirs::home_dir()
-                .unwrap_or_else(|| PathBuf::from("/home/ankora"))
-                .to_string_lossy()
-                .to_string();
-            // AppImage yalnız kullanıcı ev dizini veya /tmp altından çalıştırılabilir
-            if !canon_str.starts_with(&format!("{}/", home_str)) && !canon_str.starts_with("/tmp/")
-            {
-                return Err("Güvenlik Hatası: AppImage yalnızca kullanıcı çalışma alanından çalıştırılabilir.".to_string());
-            }
-            let _ = Command::new("chmod").args(["+x", &canon_str]).output();
-            let dsp = std::env::var("DISPLAY").unwrap_or_else(|_| ":0".to_string());
-            let mut cmd = Command::new(&canon_str);
-            cmd.env("DISPLAY", dsp);
-            spawn_reaped(&mut cmd).map_err(|e| e.to_string())?;
-            return Ok(format!("AppImage başlatıldı: {}", canon_str));
-        }
+        return execute_desktop_program(clean.to_string()).await;
     }
     #[cfg(target_os = "linux")]
     {
+        let canonical = fs::canonicalize(clean).map_err(|_| "Geçersiz dosya yolu.".to_string())?;
         let dsp = std::env::var("DISPLAY").unwrap_or_else(|_| ":0".to_string());
         let mut cmd = Command::new("xdg-open");
-        cmd.arg(clean).env("DISPLAY", dsp);
+        cmd.arg(&canonical).env("DISPLAY", dsp);
         spawn_reaped(&mut cmd).map_err(|e| e.to_string())?;
     }
     Ok(format!("Açıldı: {}", clean))
@@ -1201,43 +1182,225 @@ pub async fn empty_trash() -> Result<String, String> {
     Ok("Çöp kutusu temizlendi.".to_string())
 }
 
+pub(crate) fn is_safe_archive_entry(entry: &str) -> bool {
+    let trimmed = entry.trim();
+    if trimmed.is_empty() {
+        return true;
+    }
+    if trimmed.contains('\0')
+        || trimmed.starts_with('/')
+        || trimmed.starts_with('\\')
+        || (trimmed.len() >= 2 && trimmed.as_bytes()[1] == b':')
+    {
+        return false;
+    }
+    let normalized = trimmed.replace('\\', "/");
+    let low = normalized.to_lowercase();
+    for seg in normalized.split('/') {
+        if seg == ".." {
+            return false;
+        }
+    }
+    const BLOCKED_ARCHIVE_SEGMENTS: &[&str] = &[
+        ".bashrc",
+        ".profile",
+        ".bash_profile",
+        ".zshrc",
+        ".zprofile",
+        ".xinitrc",
+        ".xsession",
+        ".vault_secret",
+        "vault.enc",
+        "lock.hash",
+        "credentials.dat",
+    ];
+    for seg in low.split('/') {
+        if BLOCKED_ARCHIVE_SEGMENTS.contains(&seg) {
+            return false;
+        }
+    }
+    if low.starts_with(".ssh/")
+        || low.contains("/.ssh/")
+        || low.starts_with(".config/autostart/")
+        || low.contains("/.config/autostart/")
+        || low.starts_with(".local/share/applications/")
+        || low.contains("/.local/share/applications/")
+    {
+        return false;
+    }
+    true
+}
+
+pub(crate) fn is_valid_mime_type(mime: &str) -> bool {
+    let t = mime.trim();
+    if t.is_empty() || t.len() > 128 || t.starts_with('-') {
+        return false;
+    }
+    let Some((top, sub)) = t.split_once('/') else {
+        return false;
+    };
+    !top.is_empty()
+        && !sub.is_empty()
+        && !sub.contains('/')
+        && top
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'+' | b'.'))
+        && sub
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'+' | b'.'))
+}
+
+fn check_archive_entries_safe(archive_canon: &str, lower: &str) -> Result<(), String> {
+    let list_out = if lower.ends_with(".zip") {
+        Command::new("unzip")
+            .args(["-Z1", "--", archive_canon])
+            .output()
+    } else if lower.ends_with(".7z") {
+        Command::new("7z")
+            .args(["l", "-slt", "--", archive_canon])
+            .output()
+    } else if lower.ends_with(".tar.gz") || lower.ends_with(".tgz") {
+        Command::new("tar").args(["-tzf", archive_canon]).output()
+    } else if lower.ends_with(".tar.xz") || lower.ends_with(".txz") {
+        Command::new("tar").args(["-tJf", archive_canon]).output()
+    } else if lower.ends_with(".tar.bz2") {
+        Command::new("tar").args(["-tjf", archive_canon]).output()
+    } else {
+        Command::new("tar").args(["-tf", archive_canon]).output()
+    }
+    .map_err(|e| format!("Arşiv içeriği doğrulanamadı: {}", e))?;
+
+    if !list_out.status.success() {
+        return Err(format!(
+            "Arşiv içeriği okunamadı: {}",
+            String::from_utf8_lossy(&list_out.stderr).trim()
+        ));
+    }
+
+    let listing = String::from_utf8_lossy(&list_out.stdout);
+    if lower.ends_with(".7z") {
+        for line in listing.lines() {
+            if let Some(entry) = line.strip_prefix("Path = ") {
+                if !is_safe_archive_entry(entry) {
+                    return Err(format!(
+                        "Güvenlik İlkesi İhlali: Arşiv güvensiz dosya yolu içeriyor ('{}').",
+                        entry
+                    ));
+                }
+            }
+        }
+    } else {
+        for line in listing.lines() {
+            if !is_safe_archive_entry(line) {
+                return Err(format!(
+                    "Güvenlik İlkesi İhlali: Arşiv güvensiz dosya yolu içeriyor ('{}').",
+                    line.trim()
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn extract_archive(archivePath: String, destDir: Option<String>) -> Result<String, String> {
-    let p = Path::new(&archivePath);
-    if !p.exists() {
+    let p = path_sanitize_input(&archivePath)?;
+    if let Ok(meta) = fs::symlink_metadata(&p) {
+        if meta.file_type().is_symlink() {
+            return Err("Güvenlik Hatası: Sembolik bağ üzerinden arşiv açılamaz.".to_string());
+        }
+    }
+    if !p.is_file() {
         return Err("Arşiv dosyası bulunamadı.".to_string());
     }
-    let target_dest = destDir.unwrap_or_else(|| {
-        p.parent()
+    validate_non_system_path(&p, true)?;
+    let canon_archive =
+        fs::canonicalize(&p).map_err(|_| "Arşiv dosya yolu doğrulanamadı.".to_string())?;
+    let archive_str = canon_archive.to_string_lossy().to_string();
+    let archive_low = archive_str.to_lowercase();
+    if SENSITIVE_FILE_PATTERNS
+        .iter()
+        .any(|pat| archive_low.contains(&pat.to_lowercase()))
+    {
+        return Err("Güvenlik Hatası: Hassas dizinlerden arşiv açılamaz.".to_string());
+    }
+
+    let dest_raw = destDir.unwrap_or_else(|| {
+        canon_archive
+            .parent()
             .unwrap_or_else(|| Path::new("/home/ankora"))
             .to_string_lossy()
             .to_string()
     });
+    let dest_path = path_sanitize_input(&dest_raw)?;
+    if let Ok(meta) = fs::symlink_metadata(&dest_path) {
+        if meta.file_type().is_symlink() {
+            return Err("Güvenlik Hatası: Sembolik bağ hedefine arşiv çıkarılamaz.".to_string());
+        }
+    }
+    validate_non_system_path(&dest_path, true)?;
+    let canon_dest = if dest_path.exists() {
+        fs::canonicalize(&dest_path).map_err(|_| "Hedef klasör doğrulanamadı.".to_string())?
+    } else {
+        fs::create_dir_all(&dest_path).map_err(|e| format!("Hedef klasör oluşturulamadı: {}", e))?;
+        fs::canonicalize(&dest_path).map_err(|_| "Hedef klasör doğrulanamadı.".to_string())?
+    };
+    validate_non_system_path(&canon_dest, true)?;
+    let target_dest = canon_dest.to_string_lossy().to_string();
 
-    let lower = archivePath.to_lowercase();
-    let res = if lower.ends_with(".zip") {
+    check_archive_entries_safe(&archive_str, &archive_low)?;
+
+    let res = if archive_low.ends_with(".zip") {
         Command::new("unzip")
-            .args(["-q", "-o", &archivePath, "-d", &target_dest])
+            .args(["-q", "-o", "--", &archive_str, "-d", &target_dest])
             .output()
-    } else if lower.ends_with(".tar.gz") || lower.ends_with(".tgz") {
+    } else if archive_low.ends_with(".tar.gz") || archive_low.ends_with(".tgz") {
         Command::new("tar")
-            .args(["-xzf", &archivePath, "-C", &target_dest])
+            .args([
+                "--no-same-owner",
+                "--no-same-permissions",
+                "-xzf",
+                &archive_str,
+                "-C",
+                &target_dest,
+            ])
             .output()
-    } else if lower.ends_with(".tar.xz") || lower.ends_with(".txz") {
+    } else if archive_low.ends_with(".tar.xz") || archive_low.ends_with(".txz") {
         Command::new("tar")
-            .args(["-xJf", &archivePath, "-C", &target_dest])
+            .args([
+                "--no-same-owner",
+                "--no-same-permissions",
+                "-xJf",
+                &archive_str,
+                "-C",
+                &target_dest,
+            ])
             .output()
-    } else if lower.ends_with(".tar.bz2") {
+    } else if archive_low.ends_with(".tar.bz2") {
         Command::new("tar")
-            .args(["-xjf", &archivePath, "-C", &target_dest])
+            .args([
+                "--no-same-owner",
+                "--no-same-permissions",
+                "-xjf",
+                &archive_str,
+                "-C",
+                &target_dest,
+            ])
             .output()
-    } else if lower.ends_with(".7z") {
+    } else if archive_low.ends_with(".7z") {
         Command::new("7z")
-            .args(["x", "-y", &archivePath, &format!("-o{}", target_dest)])
+            .args(["x", "-y", &format!("-o{}", target_dest), "--", &archive_str])
             .output()
     } else {
         Command::new("tar")
-            .args(["-xf", &archivePath, "-C", &target_dest])
+            .args([
+                "--no-same-owner",
+                "--no-same-permissions",
+                "-xf",
+                &archive_str,
+                "-C",
+                &target_dest,
+            ])
             .output()
     };
 
@@ -1253,32 +1416,52 @@ pub async fn extract_archive(archivePath: String, destDir: Option<String>) -> Re
 
 #[tauri::command]
 pub async fn create_archive(sourcePath: String, archiveType: String) -> Result<String, String> {
-    let p = Path::new(&sourcePath);
+    let p = path_sanitize_input(&sourcePath)?;
+    if let Ok(meta) = fs::symlink_metadata(&p) {
+        if meta.file_type().is_symlink() {
+            return Err("Güvenlik Hatası: Sembolik bağ doğrudan arşivlenemez.".to_string());
+        }
+    }
     if !p.exists() {
         return Err("Arşivlenecek dosya/klasör bulunamadı.".to_string());
     }
-    let parent = p.parent().unwrap_or_else(|| Path::new("."));
-    let file_name = p
+    validate_non_system_path(&p, true)?;
+    let canon_src =
+        fs::canonicalize(&p).map_err(|_| "Kaynak dosya yolu doğrulanamadı.".to_string())?;
+    validate_non_system_path(&canon_src, true)?;
+    let src_low = canon_src.to_string_lossy().to_lowercase();
+    if SENSITIVE_FILE_PATTERNS
+        .iter()
+        .any(|pat| src_low.contains(&pat.to_lowercase()))
+    {
+        return Err("Güvenlik Hatası: Hassas dosyalar arşivlenemez.".to_string());
+    }
+
+    let parent = canon_src.parent().unwrap_or_else(|| Path::new("."));
+    let file_name = canon_src
         .file_name()
         .unwrap_or_default()
         .to_string_lossy()
         .to_string();
+    if file_name.is_empty() {
+        return Err("Geçersiz kaynak dosya adı.".to_string());
+    }
 
     let out_archive = if archiveType == "zip" {
-        format!("{}.zip", sourcePath)
+        format!("{}.zip", canon_src.to_string_lossy())
     } else {
-        format!("{}.tar.gz", sourcePath)
+        format!("{}.tar.gz", canon_src.to_string_lossy())
     };
 
     let res = if archiveType == "zip" {
         Command::new("zip")
             .current_dir(parent)
-            .args(["-r", "-q", &out_archive, &file_name])
+            .args(["-r", "-q", &out_archive, "--", &file_name])
             .output()
     } else {
         Command::new("tar")
             .current_dir(parent)
-            .args(["-czf", &out_archive, &file_name])
+            .args(["-czf", &out_archive, "--", &file_name])
             .output()
     };
 
@@ -1624,6 +1807,11 @@ pub async fn path_fs_usage(path: String) -> Result<serde_json::Value, String> {
 #[tauri::command]
 pub fn set_file_permissions(path: String, mode: String) -> Result<String, String> {
     let p = path_sanitize_input(&path)?;
+    if let Ok(meta) = fs::symlink_metadata(&p) {
+        if meta.file_type().is_symlink() {
+            return Err("Güvenlik Hatası: Sembolik bağ izinleri değiştirilemez.".into());
+        }
+    }
     path_accessible_for_ops(&p)?;
     // Yalnızca 3 haneli ve çalıştırma biti (1) içermeyen okuma/yazma izinleri (örn: 644, 600, 444).
     // Çalıştırma izni yalnızca doğrulanmış set_file_executable üzerinden verilir.
@@ -1632,7 +1820,7 @@ pub fn set_file_permissions(path: String, mode: String) -> Result<String, String
         return Err("Güvenlik İlkesi: İzin kümesi yalnızca çalıştırma biti içermeyen 3 haneli kodlar olabilir (ör: 644, 600).".into());
     }
     let out = Command::new("chmod")
-        .args([mode_clean, &p.to_string_lossy().to_string()])
+        .args([mode_clean, "--", p.to_string_lossy().as_ref()])
         .status()
         .map_err(|e| e.to_string())?;
     if out.success() {
@@ -1645,6 +1833,11 @@ pub fn set_file_permissions(path: String, mode: String) -> Result<String, String
 #[tauri::command]
 pub fn set_file_executable(path: String, executable: bool) -> Result<String, String> {
     let p = path_sanitize_input(&path)?;
+    if let Ok(meta) = fs::symlink_metadata(&p) {
+        if meta.file_type().is_symlink() {
+            return Err("Güvenlik Hatası: Sembolik bağa çalıştırma izni verilemez.".into());
+        }
+    }
     path_accessible_for_ops(&p)?;
     if executable {
         let low = p.to_string_lossy().to_lowercase();
@@ -1662,7 +1855,7 @@ pub fn set_file_executable(path: String, executable: bool) -> Result<String, Str
     }
     let bits = if executable { "+x" } else { "-x" };
     let out = Command::new("chmod")
-        .args([bits, &p.to_string_lossy().to_string()])
+        .args([bits, "--", p.to_string_lossy().as_ref()])
         .status()
         .map_err(|e| e.to_string())?;
     if out.success() {
@@ -1681,7 +1874,7 @@ pub async fn print_file(path: String) -> Result<String, String> {
     let p = path_sanitize_input(&path)?;
     path_accessible_for_ops(&p)?;
     let out = Command::new("lp")
-        .arg(&p.to_string_lossy().to_string())
+        .args(["--", p.to_string_lossy().as_ref()])
         .output();
     if out.map(|o| o.status.success()).unwrap_or(false) {
         return Ok("Dosya yazıcı kuyruğuna gönderildi.".into());
@@ -1703,27 +1896,48 @@ pub async fn email_file(path: String) -> Result<String, String> {
 #[tauri::command]
 pub async fn set_as_default_app(appPath: String) -> Result<String, String> {
     let p = path_sanitize_input(&appPath)?;
-    let content =
-        fs::read_to_string(&p).map_err(|e| format!("Masaüstü dosyası okunamadı: {}", e))?;
-    let desktop_id = p
+    if let Ok(meta) = fs::symlink_metadata(&p) {
+        if meta.file_type().is_symlink() {
+            return Err("Güvenlik Hatası: Sembolik bağ varsayılan uygulama olarak atanamaz.".into());
+        }
+    }
+    let canon = fs::canonicalize(&p).map_err(|_| "Masaüstü dosyası bulunamadı.".to_string())?;
+    let canon_str = canon.to_string_lossy();
+    let in_sys_apps = canon_str.starts_with("/usr/share/applications/")
+        || canon_str.starts_with("/usr/local/share/applications/");
+    if !in_sys_apps {
+        let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("/home/ankora"));
+        let home_real = fs::canonicalize(&home).unwrap_or(home);
+        if !canon.starts_with(&home_real) {
+            return Err(
+                "Güvenlik Hatası: Yalnızca uygulama veya kullanıcı klasörlerindeki .desktop dosyaları atanabilir."
+                    .into(),
+            );
+        }
+    }
+    let desktop_id = canon
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_default();
+    if !desktop_id.ends_with(".desktop") || desktop_id.starts_with('-') {
+        return Err("Geçersiz masaüstü dosya adı (.desktop gereklidir).".into());
+    }
+    let content =
+        fs::read_to_string(&canon).map_err(|e| format!("Masaüstü dosyası okunamadı: {}", e))?;
     let mut mimes: Vec<String> = Vec::new();
     for line in content.lines() {
         if let Some(v) = line.strip_prefix("MimeType=") {
             mimes.extend(
                 v.split(';')
                     .map(|m| m.trim().to_string())
-                    .filter(|m| !m.is_empty()),
+                    .filter(|m| is_valid_mime_type(m)),
             );
         }
     }
     if mimes.is_empty() {
-        return Err("Bu masaüstü dosyası MimeType satırı içermiyor.".into());
+        return Err("Bu masaüstü dosyası geçerli MimeType satırı içermiyor.".into());
     }
-    let mime_args: Vec<String> = vec!["default".to_string(), desktop_id.clone()];
-    let mut args = mime_args;
+    let mut args: Vec<String> = vec!["default".to_string(), desktop_id.clone()];
     args.extend(mimes.clone());
     let out = Command::new("xdg-mime")
         .args(&args)
@@ -1813,8 +2027,9 @@ pub async fn move_path(sourcePath: String, destPath: String) -> Result<String, S
     {
         let out = Command::new("mv")
             .args([
-                src.to_string_lossy().to_string(),
-                dest.to_string_lossy().to_string(),
+                "--",
+                src.to_string_lossy().as_ref(),
+                dest.to_string_lossy().as_ref(),
             ])
             .output();
         match out {

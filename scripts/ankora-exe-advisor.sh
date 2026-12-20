@@ -1,6 +1,6 @@
 #!/bin/bash
 # ==============================================================================
-# Ankora Linux — Windows (.exe / .msi) Uyumluluk ve Geçiş Rehberi
+# Ankora Linux: Windows (.exe / .msi) Uyumluluk ve Geçiş Rehberi
 # Yerel Linux eşdeğerini önerir; kullanıcı isterse kurulu Wine/Bottles katmanı
 # üzerinden doğrudan çalıştırma veya Oyun & Windows Merkezi'ni açma seçeneği sunar.
 # ==============================================================================
@@ -79,13 +79,18 @@ if [ "$HAS_WINE" = "1" ] && [ -n "${DISPLAY:-}" ]; then
         [ "$RC" -eq 1 ] && open_ankora_center
         exit 0
     elif command -v zenity >/dev/null 2>&1; then
-        if zenity --question --no-markup --title="Ankora Windows Uyumluluk Rehberi" --width=460 \
-            --ok-label="Wine ile Çalıştır" --cancel-label="Ankora Merkezini Aç" \
-            --text="$MSG"; then
+        ZEN_OUT=""
+        ZEN_RC=0
+        ZEN_OUT="$(zenity --question --no-markup --title="Ankora Windows Uyumluluk Rehberi" --width=460 \
+            --ok-label="Wine ile Çalıştır" --cancel-label="İptal" \
+            --extra-button="Ankora Merkezini Aç" \
+            --text="$MSG")" || ZEN_RC=$?
+        if [ "$ZEN_RC" -eq 0 ]; then
             run_with_wine
-        else
+        elif [ "$ZEN_OUT" = "Ankora Merkezini Aç" ]; then
             open_ankora_center
         fi
+        exit 0
     else
         if command -v notify-send >/dev/null 2>&1; then
             notify-send -a "Ankora Windows Rehberi" "Windows Dosyası Algılandı: ${BASENAME}" "Onay penceresi bulunamadı; güvenlik nedeniyle otomatik çalıştırılmadı." 2>/dev/null || true
