@@ -118,6 +118,9 @@ install -m 0755 "$ROOT_DIR/scripts/ankora-ollama-install.sh" "$STAGE_ROOT/usr/lo
 install -m 0755 "$ROOT_DIR/scripts/ankora-export-xfce.sh" "$STAGE_ROOT/usr/local/bin/ankora-export-xfce"
 install -m 0755 "$ROOT_DIR/scripts/ankora-export-kde.sh" "$STAGE_ROOT/usr/local/bin/ankora-export-kde"
 install -m 0755 "$ROOT_DIR/scripts/ankora-ai-toggle" "$STAGE_ROOT/usr/local/bin/ankora-ai-toggle"
+if [ -f "$ROOT_DIR/scripts/calamares/ankora-calamares-launch.sh" ]; then
+    install -m 0755 "$ROOT_DIR/scripts/calamares/ankora-calamares-launch.sh" "$STAGE_ROOT/usr/local/bin/ankora-calamares-launch"
+fi
 if [ -f "$ROOT_DIR/scripts/ankora-base-files.sh" ]; then
     install -m 0755 "$ROOT_DIR/scripts/ankora-base-files.sh" "$STAGE_ROOT/usr/local/sbin/ankora-sync-base-files"
 fi
@@ -248,7 +251,7 @@ cat > "$STAGE_ROOT/usr/share/applications/ankora-installer.desktop" <<'EOF'
 [Desktop Entry]
 Name=Ankora Linux Kurulumu
 Comment=Ankora Linux sistemini diske kur
-Exec=/bin/sh -c 'if command -v calamares >/dev/null 2>&1; then command -v xhost >/dev/null 2>&1 && xhost +SI:localuser:root >/dev/null 2>&1 || true; if sudo -n true 2>/dev/null; then exec sudo -n env -u XDG_RUNTIME_DIR DISPLAY="$DISPLAY" XAUTHORITY="$XAUTHORITY" QT_QPA_PLATFORM=xcb LANG="${LANG:-tr_TR.UTF-8}" calamares; else exec pkexec env -u XDG_RUNTIME_DIR DISPLAY="$DISPLAY" XAUTHORITY="$XAUTHORITY" QT_QPA_PLATFORM=xcb LANG="${LANG:-tr_TR.UTF-8}" calamares; fi; else exec /usr/bin/ayaz-de --app=installer; fi'
+Exec=/usr/local/bin/ankora-calamares-launch
 TryExec=/usr/bin/ayaz-de
 Icon=ayaz-de
 Terminal=false
@@ -343,6 +346,7 @@ for txtf in \
     "$STAGE_ROOT/usr/local/bin/ankora-export-xfce" \
     "$STAGE_ROOT/usr/local/bin/ankora-export-kde" \
     "$STAGE_ROOT/usr/local/bin/ankora-ai-toggle" \
+    "$STAGE_ROOT/usr/local/bin/ankora-calamares-launch" \
     "$STAGE_ROOT/usr/local/bin/ankora-audio-start" \
     "$STAGE_ROOT/usr/local/bin/ankora-deb-installer" \
     "$STAGE_ROOT/usr/local/bin/ankora-exe-advisor" \
@@ -396,7 +400,7 @@ chmod 0755 /usr/bin/ayaz-de /usr/bin/ayaz-session /usr/bin/ayaz-ctl /usr/bin/eta
     /usr/local/bin/ayaz-update-helper /usr/local/bin/ayaz-pkg-helper \
     /usr/local/bin/ankora-doctor /usr/local/bin/ankora-ollama-install \
     /usr/local/bin/ankora-export-xfce /usr/local/bin/ankora-export-kde \
-    /usr/local/bin/ankora-ai-toggle /usr/local/bin/ankora-audio-start \
+    /usr/local/bin/ankora-ai-toggle /usr/local/bin/ankora-calamares-launch /usr/local/bin/ankora-audio-start \
     /usr/local/bin/ankora-deb-installer /usr/local/bin/ankora-exe-advisor \
     /usr/local/bin/ankora-win-runner /usr/local/sbin/ankora-ensure-default-session \
     /usr/local/bin/ankora-plasma-wayland \

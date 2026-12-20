@@ -744,3 +744,17 @@ fn test_multimonitor_rect_validation_and_xrandr_args() {
         ]
     );
 }
+
+#[test]
+fn test_calamares_desktop_wrapper_passes_launch_filter() {
+    let wrapper_exec = "/usr/local/bin/ankora-calamares-launch";
+    assert!(!has_disallowed_shell_metachars(wrapper_exec));
+    let base = std::path::Path::new(wrapper_exec)
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("");
+    assert!(!FORBIDDEN_LAUNCH_BINARIES.contains(&base));
+
+    let legacy_shell_exec = "/bin/sh -c 'if sudo -n true 2>/dev/null; then exec sudo -n env calamares; fi'";
+    assert!(has_disallowed_shell_metachars(legacy_shell_exec));
+}

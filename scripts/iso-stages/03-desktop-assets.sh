@@ -116,6 +116,10 @@ if [ -d "$ROOT_DIR/scripts/calamares" ]; then
         install -m 0755 "$ROOT_DIR/scripts/calamares/ankora-calamares-browser.sh" \
             "$CHROOT_DIR/usr/local/bin/ankora-calamares-browser"
     fi
+    if [ -f "$ROOT_DIR/scripts/calamares/ankora-calamares-launch.sh" ]; then
+        install -m 0755 "$ROOT_DIR/scripts/calamares/ankora-calamares-launch.sh" \
+            "$CHROOT_DIR/usr/local/bin/ankora-calamares-launch"
+    fi
     if [ -f "$ROOT_DIR/scripts/calamares/ankora-grub-install.sh" ]; then
         install -m 0755 "$ROOT_DIR/scripts/calamares/ankora-grub-install.sh" \
             "$CHROOT_DIR/usr/local/sbin/ankora-grub-install"
@@ -130,6 +134,7 @@ if [ -d "$ROOT_DIR/scripts/calamares" ]; then
         "$CHROOT_DIR/etc/calamares/modules/packagechooser-browser.conf" \
         "$CHROOT_DIR/etc/calamares/modules/contextualprocess-browser.conf" \
         "$CHROOT_DIR/usr/local/bin/ankora-calamares-browser" \
+        "$CHROOT_DIR/usr/local/bin/ankora-calamares-launch" \
         "$CHROOT_DIR/usr/local/sbin/ankora-grub-install" \
         "$CHROOT_DIR/usr/local/sbin/ankora-grub-mkconfig" \
         "$CHROOT_DIR/boot/grub/themes/ankora/theme.txt" \
@@ -827,6 +832,7 @@ for f in \
     "$CHROOT_DIR/usr/local/sbin/ankora-sync-base-files" \
     "$CHROOT_DIR/usr/local/bin/ankora-calamares-postinstall" \
     "$CHROOT_DIR/usr/local/bin/ankora-calamares-browser" \
+    "$CHROOT_DIR/usr/local/bin/ankora-calamares-launch" \
     "$CHROOT_DIR/usr/local/sbin/ankora-grub-install" \
     "$CHROOT_DIR/usr/local/sbin/ankora-grub-mkconfig" \
     "$CHROOT_DIR/etc/ankora/kde-widgets.conf" \

@@ -237,7 +237,8 @@ fi
 # 3. Canli kurulum kisayollarini kurulu sistemden temizle
 rm -f /etc/skel/Masaüstü/ankora-install.desktop \
       /home/*/Masaüstü/ankora-install.desktop \
-      /usr/share/applications/ankora-install.desktop 2>/dev/null || true
+      /usr/share/applications/ankora-install.desktop \
+      /usr/share/applications/ankora-installer.desktop 2>/dev/null || true
 
 # 4. Canli kullanici 'ankora' disinda yeni kullanici olusturulduysa canli hesabi temizle
 OTHER_USERS=$(awk -F: '$3 >= 1000 && $3 < 65000 && $1 != "ankora" { print $1 }' /etc/passwd 2>/dev/null || true)

@@ -27,7 +27,7 @@ use crate::system::take_screenshot_core;
 use crate::wm::init_standalone_app_from_args;
 #[cfg(target_os = "linux")]
 use crate::wm::{
-    detect_primary_monitor_rect, detect_workarea_rect, is_standalone_bubble,
+    detect_primary_monitor_rect, detect_workarea_rect, is_openbox_active_wm, is_standalone_bubble,
     spawn_ayaz_geometry_guardian, standalone_app_spec, x11_lock,
 };
 
@@ -263,6 +263,9 @@ fn main() {
             {
                 use tauri::Manager;
                 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
+                // GDK3 gtk_init() sonrasında ölümcül gdk_x_error işleyicisini güvenli
+                // işleyiciyle yeniden değiştir (arka plan X11 çağrıları süreci düşürmesin).
+                x11_lock::install_x11_error_handler();
                 if let Some(win_id) = standalone_win {
                     let spec_key = if is_standalone_bubble() {
                         "ai-bubble"
@@ -351,37 +354,41 @@ fn main() {
                     }
                     spawn_ayaz_geometry_guardian(app.handle().clone());
                 }
-                if let Ok(shortcut) = "PrintScreen".parse::<Shortcut>() {
-                    let _ = app.global_shortcut().on_shortcut(
-                        shortcut,
-                        |app_handle, _shortcut, event| {
-                            if event.state() != ShortcutState::Pressed {
-                                return;
-                            }
-                            if let Some(win) = app_handle.get_webview_window("main") {
-                                if let Ok(true) = win.is_focused() {
+                // Openbox aktifken PrintScreen zaten openbox-rc.xml ile yakalanır;
+                // ikinci XGrabKey (BadAccess) çakışmasını önlemek için yalnızca Openbox dışında kaydet.
+                if !is_openbox_active_wm() {
+                    if let Ok(shortcut) = "PrintScreen".parse::<Shortcut>() {
+                        let _ = app.global_shortcut().on_shortcut(
+                            shortcut,
+                            |app_handle, _shortcut, event| {
+                                if event.state() != ShortcutState::Pressed {
                                     return;
                                 }
-                            }
-                            std::thread::spawn(|| {
-                                if let Ok(res) = take_screenshot_core(
-                                    Some("fullscreen".to_string()),
-                                    Some(0),
-                                    Some(true),
-                                    Some(true),
-                                ) {
-                                    let mut ncmd = Command::new("notify-send");
-                                    ncmd.args(["-a", "AyazDE", "-i", "camera"])
-                                        .arg("Ekran görüntüsü kaydedildi")
-                                        .arg(res.file_path)
-                                        .stdin(Stdio::null())
-                                        .stdout(Stdio::null())
-                                        .stderr(Stdio::null());
-                                    let _ = spawn_reaped(&mut ncmd);
+                                if let Some(win) = app_handle.get_webview_window("main") {
+                                    if let Ok(true) = win.is_focused() {
+                                        return;
+                                    }
                                 }
-                            });
-                        },
-                    );
+                                std::thread::spawn(|| {
+                                    if let Ok(res) = take_screenshot_core(
+                                        Some("fullscreen".to_string()),
+                                        Some(0),
+                                        Some(true),
+                                        Some(true),
+                                    ) {
+                                        let mut ncmd = Command::new("notify-send");
+                                        ncmd.args(["-a", "AyazDE", "-i", "camera"])
+                                            .arg("Ekran görüntüsü kaydedildi")
+                                            .arg(res.file_path)
+                                            .stdin(Stdio::null())
+                                            .stdout(Stdio::null())
+                                            .stderr(Stdio::null());
+                                        let _ = spawn_reaped(&mut ncmd);
+                                    }
+                                });
+                            },
+                        );
+                    }
                 }
             }
             Ok(())

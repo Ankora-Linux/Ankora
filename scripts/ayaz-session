@@ -295,6 +295,16 @@ EOF_XR
             done
             xrandr "${_XR_ARGS[@]}" 2>/dev/null || xrandr --auto 2>/dev/null || true
             unset _XR_ARGS _PREV_OUT _ORDERED_OTHERS _other
+        else
+            xrandr --output "$_MON_PRI" --auto --primary 2>/dev/null || true
+            _AYAZ_CURW=$(xrandr --current 2>/dev/null | awk '/\*/{print $1; exit}' | cut -dx -f1)
+            case "$_AYAZ_CURW" in
+                ''|640*|720*|800*|854*|960*)
+                    xrandr --output "$_MON_PRI" --mode 1280x800 --primary 2>/dev/null \
+                        || xrandr --output "$_MON_PRI" --mode 1024x768 --primary 2>/dev/null || true
+                    ;;
+            esac
+            unset _AYAZ_CURW
         fi
         if [ -r "$HOME/.config/ankora/wallpaper" ] && command -v feh >/dev/null 2>&1; then
             _SAVED_WP="$(head -n 1 "$HOME/.config/ankora/wallpaper" 2>/dev/null || true)"
