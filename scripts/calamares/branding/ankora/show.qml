@@ -16,7 +16,7 @@ Presentation {
         onTriggered: nextSlide()
     }
 
-    // Slayt 1: Ankora Linux 5.1.3 (Bora)
+    // Slayt 1: Ankora Linux 5.1.4 (Bora)
     Slide {
         Rectangle {
             anchors.fill: parent
@@ -48,7 +48,7 @@ Presentation {
                 }
 
                 Text {
-                    text: "Ankora Linux 5.1.3 (Bora)"
+                    text: "Ankora Linux 5.1.4 (Bora)"
                     color: "#f8fafc"
                     font.pixelSize: 28
                     font.weight: Font.DemiBold
