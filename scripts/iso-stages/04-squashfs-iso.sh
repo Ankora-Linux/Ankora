@@ -376,25 +376,30 @@ if command -v grub-mkstandalone &>/dev/null; then
         "boot/grub/grub.cfg=$IMAGE_DIR/boot/grub/grub.cfg"
         "boot/grub/themes/ankora/theme.txt=$IMAGE_DIR/boot/grub/themes/ankora/theme.txt"
     )
+    EFI_FONTS="unicode"
     if [ -f "$IMAGE_DIR/boot/grub/fonts/unicode.pf2" ]; then
         EFI_MEMDISK_ARGS+=("boot/grub/fonts/unicode.pf2=$IMAGE_DIR/boot/grub/fonts/unicode.pf2")
+        EFI_FONTS=""
     fi
     grub-mkstandalone \
         --format=x86_64-efi \
         --output="$IMAGE_DIR/EFI/BOOT/BOOTX64.EFI" \
         --locales="" \
-        --fonts="unicode" \
+        --fonts="$EFI_FONTS" \
         --modules="part_gpt part_msdos fat ext2 iso9660 normal configfile linux test true font echo reboot halt search search_label search_fs_uuid search_fs_file loopback gettext efi_gop efi_uga all_video gfxterm gfxmenu png jpeg" \
         "${EFI_MEMDISK_ARGS[@]}" || {
         echo "[HATA] grub-mkstandalone BOOTX64.EFI oluşturamadı!" >&2
         exit 1
     }
-    unset EFI_MEMDISK_ARGS
+    unset EFI_MEMDISK_ARGS EFI_FONTS
 fi
 
 if [ -f "$IMAGE_DIR/EFI/BOOT/BOOTX64.EFI" ]; then
     echo "[EFI] efi.img FAT disk imajı hazırlanıyor..."
-    dd if=/dev/zero of="$IMAGE_DIR/boot/grub/efi.img" bs=1M count=8 || { echo "[HATA] efi.img oluşturulamadı!" >&2; exit 1; }
+    EFI_BYTES=$(stat -c%s "$IMAGE_DIR/EFI/BOOT/BOOTX64.EFI" 2>/dev/null || wc -c < "$IMAGE_DIR/EFI/BOOT/BOOTX64.EFI")
+    EFI_IMG_MB=$(( (EFI_BYTES / 1048576) + 6 ))
+    [ "$EFI_IMG_MB" -lt 16 ] && EFI_IMG_MB=16
+    dd if=/dev/zero of="$IMAGE_DIR/boot/grub/efi.img" bs=1M count="$EFI_IMG_MB" || { echo "[HATA] efi.img oluşturulamadı!" >&2; exit 1; }
     mkfs.vfat "$IMAGE_DIR/boot/grub/efi.img" || { echo "[HATA] efi.img dosya sistemi biçimlendirilemedi!" >&2; exit 1; }
     if command -v mmd &>/dev/null && command -v mcopy &>/dev/null; then
         mmd -i "$IMAGE_DIR/boot/grub/efi.img" ::/EFI ::/EFI/BOOT || true
