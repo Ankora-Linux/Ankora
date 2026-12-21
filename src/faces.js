@@ -882,7 +882,7 @@
       const dockSig = [
         this.currentFace,
         openWins.map(w => `${w.id}:${w.classList.contains('active') ? 1 : 0}:${w.classList.contains('minimized') ? 1 : 0}`).join(','),
-        nativeWins.map(n => `${n.id}:${n.is_active ? 1 : 0}:${n.title || ''}`).join(','),
+        nativeWins.map(n => `${n.id}:${n.is_active ? 1 : 0}:${n.is_minimized ? 1 : 0}:${n.title || ''}`).join(','),
         extraPins.map(p => `${p.id}:${p.exec || ''}`).join(',')
       ].join('|');
       if (dockSig === this._lastDockSig) return;
@@ -1122,11 +1122,15 @@
           btn.title = `${rawTitle} (${nw.app_name || 'X11'})`;
           btn.setAttribute('aria-label', shortTitle);
 
+          const wmClassKey = String(nw.wm_class || '').toLowerCase();
           const matchedApp = (window.XdgDesktopEngine && Array.isArray(window.XdgDesktopEngine.installedApps))
             ? window.XdgDesktopEngine.installedApps.find(a => {
-                const aid = String(a.id || '').toLowerCase();
-                const aexec = String(a.exec || '').toLowerCase();
-                return aid.includes(appKey) || appKey.includes(aid) || (aexec && appKey.includes(aexec));
+                if (!a) return false;
+                const aid = String(a.id || '').toLowerCase().trim();
+                const aexec = String(a.exec || '').toLowerCase().trim().split(/\s+/)[0] || '';
+                const baseExec = aexec.split('/').pop() || '';
+                return (aid && (aid.includes(appKey) || appKey.includes(aid) || (wmClassKey && wmClassKey.includes(aid))))
+                  || (baseExec && (appKey.includes(baseExec) || (wmClassKey && wmClassKey.includes(baseExec))));
               })
             : null;
           const iconTarget = matchedApp || { id: appKey, name: nw.app_name || shortTitle };

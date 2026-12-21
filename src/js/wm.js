@@ -220,7 +220,7 @@
           return;
         }
         this.refreshNativeWindows();
-      }, 5000);
+      }, 1500);
       this.refreshNativeWindows();
 
       const wp = document.getElementById('desktop-wallpaper');
@@ -1068,11 +1068,15 @@
         const shortTitle = (nw.title || nw.app_name || 'Uygulama').split(/ [—–-] /).pop().trim().substring(0, 28) || nw.app_name;
         const appKey = String(nw.app_name || nw.wm_class || shortTitle).toLowerCase();
         const letter = escapeHtml((nw.app_name || '?').charAt(0).toUpperCase());
+        const wmClassKey = String(nw.wm_class || '').toLowerCase();
         const matchedApp = (typeof XdgDesktopEngine !== 'undefined' && Array.isArray(XdgDesktopEngine.installedApps))
           ? XdgDesktopEngine.installedApps.find(a => {
-              const aid = String(a.id || '').toLowerCase();
-              const aexec = String(a.exec || '').toLowerCase();
-              return aid.includes(appKey) || appKey.includes(aid) || (aexec && appKey.includes(aexec));
+              if (!a) return false;
+              const aid = String(a.id || '').toLowerCase().trim();
+              const aexec = String(a.exec || '').toLowerCase().trim().split(/\s+/)[0] || '';
+              const baseExec = aexec.split('/').pop() || '';
+              return (aid && (aid.includes(appKey) || appKey.includes(aid) || (wmClassKey && wmClassKey.includes(aid))))
+                || (baseExec && (appKey.includes(baseExec) || (wmClassKey && wmClassKey.includes(baseExec))));
             })
           : null;
         const iconTarget = matchedApp || { id: appKey, name: nw.app_name || shortTitle };
