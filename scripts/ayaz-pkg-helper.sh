@@ -196,8 +196,9 @@ safe_apt_update() {
     fi
     local out rc=0
     out=$(LC_ALL=C LANG=C /usr/bin/apt-get "${opts[@]}" update 2>&1) || rc=$?
-    if [[ $rc -ne 0 ]] && printf '%s' "$out" | grep -qiE 'not valid yet|invalid for another|expired|invalid since|certificate|ssl|gnutls|handshake'; then
+    if [[ $rc -ne 0 ]] && printf '%s' "$out" | grep -qiE 'not valid yet|invalid for another|expired|invalid since|certificate|ssl|gnutls|handshake|sqv|sub-process|bad signature|no_pubkey|inrelease|not signed|insecure|policy|cannot be verified'; then
         sync_clock_if_needed
+        ensure_apt_keyrings_readable
         /usr/sbin/update-ca-certificates >/dev/null 2>&1 || true
         out=$(LC_ALL=C LANG=C /usr/bin/apt-get "${opts[@]}" update 2>&1) && rc=0 || rc=$?
         if [[ $rc -ne 0 ]] && printf '%s' "$out" | grep -qiE 'not valid yet|invalid for another|expired|invalid since'; then

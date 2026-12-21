@@ -209,11 +209,15 @@ mksquashfs "$CHROOT_DIR" "$IMAGE_DIR/live/filesystem.squashfs" -comp zstd -b 262
 
 # 9. Önyükleyici (Bootloader: GRUB BIOS El Torito + GRUB EFI) Yapılandırması
 echo "[6/8] EFI ve BIOS hibrit önyükleyicileri hazırlanıyor..."
+mkdir -p "$IMAGE_DIR/.disk" "$IMAGE_DIR/boot/grub"
+printf 'Ankora Linux %s (Bora)\n' "${AYAZ_VERSION}" > "$IMAGE_DIR/.disk/ankora-live"
+
+# Not: grub-mkimage -c betiği GRUB kurtarma (rescue) ayrıştırıcısında çalışır;
+# bu aşamada if/[ /then/fi desteklenmez. Yalnız yalın komutlar kullanılır.
 cat << 'EOF' > "$IMAGE_DIR/boot/grub/early-bios.cfg"
-if search --no-floppy --file --set=root /boot/grub/grub.cfg; then true; fi
-if [ ! -e /boot/grub/grub.cfg ]; then set root=(cd); fi
+search --no-floppy --file --set=root /.disk/ankora-live
 set prefix=($root)/boot/grub
-configfile /boot/grub/grub.cfg
+configfile ($root)/boot/grub/grub.cfg
 EOF
 
 if command -v grub-mkimage &>/dev/null; then
@@ -223,7 +227,7 @@ if command -v grub-mkimage &>/dev/null; then
         -o "$IMAGE_DIR/boot/grub/i386-pc-eltorito.img" \
         -p /boot/grub \
         -c "$IMAGE_DIR/boot/grub/early-bios.cfg" \
-        biosdisk part_msdos part_gpt fat ext2 iso9660 normal configfile linux linux16 search search_label search_fs_uuid search_fs_file loopback echo reboot halt test gettext all_video gfxterm gfxmenu png jpeg || {
+        biosdisk part_msdos part_gpt fat ext2 iso9660 normal configfile linux linux16 search search_label search_fs_uuid search_fs_file loopback echo reboot halt test true font gettext all_video gfxterm gfxmenu png jpeg || {
         echo "[HATA] grub-mkimage i386-pc-eltorito.img oluşturamadı!" >&2
         exit 1
     }
@@ -239,6 +243,7 @@ set timeout="3"
 set timeout_style="menu"
 
 insmod all_video
+insmod font
 insmod gfxterm
 insmod gfxmenu
 insmod png
@@ -249,20 +254,31 @@ insmod fat
 insmod ext2
 insmod loopback
 insmod test
+insmod true
 insmod search
 insmod search_label
+insmod search_fs_file
 insmod iso9660
 insmod gettext
-set gfxmode="1024x768,800x600,auto"
-set gfxpayload="auto"
-terminal_output gfxterm
-have_font="0"
-if loadfont ($root)/boot/grub/fonts/unicode.pf2; then have_font="1"; elif loadfont unicode; then have_font="1"; else echo "yazi tipi yuklenemedi"; fi
 
-if search --no-floppy --set=root --label __ANKORA_VOLID__; then true; fi
 if [ ! -e "/live/vmlinuz" ]; then
-    if search --no-floppy --set=root --file /live/vmlinuz; then true; fi
+    search --no-floppy --set=root --file /.disk/ankora-live
 fi
+if [ ! -e "/live/vmlinuz" ]; then
+    search --no-floppy --set=root --file /live/vmlinuz
+fi
+
+set have_font="0"
+if loadfont "$prefix/fonts/unicode.pf2"; then
+    set have_font="1"
+elif loadfont "($root)/boot/grub/fonts/unicode.pf2"; then
+    set have_font="1"
+elif loadfont unicode; then
+    set have_font="1"
+fi
+
+set gfxmode="auto,1024x768,800x600"
+set gfxpayload="keep"
 
 set color_normal="light-gray/black"
 set color_highlight="white/blue"
@@ -270,36 +286,41 @@ set menu_color_normal="light-gray/black"
 set menu_color_highlight="white/blue"
 
 if [ "$have_font" = "1" ]; then
+    terminal_output gfxterm
     if [ -e "$prefix/themes/ankora/theme.txt" ]; then
         set theme="$prefix/themes/ankora/theme.txt"
-    elif [ -e "/boot/grub/themes/ankora/theme.txt" ]; then
-        set theme="/boot/grub/themes/ankora/theme.txt"
+    elif [ -e "($root)/boot/grub/themes/ankora/theme.txt" ]; then
+        set theme="($root)/boot/grub/themes/ankora/theme.txt"
     fi
+    export theme
 fi
-export theme
+
+set findiso_opt=""
+if [ -n "$iso_path" ]; then
+    set findiso_opt="findiso=$iso_path"
+fi
 
 menuentry "Ankora Linux 5.0 (Bora) - Canlı Masaüstü" {
-    linux /live/vmlinuz boot=live live-media-path=/live union=overlay overlay-size=75% components live-config.nox11autologin username=ankora hostname=ankora-live locales=tr_TR.UTF-8 keyboard-layouts=tr timezone=Europe/Istanbul utc=yes noeject noswap splash quiet loglevel=3
+    linux /live/vmlinuz boot=live live-media-path=/live union=overlay overlay-size=75% components live-config.nox11autologin username=ankora hostname=ankora-live locales=tr_TR.UTF-8 keyboard-layouts=tr timezone=Europe/Istanbul utc=yes noeject noswap $findiso_opt splash quiet loglevel=3
     initrd /live/initrd
 }
 
 menuentry "Ankora Linux 5.0 (Bora) - Canlı Masaüstü (RAM'den Açılış / Ventoy)" {
-    linux /live/vmlinuz boot=live live-media-path=/live union=overlay overlay-size=75% components live-config.nox11autologin username=ankora hostname=ankora-live locales=tr_TR.UTF-8 keyboard-layouts=tr timezone=Europe/Istanbul utc=yes noeject noswap toram splash quiet loglevel=3
+    linux /live/vmlinuz boot=live live-media-path=/live union=overlay overlay-size=75% components live-config.nox11autologin username=ankora hostname=ankora-live locales=tr_TR.UTF-8 keyboard-layouts=tr timezone=Europe/Istanbul utc=yes noeject noswap toram $findiso_opt splash quiet loglevel=3
     initrd /live/initrd
 }
 
 menuentry "Ankora Linux 5.0 (Bora) - Güvenli Mod (Failsafe)" {
     set gfxpayload="text"
-    linux /live/vmlinuz boot=live live-media-path=/live union=overlay components username=ankora hostname=ankora-live locales=tr_TR.UTF-8 keyboard-layouts=tr timezone=Europe/Istanbul noeject noswap nomodeset noapic noacpi
+    linux /live/vmlinuz boot=live live-media-path=/live union=overlay components username=ankora hostname=ankora-live locales=tr_TR.UTF-8 keyboard-layouts=tr timezone=Europe/Istanbul noeject noswap $findiso_opt nomodeset noapic noacpi
     initrd /live/initrd
 }
 
 menuentry "Ankora Linux 5.0 (Bora) - Donanım Teşhisi (Ayrıntılı Günlük)" {
     set gfxpayload="text"
-    linux /live/vmlinuz boot=live live-media-path=/live union=overlay components username=ankora hostname=ankora-live locales=tr_TR.UTF-8 keyboard-layouts=tr timezone=Europe/Istanbul utc=yes noeject noswap verbose loglevel=7
+    linux /live/vmlinuz boot=live live-media-path=/live union=overlay components username=ankora hostname=ankora-live locales=tr_TR.UTF-8 keyboard-layouts=tr timezone=Europe/Istanbul utc=yes noeject noswap $findiso_opt verbose loglevel=7
     initrd /live/initrd
 }
-
 
 menuentry "Yeniden Başlat" {
     reboot
@@ -312,14 +333,6 @@ EOF
 
 # Menü başlıkları sürümden türetilir
 sed -i -E "s/Ankora Linux [0-9]+\.[0-9]+/Ankora Linux ${AYAZ_VERSION}/g" "$IMAGE_DIR/boot/grub/grub.cfg"
-if grep -q '__ANKORA_VOLID__' "$IMAGE_DIR/boot/grub/grub.cfg" && ! sed -i "s/__ANKORA_VOLID__/${VOLID}/g" "$IMAGE_DIR/boot/grub/grub.cfg"; then
-    echo "[HATA] grub.cfg etiket yer tutucusu değiştirilemedi." >&2
-    exit 1
-fi
-if grep -q '__ANKORA_VOLID__' "$IMAGE_DIR/boot/grub/grub.cfg"; then
-    echo "[HATA] grub.cfg'de etiket yer tutucusu kalmış; VOLID genişletme atlanmış görünüyor." >&2
-    exit 1
-fi
 
 # Derleme kapısı: bozuk GRUB sözdizimi ISO'ya giremez.
 if command -v grub-script-check &>/dev/null; then
@@ -342,10 +355,11 @@ if [ "$(tr -cd '{' < "$THEME_TXT" | wc -c)" != "$(tr -cd '}' < "$THEME_TXT" | wc
 fi
 echo "[OK] GRUB teması doğrulandı."
 
-# GRUB teması + yazı tipi ISO içine de konur (normal EFI yolundan okunur).
+# GRUB teması + yazı tipi ISO içine konur (sürüm damgalı tema + chroot/host font yedeği).
 mkdir -p "$IMAGE_DIR/boot/grub/themes/ankora" "$IMAGE_DIR/boot/grub/fonts"
-cp "$ROOT_DIR/scripts/grub-theme-ankora/theme.txt" "$IMAGE_DIR/boot/grub/themes/ankora/theme.txt" || true
-for _pf2 in /usr/share/grub/unicode.pf2 /usr/share/grub/fonts/unicode.pf2; do
+cp -f "$THEME_TXT" "$IMAGE_DIR/boot/grub/themes/ankora/theme.txt"
+sed -i -E "s/Ankora Linux [0-9]+(\.[0-9]+)+/Ankora Linux ${AYAZ_VERSION}/g" "$IMAGE_DIR/boot/grub/themes/ankora/theme.txt"
+for _pf2 in "$CHROOT_DIR/usr/share/grub/unicode.pf2" "$CHROOT_DIR/usr/share/grub/fonts/unicode.pf2" /usr/share/grub/unicode.pf2 /usr/share/grub/fonts/unicode.pf2; do
     if [ -f "$_pf2" ]; then
         cp -f "$_pf2" "$IMAGE_DIR/boot/grub/fonts/unicode.pf2" || true
         break
@@ -353,33 +367,39 @@ for _pf2 in /usr/share/grub/unicode.pf2 /usr/share/grub/fonts/unicode.pf2; do
 done
 unset _pf2
 
-# EFI Bağımsız Önyükleyici ve efi.img Üretimi (Modern UEFI Boot Desteği)
-mkdir -p "$IMAGE_DIR/EFI/BOOT" "$IMAGE_DIR/EFI/boot" "$IMAGE_DIR/boot/grub/x86_64-efi"
+# EFI Bağımsız Önyükleyici ve efi.img Üretimi (UEFI standart tek yol: /EFI/BOOT/BOOTX64.EFI)
+mkdir -p "$IMAGE_DIR/EFI/BOOT"
 
 if command -v grub-mkstandalone &>/dev/null; then
-    echo "[EFI] grub-mkstandalone ile bootx64.efi üretiliyor..."
+    echo "[EFI] grub-mkstandalone ile BOOTX64.EFI üretiliyor..."
+    EFI_MEMDISK_ARGS=(
+        "boot/grub/grub.cfg=$IMAGE_DIR/boot/grub/grub.cfg"
+        "boot/grub/themes/ankora/theme.txt=$IMAGE_DIR/boot/grub/themes/ankora/theme.txt"
+    )
+    if [ -f "$IMAGE_DIR/boot/grub/fonts/unicode.pf2" ]; then
+        EFI_MEMDISK_ARGS+=("boot/grub/fonts/unicode.pf2=$IMAGE_DIR/boot/grub/fonts/unicode.pf2")
+    fi
     grub-mkstandalone \
         --format=x86_64-efi \
-        --output="$IMAGE_DIR/EFI/boot/bootx64.efi" \
+        --output="$IMAGE_DIR/EFI/BOOT/BOOTX64.EFI" \
         --locales="" \
         --fonts="unicode" \
-        --modules="part_gpt part_msdos fat ext2 iso9660 normal configfile linux test echo reboot halt search search_label search_fs_uuid search_fs_file loopback gettext all_video gfxterm gfxmenu png jpeg" \
-        "boot/grub/grub.cfg=$IMAGE_DIR/boot/grub/grub.cfg" \
-        "boot/grub/themes/ankora/theme.txt=$ROOT_DIR/scripts/grub-theme-ankora/theme.txt" || {
-        echo "[HATA] grub-mkstandalone bootx64.efi oluşturamadı!" >&2
+        --modules="part_gpt part_msdos fat ext2 iso9660 normal configfile linux test true font echo reboot halt search search_label search_fs_uuid search_fs_file loopback gettext efi_gop efi_uga all_video gfxterm gfxmenu png jpeg" \
+        "${EFI_MEMDISK_ARGS[@]}" || {
+        echo "[HATA] grub-mkstandalone BOOTX64.EFI oluşturamadı!" >&2
         exit 1
     }
-    cp -f "$IMAGE_DIR/EFI/boot/bootx64.efi" "$IMAGE_DIR/EFI/BOOT/BOOTX64.EFI" 2>/dev/null || true
+    unset EFI_MEMDISK_ARGS
 fi
 
-if [ -f "$IMAGE_DIR/EFI/boot/bootx64.efi" ]; then
+if [ -f "$IMAGE_DIR/EFI/BOOT/BOOTX64.EFI" ]; then
     echo "[EFI] efi.img FAT disk imajı hazırlanıyor..."
     dd if=/dev/zero of="$IMAGE_DIR/boot/grub/efi.img" bs=1M count=8 || { echo "[HATA] efi.img oluşturulamadı!" >&2; exit 1; }
     mkfs.vfat "$IMAGE_DIR/boot/grub/efi.img" || { echo "[HATA] efi.img dosya sistemi biçimlendirilemedi!" >&2; exit 1; }
     if command -v mmd &>/dev/null && command -v mcopy &>/dev/null; then
         mmd -i "$IMAGE_DIR/boot/grub/efi.img" ::/EFI ::/EFI/BOOT || true
-        mcopy -i "$IMAGE_DIR/boot/grub/efi.img" "$IMAGE_DIR/EFI/boot/bootx64.efi" ::/EFI/BOOT/BOOTX64.EFI || {
-            echo "[HATA] bootx64.efi efi.img içine kopyalanamadı!" >&2
+        mcopy -i "$IMAGE_DIR/boot/grub/efi.img" "$IMAGE_DIR/EFI/BOOT/BOOTX64.EFI" ::/EFI/BOOT/BOOTX64.EFI || {
+            echo "[HATA] BOOTX64.EFI efi.img içine kopyalanamadı!" >&2
             exit 1
         }
     else
@@ -414,7 +434,7 @@ add_manifest_hash "$IMAGE_DIR/live/vmlinuz" "/live/vmlinuz"
 add_manifest_hash "$IMAGE_DIR/live/initrd" "/live/initrd"
 add_manifest_hash "$IMAGE_DIR/boot/grub/i386-pc-eltorito.img" "/boot/grub/i386-pc-eltorito.img"
 add_manifest_hash "$IMAGE_DIR/boot/grub/grub.cfg" "/boot/grub/grub.cfg"
-add_manifest_hash "$IMAGE_DIR/EFI/boot/bootx64.efi" "/EFI/boot/bootx64.efi"
+add_manifest_hash "$IMAGE_DIR/EFI/BOOT/BOOTX64.EFI" "/EFI/BOOT/BOOTX64.EFI"
 add_manifest_hash "$IMAGE_DIR/boot/grub/efi.img" "/boot/grub/efi.img"
 add_manifest_hash "$IMAGE_DIR/live/filesystem.squashfs" "/live/filesystem.squashfs"
 

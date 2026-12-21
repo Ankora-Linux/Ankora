@@ -814,3 +814,50 @@ fn test_private_file_write_and_lock_integrity() {
     }
     let _ = std::fs::remove_dir_all(&tmp_dir);
 }
+
+#[test]
+fn test_native_window_filtering_and_app_name() {
+    use crate::wm::{derive_native_app_name, should_skip_native_window};
+
+    assert!(should_skip_native_window("ayaz-de.Ayaz-de", "Ayaz · Ankora Linux"));
+    assert!(should_skip_native_window("desktop_window.Desktop", "Desktop"));
+    assert!(should_skip_native_window("openbox", "Openbox"));
+    assert!(!should_skip_native_window("vlc.vlc", "VLC media player"));
+    assert!(!should_skip_native_window("gimp-3.0.Gimp-3.0", "GNU Image Manipulation Program"));
+    assert!(!should_skip_native_window("com.spotify.Client", "Spotify"));
+
+    assert_eq!(derive_native_app_name("vlc.Vlc", "VLC media player"), "Vlc");
+    assert_eq!(derive_native_app_name("N/A", "Not Defteri"), "Not Defteri");
+    assert_eq!(derive_native_app_name("", ""), "Uygulama");
+}
+
+#[test]
+fn test_desktop_exec_cleaning_and_env_prefix_stripping() {
+    use crate::store::clean_desktop_exec;
+    use crate::terminal::strip_env_prefix;
+
+    assert_eq!(
+        clean_desktop_exec("/usr/bin/vlc --started-from-file %U"),
+        "/usr/bin/vlc --started-from-file"
+    );
+    assert_eq!(
+        clean_desktop_exec("/usr/bin/gimp \"%U\" --new-instance"),
+        "/usr/bin/gimp --new-instance"
+    );
+    assert_eq!(
+        clean_desktop_exec("/usr/bin/app --ratio 100%% %f"),
+        "/usr/bin/app --ratio 100%"
+    );
+
+    let mut env_parts = split_exec_args("/usr/bin/env -u WAYLAND_DISPLAY BAMF_DESKTOP_FILE_HINT=/a.desktop /usr/bin/vlc --play");
+    strip_env_prefix(&mut env_parts);
+    assert_eq!(env_parts, vec!["/usr/bin/vlc", "--play"]);
+
+    assert!(is_allowed_pkexec_gui_app("synaptic-pkexec"));
+    assert!(is_allowed_pkexec_gui_app("/usr/bin/gsmartcontrol-root"));
+    assert!(is_allowed_pkexec_gui_app("wireshark"));
+    assert!(!is_allowed_pkexec_gui_app("/usr/bin/sh"));
+
+    assert!(parse_apt_passthrough("sudo apt-get install -y -f --reinstall vlc").is_some());
+    assert!(parse_apt_passthrough("apt install -o Acquire::http::Proxy=evil vlc").is_none());
+}

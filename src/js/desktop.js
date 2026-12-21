@@ -1686,15 +1686,24 @@
       ];
       const execParts = String(app.exec || app.id || '').trim().split(/\s+/);
       const execBase = (execParts[0] || '').split('/').pop().toLowerCase();
-      const isCli = cliTools.includes(execBase) || cliTools.includes(String(app.id || '').toLowerCase());
+      const isCli = Boolean(app.terminal)
+        || cliTools.includes(execBase)
+        || cliTools.includes(String(app.id || '').toLowerCase());
+      const shellOnlyTools = new Set(['bash', 'sh', 'zsh', 'fish', 'dash', 'csh', 'tcsh']);
 
       if (isCli) {
-        WindowManager.open('win-terminal');
-        Terminal.log(`[AYAZ BAŞLATICI] '${app.name}' terminal ortamında yürütülüyor: ${app.exec}`, 'cmd');
+        const rawCmd = String(app.exec || app.id || '').trim();
+        const isShellOnly = shellOnlyTools.has(execBase) || shellOnlyTools.has(String(app.id || '').toLowerCase());
+        Terminal.log(`[AYAZ BAŞLATICI] '${app.name}' etkileşimli sistem terminalinde başlatılıyor: ${rawCmd}`, 'cmd');
         try {
-          await Terminal.runCommand(app.exec || app.id);
+          WindowManager.ensureDesktopLayer(false);
+          await TauriBridge.invoke('launch_interactive_terminal', { command: isShellOnly ? '' : rawCmd });
+          setTimeout(() => WindowManager.refreshNativeWindows(true), 600);
+          setTimeout(() => WindowManager.refreshNativeWindows(true), 1800);
+          Terminal.log(`[AYAZ OK] ${app.name} terminal penceresinde açıldı.`, 'success');
         } catch (e) {
-          Terminal.log(`[BAŞLATMA BİLGİ] ${e}`, 'muted');
+          WindowManager.open('win-terminal');
+          Terminal.log(`[BİLGİ] ${app.name} uçbirim aracıdır; Terminal'de '${execBase || app.id} --help' yazabilirsiniz. (${e})`, 'muted');
         }
       } else {
         Terminal.log(`[AYAZ BAŞLATICI] '${app.name}' yerel uygulama olarak başlatılıyor: ${app.exec}`, 'cmd');
@@ -1795,8 +1804,14 @@
               this.launchApp(app);
             }
           } else if (act === 'term') {
-            WindowManager.open('win-terminal');
-            Terminal.runCommand(app.exec || app.id);
+            const rawCmd = String(app.exec || app.id || '').trim();
+            TauriBridge.invoke('launch_interactive_terminal', { command: rawCmd }).then(() => {
+              setTimeout(() => WindowManager.refreshNativeWindows(true), 600);
+              setTimeout(() => WindowManager.refreshNativeWindows(true), 1800);
+            }).catch(() => {
+              WindowManager.open('win-terminal');
+              Terminal.log(`[BİLGİ] Terminal açıldı; '${rawCmd}' komutunu doğrudan çalıştırabilirsiniz.`, 'muted');
+            });
           } else if (act === 'store') {
             WindowManager.open('win-store');
             const matchedPkg = (typeof StoreManager !== 'undefined' && StoreManager.findPackageForApp)

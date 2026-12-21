@@ -854,7 +854,7 @@
     },
 
     syncRunningState() {
-      if (this.currentFace === 'default' || this.currentFace === 'legacy') return;
+      if (this.currentFace === 'legacy') return;
 
       const wm = window.WindowManager;
       const openWins = Array.from(document.querySelectorAll('.window.open:not(.ws-hide)'));

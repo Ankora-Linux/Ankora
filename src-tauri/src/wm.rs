@@ -24,6 +24,54 @@ pub struct NativeWindowInfo {
     pub is_minimized: bool,
 }
 
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) fn should_skip_native_window(wm_class: &str, title: &str) -> bool {
+    let lower_class = wm_class.trim().to_ascii_lowercase();
+    let lower_title = title.trim().to_ascii_lowercase();
+    let is_desktop_shell = lower_class
+        .split(|c: char| c == '.' || c.is_whitespace())
+        .any(|part| part == "desktop" || part == "desktop_window");
+    let is_ayaz_shell = lower_class.contains("ankora-desktop")
+        || lower_class.contains("ayaz-de")
+        || lower_class.contains("org.ankora.ayaz")
+        || lower_class == "ayaz"
+        || lower_class == "ayaz.ayaz";
+    is_ayaz_shell
+        || lower_class.contains("openbox")
+        || lower_class.contains("trayer")
+        || lower_class.contains("dunst")
+        || lower_class.contains("xfdesktop")
+        || lower_class.contains("nautilus-desktop")
+        || lower_class.contains("nemo-desktop")
+        || lower_class.contains("pcmanfm-desktop")
+        || lower_class.contains("caja-desktop")
+        || lower_class.contains("lxpolkit")
+        || lower_class.contains("light-locker")
+        || lower_class.contains("xsettingsd")
+        || lower_class.contains("onboard")
+        || lower_class.contains("xfce4-notifyd")
+        || is_desktop_shell
+        || lower_title.contains("ayaz · ankora")
+        || lower_title.contains("ayaz — ankora")
+        || title.trim() == "Desktop"
+}
+
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) fn derive_native_app_name(wm_class: &str, title: &str) -> String {
+    let clean_class = wm_class.trim();
+    if !clean_class.is_empty() && !clean_class.eq_ignore_ascii_case("n/a") {
+        if let Some(last) = clean_class.split('.').next_back().filter(|s| !s.is_empty()) {
+            return last.to_string();
+        }
+        return clean_class.to_string();
+    }
+    let clean_title = title.trim();
+    if !clean_title.is_empty() {
+        return clean_title.to_string();
+    }
+    "Uygulama".to_string()
+}
+
 #[tauri::command]
 pub async fn get_native_windows() -> Result<Vec<NativeWindowInfo>, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -59,10 +107,11 @@ pub async fn get_native_windows() -> Result<Vec<NativeWindowInfo>, String> {
             let mut windows = Vec::new();
             for line in out.lines() {
                 let parts: Vec<&str> = line.split_whitespace().collect();
-                if parts.len() < 4 || parts[1] == "-1" {
+                if parts.len() < 4 {
                     continue;
                 }
                 let win_id = parts[0].to_lowercase();
+                let desktop = parts[1];
                 let wm_class = parts[2];
                 // wmctrl -l -x biçimi: <win_id> <desktop> <wm_class> <client_machine> <title...>
                 let title = if parts.len() >= 5 {
@@ -71,33 +120,21 @@ pub async fn get_native_windows() -> Result<Vec<NativeWindowInfo>, String> {
                     parts[3..].join(" ")
                 };
 
-                let lower_class = wm_class.to_lowercase();
-                let lower_title = title.to_lowercase();
-                let has_exact_desktop = lower_class
-                    .split(|c: char| c == '.' || c.is_whitespace())
-                    .any(|part| part == "desktop" || part == "desktop_window");
-                if lower_class.contains("ayaz")
-                    || lower_class.contains("openbox")
-                    || lower_class.contains("trayer")
-                    || lower_class.contains("dunst")
-                    || lower_class.contains("xfdesktop")
-                    || lower_class.contains("nautilus-desktop")
-                    || lower_class.contains("nemo-desktop")
-                    || lower_class.contains("pcmanfm-desktop")
-                    || lower_class.contains("lxpolkit")
-                    || lower_class.contains("light-locker")
-                    || lower_class.contains("xsettingsd")
-                    || lower_class.contains("onboard")
-                    || lower_class.contains("xfce4-notifyd")
-                    || has_exact_desktop
-                    || lower_title.contains("ayaz · ankora")
-                    || lower_title.contains("ayaz — ankora")
-                    || title == "Desktop"
+                if should_skip_native_window(wm_class, &title) {
+                    continue;
+                }
+                if x11_lock::ayaz_has_wm_state(&parts[0], b"_NET_WM_STATE_SKIP_TASKBAR\0")
+                    == Some(true)
+                {
+                    continue;
+                }
+                if desktop == "-1"
+                    && (wm_class.eq_ignore_ascii_case("n/a") || title.trim().is_empty())
                 {
                     continue;
                 }
 
-                let app_name = wm_class.split('.').last().unwrap_or(wm_class).to_string();
+                let app_name = derive_native_app_name(wm_class, &title);
                 let cur_num = u64::from_str_radix(win_id.trim_start_matches("0x"), 16).ok();
                 let is_active = active_num.is_some() && cur_num == active_num;
                 let is_minimized =

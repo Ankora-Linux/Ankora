@@ -178,7 +178,18 @@ pub(crate) fn parse_apt_passthrough(command: &str) -> Option<Vec<(String, Vec<St
             "install" => {
                 let pkgs: Vec<&&str> = cmd_parts[2..]
                     .iter()
-                    .filter(|f| **f != "-y" && **f != "--yes" && **f != "--no-install-recommends")
+                    .filter(|f| {
+                        !matches!(
+                            **f,
+                            "-y" | "--yes"
+                                | "--no-install-recommends"
+                                | "-f"
+                                | "--fix-broken"
+                                | "-q"
+                                | "-qq"
+                                | "--reinstall"
+                        )
+                    })
                     .collect();
                 if pkgs.is_empty() {
                     return None;
@@ -614,12 +625,28 @@ pub(crate) fn strip_env_prefix(parts: &mut Vec<String>) {
             == Some("env")
     {
         parts.remove(0);
-        while !parts.is_empty()
-            && parts[0].contains('=')
-            && !parts[0].starts_with('/')
-            && !parts[0].starts_with('-')
-        {
-            parts.remove(0);
+        while !parts.is_empty() {
+            let tok = parts[0].as_str();
+            if tok == "--" {
+                parts.remove(0);
+                break;
+            }
+            if tok == "-u" || tok == "--unset" || tok == "-C" || tok == "--chdir" {
+                parts.remove(0);
+                if !parts.is_empty() {
+                    parts.remove(0);
+                }
+                continue;
+            }
+            if tok == "-i"
+                || tok == "-"
+                || tok.starts_with("--unset=")
+                || (tok.contains('=') && !tok.starts_with('/') && !tok.starts_with('-'))
+            {
+                parts.remove(0);
+                continue;
+            }
+            break;
         }
     }
 }
@@ -634,6 +661,8 @@ pub(crate) fn is_allowed_pkexec_gui_app(bin: &str) -> bool {
         "/sbin/",
         "/bin/",
         "/usr/local/bin/",
+        "/usr/lib/",
+        "/usr/libexec/",
         "/opt/",
     ];
     if bin.contains('/') && !allowed_dirs.iter().any(|d| bin.starts_with(d)) {
@@ -648,6 +677,7 @@ pub(crate) fn is_allowed_pkexec_gui_app(bin: &str) -> bool {
         "gparted"
             | "gpartedbin"
             | "synaptic"
+            | "synaptic-pkexec"
             | "timeshift"
             | "timeshift-gtk"
             | "timeshift-launcher"
@@ -655,8 +685,15 @@ pub(crate) fn is_allowed_pkexec_gui_app(bin: &str) -> bool {
             | "gufw-pkexec"
             | "bleachbit"
             | "partitionmanager"
+            | "kde-partitionmanager"
             | "baobab"
             | "gnome-disks"
+            | "gsmartcontrol"
+            | "gsmartcontrol-root"
+            | "backintime-qt"
+            | "luckybackup"
+            | "hardinfo2"
+            | "wireshark"
             | "mintstick"
             | "usb-creator-gtk"
             | "lightdm-gtk-greeter-settings"
@@ -822,6 +859,27 @@ pub async fn launch_application(exec: String) -> Result<String, String> {
         ));
     }
 
+    const FORBIDDEN_ARG_BINARIES: &[&str] = &[
+        "sudo",
+        "su",
+        "pkexec",
+        "sh",
+        "bash",
+        "zsh",
+        "dash",
+        "csh",
+        "tcsh",
+        "fish",
+        "env",
+        "xargs",
+        "runuser",
+        "sg",
+        "newgrp",
+        "chroot",
+        "unshare",
+        "nsenter",
+        "systemd-run",
+    ];
     for a in args {
         if a.contains("://") || a.starts_with('-') {
             continue;
@@ -830,7 +888,7 @@ pub async fn launch_application(exec: String) -> Result<String, String> {
             .file_name()
             .and_then(|s| s.to_str())
             .unwrap_or(a.as_str());
-        if FORBIDDEN_LAUNCH_BINARIES.contains(&arg_bin) {
+        if FORBIDDEN_ARG_BINARIES.contains(&arg_bin) {
             return Err(format!(
                 "Güvenlik İlkesi İhlali: '{}' argüman olarak taşınamaz.",
                 arg_bin
@@ -853,6 +911,9 @@ pub async fn launch_application(exec: String) -> Result<String, String> {
             "/sbin/",
             "/usr/local/bin/",
             "/usr/games/",
+            "/usr/lib/",
+            "/usr/libexec/",
+            "/usr/share/",
             "/opt/",
             "/var/lib/flatpak/exports/bin/",
             user_flatpak_bin.as_str(),
@@ -892,9 +953,11 @@ pub async fn launch_application(exec: String) -> Result<String, String> {
             "iotop", "iftop", "wavemon", "cpupower", "speedtest-cli", "hexedit",
             "dhex", "mutt", "neomutt", "irssi", "lftp", "chkrootkit", "rkhunter", "powertop",
             "lsscsi", "dmidecode", "ethtool", "hdparm", "nvme", "aptitude", "nmap",
-            "vim", "nvim", "nano", "micro", "cmus", "yt-dlp", "lazygit", "rclone",
+            "vim", "nvim", "neovim", "nano", "micro", "cmus", "yt-dlp", "lazygit", "rclone",
             "atop", "nmon", "ranger", "mc", "nnn", "tmux", "glances", "lynx",
             "links", "newsboat", "tig", "gdb", "ipython3", "gh", "http",
+            "weechat", "bat", "fzf", "rg", "ripgrep", "fd", "tree", "jq",
+            "sqlite3", "valgrind", "strace", "ltrace", "shellcheck", "cloc",
         ];
         if CLI_APPS.contains(&base_bin) {
             let mut x_args: Vec<String> = vec![

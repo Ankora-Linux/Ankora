@@ -281,9 +281,21 @@ def main():
         check("grub tema: gerekli anahtarlar",
               all(k in theme for k in ("desktop-color", "terminal-font", "boot_menu",
                                        "item_font", "selected_item_color", "__timeout__")))
-        check("grub cfg: gfxmenu + font kapılı tema",
-              "insmod gfxmenu" in iso and 'have_font="1"' in iso
-              and '"$have_font" = "1"' in iso)
+        check("grub cfg: gfxmenu + font kapılı tema + set have_font",
+              "insmod gfxmenu" in iso and 'set have_font="0"' in iso
+              and 'set have_font="1"' in iso and '"$have_font" = "1"' in iso
+              and "\nhave_font=" not in iso)
+        early_src = re.search(
+            r"cat << 'EOF' > \"\$IMAGE_DIR/boot/grub/early-bios\.cfg\"\n(.*?)\nEOF\n",
+            iso, re.S)
+        check("grub early-bios: kurtarma ayrıştırıcısında if/then yok + canlı işaret dosyası",
+              bool(early_src)
+              and "if " not in early_src.group(1)
+              and "/.disk/ankora-live" in early_src.group(1)
+              and "test true font" in iso)
+        faces_js_txt = (ROOT / "src/faces.js").read_text(encoding="utf-8")
+        check("faces: Arduvaz varsayılan yüzü açık X11 pencerelerini gizlemez",
+              "this.currentFace === 'default' || this.currentFace === 'legacy'" not in faces_js_txt)
         check("grub cfg: unicode.pf2 ISO'da", "boot/grub/fonts/unicode.pf2" in iso)
         import subprocess as _sp2
         cfg_src = re.search(

@@ -6,6 +6,59 @@ use std::process::Command;
 use crate::common::*;
 use crate::files::{get_xdg_user_dirs, resolve_user_desktop_dir};
 
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) fn clean_desktop_exec(val: &str) -> String {
+    let mut out: Vec<String> = Vec::new();
+    let mut cur = String::new();
+    let mut in_single = false;
+    let mut in_double = false;
+    let mut chars = val.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '\\' && !in_single {
+            cur.push(ch);
+            if let Some(next) = chars.next() {
+                cur.push(next);
+            }
+            continue;
+        }
+        if ch == '\'' && !in_double {
+            in_single = !in_single;
+            cur.push(ch);
+            continue;
+        }
+        if ch == '"' && !in_single {
+            in_double = !in_double;
+            cur.push(ch);
+            continue;
+        }
+        if ch.is_whitespace() && !in_single && !in_double {
+            if !cur.is_empty() {
+                out.push(std::mem::take(&mut cur));
+            }
+        } else {
+            cur.push(ch);
+        }
+    }
+    if !cur.is_empty() {
+        out.push(cur);
+    }
+
+    let cleaned: Vec<String> = out
+        .into_iter()
+        .filter_map(|tok| {
+            let unquoted = tok.trim_matches(|c| c == '"' || c == '\'');
+            if matches!(
+                unquoted,
+                "%f" | "%F" | "%u" | "%U" | "%d" | "%D" | "%n" | "%N" | "%i" | "%c" | "%k" | "%v" | "%m"
+            ) {
+                return None;
+            }
+            Some(tok.replace("%%", "%"))
+        })
+        .collect();
+    cleaned.join(" ")
+}
+
 fn parse_desktop_entry(path: &Path) -> Option<XdgApplication> {
     let content = fs::read_to_string(path).ok()?;
     let mut name = String::new();
@@ -14,6 +67,7 @@ fn parse_desktop_entry(path: &Path) -> Option<XdgApplication> {
     let mut comment = String::new();
     let mut categories = Vec::new();
     let mut nodisplay = false;
+    let mut terminal = false;
     let mut not_show_in = Vec::new();
     let mut only_show_in = Vec::new();
 
@@ -37,12 +91,12 @@ fn parse_desktop_entry(path: &Path) -> Option<XdgApplication> {
             match key {
                 "Name" if name.is_empty() => name = val.to_string(),
                 "Exec" if exec.is_empty() => {
-                    let cleaned = val.split('%').next().unwrap_or(val).trim();
-                    exec = cleaned.to_string();
+                    exec = clean_desktop_exec(val);
                 }
                 "Icon" if icon.is_empty() => icon = val.to_string(),
                 "Comment" if comment.is_empty() => comment = val.to_string(),
                 "NoDisplay" => nodisplay = val.eq_ignore_ascii_case("true"),
+                "Terminal" => terminal = val.eq_ignore_ascii_case("true"),
                 "NotShowIn" => {
                     not_show_in = val
                         .split(';')
@@ -89,6 +143,7 @@ fn parse_desktop_entry(path: &Path) -> Option<XdgApplication> {
         categories,
         desktop_file: path.to_string_lossy().to_string(),
         is_installed_by_user: false,
+        terminal,
     })
 }
 
@@ -372,6 +427,7 @@ pub(crate) fn install_deb_package_inner(
                 categories: vec!["Utility".to_string()],
                 desktop_file: format!("/usr/share/applications/{}.desktop", clean_pkg),
                 is_installed_by_user: true,
+                terminal: true,
             }
         };
 
@@ -396,12 +452,14 @@ pub(crate) fn install_deb_package_inner(
             } else {
                 // .desktop alanındaki satır sonu, dosyaya yeni anahtar enjekte eder
                 let safe_field = |s: &str| s.replace('\n', " ").replace('\r', " ");
+                let term_val = if final_app.terminal { "true" } else { "false" };
                 let desktop_entry_content = format!(
-                    "[Desktop Entry]\nVersion=1.0\nType=Application\nName={}\nComment={}\nExec={}\nIcon={}\nTerminal=false\nCategories={};\nStartupNotify=true\nX-Ayaz-Installed=true\n",
+                    "[Desktop Entry]\nVersion=1.0\nType=Application\nName={}\nComment={}\nExec={}\nIcon={}\nTerminal={}\nCategories={};\nStartupNotify=true\nX-Ayaz-Installed=true\n",
                     safe_field(&final_app.name),
                     safe_field(&final_app.comment),
                     safe_field(&final_app.exec),
                     safe_field(&final_app.icon),
+                    term_val,
                     safe_field(&final_app.categories.join(";"))
                 );
                 let _ = fs::write(&target_desktop, &desktop_entry_content);
@@ -434,6 +492,7 @@ pub(crate) fn install_deb_package_inner(
             categories: vec!["System".to_string()],
             desktop_file: format!("/usr/share/applications/{}.desktop", clean_pkg),
             is_installed_by_user: true,
+            terminal: false,
         })
     }
 }

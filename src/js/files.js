@@ -148,10 +148,10 @@
       this.saveHistory();
 
       const parts = clean.split(/\s+/);
-      let verb = parts[0].toLowerCase();
+      let verb = (parts[0] || '').split('/').pop().toLowerCase();
       let targetVerb = verb;
       if (verb === 'sudo' && parts.length > 1) {
-        targetVerb = parts[1].toLowerCase();
+        targetVerb = (parts[1] || '').split('/').pop().toLowerCase();
       }
 
       if (clean.toLowerCase() === 'clear') {
@@ -165,18 +165,22 @@
         return '';
       }
 
-      // Etkileşimli TUI programları (nano, vim, htop vb.) otomatik olarak gerçek sistem terminalinde çalıştırılır
+      // Etkileşimli TUI/CLI programları (nano, vim, htop, ncdu, inxi vb.) otomatik olarak gerçek sistem terminalinde çalıştırılır
       const interactiveCmds = [
-        'nano', 'vim', 'vi', 'emacs', 'htop', 'top', 'btop', 'iotop',
-        'less', 'more', 'man', 'alsamixer', 'nmtui', 'mc', 'ranger',
-        'watch', 'journalctl', 'gdb', 'ssh', 'tmux', 'screen', 'python3', 'python',
-        'bash', 'sh'
+        'nano', 'vim', 'vi', 'nvim', 'neovim', 'micro', 'emacs', 'htop', 'top', 'btop', 'iotop',
+        'iftop', 'ncdu', 'inxi', 'fastfetch', 'neofetch', 'screenfetch', 'wavemon', 'hexedit', 'dhex',
+        'less', 'more', 'man', 'alsamixer', 'nmtui', 'mc', 'ranger', 'nnn', 'cmus', 'mutt', 'neomutt',
+        'irssi', 'weechat', 'lftp', 'lazygit', 'tig', 'atop', 'nmon', 'glances', 'aptitude', 'lynx',
+        'links', 'newsboat', 'powertop', 'chkrootkit', 'rkhunter', 'watch', 'journalctl', 'gdb',
+        'tmux', 'screen', 'python3', 'python', 'bash', 'sh', 'zsh', 'fish'
       ];
+      const shellOnlyCmds = new Set(['bash', 'sh', 'zsh', 'fish']);
 
       if (interactiveCmds.includes(targetVerb)) {
-        this.log(`Etkileşimli TUI aracı tespit edildi (${targetVerb}). Canlı etkileşimli sistem terminalinde açılıyor...`, 'cmd');
+        const launchArg = shellOnlyCmds.has(targetVerb) ? '' : clean;
+        this.log(`Etkileşimli uçbirim aracı tespit edildi (${targetVerb}). Canlı sistem terminalinde açılıyor...`, 'cmd');
         try {
-          await TauriBridge.invoke('launch_interactive_terminal', { command: clean });
+          await TauriBridge.invoke('launch_interactive_terminal', { command: launchArg });
           this.log(`✓ '${clean}' harici sistem terminali penceresinde başarıyla açıldı.`, 'success');
           return '';
         } catch (e) {

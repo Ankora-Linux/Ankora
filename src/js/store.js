@@ -1491,6 +1491,7 @@
             desktopFile: resolved.desktop_file || '',
             cat: resolved.cat || pkg.cat,
             comment: resolved.comment || pkg.desc,
+            terminal: Boolean(resolved.terminal),
             is_installed_by_user: true,
             on_desktop: true
           });
