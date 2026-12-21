@@ -1163,6 +1163,11 @@
         }
         if (pkg.flatpak) {
           await TauriBridge.invoke('launch_application', { exec: `flatpak run ${pkg.flatpak}` });
+          if (typeof WindowManager !== 'undefined' && typeof WindowManager.refreshNativeWindows === 'function') {
+            setTimeout(() => WindowManager.refreshNativeWindows(true), 600);
+            setTimeout(() => WindowManager.refreshNativeWindows(true), 1800);
+            setTimeout(() => WindowManager.refreshNativeWindows(true), 3500);
+          }
           Terminal.log(`[BAŞARILI] ${pkg.name} başlatıldı.`, 'success');
           return;
         }
@@ -1247,6 +1252,11 @@
           await XdgDesktopEngine.launchApp({ id: pkg.id, name: pkg.name, exec: resolvedExec });
         } else {
           await TauriBridge.invoke('launch_application', { exec: resolvedExec });
+        }
+        if (typeof WindowManager !== 'undefined' && typeof WindowManager.refreshNativeWindows === 'function') {
+          setTimeout(() => WindowManager.refreshNativeWindows(true), 600);
+          setTimeout(() => WindowManager.refreshNativeWindows(true), 1800);
+          setTimeout(() => WindowManager.refreshNativeWindows(true), 3500);
         }
         Terminal.log(`[BAŞARILI] ${pkg.name} başlatıldı.`, 'success');
       } catch (err) {
