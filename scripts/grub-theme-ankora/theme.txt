@@ -24,7 +24,7 @@ terminal-font: "unicode"
     left = 0
     width = 100%
     align = "center"
-    text = "Ankora Linux 5.0.2  •  Bora  •  Ayaz DE / KDE / Xfce"
+    text = "Ankora Linux 5.1  -  Bora  -  Ayaz DE"
     color = "#64748b"
     font = "unicode"
 }
@@ -49,7 +49,7 @@ terminal-font: "unicode"
     left = 0
     width = 100%
     align = "center"
-    text = "Canli sistem diske dokunmaz  •  Guvenli Mod donanim sorunlarinda kullanilir"
+    text = "Canli sistem diske dokunmaz  -  Guvenli Mod donanim sorunlarinda kullanilir"
     color = "#475569"
     font = "unicode"
 }
@@ -71,7 +71,7 @@ terminal-font: "unicode"
     left = 0
     width = 100%
     align = "center"
-    text = "Secim: yukari/asagi  •  Acilis: Enter  •  Duzenle: E  •  Komut: C"
+    text = "Secim: yukari/asagi  -  Acilis: Enter  -  Duzenle: E  -  Komut: C"
     color = "#5a687d"
     font = "unicode"
 }

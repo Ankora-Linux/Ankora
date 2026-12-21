@@ -289,6 +289,8 @@ pub struct XdgApplication {
     pub desktop_file: String,
     #[serde(default)]
     pub is_installed_by_user: bool,
+    #[serde(default)]
+    pub terminal: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize)]

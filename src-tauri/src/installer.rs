@@ -732,12 +732,24 @@ fn execute_system_installation_blocking(
                  /usr/local/bin/ayaz-update-helper --fetch-and-install https\\://github.com/Ankora-linux/Ankora/releases/download/*, \
                  /usr/local/bin/ayaz-update-helper --check-and-apply, \
                  /usr/local/bin/ayaz-pkg-helper apt-update, \
+                 /usr/local/bin/ayaz-pkg-helper apt-list-upgradable, \
                  /usr/local/bin/ayaz-pkg-helper apt-upgrade, \
                  /usr/local/bin/ayaz-pkg-helper mebcert, \
                  /usr/local/bin/ayaz-pkg-helper mebcert-remove, \
                  /usr/local/bin/ayaz-pkg-helper set-timezone *, \
-                 /usr/local/bin/ayaz-pkg-helper set-keyboard *, \
-                 /usr/local/bin/ayaz-pkg-helper set-language *, \
+                 /usr/local/bin/ayaz-pkg-helper set-keyboard tr, \
+                 /usr/local/bin/ayaz-pkg-helper set-keyboard tr_f, \
+                 /usr/local/bin/ayaz-pkg-helper set-keyboard us, \
+                 /usr/local/bin/ayaz-pkg-helper set-keyboard de, \
+                 /usr/local/bin/ayaz-pkg-helper set-keyboard fr, \
+                 /usr/local/bin/ayaz-pkg-helper set-keyboard gb, \
+                 /usr/local/bin/ayaz-pkg-helper set-language tr_TR.UTF-8, \
+                 /usr/local/bin/ayaz-pkg-helper set-language en_US.UTF-8, \
+                 /usr/local/bin/ayaz-pkg-helper set-brightness *, \
+                 /usr/local/bin/ayaz-pkg-helper set-power-profile performance, \
+                 /usr/local/bin/ayaz-pkg-helper set-power-profile balanced, \
+                 /usr/local/bin/ayaz-pkg-helper set-power-profile powersave, \
+                 /usr/local/bin/ayaz-pkg-helper set-charge-limit *, \
                  /usr/local/bin/ayaz-pkg-helper sync-ntp, \
                  /usr/local/bin/ayaz-pkg-helper drop-caches, \
                  /usr/local/bin/ayaz-pkg-helper suspend, \
@@ -747,12 +759,24 @@ fn execute_system_installation_blocking(
                  /usr/local/bin/ayaz-update-helper --fetch-and-install https\\://github.com/Ankora-linux/Ankora/releases/download/*, \
                  /usr/local/bin/ayaz-update-helper --check-and-apply, \
                  /usr/local/bin/ayaz-pkg-helper apt-update, \
+                 /usr/local/bin/ayaz-pkg-helper apt-list-upgradable, \
                  /usr/local/bin/ayaz-pkg-helper apt-upgrade, \
                  /usr/local/bin/ayaz-pkg-helper mebcert, \
                  /usr/local/bin/ayaz-pkg-helper mebcert-remove, \
                  /usr/local/bin/ayaz-pkg-helper set-timezone *, \
-                 /usr/local/bin/ayaz-pkg-helper set-keyboard *, \
-                 /usr/local/bin/ayaz-pkg-helper set-language *, \
+                 /usr/local/bin/ayaz-pkg-helper set-keyboard tr, \
+                 /usr/local/bin/ayaz-pkg-helper set-keyboard tr_f, \
+                 /usr/local/bin/ayaz-pkg-helper set-keyboard us, \
+                 /usr/local/bin/ayaz-pkg-helper set-keyboard de, \
+                 /usr/local/bin/ayaz-pkg-helper set-keyboard fr, \
+                 /usr/local/bin/ayaz-pkg-helper set-keyboard gb, \
+                 /usr/local/bin/ayaz-pkg-helper set-language tr_TR.UTF-8, \
+                 /usr/local/bin/ayaz-pkg-helper set-language en_US.UTF-8, \
+                 /usr/local/bin/ayaz-pkg-helper set-brightness *, \
+                 /usr/local/bin/ayaz-pkg-helper set-power-profile performance, \
+                 /usr/local/bin/ayaz-pkg-helper set-power-profile balanced, \
+                 /usr/local/bin/ayaz-pkg-helper set-power-profile powersave, \
+                 /usr/local/bin/ayaz-pkg-helper set-charge-limit *, \
                  /usr/local/bin/ayaz-pkg-helper sync-ntp, \
                  /usr/local/bin/ayaz-pkg-helper drop-caches, \
                  /usr/local/bin/ayaz-pkg-helper suspend, \
