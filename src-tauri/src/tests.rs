@@ -1149,3 +1149,24 @@ StartupWMClass=calamares
     assert!(after_remove.is_empty());
     assert!(toggle_taskbar_pin_list(&[], &evil_pin).is_err());
 }
+
+#[test]
+fn test_eta_touchdrv_vendor_and_driver_allowlist() {
+    use crate::hardware::is_allowed_driver_id;
+    use crate::store::resolve_vendor_package;
+
+    assert_eq!(
+        resolve_vendor_package("eta-touchdrv"),
+        Some(("eta-touchdrv", "eta-touchdrv"))
+    );
+    assert_eq!(
+        resolve_vendor_package("brave"),
+        Some(("brave", "brave-browser"))
+    );
+    assert_eq!(resolve_vendor_package("unknown;rm -rf /"), None);
+
+    assert!(is_allowed_driver_id("eta-touchdrv"));
+    assert!(is_allowed_driver_id("touch-modules"));
+    assert!(!is_allowed_driver_id("eta-touchdrv;id"));
+    assert!(is_valid_deb_package_name("eta-touchdrv"));
+}

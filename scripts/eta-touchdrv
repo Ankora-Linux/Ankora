@@ -15,7 +15,7 @@ CALIB_FILE="$CALIB_DIR/touch-calibration.conf"
 SYS_CALIB_FILE="/etc/ankora/touch-calibration.conf"
 
 # FAZ-1 / FAZ-2 / FAZ-3 bilinen USB dokunmatik üretici kimlikleri (küçük harf)
-FAZ_VIDS="0eef 0408 1926 0596 1bfd 222a 03eb 27c0 14e1 2621 1ff7 2a94 1870 04f3 29bd 2149 1fd2 0483 1b96"
+FAZ_VIDS="0eef 0408 1926 0596 1bfd 222a 03eb 27c0 14e1 2621 6615 1ff7 2a94 1870 04f3 29bd 2149 1fd2 0483 1b96"
 
 # Faz tahtalarda görülen dokunmatik adları + yaygın USB çerçeveler.
 is_touch_name() {
@@ -23,7 +23,7 @@ is_touch_name() {
         *[Tt]ouchpad*|*[Tt]ouch[Pp]ad*|*[Cc]amera*|*[Ww]ebcam*|*[Kk]eyboard*|*[Mm]ouse*|*Virtual*core*) return 1 ;;
     esac
     case "$1" in
-        *[Tt]ouchscreen*|*[Tt]ouch*|*Optical*|*OPTICAL*|*IR*|*IRTOUCH*|*Vestel*|*VESTEL*|*Arcelik*|*Arçelik*|*ARÇELİK*|*Faz*|*FAZ*|*ETA*|*Eta*|*eGalax*|*EGALAX*|*NextWindow*|*Quanta*|*Weida*|*Sahara*|*HID*touch*|*ILITEK*|*Elan*Touch*|*ELAN*Touch*|*Wacom*Finger*|*Atmel*|*Synaptics*Touch*|*Goodix*|*GeneralTouch*|*Nexio*|*G2Touch*|*Melfas*|*FlatFrog*|*PQLabs*|*Cando*|*Silicon*Integrated*|*Advanced*Silicon*|*1926:*|*0408:*|*0eef:*) return 0 ;;
+        *[Tt]ouchscreen*|*[Tt]ouch*|*Optical*|*OPTICAL*|*IR*|*IRTOUCH*|*Vestel*|*VESTEL*|*Arcelik*|*Arçelik*|*ARÇELİK*|*Faz*|*FAZ*|*ETA*|*Eta*|*eGalax*|*EGALAX*|*NextWindow*|*Quanta*|*Weida*|*Sahara*|*HID*touch*|*ILITEK*|*Elan*Touch*|*ELAN*Touch*|*Wacom*Finger*|*Atmel*|*Synaptics*Touch*|*Goodix*|*GeneralTouch*|*Nexio*|*G2Touch*|*Melfas*|*FlatFrog*|*PQLabs*|*Cando*|*Silicon*Integrated*|*Advanced*Silicon*|*1926:*|*0408:*|*0eef:*|*2621:*|*6615:*) return 0 ;;
     esac
     return 1
 }
@@ -144,7 +144,11 @@ do_status() {
     echo "== ETA dokunmatik durumu =="
     echo "-- çekirdek modülleri --"
     if [ -r /proc/modules ]; then
-        grep -E '^(hid_multitouch|usbtouchscreen|hid_generic|evdev) ' /proc/modules || echo "(dokunmatik çekirdek modülü listelenmedi)"
+        grep -E '^(OpticalDrv|OtdDrv|hid_multitouch|usbtouchscreen|hid_generic|evdev) ' /proc/modules || echo "(dokunmatik çekirdek modülü listelenmedi)"
+    fi
+    if [ -x /etc/init.d/eta-touchdrv ]; then
+        echo "-- eta-touchdrv servisi --"
+        /etc/init.d/eta-touchdrv status 2>/dev/null || true
     fi
     if have xinput; then
         echo "-- xinput listesi --"

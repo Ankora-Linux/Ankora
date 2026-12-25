@@ -502,6 +502,15 @@ def main():
               and "store::get_application_details," in main_rs
               and "store::add_app_to_desktop," in main_rs
               and "should_hide_for_only_show_in" in rust_src)
+        check("akıllı tahta eta-touchdrv + MEB sertifika kaynakları",
+              "vendor_eta_touchdrv" in helper
+              and "ETA_TOUCHDRV_SHA256=" in helper
+              and "/etc/init.d/eta-touchdrv" in helper
+              and "99-ankora-eta-touchdrv.rules" in helper
+              and "https://sertifika.meb.gov.tr/MEB_SERTIFIKASI.cer" in helper
+              and "https://sertifika.meb.gov.tr/MEB_SERTIFIKASI.zip" in helper
+              and '"6615:"' in rust_src
+              and '"eta-touchdrv"' in rust_src)
     except Exception as e:
         check("apt3 ve 60fps render denetimleri", False, str(e)[:200])
 
