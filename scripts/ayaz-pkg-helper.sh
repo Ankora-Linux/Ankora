@@ -1251,6 +1251,26 @@ helper_apt_upgrade() {
     fi
 }
 
+helper_apt_full_upgrade() {
+    /usr/bin/dpkg --configure -a >/dev/null 2>&1 || true
+    safe_apt_get -f install -y --no-install-recommends >/dev/null 2>&1 || true
+    local sim_out
+    sim_out=$(LC_ALL=C LANG=C /usr/bin/apt-get -s dist-upgrade 2>/dev/null || true)
+    if printf '%s\n' "$sim_out" | grep -qE '^Remv (ayaz-de|openbox|lightdm|sysvinit-core|xserver-xorg-core)\b'; then
+        echo "[UYARI] Tam yükseltme temel masaüstü bileşenini kaldıracağı için güvenli yükseltme (upgrade --with-new-pkgs) uygulanıyor." >&2
+        safe_apt_get -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" upgrade -y --with-new-pkgs --no-install-recommends
+    else
+        safe_apt_get -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" dist-upgrade -y --no-install-recommends
+    fi
+    /usr/bin/apt-get clean >/dev/null 2>&1 || true
+    if [[ -x /usr/local/sbin/ankora-sync-base-files ]]; then
+        /usr/local/sbin/ankora-sync-base-files --quiet >/dev/null 2>&1 || true
+    fi
+    if [[ -x /usr/local/sbin/ankora-ensure-default-session ]]; then
+        /usr/local/sbin/ankora-ensure-default-session >/dev/null 2>&1 || true
+    fi
+}
+
 # ---------------------------------------------------------------------
 # EYLEM YÖNLENDİRİCİSİ (ACTION DISPATCHER)
 # ---------------------------------------------------------------------
@@ -1354,6 +1374,11 @@ case "$ACTION" in
     apt-upgrade)
         require_argc 1 1 "$#"
         helper_apt_upgrade
+        exit $?
+        ;;
+    apt-full-upgrade)
+        require_argc 1 1 "$#"
+        helper_apt_full_upgrade
         exit $?
         ;;
 esac

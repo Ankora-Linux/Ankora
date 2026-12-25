@@ -2238,120 +2238,223 @@ fn mpris_micros_to_sec(raw: &str) -> f64 {
         .unwrap_or(0.0)
 }
 
+pub(crate) fn decode_file_uri_path(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    let stripped = trimmed
+        .strip_prefix("file://localhost")
+        .or_else(|| trimmed.strip_prefix("file://"))?;
+    if !stripped.starts_with('/') {
+        return None;
+    }
+    let bytes = stripped.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let (Some(hi), Some(lo)) = (
+                (bytes[i + 1] as char).to_digit(16),
+                (bytes[i + 2] as char).to_digit(16),
+            ) {
+                out.push(((hi << 4) | lo) as u8);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8(out).ok()
+}
+
+pub(crate) fn resolve_mpris_art_url(raw_art_url: &str) -> String {
+    let trimmed = raw_art_url.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    if trimmed.starts_with("https://") || trimmed.starts_with("http://") {
+        return trimmed.to_string();
+    }
+    if trimmed.starts_with("file://") {
+        let Some(decoded) = decode_file_uri_path(trimmed) else {
+            return String::new();
+        };
+        if decoded.contains("..") || decoded.contains('\0') {
+            return String::new();
+        }
+        let Ok(canon) = fs::canonicalize(&decoded) else {
+            return String::new();
+        };
+        if !canon.is_file() {
+            return String::new();
+        }
+        let canon_str = canon.to_string_lossy().to_string();
+        let lower = canon_str.to_lowercase();
+        if SENSITIVE_FILE_PATTERNS
+            .iter()
+            .any(|pat| lower.contains(&pat.to_lowercase()))
+        {
+            return String::new();
+        }
+        let home_str = dirs::home_dir()
+            .and_then(|h| fs::canonicalize(&h).ok().or(Some(h)))
+            .map(|h| h.to_string_lossy().to_string())
+            .unwrap_or_default();
+        let in_safe_root = (!home_str.is_empty() && canon_str.starts_with(&format!("{}/", home_str)))
+            || canon_str.starts_with("/tmp/")
+            || canon_str.starts_with("/var/tmp/")
+            || canon_str.starts_with("/usr/share/");
+        if !in_safe_root {
+            return String::new();
+        }
+        let mime = match canon
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase()
+            .as_str()
+        {
+            "png" => "image/png",
+            "jpg" | "jpeg" => "image/jpeg",
+            "webp" => "image/webp",
+            "gif" => "image/gif",
+            _ => return String::new(),
+        };
+        if let Ok(bytes) = fs::read(&canon) {
+            if !bytes.is_empty() && bytes.len() <= 512 * 1024 {
+                return format!(
+                    "data:{};base64,{}",
+                    mime,
+                    base64::engine::general_purpose::STANDARD.encode(&bytes)
+                );
+            }
+        }
+    }
+    String::new()
+}
+
 #[tauri::command]
 pub async fn get_mpris_status(player: Option<String>) -> Result<MprisStatus, String> {
     tauri::async_runtime::spawn_blocking(move || {
         #[cfg(target_os = "linux")]
         {
-            let format = format!(
+            let full_format = format!(
                 "{{{{playerName}}}}{0}{{{{status}}}}{0}{{{{title}}}}{0}{{{{artist}}}}{0}{{{{album}}}}{0}{{{{mpris:artUrl}}}}{0}{{{{position}}}}{0}{{{{mpris:length}}}}",
                 MPRIS_SEP
             );
-            let out = Command::new("timeout")
-                .args([
-                    "1.5",
-                    "playerctl",
-                    "-a",
-                    "metadata",
-                    "--format",
-                    format.as_str(),
-                ])
-                .output();
-            if let Ok(o) = out {
-                if o.status.success() {
-                    let stdout = String::from_utf8_lossy(&o.stdout);
-                    let mut parsed: Vec<MprisStatus> = Vec::new();
-                    for line in stdout.lines() {
-                        let parts: Vec<&str> = line.split(MPRIS_SEP).collect();
-                        if parts.len() < 8 {
-                            continue;
-                        }
-                        let player_name = parts[0].trim().to_string();
-                        if player_name.is_empty() {
-                            continue;
-                        }
-                        let playback_status = parts[1].trim().to_string();
-                        let title = parts[2].trim().to_string();
-                        let artist = parts[3].trim().to_string();
-                        parsed.push(MprisStatus {
-                            is_active: true,
-                            player_name,
-                            playback_status,
-                            title: if title.is_empty() {
-                                "Bilinmeyen Parça".to_string()
-                            } else {
-                                title
-                            },
-                            artist,
-                            album: parts[4].trim().to_string(),
-                            art_url: parts[5].trim().to_string(),
-                            position_sec: mpris_micros_to_sec(parts[6]),
-                            length_sec: mpris_micros_to_sec(parts[7]),
-                            players: Vec::new(),
-                        });
+            let basic_format = format!(
+                "{{{{playerName}}}}{0}{{{{status}}}}{0}{{{{title}}}}{0}{{{{artist}}}}{0}{{{{album}}}}{0}{{{{mpris:artUrl}}}}",
+                MPRIS_SEP
+            );
+            let query_playerctl = |fmt: &str| -> Option<String> {
+                let out = Command::new("timeout")
+                    .args(["1.5", "playerctl", "-a", "metadata", "--format", fmt])
+                    .output()
+                    .ok()?;
+                if !out.status.success() {
+                    return None;
+                }
+                let s = String::from_utf8_lossy(&out.stdout).to_string();
+                if s.trim().is_empty() {
+                    None
+                } else {
+                    Some(s)
+                }
+            };
+            let stdout = query_playerctl(&full_format).or_else(|| query_playerctl(&basic_format));
+            if let Some(stdout) = stdout {
+                let mut parsed: Vec<MprisStatus> = Vec::new();
+                for line in stdout.lines() {
+                    let parts: Vec<&str> = line.split(MPRIS_SEP).collect();
+                    if parts.len() < 6 {
+                        continue;
                     }
-
-                    // Duran oynatıcılar (Stopped) eskimiş metadata taşır; yalnızca
-                    // gerçekten çalan ya da duraklatılmış oynatıcıyı göster.
-                    let is_state = |s: &MprisStatus, state: &str| {
-                        s.playback_status.eq_ignore_ascii_case(state)
-                    };
-                    let requested = player
-                        .as_deref()
-                        .map(|p| p.trim().to_string())
-                        .filter(|p| !p.is_empty());
-                    let chosen_index = requested
-                        .as_ref()
-                        .and_then(|want| {
-                            parsed
-                                .iter()
-                                .position(|s| s.player_name.eq_ignore_ascii_case(want))
-                        })
-                        .or_else(|| parsed.iter().position(|s| is_state(s, "Playing")))
-                        .or_else(|| parsed.iter().position(|s| is_state(s, "Paused")));
-
-                    let players: Vec<MprisPlayerInfo> = parsed
-                        .iter()
-                        .map(|s| MprisPlayerInfo {
-                            player_name: s.player_name.clone(),
-                            title: s.title.clone(),
-                            artist: s.artist.clone(),
-                            playback_status: s.playback_status.clone(),
-                        })
-                        .collect();
-
-                    if let Some(idx) = chosen_index {
-                        let mut best = parsed[idx].clone();
-                        if is_state(&best, "Stopped") {
-                            return Ok(MprisStatus {
-                                is_active: false,
-                                player_name: best.player_name,
-                                playback_status: "Stopped".to_string(),
-                                title: String::new(),
-                                artist: String::new(),
-                                album: String::new(),
-                                art_url: String::new(),
-                                position_sec: 0.0,
-                                length_sec: 0.0,
-                                players,
-                            });
-                        }
-                        best.players = players;
-                        return Ok(best);
+                    let player_name = parts[0].trim().to_string();
+                    if player_name.is_empty() {
+                        continue;
                     }
-                    return Ok(MprisStatus {
-                        is_active: false,
-                        player_name: String::new(),
-                        playback_status: "Stopped".to_string(),
-                        title: String::new(),
-                        artist: String::new(),
-                        album: String::new(),
-                        art_url: String::new(),
-                        position_sec: 0.0,
-                        length_sec: 0.0,
-                        players,
+                    let playback_status = parts[1].trim().to_string();
+                    let title = parts[2].trim().to_string();
+                    let artist = parts[3].trim().to_string();
+                    let pos_raw = parts.get(6).copied().unwrap_or("");
+                    let len_raw = parts.get(7).copied().unwrap_or("");
+                    parsed.push(MprisStatus {
+                        is_active: true,
+                        player_name,
+                        playback_status,
+                        title: if title.is_empty() {
+                            "Bilinmeyen Parça".to_string()
+                        } else {
+                            title
+                        },
+                        artist,
+                        album: parts[4].trim().to_string(),
+                        art_url: resolve_mpris_art_url(parts[5]),
+                        position_sec: mpris_micros_to_sec(pos_raw),
+                        length_sec: mpris_micros_to_sec(len_raw),
+                        players: Vec::new(),
                     });
                 }
+
+                // Duran oynatıcılar (Stopped) eskimiş metadata taşır; yalnızca
+                // gerçekten çalan ya da duraklatılmış oynatıcıyı göster.
+                let is_state = |s: &MprisStatus, state: &str| {
+                    s.playback_status.eq_ignore_ascii_case(state)
+                };
+                let requested = player
+                    .as_deref()
+                    .map(|p| p.trim().to_string())
+                    .filter(|p| !p.is_empty());
+                let chosen_index = requested
+                    .as_ref()
+                    .and_then(|want| {
+                        parsed
+                            .iter()
+                            .position(|s| s.player_name.eq_ignore_ascii_case(want))
+                    })
+                    .or_else(|| parsed.iter().position(|s| is_state(s, "Playing")))
+                    .or_else(|| parsed.iter().position(|s| is_state(s, "Paused")));
+
+                let players: Vec<MprisPlayerInfo> = parsed
+                    .iter()
+                    .map(|s| MprisPlayerInfo {
+                        player_name: s.player_name.clone(),
+                        title: s.title.clone(),
+                        artist: s.artist.clone(),
+                        playback_status: s.playback_status.clone(),
+                    })
+                    .collect();
+
+                if let Some(idx) = chosen_index {
+                    let mut best = parsed[idx].clone();
+                    if is_state(&best, "Stopped") {
+                        return Ok(MprisStatus {
+                            is_active: false,
+                            player_name: best.player_name,
+                            playback_status: "Stopped".to_string(),
+                            title: String::new(),
+                            artist: String::new(),
+                            album: String::new(),
+                            art_url: String::new(),
+                            position_sec: 0.0,
+                            length_sec: 0.0,
+                            players,
+                        });
+                    }
+                    best.players = players;
+                    return Ok(best);
+                }
+                return Ok(MprisStatus {
+                    is_active: false,
+                    player_name: String::new(),
+                    playback_status: "Stopped".to_string(),
+                    title: String::new(),
+                    artist: String::new(),
+                    album: String::new(),
+                    art_url: String::new(),
+                    position_sec: 0.0,
+                    length_sec: 0.0,
+                    players,
+                });
             }
         }
         #[cfg(not(target_os = "linux"))]
@@ -2374,20 +2477,14 @@ pub async fn get_mpris_status(player: Option<String>) -> Result<MprisStatus, Str
 }
 
 #[tauri::command]
-pub async fn send_mpris_command(command: String, player: Option<String>) -> Result<String, String> {
+pub async fn send_mpris_command(
+    command: String,
+    player: Option<String>,
+    position_sec: Option<f64>,
+) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
         #[cfg(target_os = "linux")]
         {
-            let sub = match command.as_str() {
-                "play-pause" => "play-pause",
-                "play" => "play",
-                "pause" => "pause",
-                "next" => "next",
-                "previous" => "previous",
-                "stop" => "stop",
-                _ => return Err("Geçersiz MPRIS komutu".into()),
-            };
-
             let target = player.unwrap_or_default().trim().to_string();
             if !target.is_empty()
                 && (target.len() > 128
@@ -2398,15 +2495,28 @@ pub async fn send_mpris_command(command: String, player: Option<String>) -> Resu
                 return Err("Geçersiz oynatıcı adı".to_string());
             }
 
-            let res = if target.is_empty() {
-                Command::new("timeout")
-                    .args(["2.0", "playerctl", sub])
-                    .output()
-            } else {
-                Command::new("timeout")
-                    .args(["2.0", "playerctl", "-p", &target, sub])
-                    .output()
-            };
+            let mut args: Vec<String> = vec!["2.0".to_string(), "playerctl".to_string()];
+            if !target.is_empty() {
+                args.push("-p".to_string());
+                args.push(target);
+            }
+
+            match command.as_str() {
+                "play-pause" | "play" | "pause" | "next" | "previous" | "stop" => {
+                    args.push(command);
+                }
+                "seek" => {
+                    let sec = position_sec.ok_or_else(|| "Konum (saniye) gerekli.".to_string())?;
+                    if !sec.is_finite() || !(0.0..=86400.0).contains(&sec) {
+                        return Err("Geçersiz medya konumu.".to_string());
+                    }
+                    args.push("position".to_string());
+                    args.push(format!("{:.2}", sec));
+                }
+                _ => return Err("Geçersiz MPRIS komutu".into()),
+            }
+
+            let res = Command::new("timeout").args(&args).output();
 
             match res {
                 Ok(o) => {
@@ -2421,7 +2531,7 @@ pub async fn send_mpris_command(command: String, player: Option<String>) -> Resu
         }
         #[cfg(not(target_os = "linux"))]
         {
-            let _ = (command, player);
+            let _ = (command, player, position_sec);
             Ok("Simüle edildi".into())
         }
     })

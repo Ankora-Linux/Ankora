@@ -234,11 +234,21 @@ if [ -f /etc/inittab ] && grep -q -- '--autologin ankora' /etc/inittab 2>/dev/nu
     sed -i 's|--autologin ankora ||g' /etc/inittab 2>/dev/null || true
 fi
 
-# 3. Canli kurulum kisayollarini kurulu sistemden temizle
+# 3. Kurulu sistem isaretini yaz, canli kurulum kisayollarini ve Calamares'i kaldir
+mkdir -p /etc/ankora
+printf 'installed=1\n' > /etc/ankora/installed
+chmod 0644 /etc/ankora/installed
+
 rm -f /etc/skel/Masaüstü/ankora-install.desktop \
+      /etc/skel/Desktop/ankora-install.desktop \
       /home/*/Masaüstü/ankora-install.desktop \
+      /home/*/Desktop/ankora-install.desktop \
+      /home/*/.local/share/applications/ankora-install.desktop \
+      /home/*/.local/share/applications/ankora-installer.desktop \
       /usr/share/applications/ankora-install.desktop \
-      /usr/share/applications/ankora-installer.desktop 2>/dev/null || true
+      /usr/share/applications/ankora-installer.desktop \
+      /usr/share/applications/calamares.desktop 2>/dev/null || true
+dpkg --purge calamares calamares-settings-debian 2>/dev/null || true
 
 # 4. Canli kullanici 'ankora' disinda yeni kullanici olusturulduysa canli hesabi temizle
 OTHER_USERS=$(awk -F: '$3 >= 1000 && $3 < 65000 && $1 != "ankora" { print $1 }' /etc/passwd 2>/dev/null || true)

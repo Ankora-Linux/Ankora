@@ -273,6 +273,8 @@ fn test_process_github_release_and_sha256() {
                 digest: None,
             },
         ]),
+        draft: false,
+        prerelease: false,
     };
 
     let info = process_github_release(release, "4.7.0");
@@ -294,6 +296,8 @@ fn test_process_github_release_and_sha256() {
         body: None,
         published_at: None,
         assets: None,
+        draft: false,
+        prerelease: false,
     };
     assert!(!process_github_release(same_release, "4.8.0").has_update);
 }
@@ -860,4 +864,182 @@ fn test_desktop_exec_cleaning_and_env_prefix_stripping() {
 
     assert!(parse_apt_passthrough("sudo apt-get install -y -f --reinstall vlc").is_some());
     assert!(parse_apt_passthrough("apt install -o Acquire::http::Proxy=evil vlc").is_none());
+}
+
+#[test]
+fn test_live_session_and_xdg_menu_visibility() {
+    use crate::store::{parse_desktop_entry_str, should_hide_for_only_show_in};
+    use std::path::Path;
+
+    assert!(!is_live_session_paths(true, true, "boot=live"));
+    assert!(is_live_session_paths(false, true, "quiet splash"));
+    assert!(is_live_session_paths(false, false, "quiet boot=live splash"));
+    assert!(!is_live_session_paths(false, false, "quiet splash"));
+
+    // pavucontrol benzeri OnlyShowIn=XFCE;GNOME; uygulamaları AyazDE menüsünde görünmelidir
+    let pavu_desktop = "\
+[Desktop Entry]
+Type=Application
+Name=PulseAudio Volume Control
+Name[tr]=PulseAudio Ses Denetimi
+Comment=Adjust the volume level
+Comment[tr]=Ses seviyesini ayarlayın
+Exec=pavucontrol
+Icon=multimedia-volume-control
+Categories=AudioVideo;Audio;Mixer;Settings;
+OnlyShowIn=XFCE;GNOME;MATE;
+";
+    let parsed = parse_desktop_entry_str(
+        pavu_desktop,
+        Path::new("/usr/share/applications/org.pulseaudio.pavucontrol.desktop"),
+        false,
+        false,
+    )
+    .expect("pavucontrol must appear in menu");
+    assert_eq!(parsed.name, "PulseAudio Ses Denetimi");
+    assert_eq!(parsed.exec, "pavucontrol");
+
+    // Kurulu sistemde (is_live=false) yükleyici gizlenmeli; canlı oturumda görünmelidir
+    let inst_desktop = "\
+[Desktop Entry]
+Type=Application
+Name=Ankora Linux'u Kur
+Exec=/usr/local/bin/ankora-calamares-launch
+Icon=ayaz-de
+";
+    assert!(parse_desktop_entry_str(
+        inst_desktop,
+        Path::new("/usr/share/applications/ankora-install.desktop"),
+        false,
+        false,
+    )
+    .is_none());
+    assert!(parse_desktop_entry_str(
+        inst_desktop,
+        Path::new("/usr/share/applications/ankora-install.desktop"),
+        true,
+        false,
+    )
+    .is_some());
+
+    // KDE-only KCM ve Xfce panel iç bileşenleri gizli kalmalıdır
+    assert!(should_hide_for_only_show_in(&["kde".to_string()], "kcm_kwin"));
+    assert!(should_hide_for_only_show_in(
+        &["xfce".to_string()],
+        "xfce4-panel"
+    ));
+    assert!(!should_hide_for_only_show_in(
+        &["xfce".to_string(), "gnome".to_string()],
+        "pavucontrol"
+    ));
+}
+
+#[test]
+fn test_updater_candidate_selection_and_store_search_guards() {
+    use crate::files::{classify_drive_kind, unique_trash_name};
+    use crate::store::{
+        is_non_removable_system_package, is_valid_apt_search_query, parse_apt_search_lines,
+    };
+    use crate::system::{decode_file_uri_path, resolve_mpris_art_url};
+    use crate::updater::{
+        parse_update_state_str, pick_best_release_candidate, UpdateReleaseInfo,
+    };
+
+    let older_manifest = UpdateReleaseInfo {
+        has_update: false,
+        current_version: "5.1.3".to_string(),
+        latest_version: "5.1.3".to_string(),
+        release_name: "Ankora 5.1.3".to_string(),
+        release_notes: String::new(),
+        download_url: None,
+        published_at: String::new(),
+        package_size_bytes: 0,
+        expected_sha256: None,
+        sha256_url: None,
+        gpg_sig_url: None,
+        source: "Ankora Merkezi Panel".to_string(),
+    };
+    let newer_github = UpdateReleaseInfo {
+        has_update: true,
+        current_version: "5.1.3".to_string(),
+        latest_version: "v5.1.5".to_string(),
+        release_name: "Ankora 5.1.5".to_string(),
+        release_notes: "Yeni sürüm".to_string(),
+        download_url: Some(
+            "https://github.com/Ankora-Linux/Ankora/releases/download/v5.1.5/ayaz-de-latest-amd64.deb"
+                .to_string(),
+        ),
+        published_at: String::new(),
+        package_size_bytes: 12_000_000,
+        expected_sha256: None,
+        sha256_url: None,
+        gpg_sig_url: None,
+        source: "GitHub Releases".to_string(),
+    };
+    let best = pick_best_release_candidate(Some(older_manifest), Some(newer_github))
+        .expect("best candidate");
+    assert_eq!(best.latest_version, "v5.1.5");
+    assert!(best.download_url.is_some());
+
+    let st = parse_update_state_str(
+        "state=committed\nnote=kurulu sürüm: 5.1.5\npackage=ayaz-de\nprevious=5.1.3\nnew=5.1.5\ntime=2026-12-25T10:00:00Z\n",
+        true,
+    );
+    assert_eq!(st.state, "committed");
+    assert_eq!(st.new_version, "5.1.5");
+    assert!(st.rollback_available);
+
+    assert!(is_passwordless_polkit_helper(
+        "/usr/local/bin/ayaz-pkg-helper",
+        &["apt-full-upgrade"]
+    ));
+    assert!(is_passwordless_polkit_helper(
+        "/usr/local/bin/ayaz-update-helper",
+        &["--fetch-and-install", "https://github.com/Ankora-Linux/Ankora/releases/download/v5.1.5/ayaz-de-latest-amd64.deb"]
+    ));
+
+    assert!(is_valid_apt_search_query("pavucontrol"));
+    assert!(is_valid_apt_search_query("gimp 2.10"));
+    assert!(!is_valid_apt_search_query("-rf"));
+    assert!(!is_valid_apt_search_query("vlc;rm -rf /"));
+    assert!(is_non_removable_system_package("ayaz-de"));
+    assert!(is_non_removable_system_package("linux-image-6.12-amd64"));
+    assert!(!is_non_removable_system_package("vlc"));
+
+    let mut installed = std::collections::HashSet::new();
+    installed.insert("pavucontrol".to_string());
+    let hits = parse_apt_search_lines(
+        "pavucontrol - PulseAudio Volume Control\nvlc - multimedia player and streamer\n",
+        &installed,
+        10,
+    );
+    assert_eq!(hits.len(), 2);
+    assert!(hits[0].installed);
+    assert!(!hits[1].installed);
+
+    assert_eq!(classify_drive_kind("sdb1", "usb", true, true, false), "usb");
+    assert_eq!(classify_drive_kind("mmcblk0p1", "mmc", true, true, false), "sdcard");
+    assert_eq!(classify_drive_kind("nvme0n1p2", "nvme", false, false, false), "nvme");
+    assert_eq!(classify_drive_kind("sda2", "sata", false, false, false), "ssd");
+    assert_eq!(classify_drive_kind("sda3", "sata", false, false, true), "hdd");
+
+    let tmp_trash = std::env::temp_dir().join(format!("ankora-trash-test-{}", std::process::id()));
+    let fdir = tmp_trash.join("files");
+    let idir = tmp_trash.join("info");
+    let _ = std::fs::create_dir_all(&fdir);
+    let _ = std::fs::create_dir_all(&idir);
+    let _ = std::fs::write(fdir.join("notlar.txt"), "1");
+    assert_eq!(unique_trash_name(&fdir, &idir, "notlar.txt"), "notlar.txt.2");
+    let _ = std::fs::remove_dir_all(&tmp_trash);
+
+    assert_eq!(
+        decode_file_uri_path("file:///tmp/my%20cover.png").as_deref(),
+        Some("/tmp/my cover.png")
+    );
+    assert_eq!(
+        resolve_mpris_art_url("https://example.com/cover.jpg"),
+        "https://example.com/cover.jpg"
+    );
+    assert_eq!(resolve_mpris_art_url("javascript:alert(1)"), "");
+    assert_eq!(resolve_mpris_art_url("file:///etc/shadow"), "");
 }

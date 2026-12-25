@@ -465,6 +465,25 @@ def main():
               all(k in ob_rc for k in ('key="W-e"', 'key="W-i"', 'key="W-S-s"', 'key="C-S-Escape"', 'key="W-1"', 'key="W-A-Left"')))
         check("ayaz-ctl: odak ve pencere denetim alt komutları mevcut",
               all(cmd in ayaz_ctl for cmd in ("focus-ayaz", "open-files", "screenshot-area", "toggle-ai")))
+        picom_conf = (ROOT / "scripts/ankora-picom.conf").read_text(encoding="utf-8")
+        upd_helper = (ROOT / "scripts/ayaz-update-helper.sh").read_text(encoding="utf-8")
+        cal_launch = (ROOT / "scripts/calamares/ankora-calamares-launch.sh").read_text(encoding="utf-8")
+        check("oturum/titreme: picom unredir kapalı ve ana pencere görünmeden konumlanır",
+              "unredir-if-possible = false" in picom_conf
+              and '"visible": false' in (ROOT / "src-tauri/tauri.conf.json").read_text(encoding="utf-8")
+              and "win.set_decorations(false)" in main_rs)
+        check("kurulu sistem: /etc/ankora/installed işareti, Calamares temizliği ve is_live_session",
+              "/etc/ankora/installed" in postinst
+              and "/etc/ankora/installed" in cal_launch
+              and "installer::is_live_session," in main_rs)
+        check("güncelleyici/mağaza/menü: base-files sürüm eşitlemesi, tam yükseltme ve XDG OnlyShowIn",
+              "ankora-sync-base-files --version" in upd_helper
+              and "SHA256SUMS" in upd_helper
+              and "apt-full-upgrade)" in helper
+              and "updater::apply_full_system_upgrade," in main_rs
+              and "store::get_application_details," in main_rs
+              and "store::add_app_to_desktop," in main_rs
+              and "should_hide_for_only_show_in" in rust_src)
     except Exception as e:
         check("apt3 ve 60fps render denetimleri", False, str(e)[:200])
 

@@ -613,6 +613,9 @@ pub(crate) fn ensure_polkit_agent_running() {
 }
 
 pub(crate) fn is_passwordless_polkit_helper(prog: &str, args: &[&str]) -> bool {
+    if prog == "/usr/local/bin/ayaz-update-helper" {
+        return matches!(args.first().copied(), Some("--fetch-and-install"));
+    }
     prog == "/usr/local/bin/ayaz-pkg-helper"
         && matches!(
             args.first().copied(),
@@ -620,6 +623,7 @@ pub(crate) fn is_passwordless_polkit_helper(prog: &str, args: &[&str]) -> bool {
                 "apt-update"
                     | "apt-list-upgradable"
                     | "apt-upgrade"
+                    | "apt-full-upgrade"
                     | "mebcert"
                     | "mebcert-remove"
                     | "set-timezone"
@@ -853,6 +857,39 @@ pub(crate) fn format_file_size(bytes: u64) -> String {
 
 pub const SNAP_HELPER: &str = "/usr/local/bin/ayaz-pkg-helper";
 
+pub(crate) fn is_live_session_paths(
+    installed_marker_exists: bool,
+    live_medium_exists: bool,
+    proc_cmdline: &str,
+) -> bool {
+    if installed_marker_exists {
+        return false;
+    }
+    if live_medium_exists {
+        return true;
+    }
+    proc_cmdline
+        .split_whitespace()
+        .any(|tok| tok == "boot=live" || tok == "live-media-path=/live")
+}
+
+pub(crate) fn is_live_session_inner() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        let installed_marker = Path::new("/etc/ankora/installed").is_file();
+        let live_medium = Path::new("/run/live/medium").is_dir()
+            || Path::new("/lib/live/mount/medium").is_dir()
+            || Path::new("/cdrom/live/filesystem.squashfs").is_file()
+            || Path::new("/run/live/rootfs/filesystem.squashfs").is_file();
+        let cmdline = fs::read_to_string("/proc/cmdline").unwrap_or_default();
+        is_live_session_paths(installed_marker, live_medium, &cmdline)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        false
+    }
+}
+
 /// Merkezi base-files sistem sürümü ve kimlik bilgisi.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct AnkoraBaseFiles {
@@ -861,6 +898,8 @@ pub struct AnkoraBaseFiles {
     pub pretty_name: String,
     pub id: String,
     pub source: String,
+    #[serde(default)]
+    pub is_live_session: bool,
 }
 
 pub(crate) fn parse_ankora_base_files_str(raw: &str, source: &str) -> Option<AnkoraBaseFiles> {
@@ -920,6 +959,7 @@ pub(crate) fn parse_ankora_base_files_str(raw: &str, source: &str) -> Option<Ank
         pretty_name,
         id,
         source: source.to_string(),
+        is_live_session: false,
     })
 }
 
@@ -927,9 +967,11 @@ pub(crate) fn parse_ankora_base_files_str(raw: &str, source: &str) -> Option<Ank
 /// 1) /etc/ankora/base-files  2) /etc/os-release  3) /usr/lib/os-release
 /// 4) /etc/ankora/version     5) derleme paketi sürümü (geliştirme yedeği)
 pub fn read_ankora_base_files() -> AnkoraBaseFiles {
+    let live = is_live_session_inner();
     for path in ["/etc/ankora/base-files", "/etc/os-release", "/usr/lib/os-release"] {
         if let Ok(raw) = fs::read_to_string(path) {
-            if let Some(parsed) = parse_ankora_base_files_str(&raw, path) {
+            if let Some(mut parsed) = parse_ankora_base_files_str(&raw, path) {
+                parsed.is_live_session = live;
                 return parsed;
             }
         }
@@ -943,6 +985,7 @@ pub fn read_ankora_base_files() -> AnkoraBaseFiles {
                 codename: "Bora".to_string(),
                 id: "ankora".to_string(),
                 source: "/etc/ankora/version".to_string(),
+                is_live_session: live,
             };
         }
     }
@@ -953,5 +996,6 @@ pub fn read_ankora_base_files() -> AnkoraBaseFiles {
         codename: "Bora".to_string(),
         id: "ankora".to_string(),
         source: "build-fallback".to_string(),
+        is_live_session: live,
     }
 }

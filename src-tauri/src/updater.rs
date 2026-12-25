@@ -69,6 +69,10 @@ pub struct GitHubRelease {
     pub body: Option<String>,
     pub published_at: Option<String>,
     pub assets: Option<Vec<GitHubAsset>>,
+    #[serde(default)]
+    pub draft: bool,
+    #[serde(default)]
+    pub prerelease: bool,
 }
 
 // (majör, minör, yama, revizyon) dördlüğü; "3.5.0-2" gibi deb tarzı son ekler
@@ -290,6 +294,34 @@ fn is_ayaz_system() -> bool {
     helper.exists() && (Path::new("/usr/bin/ayaz-de").exists() || Path::new("/usr/bin/ayaz").exists())
 }
 
+pub(crate) fn pick_best_release_candidate(
+    manifest_info: Option<UpdateReleaseInfo>,
+    github_info: Option<UpdateReleaseInfo>,
+) -> Option<UpdateReleaseInfo> {
+    match (manifest_info, github_info) {
+        (Some(m), Some(g)) => {
+            let mv = parse_semver(&m.latest_version);
+            let gv = parse_semver(&g.latest_version);
+            if gv > mv {
+                Some(g)
+            } else if mv > gv {
+                if m.download_url.is_some() || g.download_url.is_none() {
+                    Some(m)
+                } else {
+                    Some(g)
+                }
+            } else if g.download_url.is_some() && m.download_url.is_none() {
+                Some(g)
+            } else {
+                Some(m)
+            }
+        }
+        (Some(m), None) => Some(m),
+        (None, Some(g)) => Some(g),
+        (None, None) => None,
+    }
+}
+
 #[tauri::command]
 pub async fn check_de_update(repo_override: Option<String>) -> Result<UpdateReleaseInfo, String> {
     let base_info = crate::common::read_ankora_base_files();
@@ -340,19 +372,21 @@ pub async fn check_de_update(repo_override: Option<String>) -> Result<UpdateRele
         .build()
         .map_err(|e| format!("HTTP istemcisi başlatılamadı: {}", e))?;
 
-    // 1. Öncelikli kaynak: Merkezi imzalı JSON manifest beslemesi (tüm masaüstleri için)
+    // 1. Öncelikli kaynak: Merkezi imzalı JSON manifest beslemesi; eksik veya
+    //    eski sürüm döndürdüyse GitHub Releases ile karşılaştırıp daha yeni paketi seç.
     let manifest_url = manifest_feed_url();
+    let mut manifest_candidate: Option<UpdateReleaseInfo> = None;
     if let Ok(m_resp) = client.get(&manifest_url).send().await {
         if m_resp.status().is_success() {
             if let Ok(manifest) = m_resp.json::<UpdateManifest>().await {
                 if !manifest.version.trim().is_empty() {
-                    return Ok(process_manifest_feed(manifest, current_ver));
+                    manifest_candidate = Some(process_manifest_feed(manifest, current_ver));
                 }
             }
         }
     }
 
-    // 2. Yedek kaynak: Resmî GitHub Releases API
+    // 2. Resmî GitHub Releases API (manifest 404/eski olsa bile güncel sürümü kaçırmaz)
     let url = protocol_4_endpoint(&target_repo);
     let github_url = if url.starts_with("https://api.github.com/") {
         url
@@ -361,61 +395,93 @@ pub async fn check_de_update(repo_override: Option<String>) -> Result<UpdateRele
     };
     let resp = client.get(&github_url).send().await;
 
+    let mut github_candidate: Option<UpdateReleaseInfo> = None;
+    let mut github_err: Option<String> = None;
+
     match resp {
         Ok(response) => {
-            if response.status() == reqwest::StatusCode::NOT_FOUND
+            if response.status().is_success() {
+                match response.json::<GitHubRelease>().await {
+                    Ok(release) => {
+                        github_candidate = Some(process_github_release(release, current_ver));
+                    }
+                    Err(e) => {
+                        github_err = Some(format!("Sürüm verisi çözümlenemedi: {}", e));
+                    }
+                }
+            } else if response.status() == reqwest::StatusCode::NOT_FOUND
                 && github_url.starts_with("https://api.github.com/")
             {
-                if target_repo != "Ankora-Linux/Ankora" {
+                let list_url = format!(
+                    "https://api.github.com/repos/{}/releases?per_page=5",
+                    target_repo
+                );
+                if let Ok(list_resp) = client.get(&list_url).send().await {
+                    if list_resp.status().is_success() {
+                        if let Ok(releases) = list_resp.json::<Vec<GitHubRelease>>().await {
+                            if let Some(rel) = releases
+                                .into_iter()
+                                .find(|r| !r.draft && !r.prerelease)
+                            {
+                                github_candidate = Some(process_github_release(rel, current_ver));
+                            }
+                        }
+                    }
+                }
+                if github_candidate.is_none() && target_repo != "Ankora-Linux/Ankora" {
                     let fallback_url =
                         "https://api.github.com/repos/Ankora-Linux/Ankora/releases/latest";
                     if let Ok(fallback_resp) = client.get(fallback_url).send().await {
                         if fallback_resp.status().is_success() {
                             if let Ok(release) = fallback_resp.json::<GitHubRelease>().await {
-                                return Ok(process_github_release(release, current_ver));
+                                github_candidate =
+                                    Some(process_github_release(release, current_ver));
                             }
                         }
                     }
                 }
-
-                return Ok(UpdateReleaseInfo {
-                    has_update: false,
-                    current_version: current_ver.to_string(),
-                    latest_version: current_ver.to_string(),
-                    release_name: "En Son Kararlı Sürüm".to_string(),
-                    release_notes: format!(
-                        "Ankora Linux v{} şu anda en güncel sürümdür. Henüz yeni bir sürüm yayını bulunamadı.",
-                        current_ver
-                    ),
-                    download_url: None,
-                    published_at: String::new(),
-                    package_size_bytes: 0,
-                    expected_sha256: None,
-                    sha256_url: None,
-                    gpg_sig_url: None,
-                    source: "GitHub Releases".to_string(),
-                });
-            }
-
-            if !response.status().is_success() {
-                return Err(format!(
+                if github_candidate.is_none() && manifest_candidate.is_none() {
+                    return Ok(UpdateReleaseInfo {
+                        has_update: false,
+                        current_version: current_ver.to_string(),
+                        latest_version: current_ver.to_string(),
+                        release_name: "En Son Kararlı Sürüm".to_string(),
+                        release_notes: format!(
+                            "Ankora Linux v{} şu anda en güncel sürümdür. Henüz yeni bir sürüm yayını bulunamadı.",
+                            current_ver
+                        ),
+                        download_url: None,
+                        published_at: String::new(),
+                        package_size_bytes: 0,
+                        expected_sha256: None,
+                        sha256_url: None,
+                        gpg_sig_url: None,
+                        source: "GitHub Releases".to_string(),
+                    });
+                }
+            } else {
+                github_err = Some(format!(
                     "Güncelleme sunucusu yanıt vermedi (HTTP {}). Lütfen internet bağlantınızı kontrol edin.",
                     response.status()
                 ));
             }
-
-            let release = response
-                .json::<GitHubRelease>()
-                .await
-                .map_err(|e| format!("Sürüm verisi çözümlenemedi: {}", e))?;
-
-            Ok(process_github_release(release, current_ver))
         }
-        Err(e) => Err(format!(
-            "Güncelleme sunucusuna bağlanılamadı: {}. Lütfen internet bağlantınızı kontrol edin.",
-            e
-        )),
+        Err(e) => {
+            github_err = Some(format!(
+                "Güncelleme sunucusuna bağlanılamadı: {}. Lütfen internet bağlantınızı kontrol edin.",
+                e
+            ));
+        }
     }
+
+    if let Some(best) = pick_best_release_candidate(manifest_candidate, github_candidate) {
+        return Ok(best);
+    }
+
+    Err(github_err.unwrap_or_else(|| {
+        "Güncelleme bilgisi alınamadı. İnternet bağlantınızı kontrol edip tekrar deneyin."
+            .to_string()
+    }))
 }
 
 #[tauri::command]
@@ -461,27 +527,42 @@ pub async fn download_and_apply_de_update(
         .filter(|s| s.len() == 64 && s.chars().all(|c| c.is_ascii_hexdigit()));
 
     if target_sha256.is_none() {
-        let fallback_sha_url = format!("{}.sha256", url_clean);
-        let candidate_url = sha256_url
-            .filter(|u| is_official_ankora_meta_url(u))
-            .unwrap_or(fallback_sha_url);
-        if let Ok(resp) = client.get(&candidate_url).send().await {
-            if resp.status().is_success() {
-                if let Ok(txt) = resp.text().await {
-                    let find_hex = |s: &str| -> Option<String> {
-                        for word in s.split_whitespace() {
-                            let c = word.trim_matches(|ch: char| !ch.is_ascii_alphanumeric());
-                            if c.len() == 64 && c.chars().all(|ch| ch.is_ascii_hexdigit()) {
-                                return Some(c.to_lowercase());
-                            }
+        let deb_name = url_clean.rsplit('/').next().unwrap_or("").to_lowercase();
+        let dir_base = url_clean
+            .rsplit_once('/')
+            .map(|(d, _)| d)
+            .unwrap_or(&url_clean);
+        let mut sha_candidates: Vec<String> = Vec::new();
+        if let Some(u) = sha256_url.filter(|u| is_official_ankora_meta_url(u)) {
+            sha_candidates.push(u);
+        }
+        sha_candidates.push(format!("{}.sha256", url_clean));
+        sha_candidates.push(format!("{}/SHA256SUMS", dir_base));
+
+        let find_hex = |s: &str| -> Option<String> {
+            for word in s.split_whitespace() {
+                let c = word.trim_matches(|ch: char| !ch.is_ascii_alphanumeric());
+                if c.len() == 64 && c.chars().all(|ch| ch.is_ascii_hexdigit()) {
+                    return Some(c.to_lowercase());
+                }
+            }
+            None
+        };
+
+        for candidate_url in sha_candidates {
+            if let Ok(resp) = client.get(&candidate_url).send().await {
+                if resp.status().is_success() {
+                    if let Ok(txt) = resp.text().await {
+                        let matched_line = txt.lines().find(|l| {
+                            let ll = l.to_lowercase();
+                            (!deb_name.is_empty() && ll.contains(&deb_name))
+                                || (ll.contains(".deb") && !ll.contains(".iso"))
+                        });
+                        target_sha256 = matched_line.and_then(&find_hex).or_else(|| find_hex(&txt));
+                        if target_sha256.is_some() {
+                            break;
                         }
-                        None
-                    };
-                    let matched_line = txt.lines().find(|l| {
-                        let ll = l.to_lowercase();
-                        ll.contains(".deb") && !ll.contains(".iso")
-                    });
-                    target_sha256 = matched_line.and_then(&find_hex).or_else(|| find_hex(&txt));
+                    }
                 }
             }
         }
@@ -890,4 +971,380 @@ pub async fn install_package_updates(
     })
     .await
     .map_err(|e| format!("Paket yükseltme iş parçacığı hatası: {}", e))?
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+pub struct UpdateStateInfo {
+    pub state: String,
+    pub note: String,
+    pub package: String,
+    pub previous_version: String,
+    pub new_version: String,
+    pub updated_at: String,
+    pub rollback_available: bool,
+}
+
+pub(crate) fn parse_update_state_str(raw: &str, rollback_available: bool) -> UpdateStateInfo {
+    let mut info = UpdateStateInfo {
+        rollback_available,
+        ..Default::default()
+    };
+    for line in raw.lines() {
+        if let Some((k, v)) = line.split_once('=') {
+            let val = v.trim().to_string();
+            match k.trim() {
+                "state" => info.state = val,
+                "note" => info.note = val,
+                "package" => info.package = val,
+                "previous" => info.previous_version = val,
+                "new" => info.new_version = val,
+                "time" => info.updated_at = val,
+                _ => {}
+            }
+        }
+    }
+    info
+}
+
+#[tauri::command]
+pub fn get_update_history() -> Result<UpdateStateInfo, String> {
+    #[cfg(target_os = "linux")]
+    {
+        let state_path = Path::new("/var/cache/ayaz-updates/update-state");
+        let rollback_available = Path::new("/var/cache/ayaz-updates/rollback-ayaz-de.deb").is_file();
+        if let Ok(raw) = fs::read_to_string(state_path) {
+            return Ok(parse_update_state_str(&raw, rollback_available));
+        }
+        Ok(UpdateStateInfo {
+            state: "idle".to_string(),
+            rollback_available,
+            ..Default::default()
+        })
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        Ok(UpdateStateInfo {
+            state: "idle".to_string(),
+            ..Default::default()
+        })
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct FullUpdateSummary {
+    pub system_version: String,
+    pub is_live_session: bool,
+    pub reboot_required: bool,
+    pub de_update: Option<UpdateReleaseInfo>,
+    pub de_error: Option<String>,
+    pub package_updates: SystemPackageUpdatesInfo,
+    pub last_update: UpdateStateInfo,
+    pub total_actionable: usize,
+}
+
+#[tauri::command]
+pub async fn check_all_updates(repo_override: Option<String>) -> Result<FullUpdateSummary, String> {
+    let base = read_ankora_base_files();
+    let (de_res, pkg_res) = tokio::join!(check_de_update(repo_override), check_package_updates());
+
+    let (de_update, de_error) = match de_res {
+        Ok(info) => (Some(info), None),
+        Err(err) => (None, Some(err)),
+    };
+    let package_updates = pkg_res.unwrap_or(SystemPackageUpdatesInfo {
+        total_count: 0,
+        security_count: 0,
+        apt_count: 0,
+        flatpak_count: 0,
+        packages: vec![],
+    });
+    let de_count = de_update
+        .as_ref()
+        .map(|d| usize::from(d.has_update && d.download_url.is_some()))
+        .unwrap_or(0);
+    let total_actionable = de_count + package_updates.total_count;
+    let reboot_required = Path::new("/var/run/reboot-required").is_file();
+    let last_update = get_update_history().unwrap_or_default();
+
+    Ok(FullUpdateSummary {
+        system_version: base.version,
+        is_live_session: base.is_live_session,
+        reboot_required,
+        de_update,
+        de_error,
+        package_updates,
+        last_update,
+        total_actionable,
+    })
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+pub struct FullUpgradeOptions {
+    #[serde(default)]
+    pub include_de: Option<bool>,
+    #[serde(default)]
+    pub include_apt: Option<bool>,
+    #[serde(default)]
+    pub include_flatpak: Option<bool>,
+    #[serde(default)]
+    pub create_snapshot: Option<bool>,
+    #[serde(default)]
+    pub full_upgrade: Option<bool>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct FullUpgradeResult {
+    pub success: bool,
+    pub de_upgraded: bool,
+    pub new_version: String,
+    pub apt_upgraded: bool,
+    pub flatpak_upgraded: bool,
+    pub snapshot_created: bool,
+    pub restart_required: bool,
+    pub reboot_required: bool,
+    pub warnings: Vec<String>,
+    pub summary: String,
+}
+
+#[tauri::command]
+pub async fn apply_full_system_upgrade(
+    window: tauri::Window,
+    options: Option<FullUpgradeOptions>,
+) -> Result<FullUpgradeResult, String> {
+    let opts = options.unwrap_or_default();
+    let include_de = opts.include_de.unwrap_or(true);
+    let include_apt = opts.include_apt.unwrap_or(true);
+    let include_flatpak = opts.include_flatpak.unwrap_or(true);
+    let create_snapshot = opts.create_snapshot.unwrap_or(true);
+    let full_upgrade = opts.full_upgrade.unwrap_or(true);
+
+    #[cfg(not(target_os = "linux"))]
+    let _ = (full_upgrade, include_flatpak, create_snapshot);
+
+    let mut warnings: Vec<String> = Vec::new();
+    let mut snapshot_created = false;
+    let mut de_upgraded = false;
+    let mut apt_upgraded = false;
+    let mut flatpak_upgraded = false;
+    let mut new_version = read_ankora_base_files().version;
+
+    // 1. Ön güvenlik yedeği (kurulu sistemde)
+    if create_snapshot && !is_live_session_inner() {
+        let _ = window.emit(
+            "update-progress",
+            UpdateProgressPayload {
+                percent: 6,
+                stage: "snapshot".to_string(),
+                message: "Yükseltme öncesi sistem kurtarma noktası oluşturuluyor...".to_string(),
+            },
+        );
+        #[cfg(target_os = "linux")]
+        {
+            if Path::new(SNAP_HELPER).exists() {
+                let snap_ok = tauri::async_runtime::spawn_blocking(move || {
+                    root_command(SNAP_HELPER, &["snapshot-create", "pre-system-upgrade"])
+                        .map(|o| o.status.success())
+                        .unwrap_or(false)
+                })
+                .await
+                .unwrap_or(false);
+                snapshot_created = snap_ok;
+                if !snap_ok {
+                    warnings.push(
+                        "Otomatik kurtarma noktası oluşturulamadı; yükseltmeye devam edildi."
+                            .to_string(),
+                    );
+                }
+            }
+        }
+    }
+
+    // 2. Ankora Linux / AyazDE sürüm yükseltmesi (varsa)
+    if include_de {
+        let _ = window.emit(
+            "update-progress",
+            UpdateProgressPayload {
+                percent: 14,
+                stage: "check-de".to_string(),
+                message: "Ankora sistem sürümü denetleniyor...".to_string(),
+            },
+        );
+        match check_de_update(None).await {
+            Ok(info) if info.has_update => {
+                if let Some(url) = info.download_url {
+                    download_and_apply_de_update(
+                        window.clone(),
+                        url,
+                        info.expected_sha256,
+                        info.sha256_url,
+                        Some(info.latest_version.clone()),
+                    )
+                    .await?;
+                    de_upgraded = true;
+                    new_version = info.latest_version.trim_start_matches('v').to_string();
+                } else {
+                    warnings.push(format!(
+                        "Yeni sürüm ({}) bulundu ancak .deb güncelleme paketi henüz yayınlanmadı.",
+                        info.latest_version
+                    ));
+                }
+            }
+            Ok(_) => {}
+            Err(e) => {
+                warnings.push(format!("Ankora sürüm kontrolü atlandı: {}", e));
+            }
+        }
+    }
+
+    // 3. Sistem APT paket yükseltmesi
+    if include_apt {
+        let _ = window.emit(
+            "update-progress",
+            UpdateProgressPayload {
+                percent: 58,
+                stage: "apt-update".to_string(),
+                message: "Sistem paket depoları yenileniyor...".to_string(),
+            },
+        );
+        #[cfg(target_os = "linux")]
+        {
+            let win_apt = window.clone();
+            let apt_res = tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+                let helper = "/usr/local/bin/ayaz-pkg-helper";
+                let use_helper = Path::new(helper).exists();
+                let upd = if use_helper {
+                    root_command(helper, &["apt-update"])
+                } else {
+                    root_command("apt-get", &["update"])
+                }
+                .map_err(|e| format!("Depo yenileme başarısız: {}", e))?;
+                if !upd.status.success() {
+                    let err = String::from_utf8_lossy(&upd.stderr).trim().to_string();
+                    let out = String::from_utf8_lossy(&upd.stdout).trim().to_string();
+                    return Err(format!(
+                        "Paket depoları güncellenemedi: {}",
+                        if err.is_empty() { out } else { err }
+                    ));
+                }
+                let _ = win_apt.emit(
+                    "update-progress",
+                    UpdateProgressPayload {
+                        percent: 72,
+                        stage: "apt-upgrade".to_string(),
+                        message: "Sistem çekirdeği ve paketleri yükseltiliyor...".to_string(),
+                    },
+                );
+                let action = if full_upgrade {
+                    "apt-full-upgrade"
+                } else {
+                    "apt-upgrade"
+                };
+                let upg = if use_helper {
+                    root_command(helper, &[action])
+                } else if full_upgrade {
+                    root_command("apt-get", &["dist-upgrade", "-y", "--no-install-recommends"])
+                } else {
+                    root_command(
+                        "apt-get",
+                        &["upgrade", "-y", "--with-new-pkgs", "--no-install-recommends"],
+                    )
+                }
+                .map_err(|e| format!("Sistem paket yükseltmesi başarısız: {}", e))?;
+                if !upg.status.success() {
+                    let err = String::from_utf8_lossy(&upg.stderr).trim().to_string();
+                    let out = String::from_utf8_lossy(&upg.stdout).trim().to_string();
+                    return Err(format!(
+                        "Sistem paket yükseltmesi tamamlanamadı: {}",
+                        if err.is_empty() { out } else { err }
+                    ));
+                }
+                Ok(())
+            })
+            .await
+            .map_err(|e| format!("Sistem yükseltme görevi hatası: {}", e))?;
+            apt_res?;
+            apt_upgraded = true;
+        }
+    }
+
+    // 4. Flatpak uygulama yükseltmeleri
+    if include_flatpak {
+        #[cfg(target_os = "linux")]
+        {
+            if Path::new("/usr/bin/flatpak").exists() {
+                let _ = window.emit(
+                    "update-progress",
+                    UpdateProgressPayload {
+                        percent: 90,
+                        stage: "flatpak-update".to_string(),
+                        message: "Flatpak uygulamaları güncelleniyor...".to_string(),
+                    },
+                );
+                let fp_ok = tauri::async_runtime::spawn_blocking(move || {
+                    std::process::Command::new("flatpak")
+                        .args(["update", "--user", "-y", "--noninteractive"])
+                        .env("GIO_USE_VFS", "local")
+                        .output()
+                        .map(|o| o.status.success())
+                        .unwrap_or(false)
+                })
+                .await
+                .unwrap_or(false);
+                flatpak_upgraded = fp_ok;
+                if !fp_ok {
+                    warnings.push("Flatpak güncellemeleri sırasında uyarı oluştu.".to_string());
+                }
+            }
+        }
+    }
+
+    let reboot_required = Path::new("/var/run/reboot-required").is_file();
+    let restart_required = de_upgraded;
+    let mut parts: Vec<String> = Vec::new();
+    if de_upgraded {
+        parts.push(format!("Ankora/AyazDE v{}", new_version));
+    }
+    if apt_upgraded {
+        parts.push("sistem paketleri".to_string());
+    }
+    if flatpak_upgraded {
+        parts.push("Flatpak uygulamaları".to_string());
+    }
+    let summary = if parts.is_empty() {
+        "Sistem zaten güncel.".to_string()
+    } else if reboot_required {
+        format!(
+            "{} güncellendi. Çekirdek değişiklikleri için bilgisayarı yeniden başlatın.",
+            parts.join(", ")
+        )
+    } else if restart_required {
+        format!(
+            "{} güncellendi. Yeni sürüm için oturumu yeniden başlatın.",
+            parts.join(", ")
+        )
+    } else {
+        format!("{} başarıyla güncellendi.", parts.join(", "))
+    };
+
+    let _ = window.emit(
+        "update-progress",
+        UpdateProgressPayload {
+            percent: 100,
+            stage: "completed".to_string(),
+            message: summary.clone(),
+        },
+    );
+
+    Ok(FullUpgradeResult {
+        success: true,
+        de_upgraded,
+        new_version,
+        apt_upgraded,
+        flatpak_upgraded,
+        snapshot_created,
+        restart_required,
+        reboot_required,
+        warnings,
+        summary,
+    })
 }

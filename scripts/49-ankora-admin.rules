@@ -24,9 +24,21 @@ polkit.addRule(function(action, subject) {
         if (prog !== "/usr/local/bin/ayaz-pkg-helper") {
             return polkit.Result.AUTH_ADMIN_KEEP;
         }
-        var safeNoArg = /^\/usr\/local\/bin\/ayaz-pkg-helper\s+(?:apt-update|apt-list-upgradable|apt-upgrade|mebcert|mebcert-remove|sync-ntp|drop-caches|suspend)$/;
+        var safeNoArg = /^\/usr\/local\/bin\/ayaz-pkg-helper\s+(?:apt-update|apt-list-upgradable|apt-upgrade|apt-full-upgrade|mebcert|mebcert-remove|sync-ntp|drop-caches|suspend)$/;
         var safeOneArg = /^\/usr\/local\/bin\/ayaz-pkg-helper\s+(?:set-timezone\s+[A-Za-z0-9/_+-]{1,64}|set-keyboard\s+(?:tr|tr_f|us|de|fr|gb)|set-language\s+(?:tr_TR\.UTF-8|en_US\.UTF-8)|set-brightness\s+(?:[5-9]|[1-9][0-9]|100)|set-power-profile\s+(?:performance|balanced|schedutil|ondemand|conservative|powersave)|set-charge-limit\s+(?:[6-9][0-9]|100)|snapshot-create\s+[A-Za-z0-9_-]{1,64})$/;
         if (cmd.indexOf("..") === -1 && (safeNoArg.test(cmd) || safeOneArg.test(cmd))) {
+            return polkit.Result.YES;
+        }
+        return polkit.Result.AUTH_ADMIN_KEEP;
+    }
+    if (action.id === "org.ankora.ayaz.update-helper") {
+        var uProg = String(action.lookup("program") || "");
+        var uCmd = String(action.lookup("command_line") || "").replace(/^\s+|\s+$/g, "");
+        if (uProg !== "/usr/local/bin/ayaz-update-helper") {
+            return polkit.Result.AUTH_ADMIN_KEEP;
+        }
+        var safeUpdate = /^\/usr\/local\/bin\/ayaz-update-helper\s+--fetch-and-install\s+https:\/\/(?:github\.com\/Ankora-[Ll]inux\/(?:Ankora|Ayaz)\/releases\/download\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+\.deb|ankora-linux\.github\.io\/updates\/[A-Za-z0-9._-]+\.deb)\s+[0-9a-fA-F]{64}(?:\s+[vV]?[0-9]+(?:\.[0-9]+)*(?:[+-][A-Za-z0-9._-]+)?)?$/;
+        if (uCmd.indexOf("..") === -1 && safeUpdate.test(uCmd)) {
             return polkit.Result.YES;
         }
         return polkit.Result.AUTH_ADMIN_KEEP;

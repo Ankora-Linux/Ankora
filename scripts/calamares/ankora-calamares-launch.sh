@@ -7,6 +7,18 @@
 
 set -u
 
+# Kurulu sistemde kurulum sihirbazı yeniden açılmaz
+if [ -f /etc/ankora/installed ]; then
+    echo "[BİLGİ] Ankora Linux bu sisteme zaten kurulu; sistem kurucusu devre dışı." >&2
+    exit 0
+fi
+if [ ! -d /run/live/medium ] && [ ! -d /lib/live/mount/medium ] \
+   && [ ! -f /cdrom/live/filesystem.squashfs ] \
+   && ! grep -qw 'boot=live' /proc/cmdline 2>/dev/null; then
+    echo "[BİLGİ] Canlı oturum algılanmadı; sistem kurucusu yalnızca canlı ortamda çalışır." >&2
+    exit 0
+fi
+
 CALAMARES_BIN=""
 if [ -x /usr/bin/calamares ]; then
     CALAMARES_BIN="/usr/bin/calamares"

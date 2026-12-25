@@ -721,10 +721,52 @@ pub struct RemovableDriveEntry {
     /// arayüz "güvenle çıkar" eylemini sunmaz.
     #[serde(default = "default_removable_flag")]
     pub removable: bool,
+    #[serde(default)]
+    pub transport: String,
+    #[serde(default)]
+    pub is_rotational: bool,
+    /// Modern sürücü simge sınıfı: usb | sdcard | nvme | ssd | hdd | optical | internal
+    #[serde(default = "default_drive_kind")]
+    pub drive_kind: String,
 }
 
 fn default_removable_flag() -> bool {
     true
+}
+
+fn default_drive_kind() -> String {
+    "internal".to_string()
+}
+
+pub(crate) fn classify_drive_kind(
+    dev_name: &str,
+    tran: &str,
+    removable: bool,
+    hotplug: bool,
+    rotational: bool,
+) -> &'static str {
+    let name_l = dev_name.trim().to_ascii_lowercase();
+    let tran_l = tran.trim().to_ascii_lowercase();
+    if name_l.starts_with("sr") {
+        return "optical";
+    }
+    if tran_l == "usb" {
+        return "usb";
+    }
+    if name_l.starts_with("mmcblk") || tran_l == "mmc" {
+        return "sdcard";
+    }
+    if removable || hotplug {
+        return "usb";
+    }
+    if name_l.starts_with("nvme") || tran_l == "nvme" {
+        return "nvme";
+    }
+    if rotational {
+        "hdd"
+    } else {
+        "ssd"
+    }
 }
 
 #[tauri::command]
@@ -732,8 +774,24 @@ pub async fn get_removable_drives() -> Result<Vec<RemovableDriveEntry>, String> 
     tauri::async_runtime::spawn_blocking(move || {
         #[cfg(target_os = "linux")]
         {
+            let parse_flag = |obj: &serde_json::Value, key: &str| -> bool {
+                obj.get(key)
+                    .map(|v| {
+                        v.as_bool().unwrap_or(false)
+                            || v.as_u64() == Some(1)
+                            || v.as_str()
+                                .map(|s| s == "1" || s.eq_ignore_ascii_case("true"))
+                                .unwrap_or(false)
+                    })
+                    .unwrap_or(false)
+            };
+
             let out = match Command::new("lsblk")
-                .args(["-J", "-o", "NAME,SIZE,LABEL,MOUNTPOINT,RM,TYPE,FSTYPE"])
+                .args([
+                    "-J",
+                    "-o",
+                    "NAME,SIZE,LABEL,MOUNTPOINT,RM,TYPE,FSTYPE,TRAN,ROTA,HOTPLUG",
+                ])
                 .output()
             {
                 Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).to_string(),
@@ -748,12 +806,16 @@ pub async fn get_removable_drives() -> Result<Vec<RemovableDriveEntry>, String> 
             let mut drives = Vec::new();
             if let Some(blockdevices) = parsed.get("blockdevices").and_then(|v| v.as_array()) {
                 for dev in blockdevices {
-                    let is_rm = dev.get("rm").and_then(|r| r.as_bool()).unwrap_or(false)
-                        || dev
-                            .get("rm")
-                            .and_then(|r| r.as_str())
-                            .map(|s| s == "1" || s == "true")
-                            .unwrap_or(false);
+                    let parent_rm = parse_flag(dev, "rm");
+                    let parent_hotplug = parse_flag(dev, "hotplug");
+                    let parent_rota = parse_flag(dev, "rota");
+                    let parent_tran = dev
+                        .get("tran")
+                        .and_then(|t| t.as_str())
+                        .unwrap_or("")
+                        .trim()
+                        .to_ascii_lowercase();
+                    let is_rm = parent_rm || parent_hotplug || parent_tran == "usb";
                     let dev_name = dev.get("name").and_then(|n| n.as_str()).unwrap_or("");
                     if dev_name.starts_with("loop")
                         || dev_name.starts_with("zram")
@@ -796,6 +858,26 @@ pub async fn get_removable_drives() -> Result<Vec<RemovableDriveEntry>, String> 
                             .and_then(|m| m.as_str())
                             .filter(|s| !s.is_empty())
                             .map(|s| s.to_string());
+                        let item_tran = item
+                            .get("tran")
+                            .and_then(|t| t.as_str())
+                            .filter(|s| !s.trim().is_empty())
+                            .map(|s| s.trim().to_ascii_lowercase())
+                            .unwrap_or_else(|| parent_tran.clone());
+                        let item_rota = if item.get("rota").is_some() {
+                            parse_flag(item, "rota")
+                        } else {
+                            parent_rota
+                        };
+                        let item_rm = is_rm || parse_flag(item, "rm") || parse_flag(item, "hotplug");
+                        let drive_kind = classify_drive_kind(
+                            dev_name,
+                            &item_tran,
+                            item_rm,
+                            parent_hotplug,
+                            item_rota,
+                        )
+                        .to_string();
 
                         // Canlı sistem/takılı olmayan gerçek veri bölümleri (NTFS/exFAT Windows diskleri, USB)
                         // EFI/boot/swap/LUKS/LVM bölümleri kenar çubuğunu kirletmesin.
@@ -813,7 +895,7 @@ pub async fn get_removable_drives() -> Result<Vec<RemovableDriveEntry>, String> 
                             "ntfs" | "ntfs3" | "exfat" | "vfat" | "ext4" | "ext3" | "ext2" | "btrfs" | "xfs"
                         );
                         if !is_system_boot_mount
-                            && (is_rm
+                            && (item_rm
                                 || (is_real_data_fs && mountpoint.is_some())
                                 || (is_win_or_data_fs && !label.is_empty())
                                 || matches!(fstype.as_str(), "ntfs" | "ntfs3" | "exfat"))
@@ -828,7 +910,10 @@ pub async fn get_removable_drives() -> Result<Vec<RemovableDriveEntry>, String> 
                                 mountpoint,
                                 size,
                                 fstype,
-                                removable: is_rm,
+                                removable: item_rm,
+                                transport: item_tran,
+                                is_rotational: item_rota,
+                                drive_kind,
                             });
                         }
                     }
@@ -997,63 +1082,134 @@ pub async fn get_storage_stats() -> Result<StorageStatsPayload, String> {
     .map_err(|e| format!("Depolama istatistikleri okunamadı: {}", e))?
 }
 
+pub(crate) fn unique_trash_name(files_dir: &Path, info_dir: &Path, base_name: &str) -> String {
+    let mut candidate = base_name.to_string();
+    let mut idx: u32 = 2;
+    while files_dir.join(&candidate).exists()
+        || fs::symlink_metadata(files_dir.join(&candidate)).is_ok()
+        || info_dir.join(format!("{}.trashinfo", candidate)).exists()
+    {
+        candidate = format!("{}.{}", base_name, idx);
+        idx = idx.saturating_add(1);
+        if idx > 10_000 {
+            break;
+        }
+    }
+    candidate
+}
+
+fn current_trash_deletion_date() -> String {
+    Command::new("date")
+        .arg("+%Y-%m-%dT%H:%M:%S")
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "2026-01-01T00:00:00".to_string())
+}
+
 #[tauri::command]
 pub async fn move_to_trash(path: String) -> Result<String, String> {
     let clean = path.trim();
-    let p = Path::new(clean);
-    if clean.is_empty() || !p.exists() {
+    if clean.is_empty() || clean.contains('\0') {
         return Err("Dosya bulunamadı.".to_string());
     }
-    let canonical = fs::canonicalize(p).map_err(|_| "Dosya bulunamadı.".to_string())?;
-    let canon_str = canonical.to_string_lossy().to_string();
+    let p = Path::new(clean);
+    let sym_meta = fs::symlink_metadata(p).map_err(|_| "Dosya bulunamadı.".to_string())?;
+    let is_symlink = sym_meta.file_type().is_symlink();
+
+    // Sembolik bağlarda hedefi değil, bağın kendi konumunu doğrula (symlink-follow engeli)
+    let resolved_entry = if is_symlink {
+        let parent = p.parent().unwrap_or_else(|| Path::new("/"));
+        let leaf = p
+            .file_name()
+            .ok_or_else(|| "Geçersiz dosya yolu.".to_string())?;
+        fs::canonicalize(parent)
+            .map_err(|_| "Dosya bulunamadı.".to_string())?
+            .join(leaf)
+    } else {
+        fs::canonicalize(p).map_err(|_| "Dosya bulunamadı.".to_string())?
+    };
+
+    let resolved_str = resolved_entry.to_string_lossy().to_string();
     let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("/home/ankora"));
-    let home_str = home.to_string_lossy().to_string();
-    if canon_str == "/" || canon_str == "/home" || canon_str == home_str {
-        return Err("Kritik sistem dizinleri çöpe taşınamaz.".to_string());
+    let home_canon = fs::canonicalize(&home).unwrap_or_else(|_| home.clone());
+    let home_str = home_canon.to_string_lossy().to_string();
+    let allowed_prefixes = [
+        format!("{}/", home_str),
+        "/tmp/".to_string(),
+        "/media/".to_string(),
+        "/mnt/".to_string(),
+    ];
+    let is_allowed = allowed_prefixes
+        .iter()
+        .any(|prefix| resolved_str.starts_with(prefix));
+    if !is_allowed || resolved_str == "/" || resolved_str == "/home" || resolved_str == home_str {
+        return Err(
+            "Güvenlik İlkesi İhlali: Yalnızca kullanıcı çalışma alanındaki dosya ve klasörler çöpe taşınabilir."
+                .to_string(),
+        );
     }
 
     #[cfg(target_os = "linux")]
     {
-        if let Ok(out) = Command::new("gio").args(["trash", &canon_str]).output() {
+        if let Ok(out) = Command::new("gio").args(["trash", "--", &resolved_str]).output() {
             if out.status.success() {
                 return Ok(format!("Çöp kutusuna taşındı: {}", clean));
             }
         }
     }
 
-    let trash_dir = home.join(".local/share/Trash");
+    let trash_dir = home_canon.join(".local/share/Trash");
     let files_dir = trash_dir.join("files");
     let info_dir = trash_dir.join("info");
     let _ = fs::create_dir_all(&files_dir);
     let _ = fs::create_dir_all(&info_dir);
 
-    let file_name = p
+    let file_name = resolved_entry
         .file_name()
         .unwrap_or_default()
         .to_string_lossy()
         .to_string();
-    let dest_file = files_dir.join(&file_name);
-    let dest_info = info_dir.join(format!("{}.trashinfo", file_name));
+    let dest_name = unique_trash_name(&files_dir, &info_dir, &file_name);
+    let dest_file = files_dir.join(&dest_name);
+    let dest_info = info_dir.join(format!("{}.trashinfo", dest_name));
 
     let info_content = format!(
-        "[Trash Info]\nPath={}\nDeletionDate=2026-01-01T00:00:00\n",
-        canon_str
+        "[Trash Info]\nPath={}\nDeletionDate={}\n",
+        resolved_str,
+        current_trash_deletion_date()
     );
     let _ = fs::write(&dest_info, info_content);
 
-    if fs::rename(&canonical, &dest_file).is_err() {
-        if p.is_dir() {
+    if fs::rename(&resolved_entry, &dest_file).is_err() {
+        if is_symlink {
+            #[cfg(unix)]
+            {
+                let target = fs::read_link(&resolved_entry)
+                    .map_err(|e| format!("Sembolik bağ okunamadı: {}", e))?;
+                std::os::unix::fs::symlink(&target, &dest_file)
+                    .map_err(|e| format!("Sembolik bağ çöpe taşınamadı: {}", e))?;
+                let _ = fs::remove_file(&resolved_entry);
+            }
+            #[cfg(not(unix))]
+            {
+                let _ = fs::remove_file(&resolved_entry);
+            }
+        } else if resolved_entry.is_dir() {
             let status = Command::new("mv")
-                .args([&canon_str, &dest_file.to_string_lossy().to_string()])
+                .args(["--", &resolved_str, &dest_file.to_string_lossy().to_string()])
                 .status()
                 .map_err(|e| format!("Dizin taşınamadı: {}", e))?;
             if !status.success() {
+                let _ = fs::remove_file(&dest_info);
                 return Err("Dizin çöp kutusuna taşınamadı.".to_string());
             }
         } else {
-            fs::copy(&canonical, &dest_file)
+            fs::copy(&resolved_entry, &dest_file)
                 .map_err(|e| format!("Dosya çöp kutusuna kopyalanamadı: {}", e))?;
-            let _ = fs::remove_file(&canonical);
+            let _ = fs::remove_file(&resolved_entry);
         }
     }
     Ok(format!("Çöp kutusuna taşındı: {}", file_name))

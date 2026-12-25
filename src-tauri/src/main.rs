@@ -63,6 +63,10 @@ fn main() {
             system::get_render_mode,
             wm::drag_window,
             store::scan_xdg_applications,
+            store::add_app_to_desktop,
+            store::get_application_details,
+            store::get_store_package_info,
+            store::search_apt_packages,
             store::install_deb_package,
             store::install_vendor_package,
             store::inspect_package_file,
@@ -131,6 +135,9 @@ fn main() {
             updater::restart_desktop_process,
             updater::check_package_updates,
             updater::install_package_updates,
+            updater::check_all_updates,
+            updater::apply_full_system_upgrade,
+            updater::get_update_history,
             files::list_directory,
             files::copy_path_c,
             files::create_symlink,
@@ -246,6 +253,7 @@ fn main() {
             wm::launch_standalone_app,
             wm::exit_standalone_app,
             wm::get_desktop_environment,
+            installer::is_live_session,
             installer::launch_calamares_installer,
             system::get_dev_environment_info,
             system::configure_git_identity,
@@ -327,11 +335,15 @@ fn main() {
                         } else {
                             let _ = win.center();
                         }
+                        let _ = win.show();
                     }
                     return Ok(());
                 }
                 if let Some(win) = app.get_webview_window("main") {
-                    let _ = win.set_decorations(true);
+                    // Ana masaüstü penceresi tauri.conf.json içinde visible=false ve
+                    // decorations=false ile başlar; monitör boyutuna oturtulduktan sonra
+                    // tek seferde gösterilerek giriş sonrası titreme ve boyut sıçraması önlenir.
+                    let _ = win.set_decorations(false);
                     let _ = win.set_min_size(Option::<tauri::Size>::None);
                     let _ = win.set_max_size(Option::<tauri::Size>::None);
                     let _ = win.set_resizable(true);
@@ -352,6 +364,7 @@ fn main() {
                             tauri::PhysicalPosition::new(x, y),
                         ));
                     }
+                    let _ = win.show();
                     spawn_ayaz_geometry_guardian(app.handle().clone());
                 }
                 // Openbox aktifken PrintScreen zaten openbox-rc.xml ile yakalanır;
@@ -389,6 +402,14 @@ fn main() {
                             },
                         );
                     }
+                }
+            }
+            #[cfg(not(target_os = "linux"))]
+            {
+                use tauri::Manager;
+                if let Some(win) = app.get_webview_window("main") {
+                    let _ = win.set_decorations(true);
+                    let _ = win.show();
                 }
             }
             Ok(())

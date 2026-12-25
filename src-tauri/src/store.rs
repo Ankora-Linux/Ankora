@@ -59,14 +59,102 @@ pub(crate) fn clean_desktop_exec(val: &str) -> String {
     cleaned.join(" ")
 }
 
-fn parse_desktop_entry(path: &Path) -> Option<XdgApplication> {
-    let content = fs::read_to_string(path).ok()?;
+const CORE_HIDDEN_DESKTOP_IDS: &[&str] = &[
+    "ayaz",
+    "ayaz-de",
+    "openbox",
+    "lxpolkit",
+    "xfce4-session-logout",
+    "gnome-session",
+    "ksmserver",
+    "ankora-deb-installer",
+    "ankora-exe-advisor",
+    "ankora-ai-bubble",
+];
+
+const INSTALLER_DESKTOP_IDS: &[&str] = &[
+    "ankora-install",
+    "ankora-installer",
+    "calamares",
+];
+
+pub(crate) fn should_hide_for_only_show_in(
+    only_show_in: &[String],
+    file_stem_lower: &str,
+) -> bool {
+    if only_show_in.is_empty() || only_show_in.iter().any(|d| d == "ayaz") {
+        return false;
+    }
+    // Yalnızca başka bir masaüstü kabuğunun kendine özgü çekirdek ayar/panel
+    // bileşenlerini gizle; pavucontrol, blueman, yazıcı ayarları gibi ortak
+    // X11/GTK uygulamaları AyazDE menüsünde görünür kalır.
+    if only_show_in
+        .iter()
+        .all(|d| matches!(d.as_str(), "kde" | "plasma"))
+    {
+        return true;
+    }
+    if only_show_in.iter().all(|d| d == "xfce")
+        && (file_stem_lower.starts_with("xfce4-")
+            || file_stem_lower.starts_with("xfce-")
+            || file_stem_lower == "thunar"
+            || file_stem_lower.starts_with("thunar-"))
+    {
+        return true;
+    }
+    if only_show_in.iter().all(|d| d == "gnome")
+        && (file_stem_lower.starts_with("gnome-control-center")
+            || file_stem_lower.starts_with("org.gnome.settings")
+            || file_stem_lower.starts_with("gnome-session"))
+    {
+        return true;
+    }
+    false
+}
+
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn try_exec_available(try_exec: &str) -> bool {
+    let te = try_exec.trim();
+    if te.is_empty() {
+        return true;
+    }
+    let p = Path::new(te);
+    if p.is_absolute() {
+        return p.is_file();
+    }
+    for dir in [
+        "/usr/local/bin",
+        "/usr/bin",
+        "/bin",
+        "/usr/local/sbin",
+        "/usr/sbin",
+        "/sbin",
+        "/usr/games",
+    ] {
+        if Path::new(dir).join(te).is_file() {
+            return true;
+        }
+    }
+    false
+}
+
+pub(crate) fn parse_desktop_entry_str(
+    content: &str,
+    path: &Path,
+    is_live: bool,
+    check_try_exec: bool,
+) -> Option<XdgApplication> {
+    let mut entry_type = String::new();
     let mut name = String::new();
+    let mut name_tr = String::new();
     let mut exec = String::new();
+    let mut try_exec = String::new();
     let mut icon = String::new();
     let mut comment = String::new();
+    let mut comment_tr = String::new();
     let mut categories = Vec::new();
     let mut nodisplay = false;
+    let mut hidden = false;
     let mut terminal = false;
     let mut not_show_in = Vec::new();
     let mut only_show_in = Vec::new();
@@ -89,13 +177,20 @@ fn parse_desktop_entry(path: &Path) -> Option<XdgApplication> {
             let key = key.trim();
             let val = val.trim();
             match key {
+                "Type" if entry_type.is_empty() => entry_type = val.to_string(),
                 "Name" if name.is_empty() => name = val.to_string(),
+                "Name[tr]" | "Name[tr_TR]" if name_tr.is_empty() => name_tr = val.to_string(),
                 "Exec" if exec.is_empty() => {
                     exec = clean_desktop_exec(val);
                 }
+                "TryExec" if try_exec.is_empty() => try_exec = val.to_string(),
                 "Icon" if icon.is_empty() => icon = val.to_string(),
                 "Comment" if comment.is_empty() => comment = val.to_string(),
+                "Comment[tr]" | "Comment[tr_TR]" if comment_tr.is_empty() => {
+                    comment_tr = val.to_string()
+                }
                 "NoDisplay" => nodisplay = val.eq_ignore_ascii_case("true"),
+                "Hidden" => hidden = val.eq_ignore_ascii_case("true"),
                 "Terminal" => terminal = val.eq_ignore_ascii_case("true"),
                 "NotShowIn" => {
                     not_show_in = val
@@ -123,28 +218,60 @@ fn parse_desktop_entry(path: &Path) -> Option<XdgApplication> {
         }
     }
 
-    if not_show_in.iter().any(|d| d == "ayaz")
-        || (!only_show_in.is_empty() && !only_show_in.iter().any(|d| d == "ayaz"))
-    {
-        return None;
-    }
-
-    if nodisplay || name.is_empty() || exec.is_empty() {
+    if !entry_type.is_empty() && !entry_type.eq_ignore_ascii_case("application") {
         return None;
     }
 
     let file_stem = path.file_stem()?.to_string_lossy().to_string();
+    let stem_lower = file_stem.to_ascii_lowercase();
+
+    if CORE_HIDDEN_DESKTOP_IDS.contains(&stem_lower.as_str()) {
+        return None;
+    }
+    if !is_live && INSTALLER_DESKTOP_IDS.contains(&stem_lower.as_str()) {
+        return None;
+    }
+
+    if not_show_in.iter().any(|d| d == "ayaz")
+        || should_hide_for_only_show_in(&only_show_in, &stem_lower)
+    {
+        return None;
+    }
+
+    if nodisplay || hidden || exec.is_empty() {
+        return None;
+    }
+    if check_try_exec && !try_exec.is_empty() && !try_exec_available(&try_exec) {
+        return None;
+    }
+
+    let final_name = if !name_tr.is_empty() { name_tr } else { name };
+    if final_name.is_empty() {
+        return None;
+    }
+    let final_comment = if !comment_tr.is_empty() {
+        comment_tr
+    } else {
+        comment
+    };
+
     Some(XdgApplication {
         id: file_stem,
-        name,
+        name: final_name,
         exec,
         icon,
-        comment,
+        comment: final_comment,
         categories,
         desktop_file: path.to_string_lossy().to_string(),
         is_installed_by_user: false,
         terminal,
     })
+}
+
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn parse_desktop_entry(path: &Path) -> Option<XdgApplication> {
+    let content = fs::read_to_string(path).ok()?;
+    parse_desktop_entry_str(&content, path, is_live_session_inner(), true)
 }
 
 #[tauri::command]
@@ -160,6 +287,7 @@ fn scan_xdg_applications_blocking() -> Result<Vec<XdgApplication>, String> {
     #[cfg(target_os = "linux")]
     {
         let mut apps = Vec::new();
+        let mut seen_ids = std::collections::HashSet::new();
         let user_apps_dir = dirs::data_dir()
             .map(|d| d.join("applications"))
             .unwrap_or_default();
@@ -167,12 +295,14 @@ fn scan_xdg_applications_blocking() -> Result<Vec<XdgApplication>, String> {
             .map(|d| d.join("flatpak/exports/share/applications"))
             .unwrap_or_default();
         let flatpak_sys_dir = PathBuf::from("/var/lib/flatpak/exports/share/applications");
+        // XDG öncelik sırası: kullanıcı dizinleri sistem dizinlerini geçersiz kılar
+        // (kullanıcının gizlediği veya özelleştirdiği .desktop kayıtları korunur).
         let search_dirs = [
-            PathBuf::from("/usr/share/applications"),
-            PathBuf::from("/usr/local/share/applications"),
-            flatpak_sys_dir.clone(),
             user_apps_dir.clone(),
             user_flatpak_dir.clone(),
+            PathBuf::from("/usr/local/share/applications"),
+            flatpak_sys_dir.clone(),
+            PathBuf::from("/usr/share/applications"),
         ];
 
         for dir in &search_dirs {
@@ -181,6 +311,12 @@ fn scan_xdg_applications_blocking() -> Result<Vec<XdgApplication>, String> {
                     for entry in entries.flatten() {
                         let path = entry.path();
                         if path.extension().and_then(|s| s.to_str()) == Some("desktop") {
+                            let Some(stem) = path.file_stem().map(|s| s.to_string_lossy().to_string()) else {
+                                continue;
+                            };
+                            if !seen_ids.insert(stem) {
+                                continue;
+                            }
                             if let Some(mut app) = parse_desktop_entry(&path) {
                                 // Kullanıcı dizinleri veya Flatpak dizinlerindeki uygulamalar kullanıcı kurulumudur
                                 if dir == &user_apps_dir
@@ -189,15 +325,14 @@ fn scan_xdg_applications_blocking() -> Result<Vec<XdgApplication>, String> {
                                 {
                                     app.is_installed_by_user = true;
                                 }
-                                if !apps.iter().any(|a: &XdgApplication| a.id == app.id) {
-                                    apps.push(app);
-                                }
+                                apps.push(app);
                             }
                         }
                     }
                 }
             }
         }
+        apps.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
         Ok(apps)
     }
 
@@ -1543,4 +1678,788 @@ pub async fn system_update_apt(do_upgrade: Option<bool>) -> Result<String, Strin
     })
     .await
     .map_err(|e| format!("Güncelleme yürütülemedi: {}", e))?
+}
+
+const NON_REMOVABLE_CORE_PACKAGES: &[&str] = &[
+    "ayaz-de",
+    "ankora-de",
+    "base-files",
+    "libc6",
+    "dpkg",
+    "apt",
+    "sysvinit-core",
+    "bash",
+    "coreutils",
+    "openbox",
+    "lightdm",
+    "xserver-xorg-core",
+];
+
+pub(crate) fn is_non_removable_system_package(pkg: &str) -> bool {
+    let p = pkg.trim().to_ascii_lowercase();
+    NON_REMOVABLE_CORE_PACKAGES.contains(&p.as_str())
+        || p.starts_with("linux-image-")
+        || p.starts_with("libgtk-3")
+        || p.starts_with("libwebkit2gtk")
+}
+
+pub(crate) fn is_valid_apt_search_query(query: &str) -> bool {
+    let q = query.trim();
+    if q.len() < 2 || q.len() > 64 || q.starts_with('-') {
+        return false;
+    }
+    q.chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, ' ' | '-' | '_' | '.' | '+'))
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct ApplicationDetails {
+    pub id: String,
+    pub name: String,
+    pub comment: String,
+    pub exec: String,
+    pub icon: String,
+    pub categories: Vec<String>,
+    pub desktop_file: String,
+    pub terminal: bool,
+    pub package_name: Option<String>,
+    pub package_source: String,
+    pub version: String,
+    pub installed_size_human: String,
+    pub maintainer: String,
+    pub homepage: String,
+    pub description: String,
+    pub store_package_id: Option<String>,
+    pub removable: bool,
+    pub on_desktop: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct StorePackageDetails {
+    pub name: String,
+    pub source: String,
+    pub installed: bool,
+    pub installed_version: String,
+    pub candidate_version: String,
+    pub update_available: bool,
+    pub download_size_human: String,
+    pub installed_size_human: String,
+    pub section: String,
+    pub homepage: String,
+    pub maintainer: String,
+    pub summary: String,
+    pub description: String,
+    pub depends: String,
+    pub desktop_ids: Vec<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq, Eq)]
+pub struct AptSearchResult {
+    pub name: String,
+    pub summary: String,
+    pub installed: bool,
+}
+
+pub(crate) fn parse_apt_search_lines(
+    raw: &str,
+    installed: &std::collections::HashSet<String>,
+    limit: usize,
+) -> Vec<AptSearchResult> {
+    let mut out = Vec::new();
+    for line in raw.lines() {
+        if out.len() >= limit {
+            break;
+        }
+        let Some((pkg, summary)) = line.split_once(" - ") else {
+            continue;
+        };
+        let name = pkg.trim();
+        if !is_valid_deb_package_name(name) {
+            continue;
+        }
+        out.push(AptSearchResult {
+            name: name.to_string(),
+            summary: summary.trim().to_string(),
+            installed: installed.contains(name),
+        });
+    }
+    out
+}
+
+#[cfg(target_os = "linux")]
+fn trusted_xdg_app_dirs() -> Vec<PathBuf> {
+    let mut dirs_list = vec![
+        PathBuf::from("/usr/share/applications"),
+        PathBuf::from("/usr/local/share/applications"),
+        PathBuf::from("/var/lib/flatpak/exports/share/applications"),
+    ];
+    if let Some(data_dir) = dirs::data_dir() {
+        dirs_list.push(data_dir.join("applications"));
+        dirs_list.push(data_dir.join("flatpak/exports/share/applications"));
+    }
+    dirs_list
+}
+
+#[cfg(target_os = "linux")]
+fn validate_trusted_desktop_file(desktop_file: &str) -> Result<PathBuf, String> {
+    let clean = desktop_file.trim();
+    if clean.is_empty() || clean.contains('\0') || clean.contains("..") {
+        return Err("Geçersiz .desktop dosya yolu.".to_string());
+    }
+    let p = Path::new(clean);
+    if p.extension().and_then(|s| s.to_str()) != Some("desktop") {
+        return Err("Yalnızca .desktop başlatıcı dosyaları kabul edilir.".to_string());
+    }
+    let canonical = fs::canonicalize(p)
+        .map_err(|_| "Başlatıcı (.desktop) dosyası bulunamadı.".to_string())?;
+    if !canonical.is_file() {
+        return Err("Başlatıcı geçerli bir dosya değil.".to_string());
+    }
+    let allowed = trusted_xdg_app_dirs().into_iter().any(|dir| {
+        let dir_canon = fs::canonicalize(&dir).unwrap_or(dir);
+        canonical.starts_with(&dir_canon)
+    });
+    if !allowed {
+        return Err(
+            "Güvenlik İlkesi: Yalnızca sistem veya kullanıcı uygulama dizinlerindeki .desktop dosyaları eklenebilir."
+                .to_string(),
+        );
+    }
+    Ok(canonical)
+}
+
+#[tauri::command]
+pub async fn add_app_to_desktop(
+    desktop_file: String,
+    app_id: Option<String>,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "linux")]
+        {
+            use std::os::unix::fs::PermissionsExt;
+
+            let src_path = if !desktop_file.trim().is_empty() {
+                validate_trusted_desktop_file(&desktop_file)?
+            } else if let Some(ref aid) = app_id {
+                let clean_id = aid.trim();
+                if clean_id.is_empty()
+                    || clean_id.contains('/')
+                    || clean_id.contains('\\')
+                    || clean_id.contains("..")
+                {
+                    return Err("Geçersiz uygulama kimliği.".to_string());
+                }
+                let fname = format!("{}.desktop", clean_id);
+                let found = trusted_xdg_app_dirs()
+                    .into_iter()
+                    .map(|d| d.join(&fname))
+                    .find(|p| p.is_file())
+                    .ok_or_else(|| "Uygulamanın .desktop başlatıcısı bulunamadı.".to_string())?;
+                validate_trusted_desktop_file(&found.to_string_lossy())?
+            } else {
+                return Err("Masaüstüne eklenecek uygulama belirtilmedi.".to_string());
+            };
+
+            let home = dirs::home_dir()
+                .ok_or_else(|| "Kullanıcı ev dizini bulunamadı.".to_string())?;
+            let desktop_dir = resolve_user_desktop_dir(&home);
+            fs::create_dir_all(&desktop_dir)
+                .map_err(|e| format!("Masaüstü dizini oluşturulamadı: {}", e))?;
+
+            let leaf = src_path
+                .file_name()
+                .ok_or_else(|| "Geçersiz başlatıcı dosya adı.".to_string())?;
+            let target = desktop_dir.join(leaf);
+            if let Ok(meta) = fs::symlink_metadata(&target) {
+                if meta.file_type().is_symlink() {
+                    return Err(
+                        "Güvenlik Hatası: Masaüstündeki sembolik bağ üzerine kısayol yazılamaz."
+                            .to_string(),
+                    );
+                }
+            }
+            fs::copy(&src_path, &target)
+                .map_err(|e| format!("Masaüstü kısayolu oluşturulamadı: {}", e))?;
+            let _ = fs::set_permissions(&target, fs::Permissions::from_mode(0o755));
+            Ok(target.to_string_lossy().to_string())
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = (desktop_file, app_id);
+            Ok("Masaüstü kısayolu önizleme modunda oluşturuldu.".to_string())
+        }
+    })
+    .await
+    .map_err(|e| format!("Masaüstü kısayolu eklenemedi: {}", e))?
+}
+
+#[tauri::command]
+pub async fn get_application_details(
+    app_id: String,
+    desktop_file: Option<String>,
+    exec: Option<String>,
+) -> Result<ApplicationDetails, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let clean_id = app_id.trim().to_string();
+        if clean_id.is_empty()
+            || clean_id.contains('/')
+            || clean_id.contains('\\')
+            || clean_id.contains("..")
+            || clean_id.contains('\0')
+        {
+            return Err("Geçersiz uygulama kimliği.".to_string());
+        }
+
+        #[cfg(target_os = "linux")]
+        {
+            let resolved_desktop = desktop_file
+                .as_deref()
+                .and_then(|df| validate_trusted_desktop_file(df).ok())
+                .or_else(|| {
+                    let fname = format!("{}.desktop", clean_id);
+                    trusted_xdg_app_dirs()
+                        .into_iter()
+                        .map(|d| d.join(&fname))
+                        .find(|p| p.is_file())
+                        .and_then(|p| validate_trusted_desktop_file(&p.to_string_lossy()).ok())
+                });
+
+            let parsed_app = resolved_desktop
+                .as_deref()
+                .and_then(|p| {
+                    fs::read_to_string(p)
+                        .ok()
+                        .and_then(|c| parse_desktop_entry_str(&c, p, true, false))
+                });
+
+            let app_name = parsed_app
+                .as_ref()
+                .map(|a| a.name.clone())
+                .unwrap_or_else(|| clean_id.clone());
+            let app_comment = parsed_app
+                .as_ref()
+                .map(|a| a.comment.clone())
+                .unwrap_or_default();
+            let app_exec = parsed_app
+                .as_ref()
+                .map(|a| a.exec.clone())
+                .or(exec)
+                .unwrap_or_default();
+            let app_icon = parsed_app
+                .as_ref()
+                .map(|a| a.icon.clone())
+                .unwrap_or_default();
+            let app_categories = parsed_app
+                .as_ref()
+                .map(|a| a.categories.clone())
+                .unwrap_or_default();
+            let app_terminal = parsed_app.as_ref().map(|a| a.terminal).unwrap_or(false);
+            let desktop_path_str = resolved_desktop
+                .as_ref()
+                .map(|p| p.to_string_lossy().to_string())
+                .unwrap_or_default();
+
+            let on_desktop = dirs::home_dir()
+                .map(|h| {
+                    let desk = resolve_user_desktop_dir(&h);
+                    desk.join(format!("{}.desktop", clean_id)).is_file()
+                })
+                .unwrap_or(false);
+
+            let mut package_name: Option<String> = None;
+            let mut package_source = "local".to_string();
+            let mut version = String::new();
+            let mut installed_size_human = String::new();
+            let mut maintainer = String::new();
+            let mut homepage = String::new();
+            let mut description = app_comment.clone();
+
+            if app_exec.starts_with("internal:") {
+                package_source = "builtin".to_string();
+                version = read_ankora_base_files().version;
+                maintainer = "Ankora Linux".to_string();
+                homepage = "https://ankora-linux.github.io/".to_string();
+            } else if desktop_path_str.contains("/flatpak/") || is_valid_flatpak_app_id(&clean_id) {
+                if Path::new("/usr/bin/flatpak").exists() {
+                    if let Ok(out) = Command::new("flatpak")
+                        .args(["info", &clean_id])
+                        .env("LC_ALL", "C")
+                        .output()
+                    {
+                        if out.status.success() {
+                            package_source = "flatpak".to_string();
+                            package_name = Some(clean_id.clone());
+                            let txt = String::from_utf8_lossy(&out.stdout);
+                            for line in txt.lines() {
+                                let t = line.trim();
+                                if let Some(v) = t.strip_prefix("Version:") {
+                                    version = v.trim().to_string();
+                                } else if let Some(v) = t.strip_prefix("Installed:") {
+                                    installed_size_human = v.trim().to_string();
+                                } else if let Some(v) = t.strip_prefix("Origin:") {
+                                    maintainer = v.trim().to_string();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if package_name.is_none() && package_source != "builtin" {
+                let mut probe_paths: Vec<String> = Vec::new();
+                if !desktop_path_str.is_empty() {
+                    probe_paths.push(desktop_path_str.clone());
+                }
+                if let Some(first_bin) = app_exec.split_whitespace().next() {
+                    let clean_bin = first_bin.trim_matches(|c| c == '"' || c == '\'');
+                    if clean_bin.starts_with('/') && Path::new(clean_bin).exists() {
+                        probe_paths.push(clean_bin.to_string());
+                    } else if !clean_bin.is_empty() && !clean_bin.contains('/') {
+                        let usr_bin = format!("/usr/bin/{}", clean_bin);
+                        if Path::new(&usr_bin).exists() {
+                            probe_paths.push(usr_bin);
+                        }
+                    }
+                }
+                for probe in &probe_paths {
+                    if let Ok(out) = Command::new("dpkg")
+                        .args(["-S", "--", probe])
+                        .env("LC_ALL", "C")
+                        .output()
+                    {
+                        if out.status.success() {
+                            let s = String::from_utf8_lossy(&out.stdout);
+                            if let Some(pkg_part) = s.lines().next().and_then(|l| l.split(':').next()) {
+                                let candidate = pkg_part.trim().split(',').next().unwrap_or("").trim();
+                                if is_valid_deb_package_name(candidate) {
+                                    package_name = Some(candidate.to_string());
+                                    package_source = "apt".to_string();
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if package_source == "apt" {
+                if let Some(ref pkg) = package_name {
+                    if let Ok(out) = Command::new("dpkg-query")
+                        .args([
+                            "-W",
+                            "-f=${Version}\t${Installed-Size}\t${Maintainer}\t${Homepage}\n",
+                            "--",
+                            pkg,
+                        ])
+                        .env("LC_ALL", "C")
+                        .output()
+                    {
+                        if out.status.success() {
+                            let line = String::from_utf8_lossy(&out.stdout);
+                            let cols: Vec<&str> = line.trim_end().split('\t').collect();
+                            if let Some(v) = cols.first() {
+                                version = v.trim().to_string();
+                            }
+                            if let Some(kb_s) = cols.get(1) {
+                                if let Ok(kb) = kb_s.trim().parse::<u64>() {
+                                    installed_size_human = format_file_size(kb * 1024);
+                                }
+                            }
+                            if let Some(m) = cols.get(2) {
+                                maintainer = m.trim().to_string();
+                            }
+                            if let Some(h) = cols.get(3) {
+                                homepage = h.trim().to_string();
+                            }
+                        }
+                    }
+                    if let Ok(desc_out) = Command::new("dpkg-query")
+                        .args(["-W", "-f=${Description}\n", "--", pkg])
+                        .env("LC_ALL", "C")
+                        .output()
+                    {
+                        if desc_out.status.success() {
+                            let d = String::from_utf8_lossy(&desc_out.stdout).trim().to_string();
+                            if !d.is_empty() {
+                                description = d;
+                            }
+                        }
+                    }
+                }
+            }
+
+            let removable = match package_source.as_str() {
+                "builtin" => false,
+                "apt" => package_name
+                    .as_deref()
+                    .map(|p| !is_non_removable_system_package(p))
+                    .unwrap_or(false),
+                "flatpak" => true,
+                _ => false,
+            };
+
+            Ok(ApplicationDetails {
+                id: clean_id,
+                name: app_name,
+                comment: app_comment,
+                exec: app_exec,
+                icon: app_icon,
+                categories: app_categories,
+                desktop_file: desktop_path_str,
+                terminal: app_terminal,
+                store_package_id: package_name.clone(),
+                package_name,
+                package_source,
+                version,
+                installed_size_human,
+                maintainer,
+                homepage,
+                description,
+                removable,
+                on_desktop,
+            })
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            Ok(ApplicationDetails {
+                id: clean_id.clone(),
+                name: clean_id,
+                comment: String::new(),
+                exec: exec.unwrap_or_default(),
+                icon: String::new(),
+                categories: vec![],
+                desktop_file: desktop_file.unwrap_or_default(),
+                terminal: false,
+                package_name: None,
+                package_source: "local".to_string(),
+                version: String::new(),
+                installed_size_human: String::new(),
+                maintainer: String::new(),
+                homepage: String::new(),
+                description: String::new(),
+                store_package_id: None,
+                removable: false,
+                on_desktop: false,
+            })
+        }
+    })
+    .await
+    .map_err(|e| format!("Uygulama ayrıntıları okunamadı: {}", e))?
+}
+
+#[tauri::command]
+pub async fn get_store_package_info(
+    package_name: String,
+    source: Option<String>,
+) -> Result<StorePackageDetails, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let pkg = package_name.trim().to_string();
+        let src_kind = source
+            .as_deref()
+            .unwrap_or("apt")
+            .trim()
+            .to_ascii_lowercase();
+
+        if src_kind == "flatpak" {
+            if !is_valid_flatpak_app_id(&pkg) {
+                return Err("Geçersiz Flatpak uygulama kimliği.".to_string());
+            }
+            #[cfg(target_os = "linux")]
+            {
+                let mut info = StorePackageDetails {
+                    name: pkg.clone(),
+                    source: "flatpak".to_string(),
+                    installed: false,
+                    installed_version: String::new(),
+                    candidate_version: String::new(),
+                    update_available: false,
+                    download_size_human: String::new(),
+                    installed_size_human: String::new(),
+                    section: "Flathub".to_string(),
+                    homepage: format!("https://flathub.org/apps/{}", pkg),
+                    maintainer: "Flathub".to_string(),
+                    summary: String::new(),
+                    description: String::new(),
+                    depends: String::new(),
+                    desktop_ids: vec![pkg.clone()],
+                };
+                if let Ok(out) = Command::new("flatpak")
+                    .args(["info", &pkg])
+                    .env("LC_ALL", "C")
+                    .output()
+                {
+                    if out.status.success() {
+                        info.installed = true;
+                        for line in String::from_utf8_lossy(&out.stdout).lines() {
+                            let t = line.trim();
+                            if let Some(v) = t.strip_prefix("Version:") {
+                                info.installed_version = v.trim().to_string();
+                            } else if let Some(v) = t.strip_prefix("Installed:") {
+                                info.installed_size_human = v.trim().to_string();
+                            }
+                        }
+                    }
+                }
+                if !info.installed {
+                    if let Ok(out) = Command::new("flatpak")
+                        .args(["remote-info", "--user", "flathub", &pkg])
+                        .env("LC_ALL", "C")
+                        .env("GIO_USE_VFS", "local")
+                        .output()
+                    {
+                        if out.status.success() {
+                            for line in String::from_utf8_lossy(&out.stdout).lines() {
+                                let t = line.trim();
+                                if let Some(v) = t.strip_prefix("Version:") {
+                                    info.candidate_version = v.trim().to_string();
+                                } else if let Some(v) = t.strip_prefix("Download:") {
+                                    info.download_size_human = v.trim().to_string();
+                                } else if let Some(v) = t.strip_prefix("Installed:") {
+                                    info.installed_size_human = v.trim().to_string();
+                                }
+                            }
+                        }
+                    }
+                }
+                return Ok(info);
+            }
+            #[cfg(not(target_os = "linux"))]
+            {
+                return Ok(StorePackageDetails {
+                    name: pkg.clone(),
+                    source: "flatpak".to_string(),
+                    installed: false,
+                    installed_version: String::new(),
+                    candidate_version: String::new(),
+                    update_available: false,
+                    download_size_human: String::new(),
+                    installed_size_human: String::new(),
+                    section: "Flathub".to_string(),
+                    homepage: format!("https://flathub.org/apps/{}", pkg),
+                    maintainer: "Flathub".to_string(),
+                    summary: String::new(),
+                    description: String::new(),
+                    depends: String::new(),
+                    desktop_ids: vec![pkg],
+                });
+            }
+        }
+
+        if !is_valid_deb_package_name(&pkg) {
+            return Err("Geçersiz Debian paket adı.".to_string());
+        }
+
+        #[cfg(target_os = "linux")]
+        {
+            let installed = is_deb_package_installed(&pkg);
+            let mut installed_version = String::new();
+            let mut candidate_version = String::new();
+            let mut download_size_human = String::new();
+            let mut installed_size_human = String::new();
+            let mut section = String::new();
+            let mut homepage = String::new();
+            let mut maintainer = String::new();
+            let mut summary = String::new();
+            let mut desc_lines: Vec<String> = Vec::new();
+            let mut depends = String::new();
+            let mut desktop_ids: Vec<String> = Vec::new();
+
+            if let Ok(pol) = Command::new("apt-cache")
+                .args(["policy", "--", &pkg])
+                .env("LC_ALL", "C")
+                .output()
+            {
+                if pol.status.success() {
+                    for line in String::from_utf8_lossy(&pol.stdout).lines() {
+                        let t = line.trim();
+                        if let Some(v) = t.strip_prefix("Installed:") {
+                            let val = v.trim();
+                            if val != "(none)" {
+                                installed_version = val.to_string();
+                            }
+                        } else if let Some(v) = t.strip_prefix("Candidate:") {
+                            let val = v.trim();
+                            if val != "(none)" {
+                                candidate_version = val.to_string();
+                            }
+                        }
+                    }
+                }
+            }
+
+            if let Ok(show) = Command::new("apt-cache")
+                .args(["show", "--", &pkg])
+                .env("LC_ALL", "C")
+                .output()
+            {
+                if show.status.success() {
+                    let mut in_desc = false;
+                    for line in String::from_utf8_lossy(&show.stdout).lines() {
+                        if line.trim().is_empty() {
+                            break;
+                        }
+                        if in_desc {
+                            if line.starts_with(' ') || line.starts_with('\t') {
+                                let body = line.trim();
+                                if body != "." {
+                                    desc_lines.push(body.to_string());
+                                }
+                                continue;
+                            } else {
+                                in_desc = false;
+                            }
+                        }
+                        if let Some((k, v)) = line.split_once(':') {
+                            let val = v.trim();
+                            match k.trim() {
+                                "Size" => {
+                                    if let Ok(b) = val.parse::<u64>() {
+                                        download_size_human = format_file_size(b);
+                                    }
+                                }
+                                "Installed-Size" => {
+                                    if let Ok(kb) = val.parse::<u64>() {
+                                        installed_size_human = format_file_size(kb * 1024);
+                                    }
+                                }
+                                "Section" => section = val.to_string(),
+                                "Homepage" => homepage = val.to_string(),
+                                "Maintainer" => maintainer = val.to_string(),
+                                "Depends" => depends = val.to_string(),
+                                "Description-en" | "Description" => {
+                                    if summary.is_empty() {
+                                        summary = val.to_string();
+                                        in_desc = true;
+                                    }
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                }
+            }
+
+            if installed {
+                if let Ok(dp) = Command::new("dpkg").args(["-L", &pkg]).output() {
+                    if dp.status.success() {
+                        for line in String::from_utf8_lossy(&dp.stdout).lines() {
+                            let s = line.trim();
+                            if s.starts_with("/usr/share/applications/") && s.ends_with(".desktop") {
+                                if let Some(stem) = Path::new(s).file_stem().and_then(|n| n.to_str()) {
+                                    desktop_ids.push(stem.to_string());
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            let update_available = installed
+                && !installed_version.is_empty()
+                && !candidate_version.is_empty()
+                && installed_version != candidate_version;
+
+            Ok(StorePackageDetails {
+                name: pkg,
+                source: "apt".to_string(),
+                installed,
+                installed_version,
+                candidate_version,
+                update_available,
+                download_size_human,
+                installed_size_human,
+                section,
+                homepage,
+                maintainer,
+                summary: summary.clone(),
+                description: if desc_lines.is_empty() {
+                    summary
+                } else {
+                    desc_lines.join("\n")
+                },
+                depends,
+                desktop_ids,
+            })
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            Ok(StorePackageDetails {
+                name: pkg,
+                source: src_kind,
+                installed: false,
+                installed_version: String::new(),
+                candidate_version: String::new(),
+                update_available: false,
+                download_size_human: String::new(),
+                installed_size_human: String::new(),
+                section: String::new(),
+                homepage: String::new(),
+                maintainer: String::new(),
+                summary: String::new(),
+                description: String::new(),
+                depends: String::new(),
+                desktop_ids: vec![],
+            })
+        }
+    })
+    .await
+    .map_err(|e| format!("Paket bilgisi alınamadı: {}", e))?
+}
+
+#[tauri::command]
+pub async fn search_apt_packages(
+    query: String,
+    limit: Option<usize>,
+) -> Result<Vec<AptSearchResult>, String> {
+    let clean_q = query.trim().to_string();
+    if !is_valid_apt_search_query(&clean_q) {
+        return Err(
+            "Geçersiz arama sorgusu (2-64 karakter, yalnızca harf, rakam ve - _ . + boşluk)."
+                .to_string(),
+        );
+    }
+    let max_items = limit.unwrap_or(30).clamp(1, 60);
+
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "linux")]
+        {
+            let installed_set: std::collections::HashSet<String> = Command::new("dpkg-query")
+                .args(["-W", "-f=${Status}\t${Package}\n"])
+                .output()
+                .ok()
+                .filter(|o| o.status.success())
+                .map(|o| {
+                    String::from_utf8_lossy(&o.stdout)
+                        .lines()
+                        .filter_map(|l| {
+                            let (st, pkg) = l.split_once('\t')?;
+                            if st.trim() == "install ok installed" {
+                                Some(pkg.trim().to_string())
+                            } else {
+                                None
+                            }
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+
+            let out = Command::new("apt-cache")
+                .args(["search", "--", &clean_q])
+                .env("LC_ALL", "C")
+                .output()
+                .map_err(|e| format!("apt-cache search çalıştırılamadı: {}", e))?;
+            if !out.status.success() {
+                return Ok(vec![]);
+            }
+            let raw = String::from_utf8_lossy(&out.stdout);
+            Ok(parse_apt_search_lines(&raw, &installed_set, max_items))
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = max_items;
+            Ok(vec![])
+        }
+    })
+    .await
+    .map_err(|e| format!("APT araması yürütülemedi: {}", e))?
 }
