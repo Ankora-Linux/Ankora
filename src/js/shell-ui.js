@@ -993,6 +993,9 @@
       const isOpen = typeof forceState === 'boolean' ? forceState : !qsFlyout.classList.contains('open');
       qsFlyout.classList.toggle('open', isOpen);
       if (isOpen && calFlyout) calFlyout.classList.remove('open');
+      if (isOpen && typeof MprisManager !== 'undefined' && MprisManager.update) {
+        MprisManager.update();
+      }
       syncPopoverDesktopLayer();
     };
 

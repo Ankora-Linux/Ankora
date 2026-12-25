@@ -1799,17 +1799,15 @@
                 </div>
               </div>
 
-              <!-- Vurgu Rengi -->
+              <!-- Vurgu Rengi (Sadeleştirilmiş 5 temel vurgu) -->
               <div class="settings-card-group">
-                <span class="card-group-title">Sistem Vurgu Rengi (Accent)</span>
+                <span class="card-group-title">Vurgu Rengi</span>
                 <div class="accent-color-row">
-                  <button class="accent-pill-btn active" data-accent="#3b7230" style="--btn-color: #3b7230;" title="Bostan Yeşili"></button>
-                  <button class="accent-pill-btn" data-accent="#cc5d35" style="--btn-color: #cc5d35;" title="Arduvaz Terakota"></button>
-                  <button class="accent-pill-btn" data-accent="#2563eb" style="--btn-color: #2563eb;" title="Ankora Mavisi"></button>
-                  <button class="accent-pill-btn" data-accent="#059669" style="--btn-color: #059669;" title="Zümrüt Yeşili"></button>
-                  <button class="accent-pill-btn" data-accent="#0d9488" style="--btn-color: #0d9488;" title="Turkuaz"></button>
-                  <button class="accent-pill-btn" data-accent="#ea580c" style="--btn-color: #ea580c;" title="Kehribar"></button>
-                  <button class="accent-pill-btn" data-accent="#ffffff" style="--btn-color: #ffffff;" title="Gümüş Beyaz"></button>
+                  <button class="accent-pill-btn active" data-accent="#2563eb" style="--btn-color: #2563eb;" title="Ankora Mavisi" aria-label="Ankora Mavisi"></button>
+                  <button class="accent-pill-btn" data-accent="#cc5d35" style="--btn-color: #cc5d35;" title="Bakır / Terakota" aria-label="Bakır / Terakota"></button>
+                  <button class="accent-pill-btn" data-accent="#3b7230" style="--btn-color: #3b7230;" title="Bostan Yeşili" aria-label="Bostan Yeşili"></button>
+                  <button class="accent-pill-btn" data-accent="#1d4ed8" style="--btn-color: #1d4ed8;" title="Cıvata Kobalt" aria-label="Cıvata Kobalt"></button>
+                  <button class="accent-pill-btn" data-accent="#64748b" style="--btn-color: #64748b;" title="Arduvaz Nötr" aria-label="Arduvaz Nötr"></button>
                 </div>
               </div>
 
@@ -4145,6 +4143,22 @@
         </div>
         <input type="range" id="quick-brightness-slider" min="20" max="100" value="100" class="custom-slider qs-range">
         <span id="quick-brightness-label" class="qs-slider-val">%100</span>
+      </div>
+    </div>
+
+    <!-- 2b. Medya Oynatıcı (MPRIS) -->
+    <div class="qs-media-card" id="qs-media-card" hidden>
+      <div class="qs-media-meta">
+        <span class="qs-media-title" id="qs-media-title">Medya oynatılıyor</span>
+        <span class="qs-media-artist" id="qs-media-artist">Oynatıcı</span>
+        <div class="qs-media-progress" aria-hidden="true">
+          <span class="qs-media-progress-bar" id="qs-media-progress-bar"></span>
+        </div>
+      </div>
+      <div class="qs-media-controls">
+        <button type="button" class="qs-media-btn" id="qs-media-prev" title="Önceki" aria-label="Önceki parça">⏮</button>
+        <button type="button" class="qs-media-btn qs-media-play" id="qs-media-play" title="Oynat / Duraklat" aria-label="Oynat veya duraklat">▶</button>
+        <button type="button" class="qs-media-btn" id="qs-media-next" title="Sonraki" aria-label="Sonraki parça">⏭</button>
       </div>
     </div>
 
