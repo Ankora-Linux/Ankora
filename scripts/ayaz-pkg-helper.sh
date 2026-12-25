@@ -383,6 +383,207 @@ AGYSRC
 }
 
 # ---------------------------------------------------------------------
+# FATİH / ETAP AKILLI TAHTA DOKUNMATİK SÜRÜCÜSÜ (eta-touchdrv)
+# ---------------------------------------------------------------------
+# Resmî Pardus ETAP 25 (yirmibes) non-HID 2/4 kameralı Vestel optik dokunmatik
+# sürücü paketi (OpticalDrv + OtdDrv DKMS + sunucu servisleri), sabitlenmiş SHA-256
+# doğrulaması ve Ankora SysVinit/udev köprüsü ile kurulur.
+ETA_TOUCHDRV_URL="http://depo.etap.org.tr/etap/pool/main/e/eta-touchdrv/eta-touchdrv_0.5.1_amd64.deb"
+ETA_TOUCHDRV_SHA256="5dd9ba76ff1236481bb5ac16c5419ac7727aaa41bfe5ee0b4de259022dae07c2"
+
+install_eta_touchdrv_sysvinit() {
+    cat << 'ETAINIT' > /etc/init.d/eta-touchdrv
+#!/bin/sh
+### BEGIN INIT INFO
+# Provides:          eta-touchdrv
+# Required-Start:    $local_fs $remote_fs
+# Required-Stop:     $local_fs $remote_fs
+# Default-Start:     2 3 4 5
+# Default-Stop:      0 1 6
+# Short-Description: FATIH/ETAP non-HID optical touchscreen driver daemon
+### END INIT INFO
+
+PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin
+LAUNCHER=/usr/bin/touchdrv_launcher
+PIDDIR=/run/eta-touchdrv
+
+[ -x "$LAUNCHER" ] || exit 0
+mkdir -p "$PIDDIR"
+
+start_mode() {
+    mode="$1"
+    pidfile="$PIDDIR/${mode}.pid"
+    if [ -f "$pidfile" ] && kill -0 "$(cat "$pidfile" 2>/dev/null)" 2>/dev/null; then
+        return 0
+    fi
+    start-stop-daemon --start --quiet --background --make-pidfile \
+        --pidfile "$pidfile" --exec "$LAUNCHER" -- "$mode" </dev/null >/dev/null 2>&1 || true
+}
+
+stop_mode() {
+    mode="$1"
+    pidfile="$PIDDIR/${mode}.pid"
+    start-stop-daemon --stop --quiet --retry=TERM/5/KILL/2 --pidfile "$pidfile" 2>/dev/null || true
+    rm -f "$pidfile"
+}
+
+detect_and_start() {
+    found=0
+    for dev in /sys/bus/usb/devices/*; do
+        [ -r "$dev/idVendor" ] || continue
+        vid="$(tr -d '[:space:]' < "$dev/idVendor" 2>/dev/null | tr '[:upper:]' '[:lower:]')"
+        pid="$(tr -d '[:space:]' < "$dev/idProduct" 2>/dev/null | tr '[:upper:]' '[:lower:]')"
+        case "$vid:$pid" in
+            6615:0084|6615:0085|6615:0086|6615:0087|6615:0088|6615:0c20)
+                start_mode optical
+                found=1
+                ;;
+            2621:2201|2621:4501)
+                start_mode otd
+                found=1
+                ;;
+        esac
+    done
+    return "$found"
+}
+
+case "${1:-start}" in
+    start)
+        detect_and_start || true
+        ;;
+    start-optical)
+        start_mode optical
+        ;;
+    start-otd)
+        start_mode otd
+        ;;
+    stop)
+        stop_mode optical
+        stop_mode otd
+        ;;
+    stop-optical)
+        stop_mode optical
+        ;;
+    stop-otd)
+        stop_mode otd
+        ;;
+    restart|force-reload)
+        stop_mode optical
+        stop_mode otd
+        detect_and_start || true
+        ;;
+    status)
+        active=0
+        for m in optical otd; do
+            if [ -f "$PIDDIR/${m}.pid" ] && kill -0 "$(cat "$PIDDIR/${m}.pid" 2>/dev/null)" 2>/dev/null; then
+                echo "eta-touchdrv ($m) running"
+                active=1
+            fi
+        done
+        [ "$active" -eq 1 ] || echo "eta-touchdrv idle (no optical/otd board active)"
+        ;;
+    *)
+        echo "Usage: /etc/init.d/eta-touchdrv {start|stop|restart|status|start-optical|stop-optical|start-otd|stop-otd}" >&2
+        exit 2
+        ;;
+esac
+exit 0
+ETAINIT
+    chmod 0755 /etc/init.d/eta-touchdrv
+    if command -v update-rc.d >/dev/null 2>&1; then
+        update-rc.d eta-touchdrv defaults >/dev/null 2>&1 || true
+    fi
+
+    cat << 'ETAUDEV' > /etc/udev/rules.d/99-ankora-eta-touchdrv.rules
+# Ankora SysVinit koprusu: FATIH/Vestel 2 ve 4 kamerali optik dokunmatik paneller
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="6615", ATTR{idProduct}=="0084|0085|0086|0087|0088|0c20", RUN+="/etc/init.d/eta-touchdrv start-optical"
+ACTION=="remove", SUBSYSTEM=="usb", ATTR{idVendor}=="6615", RUN+="/etc/init.d/eta-touchdrv stop-optical"
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="2621", ATTR{idProduct}=="2201|4501", RUN+="/etc/init.d/eta-touchdrv start-otd"
+ACTION=="remove", SUBSYSTEM=="usb", ATTR{idVendor}=="2621", RUN+="/etc/init.d/eta-touchdrv stop-otd"
+ETAUDEV
+    chmod 0644 /etc/udev/rules.d/99-ankora-eta-touchdrv.rules
+}
+
+remove_eta_touchdrv_sysvinit() {
+    if [[ -x /etc/init.d/eta-touchdrv ]]; then
+        /etc/init.d/eta-touchdrv stop >/dev/null 2>&1 || true
+    fi
+    if command -v update-rc.d >/dev/null 2>&1; then
+        update-rc.d -f eta-touchdrv remove >/dev/null 2>&1 || true
+    fi
+    rm -f /etc/init.d/eta-touchdrv /etc/udev/rules.d/99-ankora-eta-touchdrv.rules 2>/dev/null || true
+    udevadm control --reload-rules >/dev/null 2>&1 || true
+}
+
+vendor_eta_touchdrv() {
+    need_curl || return $?
+    ensure_dns_working
+    ensure_apt_dirs
+    ensure_devuan_components
+
+    local kver headers_pkg
+    kver="$(uname -r 2>/dev/null || true)"
+    headers_pkg="linux-headers-amd64"
+    if [[ -n "$kver" ]] && /usr/bin/apt-cache show "linux-headers-${kver}" >/dev/null 2>&1; then
+        headers_pkg="linux-headers-${kver}"
+    fi
+
+    safe_apt_update >/dev/null 2>&1 || true
+    local prereqs=(dkms build-essential xinput xinput-calibrator "$headers_pkg")
+    local avail_prereqs=()
+    local p
+    for p in "${prereqs[@]}"; do
+        if /usr/bin/apt-cache show "$p" >/dev/null 2>&1; then
+            avail_prereqs+=("$p")
+        fi
+    done
+    if [[ "${#avail_prereqs[@]}" -gt 0 ]]; then
+        safe_apt_get -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" \
+            install -y --no-install-recommends -- "${avail_prereqs[@]}" || true
+    fi
+
+    local tmpdir tmpdeb actual_sha
+    tmpdir="$(mktemp -d /tmp/ankora-eta-touchdrv.XXXXXX)"
+    # shellcheck disable=SC2064
+    trap "rm -rf '$tmpdir'" RETURN
+    tmpdeb="$tmpdir/eta-touchdrv.deb"
+
+    if ! curl -4 -fsSL --retry 2 --connect-timeout 15 --max-time 90 -o "$tmpdeb" "$ETA_TOUCHDRV_URL" 2>/dev/null \
+        && ! curl -fsSL --retry 2 --connect-timeout 15 --max-time 90 -o "$tmpdeb" "$ETA_TOUCHDRV_URL" 2>/dev/null; then
+        echo "[HATA] Resmî Pardus ETAP deposundan eta-touchdrv indirilemedi: $ETA_TOUCHDRV_URL" >&2
+        return 6
+    fi
+
+    actual_sha="$(sha256sum "$tmpdeb" 2>/dev/null | awk '{print $1}')"
+    if [[ -z "$actual_sha" || "$actual_sha" != "$ETA_TOUCHDRV_SHA256" ]]; then
+        echo "[HATA] Güvenlik İhlali: eta-touchdrv SHA-256 doğrulaması eşleşmedi (Beklenen: $ETA_TOUCHDRV_SHA256, Alınan: ${actual_sha:-yok})." >&2
+        return 6
+    fi
+
+    if ! /usr/bin/dpkg-deb --info "$tmpdeb" >/dev/null 2>&1; then
+        echo "[HATA] İndirilen eta-touchdrv paketi geçersiz veya bozuk." >&2
+        return 3
+    fi
+
+    if ! safe_apt_get -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" \
+        install -y --no-install-recommends -- "$tmpdeb"; then
+        safe_apt_get -f install -y --no-install-recommends >/dev/null 2>&1 || true
+        safe_apt_get -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" \
+            install -y --no-install-recommends -- "$tmpdeb" || return 100
+    fi
+
+    install_eta_touchdrv_sysvinit
+
+    modprobe hid_multitouch 2>/dev/null || true
+    modprobe usbtouchscreen 2>/dev/null || true
+    udevadm control --reload-rules >/dev/null 2>&1 || true
+    udevadm trigger --subsystem-match=usb --subsystem-match=input >/dev/null 2>&1 || true
+    /etc/init.d/eta-touchdrv restart >/dev/null 2>&1 || true
+    /usr/bin/apt-get clean >/dev/null 2>&1 || true
+    echo "[AYAZ] FATİH/ETAP dokunmatik sürücüsü (eta-touchdrv 0.5.1 + SysVinit/udev köprüsü) kuruldu."
+}
+
+# ---------------------------------------------------------------------
 # MEB OKUL AĞI SERTİFİKASI (mebcert)
 # ---------------------------------------------------------------------
 # Resmî MEB kök sertifikası (CN=fatihca, DC=mebca, DC=gov, DC=tr; geçerlilik 2036)
@@ -584,11 +785,23 @@ meb_install_cert() {
         fi
     fi
 
-    # Kaynak 4: Resmî MEB yedek .crt uç noktası (HTTPS)
+    # Kaynak 4: Resmî MEB yedek .zip arşivi (sertifika.meb.gov.tr HTTPS)
     if [[ "$idx" -eq 0 ]]; then
-        if meb_curl_https "$raw_meb" "https://sertifika.meb.gov.tr/MEB_SERTIFIKASI.crt" && [ -s "$raw_meb" ]; then
-            if meb_validate_cert_file "$raw_meb" "$collected_dir/meb-kok.crt"; then
-                source_used="sertifika.meb.gov.tr (.crt HTTPS)"
+        local zip_meb="$workdir/meb.zip"
+        if meb_curl_https "$zip_meb" "https://sertifika.meb.gov.tr/MEB_SERTIFIKASI.zip" && [ -s "$zip_meb" ]; then
+            if command -v unzip >/dev/null 2>&1; then
+                unzip -p "$zip_meb" MEB_SERTIFIKASI.cer 2>/dev/null | head -c 65536 > "$raw_meb" || true
+            elif command -v python3 >/dev/null 2>&1; then
+                python3 -c 'import sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as zf:
+    for n in zf.namelist():
+        if n.lower().endswith(".cer") or n.lower().endswith(".crt"):
+            with zf.open(n) as src, open(sys.argv[2], "wb") as dst:
+                dst.write(src.read(65536))
+            break' "$zip_meb" "$raw_meb" 2>/dev/null || true
+            fi
+            if [ -s "$raw_meb" ] && meb_validate_cert_file "$raw_meb" "$collected_dir/meb-kok.crt"; then
+                source_used="sertifika.meb.gov.tr (MEB_SERTIFIKASI.zip HTTPS)"
                 idx=1
             fi
         fi
@@ -1092,6 +1305,10 @@ helper_driver_install() {
             echo "Dokunmatik çekirdek modülleri ve udev kuralları yenilendi."
             return 0
             ;;
+        eta-touchdrv)
+            vendor_eta_touchdrv
+            return $?
+            ;;
         *)
             echo "[HATA] İzin verilmeyen sürücü kimliği: '$drv'" >&2
             return 2
@@ -1483,6 +1700,10 @@ case "$ACTION" in
             vendor_antigravity
             exit $?
         fi
+        if [[ "$PKG" == "eta-touchdrv" ]] && ! /usr/bin/apt-cache show eta-touchdrv >/dev/null 2>&1; then
+            vendor_eta_touchdrv
+            exit $?
+        fi
         ADDED_I386=0
         if [[ "$PKG" == "wine" || "$PKG" == "playonlinux" ]]; then
             if enable_i386_multiarch; then
@@ -1545,15 +1766,19 @@ case "$ACTION" in
         safe_apt_get -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" install -y --no-install-recommends -- "$DEB_FILE"
         ;;
     remove)
+        if [[ "$PKG" == "eta-touchdrv" ]]; then
+            remove_eta_touchdrv_sysvinit
+        fi
         safe_apt_get remove -y -- "$PKG"
         ;;
     vendor)
         case "$PKG" in
-            brave)      vendor_brave ;;
-            helium)     vendor_helium ;;
+            brave)       vendor_brave ;;
+            helium)      vendor_helium ;;
             antigravity) vendor_antigravity ;;
+            eta-touchdrv) vendor_eta_touchdrv ;;
             *)
-                echo "[HATA] Bilinmeyen vendor adı: '$PKG'. İzin verilenler: brave, helium, antigravity" >&2
+                echo "[HATA] Bilinmeyen vendor adı: '$PKG'. İzin verilenler: brave, helium, antigravity, eta-touchdrv" >&2
                 exit 5
                 ;;
         esac

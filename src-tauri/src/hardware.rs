@@ -52,6 +52,7 @@ const ALLOWED_DRIVER_IDS: &[&str] = &[
     "windows-compat",
     "printer-drivers",
     "touch-modules",
+    "eta-touchdrv",
 ];
 
 pub(crate) fn is_allowed_driver_id(driver_id: &str) -> bool {
@@ -226,8 +227,8 @@ fn scan_hardware_drivers_blocking() -> Result<HardwareReport, String> {
             }
         }
         const FAZ_VIDS: &[&str] = &[
-            "1926:", "0408:", "0eef:", "14e1:", "2621:", "1ff7:", "1870:", "0596:", "1bfd:",
-            "222a:", "03eb:", "27c0:", "2a94:", "04f3:",
+            "1926:", "0408:", "0eef:", "14e1:", "2621:", "6615:", "1ff7:", "1870:", "0596:",
+            "1bfd:", "222a:", "03eb:", "27c0:", "2a94:", "04f3:",
         ];
         if let Ok(out) = Command::new("lsusb").output() {
             if out.status.success() {
@@ -347,6 +348,23 @@ fn scan_hardware_drivers_blocking() -> Result<HardwareReport, String> {
         });
     }
     if !touch_devices.is_empty() {
+        let has_vestel_optical = touch_devices.iter().any(|d| {
+            let low = d.to_lowercase();
+            low.contains("6615:") || low.contains("2621:")
+        });
+        let eta_installed = is_deb_installed("eta-touchdrv");
+        if has_vestel_optical || eta_installed {
+            recommendations.push(DriverRecommendation {
+                id: "eta-touchdrv".to_string(),
+                title: "FATİH / ETAP Optik Dokunmatik Sürücüsü (eta-touchdrv)".to_string(),
+                category: "touch".to_string(),
+                description:
+                    "Faz-1 ve Faz-2 Vestel 2/4 kameralı optik dokunmatik paneller için resmî Pardus ETAP DKMS sürücüsü (OpticalDrv/OtdDrv) ve SysVinit köprüsünü kurar."
+                        .to_string(),
+                installed: eta_installed,
+                recommended: has_vestel_optical && !eta_installed,
+            });
+        }
         recommendations.push(DriverRecommendation {
             id: "touch-modules".to_string(),
             title: "FATİH / Etkileşimli Tahta Dokunmatik Modülleri".to_string(),

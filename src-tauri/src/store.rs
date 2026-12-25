@@ -684,13 +684,19 @@ pub async fn install_vendor_package(vendor: String) -> Result<XdgApplication, St
         .map_err(|e| format!("Vendor kurulumu yürütülemedi: {}", e))?
 }
 
+pub(crate) fn resolve_vendor_package(vendor: &str) -> Option<(&'static str, &'static str)> {
+    match vendor.trim() {
+        "brave" => Some(("brave", "brave-browser")),
+        "helium" => Some(("helium", "helium-bin")),
+        "antigravity" => Some(("antigravity", "antigravity")),
+        "eta-touchdrv" => Some(("eta-touchdrv", "eta-touchdrv")),
+        _ => None,
+    }
+}
+
 fn install_vendor_package_blocking(vendor: String) -> Result<XdgApplication, String> {
-    let (v, pkg) = match vendor.trim() {
-        "brave" => ("brave", "brave-browser"),
-        "helium" => ("helium", "helium-bin"),
-        "antigravity" => ("antigravity", "antigravity"),
-        _ => return Err("Bilinmeyen uygulama kaynağı.".to_string()),
-    };
+    let (v, pkg) = resolve_vendor_package(&vendor)
+        .ok_or_else(|| "Bilinmeyen uygulama kaynağı.".to_string())?;
 
     #[cfg(target_os = "linux")]
     {
