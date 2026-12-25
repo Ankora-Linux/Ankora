@@ -219,11 +219,15 @@ fi
 
 # Bağımsız Ankora uygulama kısayolları (Xfce & KDE menüleri için; Ayaz içinde gizli)
 write_app_desktop() {
-    local id="$1" name="$2" comment="$3" cats="$4" icon="$5"
+    local id="$1" name="$2" comment="$3" cats="$4" icon="$5" name_en="${6:-$2}" comment_en="${7:-$3}"
     cat > "$STAGE_ROOT/usr/share/applications/ankora-${id}.desktop" <<EOF
 [Desktop Entry]
 Name=${name}
+Name[tr]=${name}
+Name[en]=${name_en}
 Comment=${comment}
+Comment[tr]=${comment}
+Comment[en]=${comment_en}
 Exec=/usr/bin/ayaz-de --app=${id}
 TryExec=/usr/bin/ayaz-de
 Icon=${icon}
@@ -235,22 +239,26 @@ StartupWMClass=ayaz-de
 EOF
     chmod 0644 "$STAGE_ROOT/usr/share/applications/ankora-${id}.desktop"
 }
-write_app_desktop "store" "Ankora Yazılım Merkezi" "APT ve Flathub uygulama mağazası" "System;PackageManager;" "ayaz-de"
-write_app_desktop "webapp-store" "Ankora Web Mağazası" "Web sitelerini ayrı uygulama penceresine dönüştür" "Network;Utility;" "ayaz-de"
-write_app_desktop "gaming-hub" "Oyun & Windows Merkezi" "Steam Proton, Heroic, Lutris, Bottles ve Wine profilleri" "Game;Utility;" "ayaz-de"
-write_app_desktop "phone-connect" "Telefon Bağlantısı (KDE Connect)" "Android ve iOS ile kablosuz eşleştirme" "Network;Utility;" "ayaz-de"
-write_app_desktop "updater" "Ankora Güncelleyici" "Sistem ve masaüstü güncellemeleri" "System;" "ayaz-de"
-write_app_desktop "welcome" "Ankora Karşılayıcı" "İlk kurulum ve masaüstü rehberi" "System;Utility;" "ayaz-de"
-write_app_desktop "flasher" "Ankora USB Yazdırıcı" "ISO kalıplarını USB belleğe yaz" "System;Utility;" "ayaz-de"
-write_app_desktop "taskmgr" "Ankora Görev Yöneticisi" "RAM, CPU, disk ve çalışan işlemleri izle" "System;Monitor;" "ankora-taskmgr"
-write_app_desktop "settings" "Ankora Ayarlar" "Ankora sistem, görünüm, donanım ve güç ayarları" "Settings;System;" "ayaz-de"
-write_app_desktop "ai" "Ankora AI Asistan" "Yapay zeka asistanı ve sistem yardımcısı" "Utility;Network;" "ankora-ai"
+write_app_desktop "store" "Ankora Yazılım Merkezi" "APT ve Flathub uygulama mağazası" "System;PackageManager;" "ayaz-de" "Ankora Software Center" "APT and Flathub application store"
+write_app_desktop "webapp-store" "Ankora Web Mağazası" "Web sitelerini ayrı uygulama penceresine dönüştür" "Network;Utility;" "ayaz-de" "Ankora Web App Store" "Turn websites into standalone desktop apps"
+write_app_desktop "gaming-hub" "Oyun & Windows Merkezi" "Steam Proton, Heroic, Lutris, Bottles ve Wine profilleri" "Game;Utility;" "ayaz-de" "Gaming & Windows Hub" "Steam Proton, Heroic, Lutris, Bottles and Wine profiles"
+write_app_desktop "phone-connect" "Telefon Bağlantısı (KDE Connect)" "Android ve iOS ile kablosuz eşleştirme" "Network;Utility;" "ayaz-de" "Phone Connect (KDE Connect)" "Wireless pairing with Android and iOS"
+write_app_desktop "updater" "Ankora Güncelleyici" "Sistem ve masaüstü güncellemeleri" "System;" "ayaz-de" "Ankora Updater" "System and desktop updates"
+write_app_desktop "welcome" "Ankora Karşılayıcı" "İlk kurulum ve masaüstü rehberi" "System;Utility;" "ayaz-de" "Ankora Welcome" "First-run setup and desktop guide"
+write_app_desktop "flasher" "Ankora USB Yazdırıcı" "ISO kalıplarını USB belleğe yaz" "System;Utility;" "ayaz-de" "Ankora USB Flasher" "Write ISO images to USB drives"
+write_app_desktop "taskmgr" "Ankora Görev Yöneticisi" "RAM, CPU, disk ve çalışan işlemleri izle" "System;Monitor;" "ankora-taskmgr" "Ankora Task Manager" "Monitor RAM, CPU, disk and running processes"
+write_app_desktop "settings" "Ankora Ayarlar" "Ankora sistem, görünüm, donanım ve güç ayarları" "Settings;System;" "ayaz-de" "Ankora Settings" "Ankora system, appearance, hardware and power settings"
+write_app_desktop "ai" "Ankora AI Asistan" "Yapay zeka asistanı ve sistem yardımcısı" "Utility;Network;" "ankora-ai" "Ankora AI Assistant" "Local AI assistant and system helper"
 
 # Xfce ve KDE'de kurulum aracı Calamares'e yönlenir; Calamares yoksa Ayaz kurulumu yedek çalışır
 cat > "$STAGE_ROOT/usr/share/applications/ankora-installer.desktop" <<'EOF'
 [Desktop Entry]
 Name=Ankora Linux Kurulumu
+Name[tr]=Ankora Linux Kurulumu
+Name[en]=Install Ankora Linux
 Comment=Ankora Linux sistemini diske kur
+Comment[tr]=Ankora Linux sistemini diske kur
+Comment[en]=Install Ankora Linux to your disk
 Exec=/usr/local/bin/ankora-calamares-launch
 TryExec=/usr/bin/ayaz-de
 Icon=ayaz-de
@@ -268,7 +276,11 @@ cat > "$STAGE_ROOT/etc/xdg/autostart/ankora-welcome.desktop" <<'EOF'
 [Desktop Entry]
 Type=Application
 Name=Ankora Karşılayıcı
+Name[tr]=Ankora Karşılayıcı
+Name[en]=Ankora Welcome
 Comment=Ankora Linux ilk kurulum ve masaüstü rehberi
+Comment[tr]=Ankora Linux ilk kurulum ve masaüstü rehberi
+Comment[en]=Ankora Linux first-run setup and desktop guide
 Exec=/bin/sh -c '[ -f "$HOME/.config/ankora-welcome.done" ] && exit 0; case "${XDG_CURRENT_DESKTOP:-}" in *KDE*) sleep 3 ;; esac; exec env GDK_BACKEND=x11 /usr/bin/ayaz-de --app=welcome'
 TryExec=/usr/bin/ayaz-de
 Icon=ayaz-de
@@ -419,13 +431,16 @@ if [ -x /usr/local/sbin/ankora-sync-base-files ]; then
 fi
 unset _NEW_AYAZ_VER
 
-# Kurulu sistemde paket güncellemesi sonrası 'Sistemi Kur' kısayolu yeniden görünmesin
-if [ -f /etc/ankora/installed ] || ( [ ! -d /run/live/medium ] && [ ! -d /lib/live/mount/medium ] && ! grep -qw 'boot=live' /proc/cmdline 2>/dev/null ); then
-    rm -f /usr/share/applications/ankora-installer.desktop \
-          /usr/share/applications/ankora-install.desktop \
-          /usr/share/applications/calamares.desktop \
-          /home/*/Masaüstü/ankora-install.desktop \
-          /home/*/Desktop/ankora-install.desktop 2>/dev/null || true
+# Kurulu sistemde paket güncellemesi sonrası 'Sistemi Kur' kısayolu yeniden görünmesin.
+# ISO derleme chroot ortamında (ANKORA_ISO_BUILD=1 veya ischroot) canlı Calamares kısayolları korunur.
+if [ "${ANKORA_ISO_BUILD:-0}" != "1" ] && ! ischroot 2>/dev/null; then
+    if [ -f /etc/ankora/installed ] || ( [ ! -d /run/live/medium ] && [ ! -d /lib/live/mount/medium ] && [ ! -f /run/live/rootfs/filesystem.squashfs ] && ! grep -qw 'boot=live' /proc/cmdline 2>/dev/null ); then
+        rm -f /usr/share/applications/ankora-installer.desktop \
+              /usr/share/applications/ankora-install.desktop \
+              /usr/share/applications/calamares.desktop \
+              /home/*/Masaüstü/ankora-install.desktop \
+              /home/*/Desktop/ankora-install.desktop 2>/dev/null || true
+    fi
 fi
 
 # KDE Plasma Wayland/X11 oturum girdilerini SysVinit+elogind sarmalayıcılarına bağla

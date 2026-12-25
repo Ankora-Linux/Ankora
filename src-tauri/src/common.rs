@@ -291,6 +291,29 @@ pub struct XdgApplication {
     pub is_installed_by_user: bool,
     #[serde(default)]
     pub terminal: bool,
+    #[serde(default)]
+    pub startup_wm_class: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq, Eq)]
+pub struct TaskbarPin {
+    pub id: String,
+    pub name: String,
+    pub exec: String,
+    #[serde(default)]
+    pub icon: String,
+    #[serde(default)]
+    pub cat: String,
+    #[serde(default)]
+    pub deb: String,
+    #[serde(default)]
+    pub flatpak: String,
+    #[serde(default)]
+    pub desktop_file: String,
+    #[serde(default)]
+    pub wm_class: String,
+    #[serde(default)]
+    pub terminal: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -391,21 +414,74 @@ pub(crate) fn current_timezone() -> String {
     "Europe/Istanbul".to_string()
 }
 
-pub(crate) fn current_language() -> String {
-    for path in ["/etc/default/locale", "/etc/locale.conf"] {
-        if let Ok(content) = std::fs::read_to_string(path) {
-            for line in content.lines() {
-                let t = line.trim();
-                if let Some(val) = t.strip_prefix("LANG=") {
-                    let v = val.trim().trim_matches('"').to_string();
-                    if ALLOWED_LANGUAGES.contains(&v.as_str()) {
-                        return v;
-                    }
-                }
+pub(crate) fn extract_allowed_lang_from_kv(content: &str) -> Option<String> {
+    for line in content.lines() {
+        let t = line.trim();
+        if let Some(val) = t.strip_prefix("LANG=") {
+            let v = val.trim().trim_matches('"').trim_matches('\'');
+            if ALLOWED_LANGUAGES.contains(&v) {
+                return Some(v.to_string());
             }
         }
     }
+    None
+}
+
+pub(crate) fn resolve_language_from_sources(
+    user_locale_env: Option<&str>,
+    env_lang: Option<&str>,
+    proc_cmdline: Option<&str>,
+    sys_locale_files: &[&str],
+) -> String {
+    if let Some(v) = user_locale_env.and_then(extract_allowed_lang_from_kv) {
+        return v;
+    }
+    if let Some(v) = env_lang.map(str::trim).filter(|v| ALLOWED_LANGUAGES.contains(v)) {
+        return v.to_string();
+    }
+    if let Some(cmd) = proc_cmdline {
+        for tok in cmd.split_whitespace() {
+            if let Some(v) = tok
+                .strip_prefix("locales=")
+                .filter(|v| ALLOWED_LANGUAGES.contains(v))
+            {
+                return v.to_string();
+            }
+        }
+    }
+    for raw in sys_locale_files {
+        if let Some(v) = extract_allowed_lang_from_kv(raw) {
+            return v;
+        }
+    }
     "tr_TR.UTF-8".to_string()
+}
+
+pub(crate) fn current_language() -> String {
+    let user_locale_env = dirs::home_dir()
+        .map(|h| h.join(".config/ankora/locale.env"))
+        .and_then(|p| std::fs::read_to_string(p).ok());
+    let env_lang = std::env::var("LANG").ok();
+    let proc_cmdline = if is_live_session_inner() {
+        std::fs::read_to_string("/proc/cmdline").ok()
+    } else {
+        None
+    };
+    let sys_default = std::fs::read_to_string("/etc/default/locale").ok();
+    let sys_conf = std::fs::read_to_string("/etc/locale.conf").ok();
+    let mut sys_refs: Vec<&str> = Vec::new();
+    if let Some(ref s) = sys_default {
+        sys_refs.push(s.as_str());
+    }
+    if let Some(ref s) = sys_conf {
+        sys_refs.push(s.as_str());
+    }
+    resolve_language_from_sources(
+        user_locale_env.as_deref(),
+        env_lang.as_deref(),
+        proc_cmdline.as_deref(),
+        &sys_refs,
+    )
 }
 
 pub(crate) fn current_keyboard_layout() -> String {

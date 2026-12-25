@@ -318,8 +318,39 @@ elif command -v update-grub >/dev/null 2>&1; then
     update-grub >/dev/null 2>&1 || true
 fi
 
-# 8. Canli-only live-config isaretlerini temizle
+# 8. Canli-only live-config isaretlerini temizle ve kurulum dilini esitle
 rm -rf /var/lib/live/config 2>/dev/null || true
+
+# Calamares'te secilen kurulum dilini (tr_TR.UTF-8 veya en_US.UTF-8) tum katmanlara isle
+_INST_LANG=""
+if [ -r /etc/default/locale ]; then
+    _INST_LANG="$(sed -n 's/^LANG=//p' /etc/default/locale | head -n 1 | tr -d '"' | tr -d "'" | tr -d '\r' || true)"
+fi
+case "${_INST_LANG:-}" in
+    en_US.UTF-8)
+        cat << 'LOC_EN' > /etc/default/locale
+LANG=en_US.UTF-8
+LANGUAGE=en_US:en
+LOC_EN
+        chmod 0644 /etc/default/locale
+        cp -f /etc/default/locale /etc/locale.conf 2>/dev/null || true
+        for _u_name in $(awk -F: '$3 >= 1000 && $3 < 65000 && $1 != "ankora" { print $1 }' /etc/passwd 2>/dev/null || true); do
+            _u_home="$(getent passwd "$_u_name" 2>/dev/null | cut -d: -f6 || true)"
+            if [ -n "$_u_home" ] && [ -d "$_u_home" ]; then
+                mkdir -p "$_u_home/.config/ankora" 2>/dev/null || true
+                printf 'LANG=en_US.UTF-8\nLANGUAGE=en_US:en\n' > "$_u_home/.config/ankora/locale.env"
+                chown -R "${_u_name}:${_u_name}" "$_u_home/.config/ankora" 2>/dev/null || true
+                chmod 0644 "$_u_home/.config/ankora/locale.env" 2>/dev/null || true
+            fi
+        done
+        unset _u_name _u_home
+        ;;
+    tr_TR.UTF-8)
+        sed -i '/^LC_ALL=/d' /etc/default/locale 2>/dev/null || true
+        cp -f /etc/default/locale /etc/locale.conf 2>/dev/null || true
+        ;;
+esac
+unset _INST_LANG
 
 # 9. Kurulu sistemde NetworkManager servisini ve /etc/resolv.conf sagligini garantiye al
 if [ -x /etc/init.d/network-manager ]; then

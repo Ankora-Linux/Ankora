@@ -898,13 +898,20 @@ helper_set_language() {
     esac
     local short="${lang%%.*}"
     local prefix="${short%%_*}"
+    # LC_ALL zorlanmaz: kullanıcı oturumunda ve tekil araçlarda LANG/LANGUAGE esnekliği korunur
     cat > /etc/default/locale <<EOF
 LANG=$lang
 LANGUAGE=$short:$prefix
-LC_ALL=$lang
 EOF
-    command -v update-locale >/dev/null 2>&1 && update-locale "LANG=$lang" "LANGUAGE=$short" >/dev/null 2>&1 || true
-    command -v locale-gen >/dev/null 2>&1 && locale-gen "$lang" en_US.UTF-8 >/dev/null 2>&1 || true
+    chmod 0644 /etc/default/locale 2>/dev/null || true
+    cp -f /etc/default/locale /etc/locale.conf 2>/dev/null || true
+    chmod 0644 /etc/locale.conf 2>/dev/null || true
+    if [ -f /etc/environment ]; then
+        sed -i -E '/^(LANG|LANGUAGE|LC_ALL)=/d' /etc/environment 2>/dev/null || true
+        printf 'LANG=%s\nLANGUAGE=%s:%s\n' "$lang" "$short" "$prefix" >> /etc/environment
+    fi
+    command -v update-locale >/dev/null 2>&1 && update-locale --no-checks "LANG=$lang" "LANGUAGE=$short:$prefix" >/dev/null 2>&1 || true
+    command -v locale-gen >/dev/null 2>&1 && locale-gen "$lang" tr_TR.UTF-8 en_US.UTF-8 >/dev/null 2>&1 || true
     echo "Sistem dili: $lang"
 }
 

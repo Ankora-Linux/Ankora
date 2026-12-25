@@ -1614,9 +1614,7 @@ pub fn get_desktop_environment() -> DesktopEnvInfo {
 
     let has_calamares =
         Path::new("/usr/bin/calamares").is_file() || Path::new("/usr/sbin/calamares").is_file();
-    let is_live = Path::new("/run/live/medium").exists()
-        || Path::new("/lib/live/mount/medium").exists()
-        || Path::new("/cdrom/live/filesystem.squashfs").exists();
+    let is_live = is_live_session_inner();
 
     DesktopEnvInfo {
         id: id.to_string(),

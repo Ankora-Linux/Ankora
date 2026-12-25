@@ -305,6 +305,11 @@ menuentry "Ankora Linux 5.0 (Bora) - Canlı Masaüstü" {
     initrd /live/initrd
 }
 
+menuentry "Ankora Linux 5.0 (Bora) - Live Desktop (English)" {
+    linux /live/vmlinuz boot=live live-media-path=/live union=overlay overlay-size=75% components live-config.nox11autologin username=ankora hostname=ankora-live locales=en_US.UTF-8 keyboard-layouts=us timezone=UTC utc=yes noeject noswap $findiso_opt splash quiet loglevel=3
+    initrd /live/initrd
+}
+
 menuentry "Ankora Linux 5.0 (Bora) - Canlı Masaüstü (RAM'den Açılış / Ventoy)" {
     linux /live/vmlinuz boot=live live-media-path=/live union=overlay overlay-size=75% components live-config.nox11autologin username=ankora hostname=ankora-live locales=tr_TR.UTF-8 keyboard-layouts=tr timezone=Europe/Istanbul utc=yes noeject noswap toram $findiso_opt splash quiet loglevel=3
     initrd /live/initrd

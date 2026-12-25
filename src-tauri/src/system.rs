@@ -574,36 +574,86 @@ pub async fn sync_clock_ntp() -> Result<String, String> {
 }
 
 #[tauri::command]
+pub fn get_system_language() -> String {
+    current_language()
+}
+
+#[tauri::command]
 pub async fn set_system_language(language: String) -> Result<String, String> {
     let lang = language.trim();
     if !ALLOWED_LANGUAGES.contains(&lang) {
         return Err("Geçersiz veya desteklenmeyen sistem dili.".to_string());
     }
-    if Path::new(SNAP_HELPER).exists() {
-        if let Ok(out) = root_command(SNAP_HELPER, &["set-language", lang]) {
-            if out.status.success() {
-                return Ok(format!(
-                    "Sistem dili: {} (oturumu yeniden başlatınca uygulanır)",
-                    lang
-                ));
+    let short = lang.split('.').next().unwrap_or(lang);
+    let prefix = short.split('_').next().unwrap_or(short);
+    let locale_conf = format!("LANG={}\nLANGUAGE={}:{}\n", lang, short, prefix);
+
+    // Kullanıcı oturumu yerel ayar dosyası (yeniden girişte ve yeni süreçlerde anında geçerli)
+    if let Some(home) = dirs::home_dir() {
+        let cfg_dir = home.join(".config/ankora");
+        if fs::create_dir_all(&cfg_dir).is_ok() {
+            let tmp = cfg_dir.join("locale.env.tmp");
+            let dst = cfg_dir.join("locale.env");
+            if fs::write(&tmp, &locale_conf).is_ok() {
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    let _ = fs::set_permissions(&tmp, fs::Permissions::from_mode(0o644));
+                }
+                let _ = fs::rename(&tmp, &dst);
             }
         }
     }
-    let short = lang.split('.').next().unwrap_or(lang);
-    let locale_conf = format!(
-        "LANG={}\nLANGUAGE={}:{}\nLC_ALL={}\n",
-        lang,
-        short,
-        short.split('_').next().unwrap_or(short),
-        lang
-    );
+
+    // Çalışan AyazDE süreci ve bundan sonra başlatılacak uygulamalar için ortamı güncelle
+    std::env::set_var("LANG", lang);
+    std::env::set_var("LANGUAGE", format!("{}:{}", short, prefix));
+    std::env::remove_var("LC_ALL");
+
+    #[cfg(target_os = "linux")]
+    {
+        let _ = Command::new("xdg-user-dirs-update")
+            .env("LANG", lang)
+            .env("LANGUAGE", format!("{}:{}", short, prefix))
+            .env_remove("LC_ALL")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+
+    let success_msg = if lang.starts_with("en") {
+        format!(
+            "System language: {} (relogin to apply across all desktop apps)",
+            lang
+        )
+    } else {
+        format!(
+            "Sistem dili: {} (tüm uygulamalarda geçerli olması için oturumu yeniden başlatın)",
+            lang
+        )
+    };
+
+    if Path::new(SNAP_HELPER).exists() {
+        if let Ok(out) = root_command(SNAP_HELPER, &["set-language", lang]) {
+            if out.status.success() {
+                return Ok(success_msg);
+            }
+        }
+    }
     root_write("/etc/default/locale", &locale_conf)
         .map_err(|e| format!("Sistem dili yazılamadı (yönetici yetkisi gerekiyor): {}", e))?;
-    let _ = root_command("sh", &["-c", &format!("command -v update-locale >/dev/null && update-locale LANG={} LANGUAGE={} 2>/dev/null; command -v locale-gen >/dev/null && locale-gen {} en_US.UTF-8 2>/dev/null; true", lang, short, lang)]);
-    Ok(format!(
-        "Sistem dili: {} (oturumu yeniden başlatınca uygulanır)",
-        lang
-    ))
+    let _ = root_write("/etc/locale.conf", &locale_conf);
+    let _ = root_command(
+        "sh",
+        &[
+            "-c",
+            &format!(
+                "command -v update-locale >/dev/null && update-locale --no-checks LANG={} LANGUAGE={}:{} 2>/dev/null; command -v locale-gen >/dev/null && locale-gen {} tr_TR.UTF-8 en_US.UTF-8 2>/dev/null; true",
+                lang, short, prefix, lang
+            ),
+        ],
+    );
+    Ok(success_msg)
 }
 
 // Aynı komutu ikinci kez yalın yanıtla tekrar çalıştırmak yerine önemelik

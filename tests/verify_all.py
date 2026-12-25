@@ -476,6 +476,24 @@ def main():
               "/etc/ankora/installed" in postinst
               and "/etc/ankora/installed" in cal_launch
               and "installer::is_live_session," in main_rs)
+        check("canlı ISO Calamares koruması: chroot postinst engeli ve tek kaynak is_live",
+              "ANKORA_ISO_BUILD" in pkg_deb_sh
+              and "ANKORA_ISO_BUILD=1" in iso
+              and "ischroot" in pkg_deb_sh
+              and "let is_live = is_live_session_inner();" in wm_rs
+              and "/home/ankora/Desktop/ankora-install.desktop" in iso)
+        ayaz_sess = (ROOT / "scripts/ayaz-session").read_text(encoding="utf-8")
+        xinit_sh = (ROOT / "scripts/xinitrc").read_text(encoding="utf-8")
+        check("tam İngilizce sistem desteği: GRUB, oturum locale.env, Rust dil ve görev çubuğu sabitleme",
+              "Live Desktop (English)" in iso
+              and "LC_ALL=tr_TR.UTF-8" not in iso
+              and "locale.env" in ayaz_sess
+              and "locale.env" in xinit_sh
+              and "system::get_system_language," in main_rs
+              and "store::get_taskbar_pins," in main_rs
+              and "store::save_taskbar_pins," in main_rs
+              and "store::toggle_taskbar_pin," in main_rs
+              and "startup_wm_class" in rust_src)
         check("güncelleyici/mağaza/menü: base-files sürüm eşitlemesi, tam yükseltme ve XDG OnlyShowIn",
               "ankora-sync-base-files --version" in upd_helper
               and "SHA256SUMS" in upd_helper
