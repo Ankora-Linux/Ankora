@@ -27,7 +27,7 @@ if [ -f "$ROOT_DIR/dist/ayaz-de-latest-amd64.deb" ]; then
     fi
     echo "[BİLGİ] Önceden derlenmiş Ayaz DE .deb paketi kuruluyor..."
     cp "$ROOT_DIR/dist/ayaz-de-latest-amd64.deb" "$CHROOT_DIR/tmp/ayaz.deb"
-    chroot "$CHROOT_DIR" bash -c "dpkg -i /tmp/ayaz.deb || apt-get install -f -y; rm -f /tmp/ayaz.deb"
+    chroot "$CHROOT_DIR" env ANKORA_ISO_BUILD=1 bash -c "dpkg -i /tmp/ayaz.deb || apt-get install -f -y; rm -f /tmp/ayaz.deb"
 fi
 # Tek Masaüstü İkilisi (P0 #1 / P2): Tüm oturum /usr/bin/ayaz-de (Tauri 2) üzerinden çalışır.
 if [ ! -x "$CHROOT_DIR/usr/bin/ayaz-de" ] && [ -x "$ROOT_DIR/src-tauri/target/release/ayaz-de" ]; then
@@ -153,12 +153,15 @@ if [ -d "$ROOT_DIR/scripts/calamares" ]; then
     unset _cal_req
 
     if [ -f "$ROOT_DIR/scripts/calamares/ankora-install.desktop" ]; then
-        mkdir -p "$CHROOT_DIR/usr/share/applications" "$CHROOT_DIR/home/ankora/Masaüstü"
+        mkdir -p "$CHROOT_DIR/usr/share/applications" "$CHROOT_DIR/home/ankora/Masaüstü" "$CHROOT_DIR/home/ankora/Desktop"
         install -m 0644 "$ROOT_DIR/scripts/calamares/ankora-install.desktop" \
             "$CHROOT_DIR/usr/share/applications/ankora-install.desktop"
         install -m 0755 "$ROOT_DIR/scripts/calamares/ankora-install.desktop" \
             "$CHROOT_DIR/home/ankora/Masaüstü/ankora-install.desktop"
-        chown 1000:1000 "$CHROOT_DIR/home/ankora/Masaüstü/ankora-install.desktop" 2>/dev/null || true
+        install -m 0755 "$ROOT_DIR/scripts/calamares/ankora-install.desktop" \
+            "$CHROOT_DIR/home/ankora/Desktop/ankora-install.desktop"
+        chown 1000:1000 "$CHROOT_DIR/home/ankora/Masaüstü/ankora-install.desktop" \
+            "$CHROOT_DIR/home/ankora/Desktop/ankora-install.desktop" 2>/dev/null || true
     fi
     # Varsayılan calamares.desktop varsa çift menü girdisi oluşmasın
     if [ -f "$CHROOT_DIR/usr/share/applications/calamares.desktop" ]; then

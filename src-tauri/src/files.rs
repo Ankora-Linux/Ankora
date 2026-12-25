@@ -1286,7 +1286,7 @@ pub async fn restore_trash_item(fileName: String) -> Result<String, String> {
         return Err("Geri yüklenecek dosya bulunamadı.".to_string());
     }
 
-    let mut target_dest = real_home.join("Masaüstü").join(&fileName);
+    let mut target_dest = resolve_user_desktop_dir(&real_home).join(&fileName);
     if info_path.exists() {
         if let Ok(content) = fs::read_to_string(&info_path) {
             for line in content.lines() {
@@ -2226,15 +2226,44 @@ pub async fn spotlight_search_files(query: String) -> Result<Vec<SpotlightSearch
 
     let mut results = Vec::new();
     let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("/home/ankora"));
-    let search_roots = [
-        home.join("Masaüstü"),
-        home.join("Belgeler"),
-        home.join("İndirilenler"),
-        home.join("Resimler"),
-        home.join("Müzik"),
-        home.join("Videolar"),
-        home.clone(),
-    ];
+    let mut search_roots: Vec<PathBuf> = Vec::new();
+    if let Ok(xdg) = get_xdg_user_dirs() {
+        for p in [
+            xdg.desktop,
+            xdg.documents,
+            xdg.download,
+            xdg.pictures,
+            xdg.music,
+            xdg.videos,
+        ] {
+            let pb = PathBuf::from(p);
+            if !search_roots.contains(&pb) {
+                search_roots.push(pb);
+            }
+        }
+    }
+    for sub in [
+        "Masaüstü",
+        "Belgeler",
+        "İndirilenler",
+        "Resimler",
+        "Müzik",
+        "Videolar",
+        "Desktop",
+        "Documents",
+        "Downloads",
+        "Pictures",
+        "Music",
+        "Videos",
+    ] {
+        let pb = home.join(sub);
+        if !search_roots.contains(&pb) {
+            search_roots.push(pb);
+        }
+    }
+    if !search_roots.contains(&home) {
+        search_roots.push(home.clone());
+    }
 
     let q_lower = clean_q.to_lowercase();
     for root in &search_roots {

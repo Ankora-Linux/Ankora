@@ -11,7 +11,57 @@ if command -v plymouth >/dev/null 2>&1 && plymouth --ping >/dev/null 2>&1; then
     plymouth quit 2>/dev/null || sudo -n plymouth quit 2>/dev/null || true
 fi
 
-# 1. X11 Temel Ayarları
+# 1. X11 Temel Ayarları ve Dil/Yerel Ayar Senkronizasyonu
+_ANKORA_LANG=""
+if [ -r /etc/default/locale ]; then
+    _SYS_L="$(sed -n 's/^LANG=//p' /etc/default/locale | head -n 1 | tr -d '"' | tr -d "'" | tr -d '\r')"
+    case "$_SYS_L" in
+        tr_TR.UTF-8|en_US.UTF-8) _ANKORA_LANG="$_SYS_L" ;;
+    esac
+    unset _SYS_L
+fi
+if [ ! -f /etc/ankora/installed ] && grep -qw 'boot=live' /proc/cmdline 2>/dev/null; then
+    for _tok in $(cat /proc/cmdline 2>/dev/null); do
+        case "$_tok" in
+            locales=en_US.UTF-8|locales=tr_TR.UTF-8)
+                _ANKORA_LANG="${_tok#locales=}"
+                ;;
+            keyboard-layouts=us|keyboard-layouts=tr|keyboard-layouts=de|keyboard-layouts=fr|keyboard-layouts=gb)
+                _LIVE_KBD="${_tok#keyboard-layouts=}"
+                command -v setxkbmap >/dev/null 2>&1 && setxkbmap "$_LIVE_KBD" 2>/dev/null || true
+                unset _LIVE_KBD
+                ;;
+        esac
+    done
+    unset _tok
+fi
+if [ -r "$HOME/.config/ankora/locale.env" ]; then
+    _USR_L="$(sed -n 's/^LANG=//p' "$HOME/.config/ankora/locale.env" | head -n 1 | tr -d '"' | tr -d "'" | tr -d '\r')"
+    case "$_USR_L" in
+        tr_TR.UTF-8|en_US.UTF-8) _ANKORA_LANG="$_USR_L" ;;
+    esac
+    unset _USR_L
+fi
+if [ -n "$_ANKORA_LANG" ]; then
+    export LANG="$_ANKORA_LANG"
+    case "$_ANKORA_LANG" in
+        en_US.UTF-8) export LANGUAGE="en_US:en" ;;
+        *) export LANGUAGE="tr_TR:tr" ;;
+    esac
+    if [ -n "${LC_ALL:-}" ] && [ "${LC_ALL}" != "$_ANKORA_LANG" ]; then
+        unset LC_ALL
+    fi
+    if [ ! -f /etc/ankora/installed ] && grep -qw 'boot=live' /proc/cmdline 2>/dev/null \
+       && [ "$_ANKORA_LANG" = "en_US.UTF-8" ] && [ -f /usr/share/applications/ankora-install.desktop ]; then
+        mkdir -p "$HOME/Desktop" 2>/dev/null || true
+        if [ ! -f "$HOME/Desktop/ankora-install.desktop" ]; then
+            cp -f /usr/share/applications/ankora-install.desktop "$HOME/Desktop/ankora-install.desktop" 2>/dev/null || true
+            chmod 0755 "$HOME/Desktop/ankora-install.desktop" 2>/dev/null || true
+        fi
+    fi
+fi
+unset _ANKORA_LANG
+
 if [ -z "${XDG_RUNTIME_DIR:-}" ] || [ ! -d "${XDG_RUNTIME_DIR}" ]; then
     if [ -d "/run/user/$(id -u)" ] && [ -w "/run/user/$(id -u)" ]; then
         export XDG_RUNTIME_DIR="/run/user/$(id -u)"

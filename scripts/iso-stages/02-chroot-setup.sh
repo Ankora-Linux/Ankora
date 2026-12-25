@@ -28,7 +28,9 @@ NODOC
 cat << 'NOLOCALE' > /etc/dpkg/dpkg.cfg.d/02-nolocale
 path-exclude /usr/share/locale/*
 path-include /usr/share/locale/tr/*
+path-include /usr/share/locale/tr_*/*
 path-include /usr/share/locale/en/*
+path-include /usr/share/locale/en_*/*
 path-include /usr/share/locale/locale.alias
 NOLOCALE
 
@@ -795,7 +797,13 @@ df -h / || true
 echo "tr_TR.UTF-8 UTF-8" > /etc/locale.gen
 echo "en_US.UTF-8 UTF-8" >> /etc/locale.gen
 locale-gen
-update-locale LANG=tr_TR.UTF-8 LANGUAGE=tr_TR:tr LC_ALL=tr_TR.UTF-8
+cat << 'DEF_LOCALE' > /etc/default/locale
+LANG=tr_TR.UTF-8
+LANGUAGE=tr_TR:tr
+DEF_LOCALE
+chmod 0644 /etc/default/locale
+cp -f /etc/default/locale /etc/locale.conf 2>/dev/null || true
+update-locale --no-checks LANG=tr_TR.UTF-8 LANGUAGE=tr_TR:tr 2>/dev/null || true
 
 # Saat dilimi: canlı sistem Europe/Istanbul ile açılır. SysVinit'te
 # systemd-timesyncd yoktur; chrony açılışta saati internetten düzeltir.

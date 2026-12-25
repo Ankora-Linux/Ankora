@@ -144,14 +144,27 @@ pub(crate) fn parse_desktop_entry_str(
     is_live: bool,
     check_try_exec: bool,
 ) -> Option<XdgApplication> {
+    parse_desktop_entry_str_for_lang(content, path, is_live, check_try_exec, "tr_TR.UTF-8")
+}
+
+pub(crate) fn parse_desktop_entry_str_for_lang(
+    content: &str,
+    path: &Path,
+    is_live: bool,
+    check_try_exec: bool,
+    lang: &str,
+) -> Option<XdgApplication> {
     let mut entry_type = String::new();
     let mut name = String::new();
     let mut name_tr = String::new();
+    let mut name_en = String::new();
     let mut exec = String::new();
     let mut try_exec = String::new();
     let mut icon = String::new();
     let mut comment = String::new();
     let mut comment_tr = String::new();
+    let mut comment_en = String::new();
+    let mut startup_wm_class = String::new();
     let mut categories = Vec::new();
     let mut nodisplay = false;
     let mut hidden = false;
@@ -180,6 +193,7 @@ pub(crate) fn parse_desktop_entry_str(
                 "Type" if entry_type.is_empty() => entry_type = val.to_string(),
                 "Name" if name.is_empty() => name = val.to_string(),
                 "Name[tr]" | "Name[tr_TR]" if name_tr.is_empty() => name_tr = val.to_string(),
+                "Name[en]" | "Name[en_US]" if name_en.is_empty() => name_en = val.to_string(),
                 "Exec" if exec.is_empty() => {
                     exec = clean_desktop_exec(val);
                 }
@@ -188,6 +202,12 @@ pub(crate) fn parse_desktop_entry_str(
                 "Comment" if comment.is_empty() => comment = val.to_string(),
                 "Comment[tr]" | "Comment[tr_TR]" if comment_tr.is_empty() => {
                     comment_tr = val.to_string()
+                }
+                "Comment[en]" | "Comment[en_US]" if comment_en.is_empty() => {
+                    comment_en = val.to_string()
+                }
+                "StartupWMClass" if startup_wm_class.is_empty() => {
+                    startup_wm_class = val.to_string()
                 }
                 "NoDisplay" => nodisplay = val.eq_ignore_ascii_case("true"),
                 "Hidden" => hidden = val.eq_ignore_ascii_case("true"),
@@ -245,11 +265,32 @@ pub(crate) fn parse_desktop_entry_str(
         return None;
     }
 
-    let final_name = if !name_tr.is_empty() { name_tr } else { name };
+    let prefer_english = lang.trim().to_ascii_lowercase().starts_with("en");
+    let final_name = if prefer_english {
+        if !name_en.is_empty() {
+            name_en
+        } else if !name.is_empty() {
+            name
+        } else {
+            name_tr
+        }
+    } else if !name_tr.is_empty() {
+        name_tr
+    } else {
+        name
+    };
     if final_name.is_empty() {
         return None;
     }
-    let final_comment = if !comment_tr.is_empty() {
+    let final_comment = if prefer_english {
+        if !comment_en.is_empty() {
+            comment_en
+        } else if !comment.is_empty() {
+            comment
+        } else {
+            comment_tr
+        }
+    } else if !comment_tr.is_empty() {
         comment_tr
     } else {
         comment
@@ -265,13 +306,15 @@ pub(crate) fn parse_desktop_entry_str(
         desktop_file: path.to_string_lossy().to_string(),
         is_installed_by_user: false,
         terminal,
+        startup_wm_class,
     })
 }
 
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn parse_desktop_entry(path: &Path) -> Option<XdgApplication> {
     let content = fs::read_to_string(path).ok()?;
-    parse_desktop_entry_str(&content, path, is_live_session_inner(), true)
+    let lang = current_language();
+    parse_desktop_entry_str_for_lang(&content, path, is_live_session_inner(), true, &lang)
 }
 
 #[tauri::command]
@@ -563,6 +606,7 @@ pub(crate) fn install_deb_package_inner(
                 desktop_file: format!("/usr/share/applications/{}.desktop", clean_pkg),
                 is_installed_by_user: true,
                 terminal: true,
+                startup_wm_class: String::new(),
             }
         };
 
@@ -628,6 +672,7 @@ pub(crate) fn install_deb_package_inner(
             desktop_file: format!("/usr/share/applications/{}.desktop", clean_pkg),
             is_installed_by_user: true,
             terminal: false,
+            startup_wm_class: String::new(),
         })
     }
 }
@@ -2462,4 +2507,158 @@ pub async fn search_apt_packages(
     })
     .await
     .map_err(|e| format!("APT araması yürütülemedi: {}", e))?
+}
+
+const MAX_TASKBAR_PINS: usize = 24;
+
+pub(crate) fn sanitize_taskbar_pin(pin: &TaskbarPin) -> Option<TaskbarPin> {
+    let clean_text = |s: &str, max_len: usize| -> String {
+        s.chars()
+            .filter(|c| !c.is_control())
+            .take(max_len)
+            .collect::<String>()
+            .trim()
+            .to_string()
+    };
+    let id = clean_text(&pin.id, 128);
+    if id.is_empty()
+        || id.contains("..")
+        || id.contains('/')
+        || id.contains('\\')
+        || !id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | ':' | '+'))
+    {
+        return None;
+    }
+    let exec = clean_text(&pin.exec, 512);
+    if exec.is_empty()
+        || exec.contains(';')
+        || exec.contains('|')
+        || exec.contains('&')
+        || exec.contains('`')
+        || exec.contains("$(")
+        || exec.contains('>')
+        || exec.contains('<')
+    {
+        return None;
+    }
+    let name = {
+        let n = clean_text(&pin.name, 128);
+        if n.is_empty() {
+            id.clone()
+        } else {
+            n
+        }
+    };
+    let desktop_file = clean_text(&pin.desktop_file, 512);
+    if desktop_file.contains("..") {
+        return None;
+    }
+    Some(TaskbarPin {
+        id,
+        name,
+        exec,
+        icon: clean_text(&pin.icon, 256),
+        cat: clean_text(&pin.cat, 64),
+        deb: clean_text(&pin.deb, 128),
+        flatpak: clean_text(&pin.flatpak, 160),
+        desktop_file,
+        wm_class: clean_text(&pin.wm_class, 128),
+        terminal: pin.terminal,
+    })
+}
+
+pub(crate) fn sanitize_taskbar_pins(pins: &[TaskbarPin]) -> Vec<TaskbarPin> {
+    let mut out: Vec<TaskbarPin> = Vec::new();
+    for pin in pins {
+        if let Some(clean) = sanitize_taskbar_pin(pin) {
+            if !out.iter().any(|existing| existing.id == clean.id) {
+                out.push(clean);
+                if out.len() >= MAX_TASKBAR_PINS {
+                    break;
+                }
+            }
+        }
+    }
+    out
+}
+
+pub(crate) fn toggle_taskbar_pin_list(
+    current: &[TaskbarPin],
+    candidate: &TaskbarPin,
+) -> Result<Vec<TaskbarPin>, String> {
+    let clean = sanitize_taskbar_pin(candidate)
+        .ok_or_else(|| "Geçersiz görev çubuğu sabitleme girdisi.".to_string())?;
+    let mut next = sanitize_taskbar_pins(current);
+    if let Some(pos) = next.iter().position(|p| p.id == clean.id) {
+        next.remove(pos);
+    } else {
+        if next.len() >= MAX_TASKBAR_PINS {
+            next.remove(0);
+        }
+        next.push(clean);
+    }
+    Ok(next)
+}
+
+fn taskbar_pins_file_path() -> Result<PathBuf, String> {
+    let home = dirs::home_dir()
+        .ok_or_else(|| "Kullanıcı ev dizini bulunamadı.".to_string())?;
+    Ok(home.join(".config/ankora/taskbar-pins.json"))
+}
+
+fn read_taskbar_pins_disk() -> Vec<TaskbarPin> {
+    let Ok(path) = taskbar_pins_file_path() else {
+        return Vec::new();
+    };
+    let Ok(raw) = fs::read_to_string(&path) else {
+        return Vec::new();
+    };
+    if raw.len() > 256 * 1024 {
+        return Vec::new();
+    }
+    match serde_json::from_str::<Vec<TaskbarPin>>(&raw) {
+        Ok(list) => sanitize_taskbar_pins(&list),
+        Err(_) => Vec::new(),
+    }
+}
+
+fn write_taskbar_pins_disk(pins: &[TaskbarPin]) -> Result<Vec<TaskbarPin>, String> {
+    let clean = sanitize_taskbar_pins(pins);
+    let path = taskbar_pins_file_path()?;
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("Yapılandırma dizini oluşturulamadı: {}", e))?;
+    }
+    let json = serde_json::to_string_pretty(&clean)
+        .map_err(|e| format!("Sabitleme listesi serileştirilemedi: {}", e))?;
+    let tmp = path.with_extension("json.tmp");
+    fs::write(&tmp, json.as_bytes())
+        .map_err(|e| format!("Sabitleme dosyası yazılamadı: {}", e))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600));
+    }
+    fs::rename(&tmp, &path)
+        .map_err(|e| format!("Sabitleme dosyası güncellenemedi: {}", e))?;
+    Ok(clean)
+}
+
+#[tauri::command]
+pub fn get_taskbar_pins() -> Result<Vec<TaskbarPin>, String> {
+    Ok(read_taskbar_pins_disk())
+}
+
+#[tauri::command]
+pub fn save_taskbar_pins(pins: Vec<TaskbarPin>) -> Result<Vec<TaskbarPin>, String> {
+    write_taskbar_pins_disk(&pins)
+}
+
+#[tauri::command]
+pub fn toggle_taskbar_pin(pin: TaskbarPin) -> Result<Vec<TaskbarPin>, String> {
+    let current = read_taskbar_pins_disk();
+    let updated = toggle_taskbar_pin_list(&current, &pin)?;
+    write_taskbar_pins_disk(&updated)
 }

@@ -1043,3 +1043,109 @@ fn test_updater_candidate_selection_and_store_search_guards() {
     assert_eq!(resolve_mpris_art_url("javascript:alert(1)"), "");
     assert_eq!(resolve_mpris_art_url("file:///etc/shadow"), "");
 }
+
+#[test]
+fn test_english_locale_resolution_xdg_and_taskbar_pins() {
+    use crate::common::{resolve_language_from_sources, TaskbarPin};
+    use crate::store::{
+        parse_desktop_entry_str_for_lang, sanitize_taskbar_pins, toggle_taskbar_pin_list,
+    };
+    use std::path::Path;
+
+    // Dil öncelik sırası: kullanıcı locale.env > ortam LANG > canlı cmdline > /etc/default/locale > varsayılan
+    assert_eq!(
+        resolve_language_from_sources(
+            Some("LANG=en_US.UTF-8\nLANGUAGE=en_US:en\n"),
+            Some("tr_TR.UTF-8"),
+            Some("boot=live locales=tr_TR.UTF-8"),
+            &["LANG=tr_TR.UTF-8\n"]
+        ),
+        "en_US.UTF-8"
+    );
+    assert_eq!(
+        resolve_language_from_sources(
+            None,
+            None,
+            Some("quiet boot=live locales=en_US.UTF-8 keyboard-layouts=us"),
+            &["LANG=tr_TR.UTF-8\n"]
+        ),
+        "en_US.UTF-8"
+    );
+    assert_eq!(
+        resolve_language_from_sources(None, None, None, &["LANG=en_US.UTF-8\n"]),
+        "en_US.UTF-8"
+    );
+    assert_eq!(
+        resolve_language_from_sources(Some("LANG=evil_XX.UTF-8\n"), None, None, &[]),
+        "tr_TR.UTF-8"
+    );
+
+    // XDG .desktop ayrıştırma: İngilizce ve Türkçe ad/açıklama + StartupWMClass
+    let inst_desktop = "\
+[Desktop Entry]
+Type=Application
+Name=Ankora Linux'u Kur
+Name[en]=Install Ankora Linux
+Comment=Ankora Linux işletim sistemini diskinize kurun
+Comment[en]=Install Ankora Linux to your disk
+Exec=/usr/local/bin/ankora-calamares-launch
+Icon=ayaz-de
+StartupWMClass=calamares
+";
+    let en_app = parse_desktop_entry_str_for_lang(
+        inst_desktop,
+        Path::new("/usr/share/applications/ankora-install.desktop"),
+        true,
+        false,
+        "en_US.UTF-8",
+    )
+    .expect("live installer must be visible in English");
+    assert_eq!(en_app.name, "Install Ankora Linux");
+    assert_eq!(en_app.comment, "Install Ankora Linux to your disk");
+    assert_eq!(en_app.startup_wm_class, "calamares");
+
+    let tr_app = parse_desktop_entry_str_for_lang(
+        inst_desktop,
+        Path::new("/usr/share/applications/ankora-install.desktop"),
+        true,
+        false,
+        "tr_TR.UTF-8",
+    )
+    .expect("live installer must be visible in Turkish");
+    assert_eq!(tr_app.name, "Ankora Linux'u Kur");
+
+    // Görev çubuğu sabitleme temizliği, tekilleştirme ve ekle/kaldır davranışı
+    let good_pin = TaskbarPin {
+        id: "org.pulseaudio.pavucontrol".to_string(),
+        name: "PulseAudio Volume Control".to_string(),
+        exec: "pavucontrol".to_string(),
+        icon: "multimedia-volume-control".to_string(),
+        cat: "media".to_string(),
+        deb: "pavucontrol".to_string(),
+        flatpak: String::new(),
+        desktop_file: "/usr/share/applications/org.pulseaudio.pavucontrol.desktop".to_string(),
+        wm_class: "pavucontrol".to_string(),
+        terminal: false,
+    };
+    let evil_pin = TaskbarPin {
+        id: "../evil".to_string(),
+        name: "Bad".to_string(),
+        exec: "sh; rm -rf /".to_string(),
+        icon: String::new(),
+        cat: String::new(),
+        deb: String::new(),
+        flatpak: String::new(),
+        desktop_file: String::new(),
+        wm_class: String::new(),
+        terminal: false,
+    };
+    let cleaned = sanitize_taskbar_pins(&[good_pin.clone(), good_pin.clone(), evil_pin.clone()]);
+    assert_eq!(cleaned.len(), 1);
+    assert_eq!(cleaned[0].id, "org.pulseaudio.pavucontrol");
+
+    let after_add = toggle_taskbar_pin_list(&[], &good_pin).expect("pin add");
+    assert_eq!(after_add.len(), 1);
+    let after_remove = toggle_taskbar_pin_list(&after_add, &good_pin).expect("pin remove");
+    assert!(after_remove.is_empty());
+    assert!(toggle_taskbar_pin_list(&[], &evil_pin).is_err());
+}
