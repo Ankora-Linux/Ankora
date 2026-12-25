@@ -39,7 +39,18 @@ _FP_SYS="/var/lib/flatpak/exports/share"
 export XDG_DATA_DIRS="${_FP_USER}:${_FP_SYS}:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 unset _FP_USER _FP_SYS
 
-xsetroot -solid "#0b0c10" 2>/dev/null || true
+_INIT_WP="/usr/share/backgrounds/ankora/wallpaper-mountain.jpg"
+if [ -r "$HOME/.config/ankora/wallpaper" ]; then
+    _SAVED_INIT_WP="$(head -n 1 "$HOME/.config/ankora/wallpaper" 2>/dev/null || true)"
+    [ -n "$_SAVED_INIT_WP" ] && [ -f "$_SAVED_INIT_WP" ] && _INIT_WP="$_SAVED_INIT_WP"
+    unset _SAVED_INIT_WP
+fi
+if [ -f "$_INIT_WP" ] && command -v feh >/dev/null 2>&1; then
+    feh --no-fehbg --bg-fill "$_INIT_WP" 2>/dev/null || true
+else
+    xsetroot -solid "#13141b" 2>/dev/null || true
+fi
+unset _INIT_WP
 xset -dpms 2>/dev/null || true
 xset s off 2>/dev/null || true
 xset s noblank 2>/dev/null || true
@@ -330,6 +341,18 @@ if [ -r "$HOME/.config/ankora/display-scale.conf" ]; then
     unset _SAVED_DPI
 fi
 
+# Kullanıcı Gece Işığı (renk sıcaklığı) tercihi varsa kompozitörden ÖNCE geri yükle
+if [ -r "$HOME/.config/ankora/night-light.conf" ] && command -v xrandr >/dev/null 2>&1; then
+    _NL_GAMMA=$(sed -n 's/^GAMMA=//p' "$HOME/.config/ankora/night-light.conf" | head -n 1 | tr -cd '0-9.:')
+    if [ -n "$_NL_GAMMA" ]; then
+        for _nl_out in $(xrandr --query 2>/dev/null | awk '/ connected/{print $1}'); do
+            xrandr --output "$_nl_out" --gamma "$_NL_GAMMA" 2>/dev/null || true
+        done
+        unset _nl_out
+    fi
+    unset _NL_GAMMA
+fi
+
 # Akıllı hafif VSync kompozitör (yalnız fiziksel GPU + >4 GB RAM)
 _COMP_ENABLED=1
 if [ -r "$HOME/.config/ankora/compositor.conf" ]; then
@@ -345,18 +368,6 @@ if [ "$_COMP_ENABLED" = "1" ] \
     picom --config /usr/share/ayaz/picom.conf -b >/dev/null 2>&1 || true
 fi
 unset _COMP_ENABLED
-
-# Kullanıcı Gece Işığı (renk sıcaklığı) tercihi varsa geri yükle
-if [ -r "$HOME/.config/ankora/night-light.conf" ] && command -v xrandr >/dev/null 2>&1; then
-    _NL_GAMMA=$(sed -n 's/^GAMMA=//p' "$HOME/.config/ankora/night-light.conf" | head -n 1 | tr -cd '0-9.:')
-    if [ -n "$_NL_GAMMA" ]; then
-        for _nl_out in $(xrandr --query 2>/dev/null | awk '/ connected/{print $1}'); do
-            xrandr --output "$_nl_out" --gamma "$_NL_GAMMA" 2>/dev/null || true
-        done
-        unset _nl_out
-    fi
-    unset _NL_GAMMA
-fi
 
 # Polkit Grafiksel Yetkilendirme Ajanı (GParted, Synaptic vb. root araçları için)
 if command -v lxpolkit >/dev/null 2>&1; then

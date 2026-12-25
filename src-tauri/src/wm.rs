@@ -1232,11 +1232,9 @@ fn ayaz_window_needs_repin(win: &tauri::WebviewWindow, check_xrandr: bool) -> bo
 pub(crate) fn spawn_ayaz_geometry_guardian(app: tauri::AppHandle) {
     use tauri::Manager;
     std::thread::spawn(move || {
-        for (idx, delay_ms) in [80u64, 300, 800].into_iter().enumerate() {
+        for delay_ms in [120u64, 420, 950] {
             std::thread::sleep(Duration::from_millis(delay_ms));
-            if idx == 0 {
-                pin_ayaz_window_with_app(&app);
-            } else if let Some(win) = app.get_webview_window("main") {
+            if let Some(win) = app.get_webview_window("main") {
                 if ayaz_window_needs_repin(&win, true) {
                     pin_ayaz_window_with_app(&app);
                 } else {

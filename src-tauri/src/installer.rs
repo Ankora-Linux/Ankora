@@ -730,10 +730,12 @@ fn execute_system_installation_blocking(
             let upd_entry = format!(
                 "{0} ALL=(root) NOPASSWD: /usr/local/bin/ayaz-update-helper --fetch-and-install https\\://github.com/Ankora-Linux/Ankora/releases/download/*, \
                  /usr/local/bin/ayaz-update-helper --fetch-and-install https\\://github.com/Ankora-linux/Ankora/releases/download/*, \
+                 /usr/local/bin/ayaz-update-helper --fetch-and-install https\\://ankora-linux.github.io/updates/*, \
                  /usr/local/bin/ayaz-update-helper --check-and-apply, \
                  /usr/local/bin/ayaz-pkg-helper apt-update, \
                  /usr/local/bin/ayaz-pkg-helper apt-list-upgradable, \
                  /usr/local/bin/ayaz-pkg-helper apt-upgrade, \
+                 /usr/local/bin/ayaz-pkg-helper apt-full-upgrade, \
                  /usr/local/bin/ayaz-pkg-helper mebcert, \
                  /usr/local/bin/ayaz-pkg-helper mebcert-remove, \
                  /usr/local/bin/ayaz-pkg-helper set-timezone *, \
@@ -757,10 +759,12 @@ fn execute_system_installation_blocking(
                  /sbin/poweroff, /usr/sbin/poweroff, /sbin/reboot, /usr/sbin/reboot, /sbin/shutdown, /usr/sbin/shutdown\n\
                  %sudo ALL=(root) NOPASSWD: /usr/local/bin/ayaz-update-helper --fetch-and-install https\\://github.com/Ankora-Linux/Ankora/releases/download/*, \
                  /usr/local/bin/ayaz-update-helper --fetch-and-install https\\://github.com/Ankora-linux/Ankora/releases/download/*, \
+                 /usr/local/bin/ayaz-update-helper --fetch-and-install https\\://ankora-linux.github.io/updates/*, \
                  /usr/local/bin/ayaz-update-helper --check-and-apply, \
                  /usr/local/bin/ayaz-pkg-helper apt-update, \
                  /usr/local/bin/ayaz-pkg-helper apt-list-upgradable, \
                  /usr/local/bin/ayaz-pkg-helper apt-upgrade, \
+                 /usr/local/bin/ayaz-pkg-helper apt-full-upgrade, \
                  /usr/local/bin/ayaz-pkg-helper mebcert, \
                  /usr/local/bin/ayaz-pkg-helper mebcert-remove, \
                  /usr/local/bin/ayaz-pkg-helper set-timezone *, \
@@ -927,17 +931,26 @@ exit 0
         let _ = root_command("chmod", &["0755", "/target/etc/init.d/zram-swap"]);
         let _ = chroot_cmd(&["update-rc.d", "zram-swap", "defaults", "05", "95"]);
 
-        // 11. Canlı oturum paketlerini ÖNCE temizle, sonra GRUB & initramfs kur
+        // 11. Canlı oturum paketlerini ve kurulum kısayollarını ÖNCE temizle, sonra GRUB & initramfs kur
         emit_install_progress(
             &app,
             84,
             "[6/6] Canlı kalıntılar temizleniyor ve GRUB önyükleyici (UEFI + BIOS) kuruluyor...",
             "muted",
         );
+        let _ = root_command("mkdir", &["-p", "/target/etc/ankora"]);
+        let _ = root_write("/target/etc/ankora/installed", "installed=1\n");
+        let _ = root_command("chmod", &["0644", "/target/etc/ankora/installed"]);
         let _ = chroot_cmd(&[
             "sh",
             "-c",
-            "dpkg --purge live-config live-config-sysvinit live-boot live-boot-initramfs-tools live-tools 2>/dev/null || true; rm -f /etc/rcS.d/S*live-config* /etc/init.d/live-config*",
+            "dpkg --purge live-config live-config-sysvinit live-boot live-boot-initramfs-tools live-tools calamares calamares-settings-debian 2>/dev/null || true; \
+             rm -f /etc/rcS.d/S*live-config* /etc/init.d/live-config* \
+                   /etc/skel/Masaüstü/ankora-install.desktop /etc/skel/Desktop/ankora-install.desktop \
+                   /home/*/Masaüstü/ankora-install.desktop /home/*/Desktop/ankora-install.desktop \
+                   /home/*/.local/share/applications/ankora-install.desktop /home/*/.local/share/applications/ankora-installer.desktop \
+                   /usr/share/applications/ankora-install.desktop /usr/share/applications/ankora-installer.desktop \
+                   /usr/share/applications/calamares.desktop 2>/dev/null || true",
         ]);
 
         let is_efi = Path::new("/sys/firmware/efi").is_dir();
@@ -1107,9 +1120,20 @@ exit 0
 }
 
 #[tauri::command]
+pub fn is_live_session() -> bool {
+    is_live_session_inner()
+}
+
+#[tauri::command]
 pub fn launch_calamares_installer() -> Result<bool, String> {
     #[cfg(target_os = "linux")]
     {
+        if !is_live_session_inner() {
+            return Err(
+                "Ankora Linux bu sisteme zaten kurulu; kurulum sihirbazı yalnızca canlı oturumda açılır."
+                    .to_string(),
+            );
+        }
         let calamares_bin = if Path::new("/usr/bin/calamares").is_file() {
             "/usr/bin/calamares"
         } else if Path::new("/usr/sbin/calamares").is_file() {

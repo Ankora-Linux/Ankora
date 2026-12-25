@@ -17,4 +17,16 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/local/bin/ayaz-pkg-helper</annotate>
     <annotate key="org.freedesktop.policykit.exec.allow_gui">true</annotate>
   </action>
+
+  <action id="org.ankora.ayaz.update-helper">
+    <description>Ankora Sistem ve AyazDE Yükseltme Yardımcısı</description>
+    <message>Ankora sistem yükseltmesini uygulamak için yönetici yetkisi gerekiyor</message>
+    <defaults>
+      <allow_any>auth_admin_keep</allow_any>
+      <allow_inactive>auth_admin_keep</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/local/bin/ayaz-update-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.allow_gui">true</annotate>
+  </action>
 </policyconfig>

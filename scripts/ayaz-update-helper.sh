@@ -211,16 +211,29 @@ if [[ "$MODE" == "--fetch-and-install" ]]; then
     EXPECTED_SHA="${3:-}"
     EXPECTED_VERSION="${4:-}"
 
-    URL_REGEX='^https://github\.com/(Ankora-[Ll]inux)/(Ankora|Ayaz)/releases/download/([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+\.deb)$'
-    if [[ -z "$DOWNLOAD_URL" || "$DOWNLOAD_URL" == *".."* || "$DOWNLOAD_URL" == *"%"* \
-       || ! "$DOWNLOAD_URL" =~ $URL_REGEX ]]; then
-        echo "[HATA] Güvenlik İhlali: Yalnızca resmî Ankora-Linux/Ankora-linux release .deb adresleri kabul edilir." >&2
+    GH_URL_REGEX='^https://github\.com/(Ankora-[Ll]inux)/(Ankora|Ayaz)/releases/download/([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+\.deb)$'
+    SITE_URL_REGEX='^https://ankora-linux\.github\.io/updates/([A-Za-z0-9._-]+\.deb)$'
+    ORG_NAME=""
+    REPO_NAME=""
+    TAG_NAME=""
+    DEB_FILENAME=""
+    IS_GITHUB_URL=0
+    if [[ -z "$DOWNLOAD_URL" || "$DOWNLOAD_URL" == *".."* || "$DOWNLOAD_URL" == *"%"* ]]; then
+        echo "[HATA] Güvenlik İhlali: Yalnızca resmî Ankora-Linux release .deb adresleri kabul edilir." >&2
+        exit 9
+    elif [[ "$DOWNLOAD_URL" =~ $GH_URL_REGEX ]]; then
+        ORG_NAME="${BASH_REMATCH[1]}"
+        REPO_NAME="${BASH_REMATCH[2]}"
+        TAG_NAME="${BASH_REMATCH[3]}"
+        DEB_FILENAME="${BASH_REMATCH[4]}"
+        IS_GITHUB_URL=1
+    elif [[ "$DOWNLOAD_URL" =~ $SITE_URL_REGEX ]]; then
+        DEB_FILENAME="${BASH_REMATCH[1]}"
+        IS_GITHUB_URL=0
+    else
+        echo "[HATA] Güvenlik İhlali: Yalnızca resmî Ankora-Linux (.deb) güncelleme adresleri kabul edilir." >&2
         exit 9
     fi
-    ORG_NAME="${BASH_REMATCH[1]}"
-    REPO_NAME="${BASH_REMATCH[2]}"
-    TAG_NAME="${BASH_REMATCH[3]}"
-    DEB_FILENAME="${BASH_REMATCH[4]}"
     if [[ "$TAG_NAME" == "." || "$DEB_FILENAME" == ".deb" ]]; then
         echo "[HATA] Güvenlik İhlali: Geçersiz sürüm etiketi veya paket dosya adı." >&2
         exit 9
@@ -252,13 +265,15 @@ if [[ "$MODE" == "--fetch-and-install" ]]; then
         exit 9
     fi
 
-    # Resmî GitHub API asset digest veya .sha256 dosyası üzerinden FAIL-CLOSED çapraz doğrulama
+    # Resmî GitHub API asset digest, .sha256 veya SHA256SUMS üzerinden FAIL-CLOSED çapraz doğrulama
     CROSS_VERIFIED=0
-    API_URL="https://api.github.com/repos/${ORG_NAME}/${REPO_NAME}/releases/tags/${TAG_NAME}"
-    if API_JSON=$(curl -fsSL --path-as-is --proto '=https' --tlsv1.2 --max-time 15 -A "ayaz-update-helper/5.0" "$API_URL" 2>/dev/null); then
-        if printf '%s' "$API_JSON" | grep -qi "sha256:${ACTUAL_SHA}"; then
-            echo "[AYAZ GÜNCELLEYİCİ] Paket özeti resmî GitHub API asset digest ile eşleşti."
-            CROSS_VERIFIED=1
+    if [[ $IS_GITHUB_URL -eq 1 ]]; then
+        API_URL="https://api.github.com/repos/${ORG_NAME}/${REPO_NAME}/releases/tags/${TAG_NAME}"
+        if API_JSON=$(curl -fsSL --path-as-is --proto '=https' --tlsv1.2 --max-time 15 -A "ayaz-update-helper/5.1" "$API_URL" 2>/dev/null); then
+            if printf '%s' "$API_JSON" | grep -qi "sha256:${ACTUAL_SHA}"; then
+                echo "[AYAZ GÜNCELLEYİCİ] Paket özeti resmî GitHub API asset digest ile eşleşti."
+                CROSS_VERIFIED=1
+            fi
         fi
     fi
 
@@ -272,6 +287,21 @@ if [[ "$MODE" == "--fetch-and-install" ]]; then
             elif [[ -n "$REMOTE_SHA" ]]; then
                 rm -f "$INCOMING"
                 echo "[HATA] İndirilen paketin özeti resmî .sha256 dosyasıyla uyuşmuyor!" >&2
+                exit 9
+            fi
+        fi
+    fi
+
+    if [[ $CROSS_VERIFIED -eq 0 ]]; then
+        SUMS_FILE_URL="${DOWNLOAD_URL%/*}/SHA256SUMS"
+        if SUMS_TXT=$(curl -fsSL --path-as-is --proto '=https' --tlsv1.2 --max-time 15 "$SUMS_FILE_URL" 2>/dev/null); then
+            SUMS_SHA=$(printf '%s\n' "$SUMS_TXT" | awk -v f="$DEB_FILENAME" '($2==f || $2=="*"f || $2=="./"f) {print tolower($1); exit}')
+            if [[ -n "$SUMS_SHA" && "$SUMS_SHA" == "$ACTUAL_SHA" ]]; then
+                echo "[AYAZ GÜNCELLEYİCİ] Paket özeti resmî SHA256SUMS dosyasıyla doğrulandı."
+                CROSS_VERIFIED=1
+            elif [[ -n "$SUMS_SHA" ]]; then
+                rm -f "$INCOMING"
+                echo "[HATA] İndirilen paketin özeti resmî SHA256SUMS kaydıyla uyuşmuyor!" >&2
                 exit 9
             fi
         fi
@@ -396,6 +426,13 @@ if [[ -n "$PREV_VERSION" && "$(norm_ver "$PREV_VERSION")" != "$(norm_ver "$PKG_V
     rm -rf "$TMP_DL"
 fi
 
+# Güncelleme öncesi hafif sistem kurtarma noktası al (kurulu sistemde, hata verirse bloklamaz)
+if [[ -x /usr/local/bin/ayaz-pkg-helper && ! -d /run/live/medium ]]; then
+    _SNAP_TAG="$(printf '%s' "pre-upgrade-${PKG_VERSION}" | tr -cd 'a-zA-Z0-9_-')"
+    /usr/local/bin/ayaz-pkg-helper snapshot-create "${_SNAP_TAG:-pre-upgrade}" >/dev/null 2>&1 || true
+    unset _SNAP_TAG
+fi
+
 write_state "installing" "kurulum başlıyor"
 
 rollback_now() {
@@ -448,7 +485,7 @@ if [[ "$INSTALLED_STATE" != "install ok installed" || $VERSION_OK -eq 0 ]]; then
     exit 8
 fi
 
-# 9. Senkronize et, durumu onayla
+# 9. Senkronize et, base-files sürüm kimliğini güncelle, durumu onayla
 sync
 write_state "committed" "kurulu sürüm: $INSTALLED_VERSION"
 _CLEAN_VER=$(norm_ver "$INSTALLED_VERSION")
@@ -457,6 +494,9 @@ if [[ -n "$_CLEAN_VER" ]]; then
     printf '%s\n' "$_CLEAN_VER" > /etc/ankora/installed-version
     printf '%s\n' "$_CLEAN_VER" > /etc/ankora/version
     chmod 0644 /etc/ankora/installed-version /etc/ankora/version
+    if [[ -x /usr/local/sbin/ankora-sync-base-files ]]; then
+        /usr/local/sbin/ankora-sync-base-files --version "$_CLEAN_VER" --quiet || true
+    fi
 fi
 
 rm -f "$CANONICAL_PATH"

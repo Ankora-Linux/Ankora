@@ -38,9 +38,19 @@ _FP_USER="${HOME}/.local/share/flatpak/exports/share"
 _FP_SYS="/var/lib/flatpak/exports/share"
 export XDG_DATA_DIRS="${_FP_USER}:${_FP_SYS}:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 unset _FP_USER _FP_SYS
-if command -v xsetroot >/dev/null 2>&1; then
+# Oturum geçişinde LightDM duvar kağıdını koru; düz koyu renk flash'ını önle
+_INIT_WP="/usr/share/backgrounds/ankora/wallpaper-mountain.jpg"
+if [ -r "$HOME/.config/ankora/wallpaper" ]; then
+    _SAVED_INIT_WP="$(head -n 1 "$HOME/.config/ankora/wallpaper" 2>/dev/null || true)"
+    [ -n "$_SAVED_INIT_WP" ] && [ -f "$_SAVED_INIT_WP" ] && _INIT_WP="$_SAVED_INIT_WP"
+    unset _SAVED_INIT_WP
+fi
+if [ -f "$_INIT_WP" ] && command -v feh >/dev/null 2>&1; then
+    feh --no-fehbg --bg-fill "$_INIT_WP" 2>/dev/null || true
+elif command -v xsetroot >/dev/null 2>&1; then
     xsetroot -solid "#13141b" 2>/dev/null || true
 fi
+unset _INIT_WP
 if command -v xset >/dev/null 2>&1; then
     xset -dpms || true
     xset s off || true
@@ -296,10 +306,14 @@ EOF_XR
             xrandr "${_XR_ARGS[@]}" 2>/dev/null || xrandr --auto 2>/dev/null || true
             unset _XR_ARGS _PREV_OUT _ORDERED_OTHERS _other
         else
-            xrandr --output "$_MON_PRI" --auto --primary 2>/dev/null || true
+            # Tek monitörde geçerli çözünürlük zaten aktifse xrandr --auto çağrılmaz:
+            # gereksiz CRTC mod sıfırlaması giriş sonrası ekran titremesine yol açar.
             _AYAZ_CURW=$(xrandr --current 2>/dev/null | awk '/\*/{print $1; exit}' | cut -dx -f1)
             case "$_AYAZ_CURW" in
-                ''|640*|720*|800*|854*|960*)
+                '')
+                    xrandr --output "$_MON_PRI" --auto --primary 2>/dev/null || true
+                    ;;
+                640*|720*|800*|854*|960*)
                     xrandr --output "$_MON_PRI" --mode 1280x800 --primary 2>/dev/null \
                         || xrandr --output "$_MON_PRI" --mode 1024x768 --primary 2>/dev/null || true
                     ;;
@@ -308,7 +322,7 @@ EOF_XR
         fi
         if [ -r "$HOME/.config/ankora/wallpaper" ] && command -v feh >/dev/null 2>&1; then
             _SAVED_WP="$(head -n 1 "$HOME/.config/ankora/wallpaper" 2>/dev/null || true)"
-            [ -n "$_SAVED_WP" ] && [ -f "$_SAVED_WP" ] && feh --bg-fill "$_SAVED_WP" 2>/dev/null || true
+            [ -n "$_SAVED_WP" ] && [ -f "$_SAVED_WP" ] && feh --no-fehbg --bg-fill "$_SAVED_WP" 2>/dev/null || true
             unset _SAVED_WP
         fi
     fi
@@ -366,6 +380,19 @@ if [ -r "$HOME/.config/ankora/display-scale.conf" ]; then
     unset _SAVED_DPI
 fi
 
+# Kullanıcı Gece Işığı (renk sıcaklığı) tercihi varsa kompozitörden ÖNCE geri yükle
+# (picom başlatıldıktan sonra xrandr --gamma uygulamak ek yeniden çizim titremesi yapar)
+if [ -r "$HOME/.config/ankora/night-light.conf" ] && command -v xrandr >/dev/null 2>&1; then
+    _NL_GAMMA=$(sed -n 's/^GAMMA=//p' "$HOME/.config/ankora/night-light.conf" | head -n 1 | tr -cd '0-9.:')
+    if [ -n "$_NL_GAMMA" ]; then
+        for _nl_out in $(xrandr --query 2>/dev/null | awk '/ connected/{print $1}'); do
+            xrandr --output "$_nl_out" --gamma "$_NL_GAMMA" 2>/dev/null || true
+        done
+        unset _nl_out
+    fi
+    unset _NL_GAMMA
+fi
+
 # Akıllı hafif VSync kompozitör (yalnız fiziksel GPU + >4 GB RAM; eski PC ve VM'de kapalı)
 _COMP_ENABLED=1
 if [ -r "$HOME/.config/ankora/compositor.conf" ]; then
@@ -381,18 +408,6 @@ if [ "$_COMP_ENABLED" = "1" ] \
     picom --config /usr/share/ayaz/picom.conf -b >/dev/null 2>&1 || true
 fi
 unset _COMP_ENABLED
-
-# Kullanıcı Gece Işığı (renk sıcaklığı) tercihi varsa geri yükle
-if [ -r "$HOME/.config/ankora/night-light.conf" ] && command -v xrandr >/dev/null 2>&1; then
-    _NL_GAMMA=$(sed -n 's/^GAMMA=//p' "$HOME/.config/ankora/night-light.conf" | head -n 1 | tr -cd '0-9.:')
-    if [ -n "$_NL_GAMMA" ]; then
-        for _nl_out in $(xrandr --query 2>/dev/null | awk '/ connected/{print $1}'); do
-            xrandr --output "$_nl_out" --gamma "$_NL_GAMMA" 2>/dev/null || true
-        done
-        unset _nl_out
-    fi
-    unset _NL_GAMMA
-fi
 
 if command -v lxpolkit >/dev/null 2>&1; then
     lxpolkit &

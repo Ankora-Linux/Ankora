@@ -383,7 +383,7 @@ Installed-Size: ${INSTALLED_SIZE}
 Section: x11
 Priority: optional
 Depends: libwebkit2gtk-4.1-0 | libwebkit2gtk-4.0-37, libgtk-3-0, libayatana-appindicator3-1 | libappindicator3-1, bubblewrap, xdg-dbus-proxy, openbox, wmctrl, xdotool, x11-xserver-utils, libnss3-tools, plymouth
-Recommends: pkexec, lxpolkit | policykit-1-gnome, scrot, xclip, libnotify-bin, flatpak
+Recommends: pkexec, lxpolkit | policykit-1-gnome, scrot, xclip, libnotify-bin, flatpak, playerctl
 Provides: ayaz
 Description: Ayaz Minimalist Kiosk Desktop Environment for Ankora Linux
  Ankora Linux (Devuan 6 Excalibur, SysVinit) için Tauri 2 ve WebKitGTK 4.1
@@ -407,9 +407,25 @@ chmod 0755 /usr/bin/ayaz-de /usr/bin/ayaz-session /usr/bin/ayaz-ctl /usr/bin/eta
     /usr/local/bin/ankora-plasma-x11 /usr/local/sbin/ankora-sync-base-files \
     /usr/local/sbin/ankora-pre-upgrade-snap 2>/dev/null || true
 
-# Merkezi base-files sürüm/kimlik dosyalarını tek kaynaktan eşitle
+# Merkezi base-files sürüm/kimlik dosyalarını kurulan ayaz-de sürümüyle tek kaynaktan eşitle
+# (dpkg /etc/ankora/base-files conffile'ını eski sürümde tutmuş olsa bile yeni sürüm yazılır)
+_NEW_AYAZ_VER="$(dpkg-query -W -f='${Version}\n' ayaz-de 2>/dev/null | head -n 1 | sed 's/^[^:]*://;s/[-+].*$//' || true)"
 if [ -x /usr/local/sbin/ankora-sync-base-files ]; then
-    /usr/local/sbin/ankora-sync-base-files --quiet || true
+    if [ -n "$_NEW_AYAZ_VER" ]; then
+        /usr/local/sbin/ankora-sync-base-files --version "$_NEW_AYAZ_VER" --quiet || true
+    else
+        /usr/local/sbin/ankora-sync-base-files --quiet || true
+    fi
+fi
+unset _NEW_AYAZ_VER
+
+# Kurulu sistemde paket güncellemesi sonrası 'Sistemi Kur' kısayolu yeniden görünmesin
+if [ -f /etc/ankora/installed ] || ( [ ! -d /run/live/medium ] && [ ! -d /lib/live/mount/medium ] && ! grep -qw 'boot=live' /proc/cmdline 2>/dev/null ); then
+    rm -f /usr/share/applications/ankora-installer.desktop \
+          /usr/share/applications/ankora-install.desktop \
+          /usr/share/applications/calamares.desktop \
+          /home/*/Masaüstü/ankora-install.desktop \
+          /home/*/Desktop/ankora-install.desktop 2>/dev/null || true
 fi
 
 # KDE Plasma Wayland/X11 oturum girdilerini SysVinit+elogind sarmalayıcılarına bağla
