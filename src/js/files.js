@@ -830,37 +830,70 @@
         <div class="ctx-divider"></div>
         <div class="ctx-item" data-act="paste"><svg class="glyph"><use href="#ico-copy"></use></svg><span>Yapıştır</span></div>
         <div class="ctx-divider"></div>
-        <div class="context-menu-category">Öğeleri Sırala</div>
-        <div class="ctx-item" data-act="sort-name"><span>Ad</span></div>
-        <div class="ctx-item" data-act="sort-size"><span>Boyut</span></div>
-        <div class="ctx-item" data-act="sort-ext"><span>Tür</span></div>
-        <div class="ctx-item" data-act="sort-mtime"><span>Tarih</span></div>
-        <div class="ctx-item" data-act="sort-dir-toggle"><span>Artan / Azalan (${this.sortDir === 'asc' ? 'artan' : 'azalan'})</span></div>
-        <div class="ctx-divider"></div>
-        <div class="ctx-item" data-act="zoom-in"><span>Yaklaştır</span></div>
-        <div class="ctx-item" data-act="zoom-out"><span>Uzaklaştır</span></div>
-        <div class="ctx-item" data-act="zoom-reset"><span>Olağan Boyut</span></div>
-        <div class="ctx-divider"></div>
-        <div class="ctx-item" data-act="view-icons"><span>Simge Görünümü</span></div>
-        <div class="ctx-item" data-act="view-list"><span>Liste Görünümü</span></div>
-        <div class="ctx-item" data-act="view-compact"><span>Sıkı Görünüm</span></div>
-        <div class="ctx-item" data-act="hidden"><span>Gizli Dosyalar</span></div>
+        <div class="ctx-item ctx-submenu-parent" tabindex="0" aria-haspopup="true">
+          <span>Sıralama</span>
+          <span class="ctx-submenu-arrow" aria-hidden="true">›</span>
+          <div class="ctx-submenu" role="menu">
+            <div class="ctx-item" data-act="sort-name"><span>Ad${this.sortKey === 'name' ? ' ✓' : ''}</span></div>
+            <div class="ctx-item" data-act="sort-size"><span>Boyut${this.sortKey === 'size' ? ' ✓' : ''}</span></div>
+            <div class="ctx-item" data-act="sort-ext"><span>Tür${this.sortKey === 'ext' ? ' ✓' : ''}</span></div>
+            <div class="ctx-item" data-act="sort-mtime"><span>Tarih${this.sortKey === 'mtime' ? ' ✓' : ''}</span></div>
+            <div class="ctx-divider"></div>
+            <div class="ctx-item" data-act="sort-dir-toggle"><span>Yön: ${this.sortDir === 'asc' ? 'Artan' : 'Azalan'}</span></div>
+          </div>
+        </div>
+        <div class="ctx-item ctx-submenu-parent" tabindex="0" aria-haspopup="true">
+          <span>Görünüm</span>
+          <span class="ctx-submenu-arrow" aria-hidden="true">›</span>
+          <div class="ctx-submenu" role="menu">
+            <div class="ctx-item" data-act="view-icons"><span>Simge Görünümü${this.viewMode === 'icons' ? ' ✓' : ''}</span></div>
+            <div class="ctx-item" data-act="view-list"><span>Liste Görünümü${this.viewMode === 'list' ? ' ✓' : ''}</span></div>
+            <div class="ctx-item" data-act="view-compact"><span>Sıkı Görünüm${this.viewMode === 'compact' ? ' ✓' : ''}</span></div>
+            <div class="ctx-divider"></div>
+            <div class="ctx-item" data-act="zoom-in"><span>Yaklaştır</span></div>
+            <div class="ctx-item" data-act="zoom-out"><span>Uzaklaştır</span></div>
+            <div class="ctx-item" data-act="zoom-reset"><span>Olağan Boyut</span></div>
+            <div class="ctx-divider"></div>
+            <div class="ctx-item" data-act="hidden"><span>Gizli Dosyalar${this.showHidden ? ' ✓' : ''}</span></div>
+          </div>
+        </div>
         <div class="ctx-divider"></div>
         <div class="ctx-item" data-act="term"><svg class="glyph"><use href="#ico-terminal"></use></svg><span>Burada Terminal Aç</span></div>
         <div class="ctx-item" data-act="props-here"><svg class="glyph"><use href="#ico-settings"></use></svg><span>Özellikler</span></div>
       `;
       const x = Math.min(e.clientX, window.innerWidth - 250);
-      const y = Math.min(e.clientY, window.innerHeight - 400);
+      const y = Math.min(e.clientY, Math.max(8, window.innerHeight - 310));
       menu.style.left = `${x}px`;
       menu.style.top = `${y}px`;
+      menu.classList.toggle('submenu-flip-left', x + 440 > window.innerWidth);
       menu.classList.add('open');
       const closeMenu = () => {
         menu.classList.remove('open');
+        menu.querySelectorAll('.ctx-submenu-parent.submenu-open').forEach(p => p.classList.remove('submenu-open'));
         document.removeEventListener('click', closeMenu);
       };
       setTimeout(() => document.addEventListener('click', closeMenu), 10);
-      menu.querySelectorAll('.ctx-item').forEach(btn => {
-        btn.addEventListener('click', () => {
+      menu.querySelectorAll('.ctx-submenu-parent').forEach(parent => {
+        parent.addEventListener('click', (ev) => {
+          if (ev.target.closest('.ctx-submenu .ctx-item')) return;
+          ev.stopPropagation();
+          const willOpen = !parent.classList.contains('submenu-open');
+          menu.querySelectorAll('.ctx-submenu-parent.submenu-open').forEach(p => p.classList.remove('submenu-open'));
+          parent.classList.toggle('submenu-open', willOpen);
+        });
+        parent.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Enter' || ev.key === 'ArrowRight' || ev.key === ' ') {
+            ev.preventDefault();
+            menu.querySelectorAll('.ctx-submenu-parent.submenu-open').forEach(p => p.classList.remove('submenu-open'));
+            parent.classList.add('submenu-open');
+          } else if (ev.key === 'ArrowLeft' || ev.key === 'Escape') {
+            parent.classList.remove('submenu-open');
+          }
+        });
+      });
+      menu.querySelectorAll('.ctx-item[data-act]').forEach(btn => {
+        btn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
           closeMenu();
           this.handleMenuAction(btn.getAttribute('data-act'));
         });

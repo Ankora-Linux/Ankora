@@ -2195,7 +2195,26 @@
           : 'color:var(--text-secondary, #9aa3b2);font-weight:500;opacity:0.92;';
         const fsTag = d.fstype ? ` (${d.fstype.toUpperCase()})` : '';
         const statusHint = hasMount ? '' : ' · Bağla';
-        item.innerHTML = safeHtml`<svg class="files-sidebar-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"></path><line x1="8" y1="12" x2="8.01" y2="12"></line><line x1="12" y1="12" x2="12.01" y2="12"></line></svg><span>${(d.label || d.name) + statusHint}</span>`;
+        // Modern ve ayrıştırılabilir sürücü simgeleri: çıkarılabilir USB vs dahili SSD/HDD
+        const driveSvg = isRemovable
+          ? '<svg class="files-sidebar-glyph drive-glyph-usb" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="8" width="10" height="12" rx="2.5"></rect><path d="M9.5 8V4.5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1V8"></path><line x1="11" y1="5.8" x2="11" y2="6.2"></line><line x1="13" y1="5.8" x2="13" y2="6.2"></line><line x1="10" y1="15" x2="14" y2="15"></line></svg>'
+          : '<svg class="files-sidebar-glyph drive-glyph-hdd" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"></rect><line x1="3" y1="14" x2="21" y2="14"></line><circle cx="7" cy="16.5" r="0.9" fill="currentColor"></circle><line x1="11" y1="16.5" x2="17" y2="16.5"></line></svg>';
+        const ejectBtnHtml = (isRemovable && hasMount)
+          ? '<button type="button" class="drive-eject-btn" title="Güvenle Çıkar" aria-label="Güvenle Çıkar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13" aria-hidden="true"><polygon points="12 5 5 14 19 14"></polygon><line x1="5" y1="19" x2="19" y2="19"></line></svg></button>'
+          : '';
+        item.innerHTML = safeHtml`${trustedHtml(driveSvg)}<span class="drive-item-label">${(d.label || d.name) + statusHint}</span>${trustedHtml(ejectBtnHtml)}`;
+        const ejectBtn = item.querySelector('.drive-eject-btn');
+        if (ejectBtn) {
+          ejectBtn.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            TauriBridge.invoke('unmount_drive', { device: d.name })
+              .then(msg => {
+                ReportManager?.showToast(msg || 'Sürücü çıkarıldı.');
+                setTimeout(() => this.pollDrives(false), 500);
+              })
+              .catch(err => ReportManager?.showToast(`Çıkarılamadı: ${err.message || err}`));
+          });
+        }
         item.title = hasMount
           ? (isRemovable
             ? `${d.label} (${d.size})${fsTag}\nBağlantı: ${d.mountpoint}\n• Tıkla: Aç\n• Sağ tık: Güvenle Çıkar`
@@ -3350,25 +3369,22 @@
       const btnPrev = document.getElementById('mpris-btn-prev');
       const btnPlay = document.getElementById('mpris-btn-play');
       const btnNext = document.getElementById('mpris-btn-next');
+      const qsPrev = document.getElementById('qs-media-prev');
+      const qsPlay = document.getElementById('qs-media-play');
+      const qsNext = document.getElementById('qs-media-next');
 
-      if (btnPrev) {
-        btnPrev.addEventListener('click', (e) => {
-          e.stopPropagation();
-          this.sendCommand('previous');
-        });
-      }
-      if (btnPlay) {
-        btnPlay.addEventListener('click', (e) => {
-          e.stopPropagation();
-          this.sendCommand('play-pause');
-        });
-      }
-      if (btnNext) {
-        btnNext.addEventListener('click', (e) => {
-          e.stopPropagation();
-          this.sendCommand('next');
-        });
-      }
+      [btnPrev, qsPrev].forEach(b => b && b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.sendCommand('previous');
+      }));
+      [btnPlay, qsPlay].forEach(b => b && b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.sendCommand('play-pause');
+      }));
+      [btnNext, qsNext].forEach(b => b && b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.sendCommand('next');
+      }));
 
       this.update();
       if (this.pollTimer) clearInterval(this.pollTimer);
@@ -3406,8 +3422,9 @@
       const pct = total > 0 ? Math.min(100, (this.currentPosition() / total) * 100) : 0;
       const adaBar = document.getElementById('di-media-progress-bar');
       const cardBar = document.getElementById('mpris-progress-bar');
+      const qsBar = document.getElementById('qs-media-progress-bar');
       const faceBar = document.querySelector('.face-media-progress-bar');
-      [adaBar, cardBar].forEach(el => {
+      [adaBar, cardBar, qsBar].forEach(el => {
         if (el) el.style.width = `${pct.toFixed(1)}%`;
       });
       if (faceBar) faceBar.style.width = `${pct.toFixed(1)}%`;
@@ -3487,6 +3504,26 @@
         }
 
         const card = document.getElementById('mpris-widget-card');
+        const qsCard = document.getElementById('qs-media-card');
+        if (qsCard) {
+          if (this.currentStatus) {
+            const st = this.currentStatus;
+            const playing = this.isPlaying();
+            qsCard.hidden = false;
+            const qt = document.getElementById('qs-media-title');
+            const qa = document.getElementById('qs-media-artist');
+            const qp = document.getElementById('qs-media-play');
+            if (qt) qt.textContent = st.title || 'Bilinmeyen Parça';
+            if (qa) qa.textContent = [st.artist, st.player_name].filter(Boolean).join(' · ') || 'Medya Oynatıcı';
+            if (qp) {
+              qp.textContent = playing ? '⏸' : '▶';
+              qp.title = playing ? 'Duraklat' : 'Oynat';
+              qp.setAttribute('aria-label', playing ? 'Duraklat' : 'Oynat');
+            }
+          } else {
+            qsCard.hidden = true;
+          }
+        }
         if (!card) return;
 
         if (this.currentStatus) {
@@ -3535,7 +3572,9 @@
           window.FaceManager.updateMediaBar(null);
         }
         const card = document.getElementById('mpris-widget-card');
+        const qsCard = document.getElementById('qs-media-card');
         if (card) card.style.display = 'none';
+        if (qsCard) qsCard.hidden = true;
       } finally {
         this._mprisBusy = false;
       }

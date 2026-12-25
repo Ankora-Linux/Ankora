@@ -157,9 +157,15 @@
             progressLabel: 'Paketler güncelleniyor...',
             progressPct: 60
           });
-          Terminal.log('[APT] Tüm sistem yükseltmesi başlatılıyor (apt-get update && apt-get upgrade -y)...', 'cmd');
+          Terminal.log('[APT] Tüm sistem yükseltmesi başlatılıyor (APT + Flatpak)...', 'cmd');
           try {
-            const out = await TauriBridge.invoke('system_update_apt', { doUpgrade: true });
+            let out = '';
+            try {
+              out = await TauriBridge.invoke('install_package_updates', { includeFlatpak: true });
+            } catch (primaryErr) {
+              Terminal.log(`[GÜNCELLEME] Birincil yükseltici kullanılamadı (${primaryErr.message || primaryErr}); yedek yöntem deneniyor...`, 'muted');
+              out = await TauriBridge.invoke('system_update_apt', { doUpgrade: true });
+            }
             if (out) Terminal.log(out, 'muted');
             Terminal.log('[APT] Tüm paketler başarıyla en son sürüme yükseltildi.', 'success');
             const summary = out ? String(out).trim().split('\n').slice(-8).join('\n') : 'Kurulu tüm paketler en güncel sürüme taşındı.';

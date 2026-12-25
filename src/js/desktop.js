@@ -193,6 +193,12 @@
 
   const XdgDesktopEngine = {
     installedApps: [],
+    _isLive: null,
+
+    isInstallerAllowed() {
+      // Yalnızca canlı (Live USB/ISO) oturumda "Sistemi Kur" görünür.
+      return this._isLive !== false;
+    },
 
     getDefaultApps() {
       return [
@@ -416,6 +422,25 @@
       this.renderToDesktop();
       this.renderToStartMenu();
       AppPinManager.init();
+
+      // Kurulu sistemde "Sistemi Kur" simgesini hem masaüstünden hem menüden gizle.
+      try {
+        const env = await TauriBridge.invoke('get_desktop_environment');
+        if (env && typeof env.is_live === 'boolean') {
+          this._isLive = env.is_live;
+          if (!this._isLive) {
+            this.installedApps = this.installedApps.filter(a => a && a.id !== 'ankora-installer');
+            try {
+              const saved = SafeStorage.getItem('ankora_xdg_apps');
+              if (saved) {
+                SafeStorage.setItem('ankora_xdg_apps', JSON.stringify(this.installedApps));
+              }
+            } catch (_) {}
+          }
+          this.renderToDesktop();
+          this.renderToStartMenu();
+        }
+      } catch (_) {}
 
       // Sistem XDG dizinlerini tara. İlk tarama ISO ile gelen sistem
       // uygulamalarını taban listeye yazar; sonraki taramalarda YENİ görünen
@@ -1035,7 +1060,11 @@
       const groups = this.groupsLoad();
       const groupedIds = new Set();
       groups.forEach(g => g.items.forEach(id => groupedIds.add(id)));
-      const onDesktop = this.installedApps.filter(a => a.on_desktop !== false && !groupedIds.has(a.id));
+      const onDesktop = this.installedApps.filter(a =>
+        a.on_desktop !== false &&
+        !groupedIds.has(a.id) &&
+        (a.id !== 'ankora-installer' || this.isInstallerAllowed())
+      );
       if (onDesktop.length === 0 && groups.length === 0) {
         return;
       }
@@ -1046,9 +1075,17 @@
         const cat = app.cat || 'util';
         item.className = `desktop-item ayaz-desktop-shortcut cat-${cat}`;
         item.tabIndex = 0;
+        item.draggable = true;
         item.setAttribute('role', 'button');
         item.setAttribute('data-app-id', app.id);
         item.title = `${app.name} (${app.exec})\n${app.comment || ''}\n• Çift tıkla başlat\n• Sağ tıkla seçenekler`;
+        item.addEventListener('dragstart', (ev) => {
+          if (!ev.dataTransfer) return;
+          ev.dataTransfer.setData('application/x-ankora-desktop-app', JSON.stringify({ id: app.id, name: app.name }));
+          ev.dataTransfer.effectAllowed = 'move';
+          item.classList.add('dragging');
+        });
+        item.addEventListener('dragend', () => item.classList.remove('dragging'));
 
         const svgIcon = this.getAppSvgIcon(app);
         item.innerHTML = safeHtml`
@@ -1402,8 +1439,11 @@
       if (!container) return;
 
       container.replaceChildren();
-      // Menü düzenleyiciden gizlenen uygulamalar menüde listelenmez.
-      const menuApps = this.installedApps.filter(a => a.is_menu_hidden !== true);
+      // Menü düzenleyiciden gizlenen uygulamalar ve kurulu sistemde yükleyici listelenmez.
+      const menuApps = this.installedApps.filter(a =>
+        a.is_menu_hidden !== true &&
+        (a.id !== 'ankora-installer' || this.isInstallerAllowed())
+      );
       if (menuApps.length === 0) {
         if (heading) heading.style.display = 'none';
         container.style.display = 'none';
@@ -1765,11 +1805,19 @@
         </div>
         <div class="ctx-item" data-action="taskbar-toggle">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="17" width="18" height="4" rx="1"></rect><rect x="5" y="10" width="14" height="4" rx="1"></rect></svg>
-          <span>${(typeof AppPinManager !== 'undefined' && AppPinManager.isPinnedTaskbar(app.id)) ? 'Araç Çubundan Kaldır' : 'Araç Çubuna Ekle'}</span>
+          <span>${(typeof AppPinManager !== 'undefined' && AppPinManager.isPinnedTaskbar(app.id)) ? 'Panelden Kaldır' : 'Panele (Araç Çubuğuna) Ekle'}</span>
         </div>
         <div class="ctx-item" data-action="desktop-toggle">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="13" rx="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line>${trustedHtml(deskToggleGlyph)}</svg>
           <span>${app.on_desktop === false ? 'Masaüstüne Ekle' : 'Masaüstünden Kaldır'}</span>
+        </div>
+        <div class="ctx-item" data-action="details">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"></circle><line x1="12" y1="10" x2="12" y2="16"></line><circle cx="12" cy="7" r="0.8" fill="currentColor"></circle></svg>
+          <span>Uygulama Ayrıntıları</span>
+        </div>
+        <div class="ctx-item" data-action="properties">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+          <span>Özellikler</span>
         </div>
         ${groupSection}
         <div class="ctx-divider"></div>
@@ -1833,6 +1881,8 @@
             AppPinManager.toggleTaskbarPin(app);
           } else if (act === 'desktop-toggle') {
             this.toggleDesktopIcon(app.id);
+          } else if (act === 'details' || act === 'properties') {
+            this.showAppDetailsModal(app, act === 'properties' ? 'props' : 'details');
           } else if (act === 'group-move') {
             this.moveAppToGroup(app.id, btn.getAttribute('data-group-id'));
           } else if (act === 'group-new') {
@@ -1846,6 +1896,99 @@
           }
         });
       });
+    },
+
+    openAppInStore(app) {
+      if (!app) return;
+      WindowManager.open('win-store');
+      const matchedPkg = (typeof StoreManager !== 'undefined' && StoreManager.findPackageForApp)
+        ? StoreManager.findPackageForApp(app.id, app)
+        : null;
+      if (matchedPkg && typeof StoreManager.openDetail === 'function') {
+        StoreManager.openDetail(matchedPkg);
+        return;
+      }
+      const searchInput = document.getElementById('store-search');
+      if (searchInput) {
+        const q = app.storeId || app.deb || app.flatpak || app.name || app.id;
+        searchInput.value = q;
+        if (typeof StoreManager !== 'undefined' && StoreManager.render) {
+          StoreManager.render(q);
+        }
+      }
+    },
+
+    showAppDetailsModal(app, mode = 'details') {
+      if (!app) return;
+      let overlay = document.getElementById('app-details-modal');
+      if (overlay) overlay.remove();
+
+      overlay = document.createElement('div');
+      overlay.id = 'app-details-modal';
+      overlay.className = 'app-details-backdrop';
+      overlay.setAttribute('role', 'dialog');
+      overlay.setAttribute('aria-modal', 'true');
+      overlay.setAttribute('aria-label', mode === 'props' ? 'Uygulama Özellikleri' : 'Uygulama Ayrıntıları');
+
+      const close = () => {
+        overlay.remove();
+        document.removeEventListener('keydown', onKey);
+      };
+      const onKey = (ev) => {
+        if (ev.key === 'Escape') close();
+      };
+      overlay.addEventListener('click', (ev) => {
+        if (ev.target === overlay) close();
+      });
+      document.addEventListener('keydown', onKey);
+
+      const isPinnedPanel = typeof AppPinManager !== 'undefined' && AppPinManager.isPinnedTaskbar(app.id);
+      const isOnDesktop = app.on_desktop !== false;
+      const sourceLabel = app.isBuiltin
+        ? 'Yerleşik sistem uygulaması'
+        : (app.flatpak ? 'Flatpak paketi' : (app.desktopFile ? 'Kurulu yerel uygulama' : 'Sistem paketi'));
+
+      overlay.innerHTML = safeHtml`
+        <div class="app-details-card">
+          <div class="app-details-head">
+            <div class="app-details-icon">${trustedHtml(this.getAppSvgIcon(app))}</div>
+            <div class="app-details-title-wrap">
+              <h3>${app.name}</h3>
+              <p>${app.comment || sourceLabel}</p>
+            </div>
+            <button type="button" class="app-details-close" aria-label="Kapat">✕</button>
+          </div>
+          <div class="app-details-rows">
+            <div><span>Kimlik</span><code>${app.id || '-'}</code></div>
+            <div><span>Komut (Exec)</span><code>${app.exec || '-'}</code></div>
+            <div><span>Kategori</span><span>${app.cat || 'util'}</span></div>
+            <div><span>Kaynak</span><span>${sourceLabel}</span></div>
+            <div><span>Masaüstü dosyası</span><code>${app.desktopFile || 'Yerleşik'}</code></div>
+            <div><span>Konumlar</span><span>${isOnDesktop ? 'Masaüstü' : 'Sadece Menü'}${isPinnedPanel ? ' · Panelde sabit' : ''}</span></div>
+          </div>
+          <div class="app-details-actions">
+            <button type="button" class="btn-pkg" data-modal-act="launch">Başlat</button>
+            <button type="button" class="btn-pkg" data-modal-act="store">Mağazada Aç</button>
+            <button type="button" class="btn-pkg" data-modal-act="desktop">${isOnDesktop ? 'Masaüstünden Kaldır' : 'Masaüstüne Ekle'}</button>
+            <button type="button" class="btn-pkg" data-modal-act="panel">${isPinnedPanel ? 'Panelden Kaldır' : 'Panele Ekle'}</button>
+          </div>
+        </div>
+      `;
+
+      overlay.querySelector('.app-details-close')?.addEventListener('click', close);
+      overlay.querySelectorAll('[data-modal-act]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const act = btn.getAttribute('data-modal-act');
+          close();
+          if (act === 'launch') this.launchApp(app);
+          else if (act === 'store') this.openAppInStore(app);
+          else if (act === 'desktop') this.toggleDesktopIcon(app.id);
+          else if (act === 'panel' && typeof AppPinManager !== 'undefined') AppPinManager.toggleTaskbarPin(app);
+        });
+      });
+
+      document.body.appendChild(overlay);
+      overlay.querySelector('.app-details-close')?.focus();
     }
   };
 
@@ -1999,12 +2142,25 @@
           const el = document.createElement('div');
           el.className = 'desktop-item file-item cat-util';
           el.tabIndex = 0;
+          el.draggable = true;
           el.setAttribute('role', 'button');
           el.setAttribute('data-app-id', `file:${it.path}`);
           el.dataset.filePath = it.path;
           el.dataset.fileName = it.name;
           el.dataset.isDir = it.is_dir ? '1' : '0';
-          el.title = `${it.name}\n• Çift tıkla aç`;
+          el.title = `${it.name}\n• Çift tıkla aç\n• Çöp Kutusuna sürükleyerek sil`;
+          el.addEventListener('dragstart', (ev) => {
+            if (!ev.dataTransfer) return;
+            ev.dataTransfer.setData('application/x-ankora-desktop-file', JSON.stringify({
+              path: it.path,
+              name: it.name,
+              is_dir: !!it.is_dir
+            }));
+            ev.dataTransfer.setData('text/plain', it.path);
+            ev.dataTransfer.effectAllowed = 'move';
+            el.classList.add('dragging');
+          });
+          el.addEventListener('dragend', () => el.classList.remove('dragging'));
           const glyph = this.fileGlyph(it.name, it.is_dir);
           el.innerHTML = safeHtml`
             <div class="item-icon">
@@ -2091,6 +2247,50 @@
         if (e.key === 'Enter') {
           e.preventDefault();
           this.openTrash();
+        }
+      });
+      el.addEventListener('dragover', (e) => {
+        const types = Array.from((e.dataTransfer && e.dataTransfer.types) || []);
+        if (!types.includes('application/x-ankora-desktop-file') && !types.includes('application/x-ankora-desktop-app')) return;
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+        el.classList.add('trash-drop-active');
+      });
+      el.addEventListener('dragleave', () => {
+        el.classList.remove('trash-drop-active');
+      });
+      el.addEventListener('drop', async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        el.classList.remove('trash-drop-active');
+        const rawFile = e.dataTransfer && e.dataTransfer.getData('application/x-ankora-desktop-file');
+        if (rawFile) {
+          try {
+            const payload = JSON.parse(rawFile);
+            if (!payload || !payload.path) return;
+            await TauriBridge.invoke('move_to_trash', { path: payload.path });
+            if (typeof ReportManager !== 'undefined' && ReportManager.showToast) {
+              ReportManager.showToast(`'${payload.name || 'Öge'}' çöp kutusuna taşındı.`);
+            }
+            this.refresh();
+          } catch (err) {
+            if (typeof ReportManager !== 'undefined' && ReportManager.showToast) {
+              ReportManager.showToast(`Çöpe taşınamadı: ${err.message || err}`, 'error');
+            }
+          }
+          return;
+        }
+        const rawApp = e.dataTransfer && e.dataTransfer.getData('application/x-ankora-desktop-app');
+        if (rawApp) {
+          try {
+            const appPayload = JSON.parse(rawApp);
+            if (appPayload && appPayload.id && typeof XdgDesktopEngine !== 'undefined') {
+              XdgDesktopEngine.toggleDesktopIcon(appPayload.id);
+              if (typeof ReportManager !== 'undefined' && ReportManager.showToast) {
+                ReportManager.showToast(`'${appPayload.name || 'Kısayol'}' masaüstünden kaldırıldı.`);
+              }
+            }
+          } catch (_) {}
         }
       });
       container.appendChild(el);
