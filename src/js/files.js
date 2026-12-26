@@ -1008,6 +1008,8 @@
           visibleItems.forEach(item => {
             const card = document.createElement('div');
             card.className = 'files-item-card';
+            card.dataset.path = item.path || '';
+            card.dataset.name = item.name || '';
             card.title = `${item.name} (${item.size_str || '-'})`;
             card.draggable = true;
 

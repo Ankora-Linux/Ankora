@@ -1,7 +1,7 @@
 /* Ankora Linux 5.2 Spark - Birlesik Arayuz Modulu
  *
  * Icerik:
- * 1. Ankora Komut Merkezi (Alt+Space / Ctrl+Space): uygulama, dosya, ayar,
+ * 1. Ankora Komut Merkezi (Alt+Space): uygulama, dosya, ayar,
  *    guvenli hesap makinesi ve yerel Ollama / Antigravity AI entegrasyonu.
  * 2. Hizli Bakis (Quick Look): Dosyalar icinde Space ile anlik onizleme.
  * 3. Gelismis Dinamik Ada: gizlilik isigi, canli indirme ilerlemesi,
@@ -160,7 +160,7 @@
         run: () => {
           document.body.classList.remove('is-light-theme');
           document.body.classList.add('is-dark-theme');
-          if (window.FaceManager?.setThemeMode) window.FaceManager.setThemeMode('dark');
+          if (window.ThemeManager?.setTheme) window.ThemeManager.setTheme('theme-dark');
         }
       },
       {
@@ -172,7 +172,7 @@
         run: () => {
           document.body.classList.remove('is-dark-theme');
           document.body.classList.add('is-light-theme');
-          if (window.FaceManager?.setThemeMode) window.FaceManager.setThemeMode('light');
+          if (window.ThemeManager?.setTheme) window.ThemeManager.setTheme('theme-light');
         }
       },
       {
@@ -255,8 +255,7 @@
       ['win-settings', 'Ayarlar / Settings'],
       ['win-terminal', 'Uçbirim / Terminal'],
       ['win-ai', 'Ankora AI / Antigravity'],
-      ['win-notes', 'Not Defteri / Notes'],
-      ['win-trash', 'Çöp Kutusu / Trash']
+      ['win-notepad', 'Not Defteri / Notes']
     ];
     builtins.forEach(([id, label]) => {
       seen.add(id);
@@ -349,7 +348,7 @@
           cat: t('palette_cat_calc'),
           run: () => {
             navigator.clipboard?.writeText(math).catch(() => {});
-            toast(`${math} — ${t('toast_copied')}`);
+            toast(`${math} - ${t('toast_copied')}`);
           }
         });
       }
@@ -514,29 +513,66 @@
       overlay.hidden = true;
     }
 
+    function resolveSafePreviewUrl(rawUrl, fallbackPath) {
+      const candidate = rawUrl || (window.TauriBridge?.convertFileSrc ? window.TauriBridge.convertFileSrc(fallbackPath) : '');
+      if (!candidate || typeof candidate !== 'string') return '';
+      try {
+        const parsed = new URL(candidate, window.location.href);
+        if (['asset:', 'blob:', 'https:', 'http:'].includes(parsed.protocol)) {
+          return parsed.href;
+        }
+      } catch (e) {}
+      return '';
+    }
+
     async function preview(fileInfo) {
       if (!fileInfo || !fileInfo.path) return;
       const path = String(fileInfo.path);
       const name = fileInfo.name || path.split(/[\\/]/).pop() || path;
       const ext = (name.split('.').pop() || '').toLowerCase();
-      title.textContent = `${t('quicklook_title')} — ${name}`;
+      title.textContent = `${t('quicklook_title')} - ${name}`;
       body.replaceChildren();
       overlay.hidden = false;
 
       if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp'].includes(ext)) {
+        const src = resolveSafePreviewUrl(fileInfo.url, path);
+        if (!src) {
+          const msg = document.createElement('div');
+          msg.className = 'spark-cmd-empty';
+          msg.textContent = t('quicklook_unsupported');
+          body.append(msg);
+          return;
+        }
         const img = document.createElement('img');
         img.alt = name;
-        img.src = fileInfo.url || (window.TauriBridge?.convertFileSrc ? window.TauriBridge.convertFileSrc(path) : path);
+        img.src = src;
         body.append(img);
       } else if (['mp4', 'webm', 'ogg', 'mov'].includes(ext)) {
+        const src = resolveSafePreviewUrl(fileInfo.url, path);
+        if (!src) {
+          const msg = document.createElement('div');
+          msg.className = 'spark-cmd-empty';
+          msg.textContent = t('quicklook_unsupported');
+          body.append(msg);
+          return;
+        }
         const vid = document.createElement('video');
         vid.controls = true;
-        vid.src = fileInfo.url || (window.TauriBridge?.convertFileSrc ? window.TauriBridge.convertFileSrc(path) : path);
+        vid.src = src;
         body.append(vid);
       } else if (ext === 'pdf') {
+        const src = resolveSafePreviewUrl(fileInfo.url, path);
+        if (!src) {
+          const msg = document.createElement('div');
+          msg.className = 'spark-cmd-empty';
+          msg.textContent = t('quicklook_unsupported');
+          body.append(msg);
+          return;
+        }
         const frame = document.createElement('iframe');
         frame.title = name;
-        frame.src = fileInfo.url || (window.TauriBridge?.convertFileSrc ? window.TauriBridge.convertFileSrc(path) : path);
+        frame.setAttribute('sandbox', 'allow-same-origin');
+        frame.src = src;
         body.append(frame);
       } else if (['txt', 'md', 'json', 'js', 'ts', 'py', 'rs', 'sh', 'css', 'html', 'xml', 'toml', 'yaml', 'yml', 'log', 'csv'].includes(ext)) {
         const pre = document.createElement('pre');
@@ -569,7 +605,7 @@
           close();
           return;
         }
-        const selected = document.querySelector('#win-files .file-item.selected, #win-files [aria-selected="true"][data-path]');
+        const selected = document.querySelector('#win-files .files-item-card.selected[data-path], #win-files .file-item.selected[data-path], #win-files [aria-selected="true"][data-path]');
         if (selected && selected.getAttribute('data-path')) {
           e.preventDefault();
           preview({
@@ -744,6 +780,7 @@
     pop.className = 'spark-snap-popover';
     pop.hidden = true;
     pop.setAttribute('role', 'menu');
+    pop.setAttribute('aria-label', t('snap_title'));
     let targetWin = null;
 
     const zones = [
@@ -763,6 +800,7 @@
       btn.className = 'spark-snap-btn';
       btn.textContent = label;
       btn.title = t(i18nKey);
+      btn.setAttribute('aria-label', t(i18nKey));
       btn.addEventListener('click', () => {
         applySnap(targetWin || getActiveWindowEl(), key);
         pop.hidden = true;
@@ -771,14 +809,23 @@
     });
     document.body.append(pop);
 
-    document.addEventListener('mouseover', (e) => {
-      const maxBtn = e.target.closest?.('.win-btn-max, .btn-maximize, [data-action="maximize"]');
+    function openSnapPopover(maxBtn) {
       if (!maxBtn) return;
       targetWin = maxBtn.closest('.window, .app-window');
       const rect = maxBtn.getBoundingClientRect();
       pop.style.left = `${Math.max(8, Math.min(window.innerWidth - 160, rect.left - 110))}px`;
       pop.style.top = `${rect.bottom + 6}px`;
       pop.hidden = false;
+    }
+
+    const MAX_BTN_SELECTOR = '.ctrl-btn.max, .win-btn-max, .btn-maximize, [data-action="maximize"]';
+    document.addEventListener('mouseover', (e) => {
+      const maxBtn = e.target.closest?.(MAX_BTN_SELECTOR);
+      if (maxBtn) openSnapPopover(maxBtn);
+    });
+    document.addEventListener('focusin', (e) => {
+      const maxBtn = e.target.closest?.(MAX_BTN_SELECTOR);
+      if (maxBtn) openSnapPopover(maxBtn);
     });
 
     document.addEventListener('click', (e) => {
@@ -786,6 +833,11 @@
     });
 
     document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !pop.hidden) {
+        e.preventDefault();
+        pop.hidden = true;
+        return;
+      }
       if (!e.metaKey || isEditableTarget(e.target)) return;
       const active = getActiveWindowEl();
       if (!active) return;
@@ -801,12 +853,17 @@
   function initTaskbarContextPin() {
     document.addEventListener('contextmenu', (e) => {
       const item = e.target.closest?.('[data-window-id], .taskbar-item[data-app-id], .dock-item[data-app-id]');
-      if (!item || typeof window.TaskbarPinManager?.toggleTaskbarPin !== 'function') return;
+      if (!item) return;
       const id = item.getAttribute('data-app-id') || item.getAttribute('data-window-id');
       if (!id) return;
       const name = item.getAttribute('title') || item.textContent.trim() || id;
-      e.preventDefault();
-      window.TaskbarPinManager.toggleTaskbarPin({ id, name, exec: id });
+      if (window.AppPinManager && typeof window.AppPinManager.togglePin === 'function') {
+        e.preventDefault();
+        window.AppPinManager.togglePin(id);
+      } else if (typeof window.TaskbarPinManager?.toggleTaskbarPin === 'function') {
+        e.preventDefault();
+        window.TaskbarPinManager.toggleTaskbarPin({ id, name, exec: id });
+      }
     });
   }
 
@@ -915,6 +972,16 @@
 
     syncTexts();
     window.addEventListener('ankora:lang-changed', syncTexts);
+
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) overlay.hidden = true;
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !overlay.hidden) {
+        e.preventDefault();
+        overlay.hidden = true;
+      }
+    });
 
     window.AnkoraSparkOobe = {
       open: () => {
