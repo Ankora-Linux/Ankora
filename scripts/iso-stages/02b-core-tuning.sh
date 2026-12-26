@@ -11,6 +11,9 @@ chroot "$CHROOT_DIR" /bin/bash -e << 'CORETUNING'
 export DEBIAN_FRONTEND=noninteractive
 export LC_ALL=C
 
+# 02-chroot-setup sonunda apt listeleri temizlendigi icin once paket dizinini tazele
+apt-get update -qq || true
+
 # İsteğe bağlı sistem iyileştirme paketleri (depo durumuna göre tek tek kurulur)
 for _sys_opt in \
     earlyoom \

@@ -11,7 +11,7 @@
   const MESSAGES = {
     tr: {
       palette_placeholder: 'Uygulama, dosya, ayar, hesaplama veya AI sorusu...',
-      palette_hint: 'Enter: çalıştır  |  Esc: kapat  |  Alt+Space veya Ctrl+Space',
+      palette_hint: 'Enter: çalıştır  |  Esc: kapat  |  Alt+Space',
       palette_empty: 'Eşleşen sonuç bulunamadı. Yerel veya Antigravity AI ile sormak için Enter tuşuna basın.',
       palette_cat_app: 'Uygulama',
       palette_cat_setting: 'Sistem Ayarı',
@@ -64,7 +64,7 @@
     },
     en: {
       palette_placeholder: 'Search apps, files, settings, math, or ask AI...',
-      palette_hint: 'Enter: run  |  Esc: close  |  Alt+Space or Ctrl+Space',
+      palette_hint: 'Enter: run  |  Esc: close  |  Alt+Space',
       palette_empty: 'No matching results. Press Enter to ask local or Antigravity AI.',
       palette_cat_app: 'App',
       palette_cat_setting: 'Setting',
@@ -291,7 +291,7 @@
     });
 
     if (opts && opts.syncBackend && window.TauriBridge && typeof window.TauriBridge.invoke === 'function') {
-      window.TauriBridge.invoke('set_system_language', { lang: next }).catch(() => {});
+      window.TauriBridge.invoke('set_system_language', { language: next }).catch(() => {});
     }
 
     if (opts && opts.toast && window.ReportManager && typeof window.ReportManager.showToast === 'function') {
