@@ -202,7 +202,7 @@ jobs:
           ISO="${{ env.iso_file }}"
 
           echo "=== ISO içi kritik önyükleme dosyaları doğrulanıyor ==="
-          ISO_TREE=$(xorriso -indev "$ISO" -find / -maxdepth 3 2>/dev/null || true)
+          ISO_TREE=$(xorriso -indev "$ISO" -find / -maxdepth 6 2>/dev/null || true)
           for req in "/live/vmlinuz" "/live/initrd" "/live/filesystem.squashfs" "/boot/grub/grub.cfg"; do
             if ! grep -Fq "'${req}'" <<< "$ISO_TREE" && ! grep -Fq "${req}" <<< "$ISO_TREE"; then
               echo "::error::ISO içinde kritik önyükleme dosyası eksik: $req"
