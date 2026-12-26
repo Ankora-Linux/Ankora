@@ -90,6 +90,10 @@ fn main() {
             ai::get_ai_hardware_profile,
             ai::pull_ollama_model,
             ai::execute_agent_confirmed_action,
+            ai::get_ai_providers_status,
+            ai::ai_explain_doctor,
+            ai::ai_summarize_content,
+            ai::ai_find_setting,
             hardware::scan_hardware_drivers,
             hardware::check_hardware_drivers,
             hardware::install_recommended_driver,
@@ -214,6 +218,8 @@ fn main() {
             system::connect_bluetooth_device,
             system::disconnect_bluetooth_device,
             files::spotlight_search_files,
+            files::quick_look_file,
+            files::command_center_search,
             system::get_system_notifications,
             system::send_desktop_notification,
             system::clear_system_notifications,
@@ -249,9 +255,13 @@ fn main() {
             webapps::phone_connect_status,
             webapps::phone_connect_setup,
             webapps::phone_connect_action,
+            webapps::phone_connect_qr_info,
             webapps::gaming_hub_status,
             webapps::install_windows_compat_stack,
             webapps::run_windows_executable,
+            webapps::list_win_capsules,
+            webapps::run_windows_capsule,
+            webapps::remove_win_capsule,
             wm::get_standalone_app,
             wm::is_standalone_bubble,
             wm::launch_standalone_app,
@@ -266,9 +276,15 @@ fn main() {
             system::get_system_version,
             system::suggest_windows_app_alternative,
             system::get_audio_backend_info,
+            system::get_dynamic_island_state,
+            system::set_dnd_mode,
+            system::dropzone_add_item,
+            system::dropzone_remove_item,
+            system::dropzone_clear,
             hardware::check_firmware_updates,
             wm::get_compositor_status,
             wm::set_compositor_enabled,
+            wm::snap_native_window,
         ])
         .setup(move |app| {
             #[cfg(target_os = "linux")]
@@ -370,6 +386,16 @@ fn main() {
                     }
                     let _ = win.show();
                     spawn_ayaz_geometry_guardian(app.handle().clone());
+                    files::spawn_desktop_and_apps_watcher(app.handle().clone());
+                    // Sağlıklı önyükleme damgası (Btrfs Zaman Makinesi sağlık kaydı)
+                    if std::path::Path::new("/usr/local/sbin/ankora-boot-health").exists() {
+                        let mut bh = Command::new("/usr/local/sbin/ankora-boot-health");
+                        bh.arg("mark-good")
+                            .stdin(Stdio::null())
+                            .stdout(Stdio::null())
+                            .stderr(Stdio::null());
+                        let _ = spawn_reaped(&mut bh);
+                    }
                 }
                 // Openbox aktifken PrintScreen zaten openbox-rc.xml ile yakalanır;
                 // ikinci XGrabKey (BadAccess) çakışmasını önlemek için yalnızca Openbox dışında kaydet.

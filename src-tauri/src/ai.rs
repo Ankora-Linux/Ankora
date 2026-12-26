@@ -972,10 +972,22 @@ pub async fn query_local_ai(
             }
         }
     }
-    // 2. GOOGLE GEMINI (Resmi Güvenli Endpoint)
-    else if prov == "gemini" {
-        if resolved_key.is_empty() {
-            return Err("Google Gemini API anahtarı bulunamadı. Lütfen API Ayarları panelinden anahtarınızı kaydedin.".to_string());
+    // 2. GOOGLE GEMINI / ANTIGRAVITY BYOK (Resmi Güvenli Endpoint veya Yerel Gateway)
+    else if prov == "gemini" || (prov == "antigravity" && endpoint.as_deref().map(str::trim).unwrap_or("").is_empty()) {
+        let effective_key = if !resolved_key.is_empty() {
+            resolved_key.clone()
+        } else if prov == "antigravity" {
+            let map = load_credentials();
+            map.get("gemini").cloned().unwrap_or_default()
+        } else {
+            String::new()
+        };
+        if effective_key.is_empty() {
+            return Err(if prov == "antigravity" {
+                "Antigravity / Gemini için kendi API anahtarınızı veya yerel ağ geçidi adresinizi API Ayarları'ndan ekleyin.".to_string()
+            } else {
+                "Google Gemini API anahtarı bulunamadı. Lütfen API Ayarları panelinden anahtarınızı kaydedin.".to_string()
+            });
         }
         let ai_model = clean_model
             .clone()
@@ -1025,7 +1037,7 @@ pub async fn query_local_ai(
 
         match client
             .post(&url)
-            .header("x-goog-api-key", resolved_key.as_str())
+            .header("x-goog-api-key", effective_key.as_str())
             .json(&payload)
             .send()
             .await
@@ -1178,11 +1190,11 @@ pub async fn query_local_ai(
         let mut req = client.post(&url);
         if !resolved_key.is_empty() {
             req = req.header("Authorization", format!("Bearer {}", resolved_key));
-        } else if prov != "custom" {
+        } else if prov != "custom" && prov != "antigravity" {
             return Err(format!("{} API anahtarı tanımlanmadı. Lütfen API Ayarları panelinden anahtarınızı kaydedin.", prov.to_uppercase()));
         }
 
-        let vision_b64 = if prov == "openai" || prov == "openrouter" {
+        let vision_b64 = if prov == "openai" || prov == "openrouter" || prov == "antigravity" {
             img_b64.as_deref()
         } else {
             None
@@ -1311,13 +1323,21 @@ pub async fn fetch_ai_models(
         return Ok(models);
     }
 
-    if prov == "gemini" {
-        if resolved_key.is_empty() {
-            return Err("Gemini modellerini listelemek için API anahtarı gerekir.".to_string());
+    if prov == "gemini" || (prov == "antigravity" && endpoint.as_deref().map(str::trim).unwrap_or("").is_empty()) {
+        let effective_key = if !resolved_key.is_empty() {
+            resolved_key.clone()
+        } else if prov == "antigravity" {
+            let map = load_credentials();
+            map.get("gemini").cloned().unwrap_or_default()
+        } else {
+            String::new()
+        };
+        if effective_key.is_empty() {
+            return Err("Modelleri listelemek için kendi Gemini / Antigravity API anahtarınızı girin.".to_string());
         }
         let resp = client
             .get("https://generativelanguage.googleapis.com/v1beta/models?pageSize=100")
-            .header("x-goog-api-key", resolved_key.as_str())
+            .header("x-goog-api-key", effective_key.as_str())
             .send()
             .await
             .map_err(|e| format!("Gemini bağlantı hatası: {}", e))?;
@@ -1398,7 +1418,7 @@ pub async fn fetch_ai_models(
         "openai" => "https://api.openai.com/v1/models".to_string(),
         "groq" => "https://api.groq.com/openai/v1/models".to_string(),
         "openrouter" => "https://openrouter.ai/api/v1/models".to_string(),
-        "custom" => {
+        "custom" | "antigravity" => {
             let raw = endpoint
                 .as_deref()
                 .map(str::trim)
@@ -1419,7 +1439,7 @@ pub async fn fetch_ai_models(
         _ => return Err(format!("Model listeleme için desteklenmeyen sağlayıcı: {}", prov)),
     };
 
-    if resolved_key.is_empty() && prov != "custom" {
+    if resolved_key.is_empty() && prov != "custom" && prov != "antigravity" {
         return Err(format!("{} modellerini listelemek için API anahtarı gerekir.", prov.to_uppercase()));
     }
 
@@ -1514,4 +1534,190 @@ pub async fn execute_agent_confirmed_action(command: String, token: String) -> R
     }
 
     run_terminal_command(command).await
+}
+
+// ============================================================================
+// Ankora 5.2 Spark — Sistem Asistanı (Doctor Açıklama, Çevrimdışı PDF/Metin
+// Özetleme, Doğal Dil Ayar Bulucu) ve Çoklu Sağlayıcı / Antigravity BYOK Durumu
+// ============================================================================
+
+#[tauri::command]
+pub async fn get_ai_providers_status() -> Result<serde_json::Value, String> {
+    let creds = load_credentials();
+    let hw = detect_ai_hardware_profile();
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(2))
+        .build()
+        .ok();
+    let mut ollama_running = false;
+    if let Some(c) = client {
+        if let Ok(resp) = c.get("http://127.0.0.1:11434/api/tags").send().await {
+            ollama_running = resp.status().is_success();
+        }
+    }
+    let agy_cli_installed = which_exists("agy") || which_exists("antigravity");
+    let has_key = |k: &str| creds.get(k).map(|v| !v.trim().is_empty()).unwrap_or(false);
+
+    Ok(serde_json::json!({
+        "ollama_running": ollama_running,
+        "agy_cli_installed": agy_cli_installed,
+        "recommended_local_model": hw.recommended_model,
+        "hardware_tier": hw.tier,
+        "providers": {
+            "ollama": { "configured": ollama_running, "local": true },
+            "antigravity": { "configured": has_key("antigravity") || has_key("gemini") || agy_cli_installed, "local": false, "supports_byok": true },
+            "gemini": { "configured": has_key("gemini"), "local": false, "supports_byok": true },
+            "anthropic": { "configured": has_key("anthropic"), "local": false, "supports_byok": true },
+            "openai": { "configured": has_key("openai"), "local": false, "supports_byok": true },
+            "groq": { "configured": has_key("groq"), "local": false, "supports_byok": true },
+            "openrouter": { "configured": has_key("openrouter"), "local": false, "supports_byok": true },
+            "custom": { "configured": has_key("custom"), "local": false, "supports_byok": true }
+        }
+    }))
+}
+
+#[tauri::command]
+pub async fn ai_explain_doctor(
+    provider: Option<String>,
+    endpoint: Option<String>,
+    api_key: Option<String>,
+    model: Option<String>,
+) -> Result<AiResponse, String> {
+    let raw_report = tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "linux")]
+        {
+            if std::path::Path::new("/usr/local/bin/ankora-doctor").exists() {
+                if let Ok(out) = Command::new("sudo")
+                    .args(["-n", "/usr/local/bin/ankora-doctor"])
+                    .output()
+                {
+                    let combined = format!(
+                        "{}\n{}",
+                        String::from_utf8_lossy(&out.stdout),
+                        String::from_utf8_lossy(&out.stderr)
+                    );
+                    if !combined.trim().is_empty() {
+                        return combined.chars().take(4000).collect::<String>();
+                    }
+                }
+            }
+        }
+        if let Ok(t) = collect_system_telemetry() {
+            format!(
+                "Sistem: {} ({})\nÇekirdek: {}\nRAM: {} / {} MB\nDisk: {:.1} / {:.1} GB\nCPU: %{:.1} ({} çekirdek)",
+                t.os_name, t.init_system, t.kernel, t.memory_used_mb, t.memory_total_mb, t.disk_used_gb, t.disk_total_gb, t.cpu_percent, t.cpu_cores
+            )
+        } else {
+            "Sistem doktoru çıktısı alınamadı.".to_string()
+        }
+    })
+    .await
+    .unwrap_or_else(|_| "Sistem doktoru çıktısı alınamadı.".to_string());
+
+    let prompt = format!(
+        "Aşağıdaki Ankora Sistem Doktoru çıktısını teknik terim kullanmadan sade Türkçeyle 3-5 maddede özetle; bir sorun varsa çözümünü tek cümleyle yaz:\n\n{}",
+        raw_report
+    );
+    query_local_ai(
+        prompt,
+        provider,
+        endpoint,
+        api_key,
+        model,
+        Some("doctor".to_string()),
+        None,
+        None,
+        None,
+    )
+    .await
+}
+
+#[tauri::command]
+pub async fn ai_summarize_content(
+    text: Option<String>,
+    file_path: Option<String>,
+    provider: Option<String>,
+    endpoint: Option<String>,
+    api_key: Option<String>,
+    model: Option<String>,
+) -> Result<AiResponse, String> {
+    let content = if let Some(fp) = file_path.filter(|s| !s.trim().is_empty()) {
+        let clean = fp.trim().to_string();
+        tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
+            let canon = std::fs::canonicalize(std::path::Path::new(&clean))
+                .map_err(|_| "Özetlenecek dosya bulunamadı.".to_string())?;
+            let canon_str = canon.to_string_lossy().to_string();
+            let low = canon_str.to_lowercase();
+            if SENSITIVE_FILE_PATTERNS.iter().any(|p| low.contains(p)) {
+                return Err("Güvenlik İlkesi: Hassas sistem dosyaları özetlenemez.".to_string());
+            }
+            let ext = canon
+                .extension()
+                .and_then(|s| s.to_str())
+                .unwrap_or("")
+                .to_ascii_lowercase();
+            if ext == "pdf" {
+                #[cfg(target_os = "linux")]
+                {
+                    let out = Command::new("pdftotext")
+                        .args(["-l", "8", "-q", &canon_str, "-"])
+                        .output()
+                        .map_err(|_| "PDF metin çıkarıcı (pdftotext) kurulu değil.".to_string())?;
+                    if !out.status.success() {
+                        return Err("PDF metni çıkarılamadı.".to_string());
+                    }
+                    let txt: String = String::from_utf8_lossy(&out.stdout)
+                        .chars()
+                        .take(12_000)
+                        .collect();
+                    if txt.trim().is_empty() {
+                        return Err("PDF içinde seçilebilir metin bulunamadı.".to_string());
+                    }
+                    return Ok(txt);
+                }
+                #[cfg(not(target_os = "linux"))]
+                {
+                    return Err("PDF metin çıkarma yalnızca Linux oturumunda desteklenir.".to_string());
+                }
+            }
+            let meta = std::fs::metadata(&canon).map_err(|e| e.to_string())?;
+            if meta.len() > 256 * 1024 {
+                return Err("Dosya 256 KB özetleme sınırını aşıyor.".to_string());
+            }
+            let raw = std::fs::read_to_string(&canon)
+                .map_err(|_| "Dosya metin olarak okunamadı.".to_string())?;
+            Ok(raw.chars().take(12_000).collect())
+        })
+        .await
+        .map_err(|e| format!("Dosya özetleme hazırlık hatası: {}", e))??
+    } else {
+        let raw = text.unwrap_or_default().trim().to_string();
+        if raw.is_empty() {
+            return Err("Özetlenecek metin veya dosya yolu boş olamaz.".to_string());
+        }
+        raw.chars().take(12_000).collect()
+    };
+
+    let prompt = format!(
+        "Aşağıdaki içeriği gizlilik odaklı çevrimdışı yardımcı olarak sade, kısa maddelerle özetle (en fazla 5 madde):\n\n{}",
+        content
+    );
+    query_local_ai(
+        prompt,
+        provider.or_else(|| Some("ollama".to_string())),
+        endpoint,
+        api_key,
+        model,
+        Some("general".to_string()),
+        None,
+        None,
+        None,
+    )
+    .await
+}
+
+#[tauri::command]
+pub fn ai_find_setting(query: String) -> Vec<crate::files::CommandCenterAction> {
+    crate::files::match_system_actions(&query)
 }

@@ -27,7 +27,11 @@ for _sys_opt in \
     fonts-crosextra-carlito \
     fonts-crosextra-caladea; do
     if apt-cache show "$_sys_opt" >/dev/null 2>&1; then
-        apt-get install -y --no-install-recommends "$_sys_opt" || true
+        if apt-get install -y --no-install-recommends "$_sys_opt"; then
+            echo "[OK] İsteğe bağlı çekirdek paketi kuruldu: $_sys_opt"
+        else
+            echo "[UYARI] İsteğe bağlı çekirdek paketi kurulamadı: $_sys_opt" >&2
+        fi
     fi
 done
 unset _sys_opt
@@ -64,6 +68,7 @@ cat << 'EARLYOOM_DEF' > /etc/default/earlyoom
 EARLYOOM_ARGS="-m 5 -s 10 -r 60 --avoid '(^|/)(ayaz-de|openbox|Xorg|lightdm|dbus-daemon|init)$' --prefer '(^|/)(WebKitWebProcess|brave|chrome|chromium|firefox|zen-bin|ollama)$'"
 EARLYOOM_DEF
 if command -v earlyoom >/dev/null 2>&1; then
+    echo "[OK] earlyoom kurulu ve SysVinit servisi yapılandırılıyor."
     cat << 'EARLYOOM_INIT' > /etc/init.d/earlyoom
 #!/bin/sh
 ### BEGIN INIT INFO

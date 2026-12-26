@@ -322,6 +322,26 @@
       </else></action>
     </keybind>
 
+    <!-- Super + Alt + 1/2/3: Üçlü Sütun Snap Layouts (Sol / Orta / Sağ %33) -->
+    <keybind key="W-A-1">
+      <action name="If"><query target="default"><title>*Ayaz*</title></query><then/><else>
+        <action name="Unmaximize"/>
+        <action name="MoveResizeTo"><x>0</x><y>0</y><width>33%</width><height>100%</height></action>
+      </else></action>
+    </keybind>
+    <keybind key="W-A-2">
+      <action name="If"><query target="default"><title>*Ayaz*</title></query><then/><else>
+        <action name="Unmaximize"/>
+        <action name="MoveResizeTo"><x>33%</x><y>0</y><width>34%</width><height>100%</height></action>
+      </else></action>
+    </keybind>
+    <keybind key="W-A-3">
+      <action name="If"><query target="default"><title>*Ayaz*</title></query><then/><else>
+        <action name="Unmaximize"/>
+        <action name="MoveResizeTo"><x>67%</x><y>0</y><width>33%</width><height>100%</height></action>
+      </else></action>
+    </keybind>
+
     <!-- Super + Yukarı Ok: Maksimize Et (Alttaki görev çubuğu hariç) -->
     <keybind key="W-Up">
       <action name="If">

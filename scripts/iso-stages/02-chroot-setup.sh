@@ -390,7 +390,13 @@ for _cal_opt in \
     qt6-gtk-platformtheme \
     btrfs-progs \
     xfsprogs \
-    cryptsetup; do
+    cryptsetup \
+    poppler-utils \
+    ufw \
+    shim-signed \
+    grub-efi-amd64-signed \
+    labwc \
+    xwayland; do
     if apt-cache show "$_cal_opt" >/dev/null 2>&1; then
         apt-get install -y --no-install-recommends "$_cal_opt" || true
     fi
@@ -1412,10 +1418,10 @@ if command -v python3 >/dev/null 2>&1; then
 import sys
 out_path, ver = sys.argv[1], sys.argv[2]
 lines = [
-    f"Ankora Linux {ver} 'Bora' - Sistem Rehberi",
+    f"Ankora Linux {ver} 'Spark' - Sistem Rehberi",
     "================================================",
     "",
-    "Taban Sistem   : Ankora Linux 5.0 (Bora)",
+    f"Taban Sistem   : Ankora Linux {ver} (Spark)",
     "Init Sistemi   : SysVinit (systemd-free)",
     "Cekirdek       : Linux 6.12 LTS",
     "Masaustu       : Ayaz DE / KDE Plasma 6 / Xfce",
@@ -1468,11 +1474,11 @@ else
     echo "[BELGE] UYARI: PDF olusturulamadi"
     rm -f "$BDIR/ankora-sistem-rehberi.pdf"
 fi
-cat << 'KIOSKTXT' > "$BDIR/kiosk-ayarlari.txt"
-Ankora Linux 5.0 (Bora) - Kiosk Yapılandırma Raporu
+cat << KIOSKTXT > "$BDIR/kiosk-ayarlari.txt"
+Ankora Linux ${AYAZ_VERSION} (Spark) - Kiosk Yapılandırma Raporu
 =============================================
 
-Sistem           : Ankora Linux 5.0 (Bora)
+Sistem           : Ankora Linux ${AYAZ_VERSION} (Spark)
 Init sistemi     : SysVinit (systemd yok)
 Çekirdek         : Linux 6.12 LTS
 Masaüstü         : Ayaz DE (Ayaz · Ankora Linux)
@@ -1484,10 +1490,10 @@ Paket yöneticisi : Yazılım Mağazası (apt tabanlı)
 Bu dosya Ayaz Dosyalar ve Ofis uygulamalarından açılabilir.
 Kiosk kilit ekranı ve widget ayarları Ayarlar penceresinden yönetilir.
 KIOSKTXT
-cat << 'KIOSKMD' > "$BDIR/kiosk-ayarlari.md"
-# Ankora Linux 5.0 (Bora) - Kiosk Yapılandırma Raporu
+cat << KIOSKMD > "$BDIR/kiosk-ayarlari.md"
+# Ankora Linux ${AYAZ_VERSION} (Spark) - Kiosk Yapılandırma Raporu
 
-- Sistem: Ankora Linux 5.0 Bora (SysVinit, systemd-free)
+- Sistem: Ankora Linux ${AYAZ_VERSION} Spark (SysVinit, systemd-free)
 - Çekirdek: Linux 6.12 LTS
 - Pencere motoru: Tauri 2 + WebKitGTK 4.1
 - Otomatik giriş: tty1 getty --autologin ankora -> startx

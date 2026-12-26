@@ -1,11 +1,11 @@
 # Ankora Linux GRUB2 teması ("ankora")
-# GRUB gfxmenu kılavuzuna birebir uyumlu, resimsiz düz renk tema:
-# düşük çözünürlüklü UEFI/BIOS konsollarında da bozulmadan çizilir.
-# Kurallar: boyutlar çıplak sayı/yüzde, dizgiler tırnaklı; resim yoksa
-# desktop-image satırı yazılmaz (boş yol tema yükleyiciyi düşürür).
+# GRUB 2.12 gfxmenu ile tam uyumlu: desktop-image ("bg.png", 32x32 düz #0b0e17 PNG)
+# ve desktop-color birlikte verilir; böylece grub_video_bitmap_create_scaled
+# null src bitmap uyarısı tüm UEFI/BIOS makinelerde tamamen engellenir.
 # Yazı tipi "unicode": grub.cfg önce /boot/grub/fonts/unicode.pf2 dosyasını
 # yükler, tema ancak bundan sonra seçilir (Türkçe glifler dahildir).
 title-text: ""
+desktop-image: "bg.png"
 desktop-color: "#0b0e17"
 terminal-font: "unicode"
 
@@ -24,7 +24,7 @@ terminal-font: "unicode"
     left = 0
     width = 100%
     align = "center"
-    text = "Ankora Linux 5.1  -  Bora  -  Ayaz DE"
+    text = "Ankora Linux 5.2.0  -  Spark  -  Ayaz DE"
     color = "#64748b"
     font = "unicode"
 }

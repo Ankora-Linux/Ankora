@@ -3321,3 +3321,204 @@ pub async fn get_audio_backend_info() -> Result<AudioBackendInfo, String> {
     .await
     .map_err(|e| format!("Ses altyapısı bilgisi okunamadı: {}", e))?
 }
+
+// ============================================================================
+// Ankora 5.2 Spark — Gelişmiş Dinamik Ada (Gizlilik Işığı, BT Pil, DND, Drop Zone)
+// ============================================================================
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct BtBatteryInfo {
+    pub name: String,
+    pub percent: u8,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct DropZoneItem {
+    pub name: String,
+    pub path: String,
+    pub is_dir: bool,
+    pub size_str: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct DynamicIslandState {
+    pub mic_active: bool,
+    pub screen_recording: bool,
+    pub dnd_enabled: bool,
+    pub bt_batteries: Vec<BtBatteryInfo>,
+    pub dropzone_items: Vec<DropZoneItem>,
+}
+
+fn dnd_state_path() -> PathBuf {
+    get_ankora_config_dir().join("dnd.state")
+}
+
+fn dropzone_file_path() -> PathBuf {
+    dirs::cache_dir()
+        .unwrap_or_else(|| get_ankora_config_dir())
+        .join("ankora/dropzone.json")
+}
+
+fn read_dropzone_items() -> Vec<DropZoneItem> {
+    let path = dropzone_file_path();
+    let Ok(raw) = fs::read_to_string(&path) else {
+        return vec![];
+    };
+    let parsed: Vec<DropZoneItem> = serde_json::from_str(&raw).unwrap_or_default();
+    parsed
+        .into_iter()
+        .filter(|it| Path::new(&it.path).exists())
+        .take(16)
+        .collect()
+}
+
+fn write_dropzone_items(items: &[DropZoneItem]) -> Result<(), String> {
+    let path = dropzone_file_path();
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("DropZone dizini oluşturulamadı: {}", e))?;
+    }
+    let data = serde_json::to_string_pretty(items).map_err(|e| e.to_string())?;
+    fs::write(&path, data).map_err(|e| format!("DropZone kaydedilemedi: {}", e))
+}
+
+#[tauri::command]
+pub fn set_dnd_mode(enabled: bool) -> Result<bool, String> {
+    let path = dnd_state_path();
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    fs::write(&path, if enabled { "1\n" } else { "0\n" })
+        .map_err(|e| format!("Rahatsız Etme durumu kaydedilemedi: {}", e))?;
+    Ok(enabled)
+}
+
+#[tauri::command]
+pub fn dropzone_add_item(path: String) -> Result<Vec<DropZoneItem>, String> {
+    let clean = path.trim();
+    if clean.is_empty() || clean.contains('\0') {
+        return Err("Geçersiz dosya yolu.".to_string());
+    }
+    let p = fs::canonicalize(Path::new(clean)).map_err(|_| "Dosya bulunamadı.".to_string())?;
+    let pstr = p.to_string_lossy().to_string();
+    let low = pstr.to_lowercase();
+    if SENSITIVE_FILE_PATTERNS.iter().any(|pat| low.contains(pat)) {
+        return Err("Hassas sistem dosyaları raf alanına eklenemez.".to_string());
+    }
+    let meta = fs::metadata(&p).map_err(|e| e.to_string())?;
+    let is_dir = meta.is_dir();
+    let item = DropZoneItem {
+        name: p
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| clean.to_string()),
+        path: pstr.clone(),
+        is_dir,
+        size_str: if is_dir {
+            "Klasör".to_string()
+        } else {
+            format_file_size(meta.len())
+        },
+    };
+    let mut items = read_dropzone_items();
+    items.retain(|it| it.path != pstr);
+    items.insert(0, item);
+    items.truncate(16);
+    write_dropzone_items(&items)?;
+    Ok(items)
+}
+
+#[tauri::command]
+pub fn dropzone_remove_item(path: String) -> Result<Vec<DropZoneItem>, String> {
+    let mut items = read_dropzone_items();
+    items.retain(|it| it.path != path.trim());
+    write_dropzone_items(&items)?;
+    Ok(items)
+}
+
+#[tauri::command]
+pub fn dropzone_clear() -> Result<Vec<DropZoneItem>, String> {
+    write_dropzone_items(&[])?;
+    Ok(vec![])
+}
+
+#[tauri::command]
+pub async fn get_dynamic_island_state() -> Result<DynamicIslandState, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let dnd_enabled = fs::read_to_string(dnd_state_path())
+            .map(|s| s.trim() == "1")
+            .unwrap_or(false);
+        let dropzone_items = read_dropzone_items();
+        let mut mic_active = false;
+        let mut screen_recording = false;
+        let mut bt_batteries: Vec<BtBatteryInfo> = Vec::new();
+
+        #[cfg(target_os = "linux")]
+        {
+            if let Ok(out) = Command::new("pactl")
+                .args(["list", "short", "source-outputs"])
+                .output()
+            {
+                if out.status.success() {
+                    let s = String::from_utf8_lossy(&out.stdout);
+                    mic_active = s.lines().any(|l| !l.trim().is_empty());
+                }
+            }
+            for rec_proc in ["obs", "wf-recorder", "simplescreenrecorder", "kazam", "kooha", "peek"] {
+                if Command::new("pgrep")
+                    .args(["-x", rec_proc])
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .status()
+                    .map(|s| s.success())
+                    .unwrap_or(false)
+                {
+                    screen_recording = true;
+                    break;
+                }
+            }
+            if let Ok(out) = Command::new("upower").arg("-d").output() {
+                if out.status.success() {
+                    let txt = String::from_utf8_lossy(&out.stdout);
+                    let mut cur_model = String::new();
+                    let mut is_headset = false;
+                    for line in txt.lines() {
+                        let l = line.trim();
+                        if l.starts_with("Device:") {
+                            cur_model.clear();
+                            is_headset = l.contains("headset")
+                                || l.contains("headphones")
+                                || l.contains("bluez")
+                                || l.contains("mouse")
+                                || l.contains("keyboard");
+                        } else if let Some(m) = l.strip_prefix("model:") {
+                            cur_model = m.trim().to_string();
+                        } else if let Some(p) = l.strip_prefix("percentage:") {
+                            if is_headset {
+                                if let Ok(pct) = p.trim().trim_end_matches('%').trim().parse::<u8>() {
+                                    bt_batteries.push(BtBatteryInfo {
+                                        name: if cur_model.is_empty() {
+                                            "Bluetooth Aygıt".to_string()
+                                        } else {
+                                            cur_model.clone()
+                                        },
+                                        percent: pct.min(100),
+                                    });
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Ok(DynamicIslandState {
+            mic_active,
+            screen_recording,
+            dnd_enabled,
+            bt_batteries,
+            dropzone_items,
+        })
+    })
+    .await
+    .map_err(|e| format!("Dinamik Ada durumu okunamadı: {}", e))?
+}

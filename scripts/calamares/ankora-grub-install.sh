@@ -23,6 +23,10 @@ if [ ! -s /boot/grub/themes/ankora/theme.txt ] && [ -s /usr/share/ayaz/grub-them
     mkdir -p /boot/grub/themes/ankora
     cp -f /usr/share/ayaz/grub-theme-ankora/theme.txt /boot/grub/themes/ankora/theme.txt || true
 fi
+if [ ! -s /boot/grub/themes/ankora/bg.png ] && [ -s /usr/share/ayaz/grub-theme-ankora/bg.png ]; then
+    mkdir -p /boot/grub/themes/ankora
+    cp -f /usr/share/ayaz/grub-theme-ankora/bg.png /boot/grub/themes/ankora/bg.png || true
+fi
 if [ ! -s /boot/grub/fonts/unicode.pf2 ] && [ -s /usr/share/grub/unicode.pf2 ]; then
     mkdir -p /boot/grub/fonts
     cp -f /usr/share/grub/unicode.pf2 /boot/grub/fonts/unicode.pf2 || true

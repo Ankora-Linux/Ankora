@@ -894,3 +894,201 @@ pub async fn run_windows_executable(file_path: String) -> Result<String, String>
         Ok("Windows uygulaması önizleme modunda başlatıldı.".to_string())
     }
 }
+
+pub(crate) fn is_valid_capsule_slug(slug: &str) -> bool {
+    let t = slug.trim();
+    (1..=48).contains(&t.len())
+        && !t.contains("..")
+        && t.bytes()
+            .next()
+            .map(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+            .unwrap_or(false)
+        && t.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'-' | b'_' | b'.'))
+}
+
+#[derive(Debug, serde::Serialize, serde::Deserialize, Clone)]
+pub struct WinCapsuleInfo {
+    pub slug: String,
+    pub name: String,
+    pub exe_path: String,
+    pub game_mode: bool,
+    pub dxvk: bool,
+    pub updated_at: String,
+}
+
+#[tauri::command]
+pub async fn list_win_capsules() -> Result<Vec<WinCapsuleInfo>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut list = Vec::new();
+        let Some(home) = dirs::home_dir() else {
+            return Ok(list);
+        };
+        let base = home.join(".local/share/ankora/capsules");
+        if let Ok(entries) = fs::read_dir(&base) {
+            for entry in entries.flatten() {
+                let p = entry.path();
+                if !p.is_dir() {
+                    continue;
+                }
+                let meta_path = p.join("capsule.json");
+                if let Ok(raw) = fs::read_to_string(&meta_path) {
+                    if let Ok(info) = serde_json::from_str::<WinCapsuleInfo>(&raw) {
+                        list.push(info);
+                        continue;
+                    }
+                }
+                let slug = entry.file_name().to_string_lossy().to_string();
+                if is_valid_capsule_slug(&slug) {
+                    list.push(WinCapsuleInfo {
+                        slug: slug.clone(),
+                        name: slug,
+                        exe_path: String::new(),
+                        game_mode: false,
+                        dxvk: false,
+                        updated_at: String::new(),
+                    });
+                }
+            }
+        }
+        list.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        Ok(list)
+    })
+    .await
+    .map_err(|e| format!("Windows kapsülleri listelenemedi: {}", e))?
+}
+
+#[tauri::command]
+pub async fn run_windows_capsule(
+    file_path: String,
+    capsule_name: Option<String>,
+    game_mode: Option<bool>,
+    mangohud: Option<bool>,
+) -> Result<String, String> {
+    let clean = file_path.trim().to_string();
+    if !is_supported_windows_binary_path(&clean) {
+        return Err("Yalnızca .exe veya .msi uzantılı Windows dosyaları çalıştırılabilir.".to_string());
+    }
+    let path = PathBuf::from(&clean);
+    validate_non_system_path(&path, false)?;
+    if !path.is_file() {
+        return Err("Belirtilen Windows kurulum veya uygulama dosyası bulunamadı.".to_string());
+    }
+    let cap_clean = capsule_name
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty() && !s.contains('\n') && !s.contains('\r') && !s.contains('\0'));
+    #[cfg(target_os = "linux")]
+    {
+        let runner = Path::new("/usr/local/bin/ankora-win-runner");
+        if !runner.exists() || !which_exists("wine") {
+            return Err("Wine henüz kurulu değil. Önce Oyun & Windows Merkezi'nden Windows uyumluluk paketini kurun.".to_string());
+        }
+        let mut cmd = Command::new(runner);
+        if let Some(ref cn) = cap_clean {
+            cmd.args(["--capsule", cn.as_str()]);
+        }
+        if game_mode.unwrap_or(false) {
+            cmd.arg("--game");
+        }
+        if mangohud.unwrap_or(false) {
+            cmd.arg("--mangohud");
+        }
+        cmd.arg("--")
+            .arg(&path)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        spawn_reaped(&mut cmd)
+            .map_err(|e| format!("Windows uygulama kapsülü başlatılamadı: {}", e))?;
+        Ok(format!(
+            "{} izole Ankora Windows Kapsülü içinde başlatıldı.",
+            path.file_name().unwrap_or_default().to_string_lossy()
+        ))
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (cap_clean, game_mode, mangohud);
+        Ok("Windows uygulama kapsülü önizleme modunda başlatıldı.".to_string())
+    }
+}
+
+#[tauri::command]
+pub async fn remove_win_capsule(slug: String) -> Result<String, String> {
+    let clean = slug.trim().to_ascii_lowercase();
+    if !is_valid_capsule_slug(&clean) {
+        return Err("Güvenlik Hatası: Geçersiz kapsül kimliği.".to_string());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let home = dirs::home_dir().ok_or_else(|| "Ev dizini bulunamadı.".to_string())?;
+        let base = home.join(".local/share/ankora/capsules");
+        let target = base.join(&clean);
+        if !target.is_dir() {
+            return Err(format!("Kapsül bulunamadı: {}", clean));
+        }
+        let canon_base = fs::canonicalize(&base).unwrap_or(base);
+        let canon_target = fs::canonicalize(&target).map_err(|_| "Kapsül çözümlenemedi.".to_string())?;
+        if !canon_target.starts_with(&canon_base) || canon_target == canon_base {
+            return Err("Güvenlik Hatası: Kapsül dizin sınırı dışına çıkılamaz.".to_string());
+        }
+        fs::remove_dir_all(&canon_target)
+            .map_err(|e| format!("Kapsül silinemedi: {}", e))?;
+        Ok(format!("{} Windows kapsülü tüm dosyalarıyla temizlendi.", clean))
+    })
+    .await
+    .map_err(|e| format!("Kapsül kaldırma hatası: {}", e))?
+}
+
+#[tauri::command]
+pub async fn phone_connect_qr_info() -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let hostname = fs::read_to_string("/etc/hostname")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "ankora-spark".to_string());
+
+        let mut lan_ip = String::new();
+        #[cfg(target_os = "linux")]
+        {
+            if let Ok(out) = Command::new("hostname").arg("-I").output() {
+                if out.status.success() {
+                    for tok in String::from_utf8_lossy(&out.stdout).split_whitespace() {
+                        if !tok.starts_with("127.") && !tok.contains(':') {
+                            lan_ip = tok.to_string();
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        if lan_ip.is_empty() {
+            lan_ip = "127.0.0.1".to_string();
+        }
+        let kdeconnect_ready = {
+            #[cfg(target_os = "linux")]
+            {
+                which_exists("kdeconnect-cli") || is_deb_package_installed("kdeconnect")
+            }
+            #[cfg(not(target_os = "linux"))]
+            {
+                false
+            }
+        };
+        let qr_payload = format!(
+            "ankora-connect://pair?host={}&name={}&proto=kdeconnect&port=1716",
+            lan_ip, hostname
+        );
+        Ok(serde_json::json!({
+            "hostname": hostname,
+            "lan_ip": lan_ip,
+            "port": 1716,
+            "protocol": "kdeconnect",
+            "installed": kdeconnect_ready,
+            "qr_payload": qr_payload,
+            "android_app_url": "https://f-droid.org/packages/org.kde.kdeconnect_tp/",
+            "ios_app_url": "https://apps.apple.com/app/kde-connect/id1580245991"
+        }))
+    })
+    .await
+    .map_err(|e| format!("Telefon Köprüsü QR bilgisi oluşturulamadı: {}", e))?
+}
