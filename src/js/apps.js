@@ -1628,7 +1628,10 @@
       const nonModifiers = parts.filter(p => !['ctrl', 'control', 'alt', 'shift', 'super', 'meta', 'win'].includes(p));
 
       if (nonModifiers.length === 0 && hasSuper) {
-        return (e.key === 'Meta' || e.key === 'OS') && !e.ctrlKey && !e.altKey && !e.shiftKey;
+        // Tekil Super/Meta basışı shell-ui.js içindeki keyup işleyicisi
+        // tarafından yönetilir; keydown'da ikinci kez tetiklenip menüyü
+        // açıp kapatma hatası oluşmasın.
+        return false;
       }
 
       if (e.ctrlKey !== hasCtrl) return false;
