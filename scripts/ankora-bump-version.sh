@@ -3,14 +3,14 @@
 # Ankora Linux — Tek Komutla Merkezi Sürüm Eşitleme Aracı
 # VERSION dosyasını tek kaynak kabul eder; derleme manifestlerini ve
 # Calamares marka tanımını otomatik günceller.
-# Kullanım: bash scripts/ankora-bump-version.sh 5.0.9 [Bora]
+# Kullanım: bash scripts/ankora-bump-version.sh 5.2.0 [Spark]
 # ==============================================================================
 
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 NEW_VER="${1:-}"
-CODENAME="${2:-Bora}"
+CODENAME="${2:-Spark}"
 
 if [ -z "$NEW_VER" ]; then
     if [ -f "$ROOT_DIR/VERSION" ]; then
@@ -19,7 +19,7 @@ if [ -z "$NEW_VER" ]; then
 fi
 
 if ! printf '%s' "$NEW_VER" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$'; then
-    echo "[HATA] Geçerli semver sürüm girin (ör. 5.0.9): '$NEW_VER'" >&2
+    echo "[HATA] Geçerli semver sürüm girin (ör. 5.2.0): '$NEW_VER'" >&2
     exit 1
 fi
 
@@ -56,6 +56,18 @@ if [ -f "$ROOT_DIR/scripts/calamares/branding/ankora/branding.desc" ]; then
         -e "s|^([[:space:]]*versionedName:[[:space:]]*)\".*\"|\1\"Ankora Linux ${NEW_VER} (${CODENAME})\"|" \
         -e "s|^([[:space:]]*shortVersionedName:[[:space:]]*)\".*\"|\1\"Ankora ${NEW_VER}\"|" \
         "$ROOT_DIR/scripts/calamares/branding/ankora/branding.desc"
+fi
+
+if [ -f "$ROOT_DIR/scripts/plymouth-theme-ankora/ankora.script" ]; then
+    sed -i -E \
+        "s|Ankora Linux [0-9]+(\.[0-9]+)+[[:space:]]*\|[[:space:]]*[A-Za-z0-9_-]+|Ankora Linux ${NEW_VER}  \|  ${CODENAME}|g" \
+        "$ROOT_DIR/scripts/plymouth-theme-ankora/ankora.script"
+fi
+
+if [ -f "$ROOT_DIR/scripts/grub-theme-ankora/theme.txt" ]; then
+    sed -i -E \
+        "s|Ankora Linux [0-9]+(\.[0-9]+)+[[:space:]]*-[[:space:]]*[A-Za-z0-9_-]+|Ankora Linux ${NEW_VER}  -  ${CODENAME}|g" \
+        "$ROOT_DIR/scripts/grub-theme-ankora/theme.txt"
 fi
 
 echo "[OK] Merkezi sürüm eşitlendi: ${NEW_VER} (${CODENAME})"

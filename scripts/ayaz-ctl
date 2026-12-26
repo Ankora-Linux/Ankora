@@ -160,19 +160,49 @@ if [ -f "$HOME/.config/ankora/lock.active" ] && [ "$CMD" != "lock" ] && [ "$CMD"
     exit 0
 fi
 
+# Openbox Super_L tuş tekrarı (key-repeat) ve çift tetiklemeyi önleyen ms kilidi
+debounce_action() {
+    local name="$1"
+    local min_ms="${2:-320}"
+    local state_dir="${XDG_RUNTIME_DIR:-$HOME/.cache/ankora}"
+    if [ ! -d "$state_dir" ]; then
+        mkdir -p -m 0700 "$state_dir" 2>/dev/null || state_dir="$HOME"
+    fi
+    local stamp_file="${state_dir}/ayaz-${name}.stamp"
+    local now_ms last_ms diff_ms
+    now_ms=$(date +%s%3N 2>/dev/null || echo 0)
+    case "$now_ms" in ''|*[!0-9]*) now_ms=0 ;; esac
+    if [ -f "$stamp_file" ] && [ "$now_ms" != "0" ]; then
+        last_ms=$(cat "$stamp_file" 2>/dev/null || echo 0)
+        case "$last_ms" in ''|*[!0-9]*) last_ms=0 ;; esac
+        if [ "$last_ms" -gt 0 ]; then
+            diff_ms=$(( now_ms - last_ms ))
+            if [ "$diff_ms" -ge 0 ] && [ "$diff_ms" -lt "$min_ms" ]; then
+                return 1
+            fi
+        fi
+    fi
+    printf '%s\n' "$now_ms" > "$stamp_file" 2>/dev/null || true
+    return 0
+}
+
 case "$CMD" in
     focus-ayaz)
         focus_ayaz_x11 || true
         ;;
 
     toggle-start)
-        # 1. Başlat menüsünü aç / kapat
-        focus_and_send_key "ctrl+space" "start_menu"
+        # 1. Başlat menüsünü aç / kapat (Super tuşu key-repeat korumalı)
+        if debounce_action "toggle-start" 320; then
+            focus_and_send_key "ctrl+space" "start_menu"
+        fi
         ;;
 
     toggle-spotlight)
-        # 2. Evrensel hızlı aramayı aç / kapat
-        focus_and_send_key "alt+space" "spotlight"
+        # 2. Evrensel hızlı aramayı aç / kapat (key-repeat korumalı)
+        if debounce_action "toggle-spotlight" 300; then
+            focus_and_send_key "alt+space" "spotlight"
+        fi
         ;;
 
     open-files)

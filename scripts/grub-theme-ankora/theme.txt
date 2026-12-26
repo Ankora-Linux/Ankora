@@ -1,5 +1,5 @@
 # Ankora Linux GRUB2 teması ("ankora")
-# GRUB gfxmenu kılavuzuna birebir uyumlu, resimsiz düz renk tema:
+# GRUB gfxmenu kılavuzuna birebir uyumlu, resimsiz koyu Arduvaz tema:
 # düşük çözünürlüklü UEFI/BIOS konsollarında da bozulmadan çizilir.
 # Kurallar: boyutlar çıplak sayı/yüzde, dizgiler tırnaklı; resim yoksa
 # desktop-image satırı yazılmaz (boş yol tema yükleyiciyi düşürür).
@@ -24,8 +24,8 @@ terminal-font: "unicode"
     left = 0
     width = 100%
     align = "center"
-    text = "Ankora Linux 5.1  -  Bora  -  Ayaz DE"
-    color = "#64748b"
+    text = "Ankora Linux 5.2.0  -  Spark  -  Ayaz DE"
+    color = "#9597b6"
     font = "unicode"
 }
 
@@ -42,6 +42,7 @@ terminal-font: "unicode"
     item_spacing = 6
     icon_width = 0
     icon_height = 0
+    scrollbar = false
 }
 
 + label {
@@ -50,7 +51,7 @@ terminal-font: "unicode"
     width = 100%
     align = "center"
     text = "Canli sistem diske dokunmaz  -  Guvenli Mod donanim sorunlarinda kullanilir"
-    color = "#475569"
+    color = "#64748b"
     font = "unicode"
 }
 
@@ -59,10 +60,10 @@ terminal-font: "unicode"
     left = 30%
     top = 80%
     width = 40%
-    height = 6
+    height = 4
     fg_color = "#2563eb"
-    bg_color = "#1e293b"
-    border_color = "#1e293b"
+    bg_color = "#1b1c26"
+    border_color = "#242533"
     text = ""
 }
 
