@@ -14,7 +14,14 @@ export WINEDEBUG="${WINEDEBUG:--all}"
 export LANG="${LANG:-tr_TR.UTF-8}"
 
 sanitize_slug() {
-    printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9._-]+/-/g; s/^-+//; s/-+$//' | cut -c1-48
+    printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9._-]+/-/g; s/^[._-]+//; s/[._-]+$//' | cut -c1-48
+}
+
+is_valid_slug() {
+    local s="$1"
+    [ -n "$s" ] && [ "$s" != "." ] && [ "$s" != ".." ] \
+        && [[ "$s" != *".."* ]] && [[ "$s" != *"/"* ]] \
+        && [[ "$s" =~ ^[a-z0-9][a-z0-9._-]{0,47}$ ]]
 }
 
 sync_wine_dpi() {
@@ -104,16 +111,26 @@ while [ $# -gt 0 ]; do
         --remove-capsule)
             [ $# -ge 2 ] || { echo "[HATA] Kaldırılacak kapsül kimliği gerekli." >&2; exit 2; }
             _rm_slug="$(sanitize_slug "$2")"
-            if [ -z "$_rm_slug" ] || [[ "$_rm_slug" == *".."* ]] || [[ "$_rm_slug" == *"/"* ]]; then
+            if ! is_valid_slug "$_rm_slug"; then
                 echo "[HATA] Geçersiz kapsül kimliği." >&2
                 exit 2
             fi
             _rm_dir="${CAPSULES_BASE}/${_rm_slug}"
+            if [ -L "$_rm_dir" ]; then
+                echo "[HATA] Güvenlik İlkesi: Sembolik bağ kapsül olarak kaldırılamaz." >&2
+                exit 3
+            fi
             if [ ! -d "$_rm_dir" ]; then
                 echo "[HATA] Kapsül bulunamadı: $_rm_slug" >&2
                 exit 2
             fi
-            rm -rf -- "$_rm_dir"
+            _real_base="$(readlink -f -- "$CAPSULES_BASE" 2>/dev/null || true)"
+            _real_rm="$(readlink -f -- "$_rm_dir" 2>/dev/null || true)"
+            if [ -z "$_real_base" ] || [ -z "$_real_rm" ] || [ "$_real_rm" = "$_real_base" ] || [[ "$_real_rm" != "${_real_base}/"* ]]; then
+                echo "[HATA] Güvenlik İlkesi: Kapsül dizin sınırı dışına çıkılamaz." >&2
+                exit 3
+            fi
+            rm -rf -- "$_real_rm"
             echo "[OK] Windows uygulama kapsülü tamamen kaldırıldı: $_rm_slug"
             exit 0
             ;;
@@ -193,7 +210,9 @@ esac
 BASE_NAME="$(basename -- "$REAL_FILE")"
 STEM_NAME="${BASE_NAME%.*}"
 SLUG="$(sanitize_slug "${CAPSULE_NAME:-$STEM_NAME}")"
-[ -n "$SLUG" ] || SLUG="win-app"
+if ! is_valid_slug "$SLUG"; then
+    SLUG="win-app"
+fi
 
 # Oyun sezgisel tespiti (Steam/Oyun klasörü veya yaygın oyun çalıştırıcısı)
 if [ "$GAME_MODE" = "0" ]; then

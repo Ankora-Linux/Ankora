@@ -8,6 +8,7 @@ mod installer;
 mod memory;
 mod power;
 mod security;
+mod spark_compat;
 mod store;
 mod system;
 mod terminal;
@@ -94,6 +95,7 @@ fn main() {
             ai::pull_ollama_model,
             ai::execute_agent_confirmed_action,
             ai::get_ai_providers_status,
+            spark_compat::run_system_doctor,
             ai::ai_explain_doctor,
             ai::ai_summarize_content,
             ai::ai_find_setting,
@@ -130,6 +132,7 @@ fn main() {
             system::set_volume,
             system::optimize_system_memory,
             terminal::launch_application,
+            spark_compat::launch_app,
             files::execute_desktop_program,
             system::check_first_run,
             system::set_first_run_completed,
@@ -222,6 +225,7 @@ fn main() {
             system::disconnect_bluetooth_device,
             files::spotlight_search_files,
             files::quick_look_file,
+            spark_compat::read_text_file,
             files::command_center_search,
             system::get_system_notifications,
             system::send_desktop_notification,
