@@ -830,9 +830,9 @@
     grid.className = 'spark-layout-grid';
 
     const layoutDefs = [
-      { id: 'windows', face: 'arduvaz', title: 'oobe_win_title', desc: 'oobe_win_desc' },
-      { id: 'macos', face: 'bostan', title: 'oobe_mac_title', desc: 'oobe_mac_desc' },
-      { id: 'focus', face: 'bakir', title: 'oobe_focus_title', desc: 'oobe_focus_desc' }
+      { id: 'windows', face: 'default', title: 'oobe_win_title', desc: 'oobe_win_desc' },
+      { id: 'macos', face: '3', title: 'oobe_mac_title', desc: 'oobe_mac_desc' },
+      { id: 'focus', face: '2', title: 'oobe_focus_title', desc: 'oobe_focus_desc' }
     ];
 
     const buttons = layoutDefs.map((def) => {
@@ -882,8 +882,12 @@
     applyBtn.addEventListener('click', () => {
       const sel = layoutDefs.find((d) => d.id === chosen) || layoutDefs[0];
       document.body.dataset.sparkLayout = sel.id;
-      if (window.FaceManager && typeof window.FaceManager.applyFace === 'function') {
-        window.FaceManager.applyFace(sel.face);
+      if (window.FaceManager) {
+        if (typeof window.FaceManager.setFace === 'function') {
+          window.FaceManager.setFace(sel.face);
+        } else if (typeof window.FaceManager.applyFace === 'function') {
+          window.FaceManager.applyFace(sel.face);
+        }
       }
       try { localStorage.setItem(LAYOUT_KEY, sel.id); } catch (e) {}
       overlay.hidden = true;

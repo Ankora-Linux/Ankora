@@ -628,14 +628,23 @@
         return;
       }
 
-      // Ctrl + Space / Alt + Space -> Ankora Komut Merkezi (Spotlight + Raycast).
-      if ((e.ctrlKey || e.altKey) && e.code === 'Space') {
+      // Alt + Space -> Ankora Komut Merkezi (Spotlight + Raycast).
+      if (e.altKey && !e.ctrlKey && e.code === 'Space') {
         e.preventDefault();
-        if (window.AnkoraCommandPalette && typeof window.AnkoraCommandPalette.toggle === 'function') {
-          window.AnkoraCommandPalette.toggle();
-        } else {
-          toggleStart();
+        if (!e.repeat) {
+          if (window.AnkoraCommandPalette && typeof window.AnkoraCommandPalette.toggle === 'function') {
+            window.AnkoraCommandPalette.toggle();
+          } else {
+            toggleStart();
+          }
         }
+        return;
+      }
+
+      // Ctrl + Space -> Başlat Menüsü Toggle (Openbox Super -> ayaz-ctl zinciri ile uyumlu).
+      if (e.ctrlKey && !e.altKey && e.code === 'Space') {
+        e.preventDefault();
+        if (!e.repeat) toggleStart();
       }
     });
 
