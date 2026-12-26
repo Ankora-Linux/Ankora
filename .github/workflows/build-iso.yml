@@ -215,6 +215,49 @@ jobs:
           fi
           echo "[OK] ISO iç yapısı doğrulandı (vmlinuz, initrd, squashfs, grub.cfg, bootx64.efi)."
 
+          echo "=== ISO GRUB, Tema ve Manifest QA Denetimi ==="
+          QA_DIR="/tmp/iso-qa"
+          rm -rf "$QA_DIR" && mkdir -p "$QA_DIR"
+          xorriso -osirrox on -indev "$ISO" \
+            -extract /boot/grub/grub.cfg "$QA_DIR/grub.cfg" \
+            -extract /boot/grub/themes/ankora/theme.txt "$QA_DIR/theme.txt" \
+            -extract /ayaz-manifest.txt "$QA_DIR/ayaz-manifest.txt" 2>/dev/null || true
+
+          EXPECTED_VER="${{ env.ankora_version }}"
+          if [ -f "$QA_DIR/grub.cfg" ]; then
+            if [ "$EXPECTED_VER" != "5.0" ] && grep -Fq "Ankora Linux 5.0" "$QA_DIR/grub.cfg"; then
+              echo "::error::grub.cfg içinde eski 'Ankora Linux 5.0' sürüm metni bulundu (beklenen: $EXPECTED_VER)!"
+              exit 1
+            fi
+            echo "[OK] grub.cfg sürüm kontrolü geçti."
+          fi
+
+          if [ -f "$QA_DIR/theme.txt" ]; then
+            if [ "$EXPECTED_VER" != "5.0" ] && grep -Fq "Ankora Linux 5.0" "$QA_DIR/theme.txt"; then
+              echo "::error::theme.txt içinde eski 'Ankora Linux 5.0' sürüm metni bulundu (beklenen: $EXPECTED_VER)!"
+              exit 1
+            fi
+            IMG_REF=$(sed -n 's/^[[:space:]]*desktop-image:[[:space:]]*"\([^"]*\)".*/\1/p' "$QA_DIR/theme.txt" | head -n 1 || true)
+            if [ -n "$IMG_REF" ]; then
+              if ! grep -Fqi "$(basename "$IMG_REF")" <<< "$ISO_TREE"; then
+                echo "::error::GRUB teması '$IMG_REF' dosyasını istiyor ancak ISO içinde bulunamadı (null src bitmap riski)!"
+                exit 1
+              fi
+              echo "[OK] GRUB tema görseli doğrulandı: $IMG_REF"
+            fi
+          fi
+
+          if [ -f "$QA_DIR/ayaz-manifest.txt" ]; then
+            echo "--- Spark 5.2 Paket Denetimi ---"
+            for pkg in shim-signed grub-efi-amd64-signed earlyoom ufw labwc btrfs-progs; do
+              if grep -Eq "^${pkg}[: ]" "$QA_DIR/ayaz-manifest.txt"; then
+                echo "::notice::[OK] ISO paketinde mevcut: $pkg"
+              else
+                echo "::warning::[EKSİK] ISO paketinde bulunamadı: $pkg"
+              fi
+            done
+          fi
+
           run_qemu_boot_check() {
             local MODE="$1"
             shift
@@ -299,6 +342,10 @@ jobs:
               if not alive(qpid):
                   print(f"::error::QEMU {mode.upper()} önyükleme sırasında erken kapandı ({elapsed:.1f}s)!")
                   sys.exit(1)
+              if elapsed >= 4.0 and "grub_shot" not in sent_keys:
+                  grub_ppm = ppm_path.replace(".ppm", "-grub.ppm")
+                  mon(f"screendump {grub_ppm}")
+                  sent_keys.add("grub_shot")
               for t_key in (6, 14):
                   if elapsed >= t_key and t_key not in sent_keys:
                       mon("sendkey ret")
@@ -363,6 +410,29 @@ jobs:
           run_qemu_boot_check uefi -bios "$OVMF_BIOS" \
             -debugcon file:/tmp/qemu-uefi-debug.log -global isa-debugcon.iobase=0x402
 
+          echo "=== Seri / Debug Günlük Hata Taraması ==="
+          for logf in /tmp/qemu-bios.log /tmp/qemu-uefi.log /tmp/qemu-uefi-debug.log; do
+            [ -f "$logf" ] || continue
+            if grep -Eiq "Kernel panic|not syncing|null src bitmap|grub_video_bitmap_create_scaled" "$logf"; then
+              echo "::error::Önyükleme günlüğünde kritik hata saptandı ($logf)!"
+              grep -Ein "Kernel panic|not syncing|null src bitmap|grub_video_bitmap_create_scaled" "$logf" | head -n 20 || true
+              exit 1
+            fi
+          done
+          echo "[OK] Seri/debug günlüklerinde kritik önyükleme hatası bulunmadı."
+
+      - name: QEMU Önyükleme Ekran ve Günlük Kanıtlarını Yükle
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qa-boot-evidence-${{ env.ankora_version }}
+          if-no-files-found: ignore
+          path: |
+            /tmp/qemu-*.ppm
+            /tmp/qemu-*.log
+            /tmp/iso-qa/*
+          retention-days: 14
+
       - name: ISO ve Sağlama Toplamlarını GitHub Artifact Olarak Yükle
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -413,4 +483,3 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release upload "${{ github.ref_name }}" release-assets/*.asc -R "${{ github.repository }}" --clobber
-
