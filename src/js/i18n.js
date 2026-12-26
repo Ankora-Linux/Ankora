@@ -10,6 +10,7 @@
 
   const MESSAGES = {
     tr: {
+      palette_aria: 'Ankora Komut Merkezi',
       palette_placeholder: 'Uygulama, dosya, ayar, hesaplama veya AI sorusu...',
       palette_hint: 'Enter: çalıştır  |  Esc: kapat  |  Alt+Space',
       palette_empty: 'Eşleşen sonuç bulunamadı. Yerel veya Antigravity AI ile sormak için Enter tuşuna basın.',
@@ -22,10 +23,13 @@
       palette_ai_ask: 'AI asistanına sor',
       palette_ai_antigravity: 'Antigravity / AI sohbetini aç',
       palette_doctor_explain: 'ankora-doctor çıktısını sade dille açıkla',
+      quicklook_aria: 'Hızlı Bakış önizleme',
       quicklook_title: 'Hızlı Bakış',
       quicklook_empty: 'Önizlenecek dosya seçilmedi.',
       quicklook_unsupported: 'Bu dosya türü için doğrudan önizleme yok.',
+      quicklook_open: 'Uygulamada aç',
       quicklook_hint: 'Space veya Esc ile kapat',
+      snap_aria: 'Pencere yerleştirme seçenekleri',
       snap_title: 'Pencere Yerleştirme',
       snap_left: 'Sol yarı',
       snap_right: 'Sağ yarı',
@@ -37,11 +41,13 @@
       snap_br: 'Sağ alt',
       snap_focus: 'Odak modu',
       snap_max: 'Tam ekran',
+      island_aria: 'Dinamik Ada denetimleri',
       island_dnd: 'Rahatsız Etmeyin',
       island_dnd_on: 'Sessiz',
       island_dnd_off: 'Açık',
       island_drop: 'Dosya rafı',
       island_drop_empty: 'Dosya bırakın',
+      island_drop_clear: 'Rafı temizle',
       island_privacy_mic: 'Mikrofon etkin',
       island_privacy_rec: 'Ekran kaydı etkin',
       oobe_layout_title: 'Başlamadan önce alışkanlığınızı seçin',
@@ -53,6 +59,7 @@
       oobe_focus_title: 'Sade Odak',
       oobe_focus_desc: 'Sakin, sade ve dikkat dağıtmayan çalışma yüzeyi.',
       oobe_done: 'Seçimi Uygula',
+      oobe_close: 'Kapat',
       oobe_lang_label: 'Arayüz dili',
       pin_add: 'Görev çubuğuna sabitle',
       pin_remove: 'Görev çubuğundan kaldır',
@@ -63,6 +70,7 @@
       toast_copied: 'Panoya kopyalandı.'
     },
     en: {
+      palette_aria: 'Ankora Command Center',
       palette_placeholder: 'Search apps, files, settings, math, or ask AI...',
       palette_hint: 'Enter: run  |  Esc: close  |  Alt+Space',
       palette_empty: 'No matching results. Press Enter to ask local or Antigravity AI.',
@@ -75,10 +83,13 @@
       palette_ai_ask: 'Ask AI assistant',
       palette_ai_antigravity: 'Open Antigravity / AI chat',
       palette_doctor_explain: 'Explain ankora-doctor output in plain words',
+      quicklook_aria: 'Quick Look preview',
       quicklook_title: 'Quick Look',
       quicklook_empty: 'No file selected for preview.',
       quicklook_unsupported: 'Inline preview is not available for this file type.',
+      quicklook_open: 'Open in app',
       quicklook_hint: 'Press Space or Esc to close',
+      snap_aria: 'Window snap layout options',
       snap_title: 'Snap Layouts',
       snap_left: 'Left half',
       snap_right: 'Right half',
@@ -90,11 +101,13 @@
       snap_br: 'Bottom right',
       snap_focus: 'Focus mode',
       snap_max: 'Maximize',
+      island_aria: 'Dynamic Island controls',
       island_dnd: 'Do Not Disturb',
       island_dnd_on: 'Muted',
       island_dnd_off: 'On',
       island_drop: 'Drop Zone',
       island_drop_empty: 'Drop files here',
+      island_drop_clear: 'Clear shelf',
       island_privacy_mic: 'Microphone active',
       island_privacy_rec: 'Screen recording active',
       oobe_layout_title: 'Choose your familiar layout',
@@ -106,6 +119,7 @@
       oobe_focus_title: 'Minimal Focus',
       oobe_focus_desc: 'Quiet workspace with fewer visual distractions.',
       oobe_done: 'Apply Layout',
+      oobe_close: 'Close',
       oobe_lang_label: 'Interface language',
       pin_add: 'Pin to taskbar',
       pin_remove: 'Unpin from taskbar',
@@ -187,10 +201,16 @@
     'Telefon Bağlantısı': 'Phone Bridge'
   };
 
+  let hasSavedLang = false;
+  let hasTranslatedNonTr = false;
+
   function getSavedLang() {
     try {
       const v = (window.SafeStorage ? window.SafeStorage.getItem(STORAGE_KEY) : localStorage.getItem(STORAGE_KEY));
-      if (v === 'en' || v === 'tr') return v;
+      if (v === 'en' || v === 'tr') {
+        hasSavedLang = true;
+        return v;
+      }
     } catch (e) {}
     return 'tr';
   }
@@ -275,23 +295,33 @@
 
   function applyLang(lang, opts) {
     const next = (lang === 'en') ? 'en' : 'tr';
+    const persist = !opts || opts.persist !== false;
     currentLang = next;
     document.documentElement.setAttribute('lang', next);
     document.documentElement.dataset.lang = next;
-    try {
-      if (window.SafeStorage) window.SafeStorage.setItem(STORAGE_KEY, next);
-      else localStorage.setItem(STORAGE_KEY, next);
-    } catch (e) {}
+    if (persist) {
+      hasSavedLang = true;
+      try {
+        if (window.SafeStorage) window.SafeStorage.setItem(STORAGE_KEY, next);
+        else localStorage.setItem(STORAGE_KEY, next);
+      } catch (e) {}
+    }
 
     applyDataI18n();
-    translateTextNodes(next);
+    if (next === 'en') {
+      hasTranslatedNonTr = true;
+      translateTextNodes('en');
+    } else if (hasTranslatedNonTr) {
+      translateTextNodes('tr');
+    }
 
     document.querySelectorAll('[data-lang-switch]').forEach((btn) => {
       btn.setAttribute('aria-pressed', btn.getAttribute('data-lang-switch') === next ? 'true' : 'false');
     });
 
     if (opts && opts.syncBackend && window.TauriBridge && typeof window.TauriBridge.invoke === 'function') {
-      window.TauriBridge.invoke('set_system_language', { language: next }).catch(() => {});
+      const sysLocale = next === 'en' ? 'en_US.UTF-8' : 'tr_TR.UTF-8';
+      window.TauriBridge.invoke('set_system_language', { language: sysLocale }).catch(() => {});
     }
 
     if (opts && opts.toast && window.ReportManager && typeof window.ReportManager.showToast === 'function') {
@@ -302,19 +332,35 @@
     return next;
   }
 
+  function bootI18n() {
+    applyLang(currentLang, { syncBackend: false, toast: false, persist: false });
+    if (!hasSavedLang && window.TauriBridge && typeof window.TauriBridge.invoke === 'function') {
+      window.TauriBridge.invoke('get_system_language', {})
+        .then((sysLang) => {
+          if (typeof sysLang === 'string' && sysLang.trim().toLowerCase().startsWith('en') && currentLang !== 'en') {
+            applyLang('en', { syncBackend: false, toast: false, persist: false });
+          }
+        })
+        .catch(() => {});
+    }
+  }
+
   window.AnkoraI18n = {
     getLanguage: () => currentLang,
     t,
-    setLanguage: (lang, opts) => applyLang(lang, Object.assign({ syncBackend: true, toast: true }, opts || {})),
+    setLanguage: (lang, opts) => applyLang(lang, Object.assign({ syncBackend: true, toast: true, persist: true }, opts || {})),
     refresh: () => {
       applyDataI18n();
-      if (currentLang === 'en') translateTextNodes('en');
+      if (currentLang === 'en') {
+        hasTranslatedNonTr = true;
+        translateTextNodes('en');
+      }
     }
   };
 
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => applyLang(currentLang, { syncBackend: false, toast: false }));
+    document.addEventListener('DOMContentLoaded', bootI18n);
   } else {
-    applyLang(currentLang, { syncBackend: false, toast: false });
+    bootI18n();
   }
 })(window);

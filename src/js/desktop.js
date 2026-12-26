@@ -215,7 +215,7 @@
           exec: 'internal:win-installer',
           targetWindow: 'win-installer',
           cat: 'sys',
-          comment: 'Ankora Linux 5.0 Sabit Diske Kurulum Sihirbazı',
+          comment: 'Ankora Linux 5.2 Sabit Diske Kurulum Sihirbazı',
           isBuiltin: true,
           is_installed_by_user: true,
           on_desktop: true
@@ -453,12 +453,24 @@
       // uygulamalarını taban listeye yazar; sonraki taramalarda YENİ görünen
       // her kayıt (terminalden kurulan) başlat menüsüne ve masaüstüne eklenir.
       this.rescanXdgApps(true);
+      let appsEventActive = false;
+      if (typeof TauriBridge !== 'undefined' && typeof TauriBridge.listen === 'function') {
+        try {
+          const maybe = TauriBridge.listen('ankora://apps-changed', () => {
+            if (!document.hidden && !(window.LockManager && window.LockManager.isLocked)) {
+              this.rescanXdgApps(false);
+            }
+          });
+          if (maybe) appsEventActive = true;
+        } catch (_) {}
+      }
       if (!this._scanTimer) {
+        const scanIntervalMs = appsEventActive ? 300000 : 120000;
         this._scanTimer = setInterval(() => {
           if (!document.hidden && !(window.LockManager && window.LockManager.isLocked)) {
             this.rescanXdgApps(false);
           }
-        }, 120000);
+        }, scanIntervalMs);
       }
     },
 

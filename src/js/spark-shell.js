@@ -4,10 +4,11 @@
  * 1. Ankora Komut Merkezi (Alt+Space): uygulama, dosya, ayar,
  *    guvenli hesap makinesi ve yerel Ollama / Antigravity AI entegrasyonu.
  * 2. Hizli Bakis (Quick Look): Dosyalar icinde Space ile anlik onizleme.
- * 3. Gelismis Dinamik Ada: gizlilik isigi, canli indirme ilerlemesi,
- *    Rahatsiz Etmeyin (DND), Bluetooth pil yuzdesi ve Drop Zone dosya rafi.
- * 4. Snap Layouts + Odak Modu: buyutme dugmesinde yerlesim secici ve Super+Ok.
- * 5. Acik pencere dugmelerinde sag tikla gorev cubuguna sabitleme.
+ * 3. Gelismis Dinamik Ada: #di-expanded-card icine gomulu gizlilik isigi,
+ *    canli indirme ilerlemesi, Rahatsiz Etmeyin (DND), Bluetooth pil yuzdesi
+ *    ve Drop Zone dosya rafi.
+ * 4. Snap Layouts + Odak Modu: Alt+Shift+S secici, Super+Ok ve native X11 snap.
+ * 5. Acik pencere dugmelerinde sag tikla gorev cubuguna sabitleme (AppPinManager).
  * 6. Ilk acilis "Eski Aliskanlik" secicisi (Windows / macOS / Sade Odak) + TR/EN.
  *
  * Bellek ilkesi: ek setInterval baslatmaz, kapanan onizleme DOM dugumlerini temizler.
@@ -118,6 +119,24 @@
     return String(rounded);
   }
 
+  function isSafePreviewUrl(raw) {
+    if (typeof raw !== 'string') return false;
+    const s = raw.trim();
+    if (!s || /^javascript:|^vbscript:|^data:text\/html/i.test(s)) return false;
+    return /^(asset:|blob:|https:\/\/asset\.localhost\/|http:\/\/127\.0\.0\.1:49152\/|https:\/\/)/i.test(s);
+  }
+
+  function resolveSafePreviewUrl(rawUrl, fallbackPath) {
+    if (isSafePreviewUrl(rawUrl)) return rawUrl.trim();
+    if (fallbackPath && window.__TAURI__?.core?.convertFileSrc) {
+      try {
+        const converted = window.__TAURI__.core.convertFileSrc(String(fallbackPath));
+        if (isSafePreviewUrl(converted)) return converted.trim();
+      } catch (e) {}
+    }
+    return '';
+  }
+
   function getActiveWindowEl() {
     const wins = Array.from(document.querySelectorAll('.window.open, .app-window.open, .window.active, .app-window.active'));
     if (!wins.length) return null;
@@ -158,9 +177,9 @@
         cat: 'palette_cat_setting',
         keywords: 'gece dark koyu tema theme',
         run: () => {
-          document.body.classList.remove('is-light-theme');
-          document.body.classList.add('is-dark-theme');
-          if (window.ThemeManager?.setTheme) window.ThemeManager.setTheme('theme-dark');
+          if (window.ThemeManager && typeof window.ThemeManager.setTheme === 'function') {
+            window.ThemeManager.setTheme('theme-dark', true);
+          }
         }
       },
       {
@@ -170,9 +189,9 @@
         cat: 'palette_cat_setting',
         keywords: 'aydinlik light acik tema theme',
         run: () => {
-          document.body.classList.remove('is-dark-theme');
-          document.body.classList.add('is-light-theme');
-          if (window.ThemeManager?.setTheme) window.ThemeManager.setTheme('theme-light');
+          if (window.ThemeManager && typeof window.ThemeManager.setTheme === 'function') {
+            window.ThemeManager.setTheme('theme-light', true);
+          }
         }
       },
       {
@@ -255,7 +274,7 @@
       ['win-settings', 'Ayarlar / Settings'],
       ['win-terminal', 'Uçbirim / Terminal'],
       ['win-ai', 'Ankora AI / Antigravity'],
-      ['win-notepad', 'Not Defteri / Notes']
+      ['win-notepad', 'Not Defteri / Notepad']
     ];
     builtins.forEach(([id, label]) => {
       seen.add(id);
@@ -267,6 +286,20 @@
         keywords: label.toLowerCase(),
         run: () => openAppWindow(id)
       });
+    });
+
+    out.push({
+      id: 'app-trash',
+      title: () => 'Çöp Kutusu / Trash',
+      sub: () => 'AyazDE',
+      cat: 'palette_cat_app',
+      keywords: 'cop kutusu trash silinen',
+      run: () => {
+        openAppWindow('win-files');
+        if (window.FileManager && typeof window.FileManager.loadTrash === 'function') {
+          window.FileManager.loadTrash();
+        }
+      }
     });
 
     if (window.XdgDesktopEngine && Array.isArray(window.XdgDesktopEngine.installedApps)) {
@@ -300,7 +333,7 @@
     overlay.hidden = true;
     overlay.setAttribute('role', 'dialog');
     overlay.setAttribute('aria-modal', 'true');
-    overlay.setAttribute('aria-label', 'Ankora Komut Merkezi');
+    overlay.setAttribute('aria-label', t('palette_aria'));
 
     const panel = document.createElement('div');
     panel.className = 'spark-cmd-panel';
@@ -315,10 +348,14 @@
     input.className = 'spark-cmd-input';
     input.autocomplete = 'off';
     input.spellcheck = false;
+    input.setAttribute('role', 'combobox');
+    input.setAttribute('aria-expanded', 'true');
+    input.setAttribute('aria-controls', 'spark-cmd-list');
     input.placeholder = t('palette_placeholder');
     head.append(badge, input);
 
     const list = document.createElement('div');
+    list.id = 'spark-cmd-list';
     list.className = 'spark-cmd-list';
     list.setAttribute('role', 'listbox');
 
@@ -334,53 +371,20 @@
 
     let items = [];
     let activeIdx = 0;
+    let prevFocus = null;
+    let searchTimer = 0;
+    let searchSeq = 0;
 
-    function render(query) {
-      const q = (query || '').trim();
-      const ql = q.toLowerCase();
-      items = [];
+    function syncLocaleTexts() {
+      overlay.setAttribute('aria-label', t('palette_aria'));
+      input.placeholder = t('palette_placeholder');
+      hint.textContent = t('palette_hint');
+    }
 
-      const math = evaluateMath(q);
-      if (math !== null) {
-        items.push({
-          title: `= ${math}`,
-          sub: t('palette_calc_copy'),
-          cat: t('palette_cat_calc'),
-          run: () => {
-            navigator.clipboard?.writeText(math).catch(() => {});
-            toast(`${math} - ${t('toast_copied')}`);
-          }
-        });
-      }
-
-      const pool = [...collectSystemCommands(), ...collectApps()];
-      pool.forEach((entry) => {
-        const titleStr = typeof entry.title === 'function' ? entry.title() : entry.title;
-        const subStr = typeof entry.sub === 'function' ? entry.sub() : entry.sub;
-        if (!ql || titleStr.toLowerCase().includes(ql) || (entry.keywords || '').includes(ql) || (subStr || '').toLowerCase().includes(ql)) {
-          items.push({
-            title: titleStr,
-            sub: subStr,
-            cat: t(entry.cat, ''),
-            run: entry.run
-          });
-        }
-      });
-
-      if (q.length >= 2) {
-        items.push({
-          title: `${t('palette_ai_ask')}: "${q}"`,
-          sub: 'Ollama / Antigravity',
-          cat: t('palette_cat_ai'),
-          run: () => openAiWithPrompt(q)
-        });
-      }
-
-      items = items.slice(0, 12);
-      activeIdx = 0;
+    function paintList() {
       list.replaceChildren();
-
       if (!items.length) {
+        input.removeAttribute('aria-activedescendant');
         const empty = document.createElement('div');
         empty.className = 'spark-cmd-empty';
         empty.textContent = t('palette_empty');
@@ -388,9 +392,11 @@
         return;
       }
 
+      if (activeIdx >= items.length) activeIdx = 0;
       items.forEach((it, idx) => {
         const btn = document.createElement('button');
         btn.type = 'button';
+        btn.id = `spark-cmd-opt-${idx}`;
         btn.className = 'spark-cmd-item';
         btn.setAttribute('role', 'option');
         btn.setAttribute('aria-selected', idx === activeIdx ? 'true' : 'false');
@@ -411,44 +417,152 @@
 
         btn.append(main, cat);
         btn.addEventListener('click', () => {
-          close();
+          close(false);
           it.run();
         });
         list.append(btn);
       });
+      input.setAttribute('aria-activedescendant', `spark-cmd-opt-${activeIdx}`);
+    }
+
+    function buildLocalItems(q) {
+      const ql = q.toLowerCase();
+      const out = [];
+
+      const math = evaluateMath(q);
+      if (math !== null) {
+        out.push({
+          key: `math:${math}`,
+          title: `= ${math}`,
+          sub: t('palette_calc_copy'),
+          cat: t('palette_cat_calc'),
+          run: () => {
+            navigator.clipboard?.writeText(math).catch(() => {});
+            toast(`${math}: ${t('toast_copied')}`);
+          }
+        });
+      }
+
+      const pool = [...collectSystemCommands(), ...collectApps()];
+      pool.forEach((entry) => {
+        const titleStr = typeof entry.title === 'function' ? entry.title() : entry.title;
+        const subStr = typeof entry.sub === 'function' ? entry.sub() : entry.sub;
+        if (!ql || titleStr.toLowerCase().includes(ql) || (entry.keywords || '').includes(ql) || (subStr || '').toLowerCase().includes(ql)) {
+          out.push({
+            key: entry.id || titleStr,
+            title: titleStr,
+            sub: subStr,
+            cat: t(entry.cat, ''),
+            run: entry.run
+          });
+        }
+      });
+
+      return out;
+    }
+
+    function render(query, remoteFiles) {
+      const q = (query || '').trim();
+      const local = buildLocalItems(q);
+      const seenTitles = new Set(local.map((x) => `${x.title}|${x.sub}`));
+      const fileEntries = [];
+
+      if (Array.isArray(remoteFiles)) {
+        remoteFiles.slice(0, 5).forEach((f) => {
+          if (!f || !f.path) return;
+          const label = f.name || String(f.path).split(/[\\/]/).pop() || String(f.path);
+          const sub = String(f.path);
+          if (seenTitles.has(`${label}|${sub}`)) return;
+          seenTitles.add(`${label}|${sub}`);
+          fileEntries.push({
+            key: `file:${sub}`,
+            title: label,
+            sub,
+            cat: t('palette_cat_file'),
+            filePath: sub,
+            run: () => safeInvoke('open_path', { path: sub })
+          });
+        });
+      }
+
+      const aiTail = (q.length >= 2) ? [{
+        key: `ai:${q}`,
+        title: `${t('palette_ai_ask')}: "${q}"`,
+        sub: 'Ollama / Antigravity',
+        cat: t('palette_cat_ai'),
+        run: () => openAiWithPrompt(q)
+      }] : [];
+
+      items = [...local, ...fileEntries, ...aiTail].slice(0, 12);
+      activeIdx = 0;
+      paintList();
+    }
+
+    function scheduleRemoteSearch(rawQuery) {
+      if (searchTimer) {
+        clearTimeout(searchTimer);
+        searchTimer = 0;
+      }
+      const q = (rawQuery || '').trim();
+      const seq = ++searchSeq;
+      if (q.length < 2) return;
+      searchTimer = setTimeout(() => {
+        safeInvoke('command_center_search', { query: q }).then((res) => {
+          if (seq !== searchSeq || overlay.hidden) return;
+          if (res && Array.isArray(res.files) && res.files.length) {
+            render(input.value, res.files);
+          }
+        });
+      }, 180);
     }
 
     function updateActive() {
       Array.from(list.querySelectorAll('.spark-cmd-item')).forEach((el, idx) => {
         el.setAttribute('aria-selected', idx === activeIdx ? 'true' : 'false');
-        if (idx === activeIdx) el.scrollIntoView({ block: 'nearest' });
+        if (idx === activeIdx) {
+          input.setAttribute('aria-activedescendant', el.id);
+          el.scrollIntoView({ block: 'nearest' });
+        }
       });
     }
 
     function open() {
-      input.placeholder = t('palette_placeholder');
-      hint.textContent = t('palette_hint');
+      prevFocus = document.activeElement;
+      syncLocaleTexts();
       overlay.hidden = false;
       input.value = '';
       render('');
       requestAnimationFrame(() => input.focus());
     }
 
-    function close() {
+    function close(restoreFocus = true) {
+      if (searchTimer) {
+        clearTimeout(searchTimer);
+        searchTimer = 0;
+      }
+      searchSeq++;
       overlay.hidden = true;
+      input.removeAttribute('aria-activedescendant');
       list.replaceChildren();
+      if (restoreFocus && prevFocus && typeof prevFocus.focus === 'function') {
+        try { prevFocus.focus(); } catch (e) {}
+      }
+      prevFocus = null;
     }
 
     function toggle() {
       if (overlay.hidden) open();
-      else close();
+      else close(true);
     }
 
-    input.addEventListener('input', () => render(input.value));
+    input.addEventListener('input', () => {
+      render(input.value);
+      scheduleRemoteSearch(input.value);
+    });
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        close();
+        close(true);
       } else if (e.key === 'ArrowDown') {
         e.preventDefault();
         if (items.length) {
@@ -465,16 +579,22 @@
         e.preventDefault();
         const chosen = items[activeIdx];
         const q = input.value.trim();
-        close();
+        if (e.shiftKey && chosen && chosen.filePath && window.AnkoraQuickLook) {
+          close(false);
+          window.AnkoraQuickLook.preview({ path: chosen.filePath, name: chosen.title });
+          return;
+        }
+        close(false);
         if (chosen) chosen.run();
         else if (q) openAiWithPrompt(q);
       }
     });
 
     overlay.addEventListener('click', (e) => {
-      if (e.target === overlay) close();
+      if (e.target === overlay) close(true);
     });
 
+    window.addEventListener('ankora:lang-changed', syncLocaleTexts);
     window.AnkoraCommandPalette = { open, close, toggle };
   }
 
@@ -486,6 +606,7 @@
     overlay.hidden = true;
     overlay.setAttribute('role', 'dialog');
     overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', t('quicklook_aria'));
 
     const card = document.createElement('div');
     card.className = 'spark-ql-card';
@@ -505,24 +626,53 @@
     overlay.append(card);
     document.body.append(overlay);
 
+    let prevFocus = null;
+    let previewSeq = 0;
+
+    function syncLocaleTexts() {
+      overlay.setAttribute('aria-label', t('quicklook_aria'));
+      closeBtn.textContent = t('quicklook_hint');
+      if (overlay.hidden) title.textContent = t('quicklook_title');
+    }
+
+    function appendMetaFallback(path, name, payload) {
+      const metaBox = document.createElement('div');
+      metaBox.className = 'spark-ql-meta';
+      const ttl = document.createElement('strong');
+      ttl.textContent = (payload && payload.name) || name;
+      const info = document.createElement('span');
+      const parts = [];
+      if (payload && payload.mime) parts.push(payload.mime);
+      if (payload && payload.size_str) parts.push(payload.size_str);
+      if (payload && payload.line_count) parts.push(`${payload.line_count}`);
+      info.textContent = parts.length ? parts.join(' | ') : t('quicklook_unsupported');
+      metaBox.append(ttl, info);
+
+      const actions = document.createElement('div');
+      actions.className = 'spark-ql-actions';
+      const openBtn = document.createElement('button');
+      openBtn.type = 'button';
+      openBtn.className = 'spark-primary-btn';
+      openBtn.textContent = t('quicklook_open');
+      openBtn.addEventListener('click', () => {
+        safeInvoke('open_path', { path });
+        close();
+      });
+      actions.append(openBtn);
+      body.append(metaBox, actions);
+    }
+
     function close() {
+      previewSeq++;
       body.querySelectorAll('video, audio').forEach((m) => {
         try { m.pause(); m.removeAttribute('src'); } catch (e) {}
       });
       body.replaceChildren();
       overlay.hidden = true;
-    }
-
-    function resolveSafePreviewUrl(rawUrl, fallbackPath) {
-      const candidate = rawUrl || (window.TauriBridge?.convertFileSrc ? window.TauriBridge.convertFileSrc(fallbackPath) : '');
-      if (!candidate || typeof candidate !== 'string') return '';
-      try {
-        const parsed = new URL(candidate, window.location.href);
-        if (['asset:', 'blob:', 'https:', 'http:'].includes(parsed.protocol)) {
-          return parsed.href;
-        }
-      } catch (e) {}
-      return '';
+      if (prevFocus && typeof prevFocus.focus === 'function') {
+        try { prevFocus.focus(); } catch (e) {}
+      }
+      prevFocus = null;
     }
 
     async function preview(fileInfo) {
@@ -530,17 +680,22 @@
       const path = String(fileInfo.path);
       const name = fileInfo.name || path.split(/[\\/]/).pop() || path;
       const ext = (name.split('.').pop() || '').toLowerCase();
-      title.textContent = `${t('quicklook_title')} - ${name}`;
+      const seq = ++previewSeq;
+
+      prevFocus = document.activeElement;
+      overlay.setAttribute('aria-label', t('quicklook_aria'));
+      closeBtn.textContent = t('quicklook_hint');
+      title.textContent = `${t('quicklook_title')}: ${name}`;
       body.replaceChildren();
       overlay.hidden = false;
+      requestAnimationFrame(() => closeBtn.focus());
 
       if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp'].includes(ext)) {
         const src = resolveSafePreviewUrl(fileInfo.url, path);
         if (!src) {
-          const msg = document.createElement('div');
-          msg.className = 'spark-cmd-empty';
-          msg.textContent = t('quicklook_unsupported');
-          body.append(msg);
+          const payload = await safeInvoke('quick_look_file', { path });
+          if (seq !== previewSeq || overlay.hidden) return;
+          appendMetaFallback(path, name, payload);
           return;
         }
         const img = document.createElement('img');
@@ -550,10 +705,9 @@
       } else if (['mp4', 'webm', 'ogg', 'mov'].includes(ext)) {
         const src = resolveSafePreviewUrl(fileInfo.url, path);
         if (!src) {
-          const msg = document.createElement('div');
-          msg.className = 'spark-cmd-empty';
-          msg.textContent = t('quicklook_unsupported');
-          body.append(msg);
+          const payload = await safeInvoke('quick_look_file', { path });
+          if (seq !== previewSeq || overlay.hidden) return;
+          appendMetaFallback(path, name, payload);
           return;
         }
         const vid = document.createElement('video');
@@ -561,32 +715,51 @@
         vid.src = src;
         body.append(vid);
       } else if (ext === 'pdf') {
-        const src = resolveSafePreviewUrl(fileInfo.url, path);
-        if (!src) {
-          const msg = document.createElement('div');
-          msg.className = 'spark-cmd-empty';
-          msg.textContent = t('quicklook_unsupported');
-          body.append(msg);
+        const payload = await safeInvoke('quick_look_file', { path });
+        if (seq !== previewSeq || overlay.hidden) return;
+        if (payload && typeof payload.preview_text === 'string' && payload.preview_text.trim()) {
+          const pre = document.createElement('pre');
+          pre.className = 'spark-ql-text';
+          pre.textContent = payload.preview_text.slice(0, 60000);
+          body.append(pre);
           return;
         }
-        const frame = document.createElement('iframe');
-        frame.title = name;
-        frame.setAttribute('sandbox', 'allow-same-origin');
-        frame.src = src;
-        body.append(frame);
+        const src = resolveSafePreviewUrl(fileInfo.url, path);
+        if (src) {
+          const frame = document.createElement('iframe');
+          frame.title = name;
+          frame.setAttribute('sandbox', '');
+          frame.setAttribute('referrerpolicy', 'no-referrer');
+          frame.src = src;
+          body.append(frame);
+          return;
+        }
+        appendMetaFallback(path, name, payload);
       } else if (['txt', 'md', 'json', 'js', 'ts', 'py', 'rs', 'sh', 'css', 'html', 'xml', 'toml', 'yaml', 'yml', 'log', 'csv'].includes(ext)) {
-        const pre = document.createElement('pre');
-        pre.className = 'spark-ql-text';
-        const content = (typeof fileInfo.content === 'string')
-          ? fileInfo.content
-          : await safeInvoke('read_text_file', { path });
-        pre.textContent = (typeof content === 'string') ? content.slice(0, 60000) : t('quicklook_unsupported');
-        body.append(pre);
+        let content = (typeof fileInfo.content === 'string') ? fileInfo.content : null;
+        if (content === null) {
+          const payload = await safeInvoke('quick_look_file', { path });
+          if (seq !== previewSeq || overlay.hidden) return;
+          if (payload && typeof payload.preview_text === 'string') {
+            content = payload.preview_text;
+          } else {
+            const fallback = await safeInvoke('read_text_file', { path });
+            if (seq !== previewSeq || overlay.hidden) return;
+            content = (typeof fallback === 'string') ? fallback : null;
+          }
+        }
+        if (typeof content === 'string') {
+          const pre = document.createElement('pre');
+          pre.className = 'spark-ql-text';
+          pre.textContent = content.slice(0, 60000);
+          body.append(pre);
+        } else {
+          appendMetaFallback(path, name, null);
+        }
       } else {
-        const msg = document.createElement('div');
-        msg.className = 'spark-cmd-empty';
-        msg.textContent = t('quicklook_unsupported');
-        body.append(msg);
+        const payload = await safeInvoke('quick_look_file', { path });
+        if (seq !== previewSeq || overlay.hidden) return;
+        appendMetaFallback(path, name, payload);
       }
     }
 
@@ -605,26 +778,56 @@
           close();
           return;
         }
-        const selected = document.querySelector('#win-files .files-item-card.selected[data-path], #win-files .file-item.selected[data-path], #win-files [aria-selected="true"][data-path]');
+        const winFiles = document.getElementById('win-files');
+        if (!winFiles || !winFiles.classList.contains('open')) return;
+        const targetInsideFiles = !!(e.target && e.target.closest && e.target.closest('#win-files'));
+        if (!winFiles.classList.contains('active') && !targetInsideFiles) return;
+
+        const selected = winFiles.querySelector('.files-item-card.selected[data-path], .file-item.selected[data-path], [aria-selected="true"][data-path]');
         if (selected && selected.getAttribute('data-path')) {
           e.preventDefault();
           preview({
             path: selected.getAttribute('data-path'),
             name: selected.getAttribute('data-name') || selected.textContent.trim()
           });
+          return;
+        }
+        const fmSel = window.FileManager && window.FileManager.selectedItem;
+        if (fmSel && fmSel.path) {
+          e.preventDefault();
+          preview({ path: fmSel.path, name: fmSel.name || '' });
         }
       }
     });
 
+    window.addEventListener('ankora:lang-changed', syncLocaleTexts);
     window.AnkoraQuickLook = { preview, close };
   }
 
-  // 3. Gelismis Dinamik Ada
+  // 3. Gelismis Dinamik Ada (#di-expanded-card icine gomulu)
   function initDynamicIsland() {
+    const islandRoot = document.getElementById('dynamic-island');
+    const expandedCard = document.getElementById('di-expanded-card');
+    const idleView = islandRoot ? islandRoot.querySelector('.di-view-idle') : null;
+
+    const indicators = document.createElement('span');
+    indicators.className = 'spark-di-indicators';
+    indicators.hidden = true;
+    const idlePrivacyDot = document.createElement('span');
+    idlePrivacyDot.className = 'spark-privacy-dot';
+    idlePrivacyDot.hidden = true;
+    idlePrivacyDot.title = t('island_privacy_mic');
+    const idleDndTag = document.createElement('span');
+    idleDndTag.className = 'spark-dnd-tag';
+    idleDndTag.textContent = 'DND';
+    idleDndTag.hidden = true;
+    indicators.append(idlePrivacyDot, idleDndTag);
+    if (idleView) idleView.append(indicators);
+
     const bar = document.createElement('div');
     bar.id = 'spark-island-bar';
     bar.className = 'spark-island-bar';
-    bar.setAttribute('aria-label', 'Dinamik Ada');
+    bar.setAttribute('aria-label', t('island_aria'));
 
     const privacyDot = document.createElement('span');
     privacyDot.className = 'spark-privacy-dot';
@@ -637,19 +840,30 @@
     let dndOn = false;
     try { dndOn = localStorage.getItem(DND_KEY) === '1'; } catch (e) {}
 
+    function syncIndicators() {
+      idleDndTag.hidden = !dndOn;
+      idleDndTag.title = t('island_dnd');
+      indicators.hidden = idlePrivacyDot.hidden && idleDndTag.hidden;
+    }
+
     function syncDnd() {
       dndBtn.setAttribute('aria-pressed', dndOn ? 'true' : 'false');
       dndBtn.textContent = dndOn ? `${t('island_dnd')}: ${t('island_dnd_on')}` : t('island_dnd');
       document.body.dataset.dnd = dndOn ? '1' : '0';
+      syncIndicators();
     }
     syncDnd();
-    dndBtn.addEventListener('click', () => {
+
+    dndBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
       dndOn = !dndOn;
-      try { localStorage.setItem(DND_KEY, dndOn ? '1' : '0'); } catch (e) {}
+      try { localStorage.setItem(DND_KEY, dndOn ? '1' : '0'); } catch (e2) {}
       syncDnd();
+      safeInvoke('set_dnd_mode', { enabled: dndOn });
     });
 
     const btLabel = document.createElement('span');
+    btLabel.className = 'spark-bt-label';
     btLabel.hidden = true;
 
     const prog = document.createElement('span');
@@ -661,68 +875,178 @@
     const dropBtn = document.createElement('button');
     dropBtn.type = 'button';
     dropBtn.className = 'spark-pill-btn';
+
+    const clearDropBtn = document.createElement('button');
+    clearDropBtn.type = 'button';
+    clearDropBtn.className = 'spark-pill-btn';
+    clearDropBtn.hidden = true;
+
     let droppedFiles = [];
     try {
       const saved = JSON.parse(localStorage.getItem(DROP_KEY) || '[]');
       if (Array.isArray(saved)) droppedFiles = saved.slice(-12);
     } catch (e) {}
 
+    function getDropName(entry) {
+      if (typeof entry === 'string') return entry;
+      if (entry && typeof entry === 'object') return entry.name || entry.path || '';
+      return '';
+    }
+
     function syncDrop() {
-      dropBtn.textContent = droppedFiles.length
-        ? `${t('island_drop')} (${droppedFiles.length})`
-        : t('island_drop');
+      const count = droppedFiles.length;
+      dropBtn.textContent = count ? `${t('island_drop')} (${count})` : t('island_drop');
+      clearDropBtn.textContent = t('island_drop_clear');
+      clearDropBtn.hidden = count === 0;
     }
     syncDrop();
 
-    dropBtn.addEventListener('click', () => {
+    dropBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
       if (!droppedFiles.length) {
         toast(t('island_drop_empty'));
         return;
       }
-      toast(droppedFiles.join(', '));
+      toast(droppedFiles.map(getDropName).filter(Boolean).join(', '));
     });
 
-    bar.addEventListener('dragover', (e) => {
+    clearDropBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      droppedFiles = [];
+      try { localStorage.removeItem(DROP_KEY); } catch (e2) {}
+      syncDrop();
+      safeInvoke('dropzone_clear', {});
+    });
+
+    function handleDragOver(e) {
       e.preventDefault();
       bar.dataset.dropActive = 'true';
-    });
-    bar.addEventListener('dragleave', () => {
+    }
+    function handleDragLeave() {
       delete bar.dataset.dropActive;
-    });
-    bar.addEventListener('drop', (e) => {
+    }
+    function handleDrop(e) {
       e.preventDefault();
+      e.stopPropagation();
       delete bar.dataset.dropActive;
+      const uriRaw = (e.dataTransfer?.getData('text/plain') || '').trim();
+      const firstLine = uriRaw.split(/\r?\n/)[0].trim();
+      if (firstLine.startsWith('/')) {
+        safeInvoke('dropzone_add_item', { path: firstLine }).then((res) => {
+          if (Array.isArray(res)) {
+            droppedFiles = res.slice(-16);
+            syncDrop();
+          } else {
+            const base = firstLine.split('/').pop() || firstLine;
+            droppedFiles = Array.from(new Set([...droppedFiles.map(getDropName), base])).slice(-12);
+            try { localStorage.setItem(DROP_KEY, JSON.stringify(droppedFiles)); } catch (e2) {}
+            syncDrop();
+          }
+        });
+        return;
+      }
       const files = Array.from(e.dataTransfer?.files || []).map((f) => f.name).filter(Boolean);
-      const uri = e.dataTransfer?.getData('text/plain');
-      const incoming = files.length ? files : (uri ? [uri.split(/[\\/]/).pop()] : []);
+      const incoming = files.length ? files : (firstLine ? [firstLine.split(/[\\/]/).pop()] : []);
       if (incoming.length) {
-        droppedFiles = Array.from(new Set([...droppedFiles, ...incoming])).slice(-12);
+        droppedFiles = Array.from(new Set([...droppedFiles.map(getDropName), ...incoming])).slice(-12);
         try { localStorage.setItem(DROP_KEY, JSON.stringify(droppedFiles)); } catch (e2) {}
         syncDrop();
       }
-    });
+    }
+
+    bar.addEventListener('dragover', handleDragOver);
+    bar.addEventListener('dragleave', handleDragLeave);
+    bar.addEventListener('drop', handleDrop);
 
     const cmdBtn = document.createElement('button');
     cmdBtn.type = 'button';
     cmdBtn.className = 'spark-pill-btn';
     cmdBtn.textContent = 'Spark';
     cmdBtn.title = 'Alt+Space';
-    cmdBtn.addEventListener('click', () => window.AnkoraCommandPalette?.toggle());
+    cmdBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (window.DynamicIsland && typeof window.DynamicIsland.collapse === 'function') {
+        window.DynamicIsland.collapse();
+      }
+      window.AnkoraCommandPalette?.toggle();
+    });
 
-    bar.append(privacyDot, dndBtn, btLabel, prog, dropBtn, cmdBtn);
-    document.body.append(bar);
+    bar.append(privacyDot, dndBtn, btLabel, prog, dropBtn, clearDropBtn, cmdBtn);
+
+    // #di-expanded-card varsa onun icine gom (asla document.body ustune yuzen cubuk koyma).
+    if (expandedCard) {
+      const footer = expandedCard.querySelector('.di-card-footer');
+      if (footer) expandedCard.insertBefore(bar, footer);
+      else expandedCard.append(bar);
+    }
+
+    function applyPrivacy(active, kind) {
+      const tip = kind === 'screen' ? t('island_privacy_rec') : t('island_privacy_mic');
+      privacyDot.hidden = !active;
+      privacyDot.title = tip;
+      idlePrivacyDot.hidden = !active;
+      idlePrivacyDot.title = tip;
+      syncIndicators();
+    }
+
+    function refresh() {
+      return safeInvoke('get_dynamic_island_state', {}).then((st) => {
+        if (!st || typeof st !== 'object') return null;
+        if (typeof st.dnd_enabled === 'boolean') {
+          dndOn = st.dnd_enabled;
+          try { localStorage.setItem(DND_KEY, dndOn ? '1' : '0'); } catch (e) {}
+          syncDnd();
+        }
+        if (st.screen_recording) applyPrivacy(true, 'screen');
+        else if (st.mic_active) applyPrivacy(true, 'mic');
+        else applyPrivacy(false, 'mic');
+
+        if (Array.isArray(st.bt_batteries) && st.bt_batteries.length > 0) {
+          const bt = st.bt_batteries[0];
+          btLabel.hidden = false;
+          btLabel.textContent = `${bt.name || 'BT'} ${bt.percent}%`;
+        } else {
+          btLabel.hidden = true;
+        }
+
+        if (Array.isArray(st.dropzone_items)) {
+          droppedFiles = st.dropzone_items.slice(-16);
+          syncDrop();
+        }
+        return st;
+      });
+    }
+
+    if (islandRoot) {
+      islandRoot.addEventListener('dragover', handleDragOver);
+      islandRoot.addEventListener('dragleave', handleDragLeave);
+      islandRoot.addEventListener('drop', handleDrop);
+      islandRoot.addEventListener('click', () => {
+        setTimeout(() => {
+          if (islandRoot.classList.contains('expanded') || islandRoot.classList.contains('state-expanded')) {
+            refresh();
+          }
+        }, 0);
+      });
+    }
+
+    refresh();
 
     window.addEventListener('ankora:lang-changed', () => {
+      bar.setAttribute('aria-label', t('island_aria'));
       syncDnd();
       syncDrop();
     });
 
     window.AnkoraIsland = {
-      toggleDnd: () => dndBtn.click(),
-      setPrivacy: (active, kind) => {
-        privacyDot.hidden = !active;
-        privacyDot.title = kind === 'screen' ? t('island_privacy_rec') : t('island_privacy_mic');
+      refresh,
+      toggleDnd: () => {
+        dndOn = !dndOn;
+        try { localStorage.setItem(DND_KEY, dndOn ? '1' : '0'); } catch (e) {}
+        syncDnd();
+        safeInvoke('set_dnd_mode', { enabled: dndOn });
       },
+      setPrivacy: applyPrivacy,
       setDownload: (label, percent) => {
         if (percent === null || percent >= 100) {
           prog.hidden = true;
@@ -745,16 +1069,33 @@
         droppedFiles = [];
         try { localStorage.removeItem(DROP_KEY); } catch (e) {}
         syncDrop();
+        safeInvoke('dropzone_clear', {});
       }
     };
   }
 
-  // 4. Snap Layouts + Super + Ok
+  // 4. Snap Layouts (Alt+Shift+S) + Super + Ok + native X11 snap
   function applySnap(win, zone) {
     if (!win) return;
-    const sw = window.innerWidth;
-    const sh = window.innerHeight - 44;
-    const top = 0;
+    const wmMap = {
+      left: 'left-half',
+      right: 'right-half',
+      tl: 'corner-tl',
+      tr: 'corner-tr',
+      bl: 'corner-bl',
+      br: 'corner-br'
+    };
+    if (wmMap[zone] && window.WindowManager && typeof window.WindowManager.snapWindow === 'function') {
+      window.WindowManager.snapWindow(win, wmMap[zone]);
+      return;
+    }
+
+    const wa = (window.WindowManager && typeof window.WindowManager.getWorkArea === 'function')
+      ? window.WindowManager.getWorkArea()
+      : { top: 0, width: window.innerWidth, height: Math.max(240, window.innerHeight - 44) };
+    const top = wa.top || 0;
+    const sw = wa.width || window.innerWidth;
+    const sh = wa.height || Math.max(240, window.innerHeight - 44);
     const presets = {
       left: [0, top, sw * 0.5, sh],
       right: [sw * 0.5, top, sw * 0.5, sh],
@@ -769,6 +1110,8 @@
     };
     const p = presets[zone];
     if (!p) return;
+    win.classList.remove('maximized', 'minimized');
+    win.classList.add('open');
     win.style.left = `${Math.round(p[0])}px`;
     win.style.top = `${Math.round(p[1])}px`;
     win.style.width = `${Math.round(p[2])}px`;
@@ -780,8 +1123,9 @@
     pop.className = 'spark-snap-popover';
     pop.hidden = true;
     pop.setAttribute('role', 'menu');
-    pop.setAttribute('aria-label', t('snap_title'));
+    pop.setAttribute('aria-label', t('snap_aria'));
     let targetWin = null;
+    let prevFocus = null;
 
     const zones = [
       ['tl', 'TL', 'snap_tl'],
@@ -794,76 +1138,112 @@
       ['bottom', 'B', 'snap_bottom'],
       ['br', 'BR', 'snap_br']
     ];
-    zones.forEach(([key, label, i18nKey]) => {
+    const zoneButtons = zones.map(([key, label, i18nKey]) => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'spark-snap-btn';
+      btn.setAttribute('role', 'menuitem');
       btn.textContent = label;
       btn.title = t(i18nKey);
       btn.setAttribute('aria-label', t(i18nKey));
       btn.addEventListener('click', () => {
         applySnap(targetWin || getActiveWindowEl(), key);
-        pop.hidden = true;
+        close(true);
       });
       pop.append(btn);
+      return { btn, i18nKey };
     });
     document.body.append(pop);
 
-    function openSnapPopover(maxBtn) {
-      if (!maxBtn) return;
-      targetWin = maxBtn.closest('.window, .app-window');
-      const rect = maxBtn.getBoundingClientRect();
-      pop.style.left = `${Math.max(8, Math.min(window.innerWidth - 160, rect.left - 110))}px`;
-      pop.style.top = `${rect.bottom + 6}px`;
-      pop.hidden = false;
+    function syncLocaleTexts() {
+      pop.setAttribute('aria-label', t('snap_aria'));
+      zoneButtons.forEach(({ btn, i18nKey }) => {
+        btn.title = t(i18nKey);
+        btn.setAttribute('aria-label', t(i18nKey));
+      });
     }
 
-    const MAX_BTN_SELECTOR = '.ctrl-btn.max, .win-btn-max, .btn-maximize, [data-action="maximize"]';
-    document.addEventListener('mouseover', (e) => {
-      const maxBtn = e.target.closest?.(MAX_BTN_SELECTOR);
-      if (maxBtn) openSnapPopover(maxBtn);
-    });
-    document.addEventListener('focusin', (e) => {
-      const maxBtn = e.target.closest?.(MAX_BTN_SELECTOR);
-      if (maxBtn) openSnapPopover(maxBtn);
-    });
+    function open(anchorEl) {
+      prevFocus = document.activeElement;
+      const anchor = anchorEl || getActiveWindowEl();
+      targetWin = anchor && anchor.closest ? (anchor.closest('.window, .app-window') || getActiveWindowEl()) : getActiveWindowEl();
+      const rect = (anchor && anchor.getBoundingClientRect)
+        ? anchor.getBoundingClientRect()
+        : { left: window.innerWidth / 2 - 80, bottom: 96 };
+      pop.style.left = `${Math.max(8, Math.min(window.innerWidth - 170, rect.left))}px`;
+      pop.style.top = `${Math.max(8, Math.min(window.innerHeight - 170, rect.bottom + 6))}px`;
+      syncLocaleTexts();
+      pop.hidden = false;
+      if (zoneButtons[0]) requestAnimationFrame(() => zoneButtons[0].btn.focus());
+    }
+
+    function close(restoreFocus = false) {
+      if (pop.hidden) return;
+      pop.hidden = true;
+      if (restoreFocus && prevFocus && typeof prevFocus.focus === 'function') {
+        try { prevFocus.focus(); } catch (e) {}
+      }
+      prevFocus = null;
+    }
+
+    pop.addEventListener('mouseleave', () => close(false));
 
     document.addEventListener('click', (e) => {
-      if (!pop.hidden && !pop.contains(e.target)) pop.hidden = true;
+      if (!pop.hidden && !pop.contains(e.target)) close(false);
     });
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && !pop.hidden) {
         e.preventDefault();
-        pop.hidden = true;
+        close(true);
+        return;
+      }
+      if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && (e.code === 'KeyS' || e.key === 'S' || e.key === 's')) {
+        if (!isEditableTarget(e.target)) {
+          e.preventDefault();
+          if (pop.hidden) open(getActiveWindowEl());
+          else close(true);
+        }
         return;
       }
       if (!e.metaKey || isEditableTarget(e.target)) return;
       const active = getActiveWindowEl();
-      if (!active) return;
-      if (e.key === 'ArrowLeft') { e.preventDefault(); applySnap(active, 'left'); }
-      else if (e.key === 'ArrowRight') { e.preventDefault(); applySnap(active, 'right'); }
-      else if (e.key === 'ArrowUp') { e.preventDefault(); applySnap(active, 'max'); }
-      else if (e.key === 'ArrowDown') { e.preventDefault(); applySnap(active, 'bottom'); }
-      else if (e.shiftKey && (e.key === 'F' || e.key === 'f')) { e.preventDefault(); applySnap(active, 'focus'); }
+      const keyMap = {
+        ArrowLeft: { internal: 'left', native: 'left' },
+        ArrowRight: { internal: 'right', native: 'right' },
+        ArrowUp: { internal: 'max', native: 'maximize' },
+        ArrowDown: { internal: 'bottom', native: 'center' }
+      };
+      let hit = keyMap[e.key] || null;
+      if (!hit && e.shiftKey && (e.key === 'F' || e.key === 'f')) {
+        hit = { internal: 'focus', native: 'center' };
+      }
+      if (!hit) return;
+      e.preventDefault();
+      if (active) {
+        applySnap(active, hit.internal);
+      } else {
+        safeInvoke('snap_native_window', { id: null, layout: hit.native });
+      }
     });
+
+    window.addEventListener('ankora:lang-changed', syncLocaleTexts);
+    window.AnkoraSnapLayouts = { open, close, applySnap };
   }
 
-  // 5. Acik pencere dugmelerine sag tikla sabitleme
+  // 5. Acik pencere dugmelerine sag tikla sabitleme (yalnizca AppPinManager.toggleTaskbarPin)
   function initTaskbarContextPin() {
     document.addEventListener('contextmenu', (e) => {
-      const item = e.target.closest?.('[data-window-id], .taskbar-item[data-app-id], .dock-item[data-app-id]');
-      if (!item) return;
-      const id = item.getAttribute('data-app-id') || item.getAttribute('data-window-id');
+      if (!e.target || !e.target.closest) return;
+      if (e.target.closest('.desktop-item, .taskbar-pin-btn')) return;
+      const item = e.target.closest('.task-tab[data-win], .taskbar-item[data-app-id], .dock-item[data-app-id], [data-window-id]');
+      if (!item || !window.AppPinManager || typeof window.AppPinManager.toggleTaskbarPin !== 'function') return;
+      const id = item.getAttribute('data-app-id') || item.getAttribute('data-window-id') || item.getAttribute('data-win');
       if (!id) return;
       const name = item.getAttribute('title') || item.textContent.trim() || id;
-      if (window.AppPinManager && typeof window.AppPinManager.togglePin === 'function') {
-        e.preventDefault();
-        window.AppPinManager.togglePin(id);
-      } else if (typeof window.TaskbarPinManager?.toggleTaskbarPin === 'function') {
-        e.preventDefault();
-        window.TaskbarPinManager.toggleTaskbarPin({ id, name, exec: id });
-      }
+      const exec = id.startsWith('win-') ? `internal:${id}` : id;
+      e.preventDefault();
+      window.AppPinManager.toggleTaskbarPin({ id, name, exec });
     });
   }
 
@@ -875,14 +1255,23 @@
     overlay.hidden = true;
     overlay.setAttribute('role', 'dialog');
     overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', t('oobe_layout_title'));
 
     const card = document.createElement('div');
     card.className = 'spark-oobe-card';
+    const head = document.createElement('div');
+    head.className = 'spark-oobe-head';
     const h2 = document.createElement('h2');
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'spark-oobe-close';
+    head.append(h2, closeBtn);
+
     const sub = document.createElement('p');
     sub.className = 'spark-oobe-sub';
 
     let chosen = 'windows';
+    let prevFocus = null;
     const grid = document.createElement('div');
     grid.className = 'spark-layout-grid';
 
@@ -947,16 +1336,20 @@
         }
       }
       try { localStorage.setItem(LAYOUT_KEY, sel.id); } catch (e) {}
-      overlay.hidden = true;
+      close();
     });
 
     foot.append(langGroup, applyBtn);
-    card.append(h2, sub, grid, foot);
+    card.append(head, sub, grid, foot);
     overlay.append(card);
     document.body.append(overlay);
 
     function syncTexts() {
-      h2.textContent = t('oobe_layout_title');
+      const titleText = t('oobe_layout_title');
+      overlay.setAttribute('aria-label', titleText);
+      h2.textContent = titleText;
+      closeBtn.textContent = t('oobe_close');
+      closeBtn.setAttribute('aria-label', t('oobe_close'));
       sub.textContent = t('oobe_layout_sub');
       langLbl.textContent = `${t('oobe_lang_label')}:`;
       applyBtn.textContent = t('oobe_done');
@@ -970,31 +1363,41 @@
       });
     }
 
+    function open() {
+      prevFocus = document.activeElement;
+      syncTexts();
+      overlay.hidden = false;
+      if (buttons[0]) requestAnimationFrame(() => buttons[0].b.focus());
+    }
+
+    function close() {
+      if (overlay.hidden) return;
+      overlay.hidden = true;
+      if (prevFocus && typeof prevFocus.focus === 'function') {
+        try { prevFocus.focus(); } catch (e) {}
+      }
+      prevFocus = null;
+    }
+
     syncTexts();
     window.addEventListener('ankora:lang-changed', syncTexts);
 
+    closeBtn.addEventListener('click', close);
     overlay.addEventListener('click', (e) => {
-      if (e.target === overlay) overlay.hidden = true;
+      if (e.target === overlay) close();
     });
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && !overlay.hidden) {
         e.preventDefault();
-        overlay.hidden = true;
+        close();
       }
     });
 
-    window.AnkoraSparkOobe = {
-      open: () => {
-        syncTexts();
-        overlay.hidden = false;
-      },
-      close: () => {
-        overlay.hidden = true;
-      }
-    };
+    window.AnkoraSparkOobe = { open, close };
   }
 
   function boot() {
+    if (document.body && document.body.classList.contains('standalone-app')) return;
     initCommandPalette();
     initQuickLook();
     initDynamicIsland();

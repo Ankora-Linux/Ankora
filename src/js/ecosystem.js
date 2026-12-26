@@ -148,7 +148,7 @@
       }
 
       if (instDesc && de.has_calamares) {
-        instDesc.textContent = 'Calamares kurulum sihirbazı ile Ankora Linux 5.0 sistemini diske kurabilir, tarayıcı ve paket gruplarını seçebilirsin.';
+        instDesc.textContent = 'Calamares kurulum sihirbazı ile Ankora Linux 5.2 sistemini diske kurabilir, tarayıcı ve paket gruplarını seçebilirsin.';
       }
     },
 

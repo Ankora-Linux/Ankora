@@ -9,7 +9,7 @@
         if (document.querySelector(`link[href^="${href}"]`)) return resolve();
         const link = document.createElement('link');
         link.rel = 'stylesheet';
-        link.href = `${href}?v=5.0.8`;
+        link.href = `${href}?v=5.2.0`;
         link.onload = resolve;
         link.onerror = resolve;
         document.head.appendChild(link);
@@ -17,7 +17,7 @@
       }
       if (document.querySelector(`script[src^="${href}"]`)) return resolve();
       const s = document.createElement('script');
-      s.src = `${href}?v=5.0.8`;
+      s.src = `${href}?v=5.2.0`;
       s.onload = resolve;
       s.onerror = resolve;
       document.body.appendChild(s);
@@ -111,10 +111,22 @@
     if (!isStandalone) {
       safeInit('DesktopFiles', () => {
         DesktopFiles.refresh();
-        // Masaüstü dosyaları (indirilenler dahil) en geç 30 sn içinde belirir.
+        // Rust inotify olayı aktifse anlık yenileme yapılır; yoklama yedek olarak seyreltilir.
+        let desktopEventActive = false;
+        if (typeof TauriBridge !== 'undefined' && typeof TauriBridge.listen === 'function') {
+          try {
+            const maybe = TauriBridge.listen('ankora://desktop-changed', () => {
+              if (!document.hidden) DesktopFiles.refresh();
+            });
+            if (maybe) desktopEventActive = true;
+          } catch (_) {}
+        }
+        const desktopPollMs = desktopEventActive ? 120000 : 30000;
         setInterval(() => {
-          if (!document.hidden) DesktopFiles.refresh();
-        }, 30000);
+          if (!document.hidden && !(window.LockManager && window.LockManager.isLocked)) {
+            DesktopFiles.refresh();
+          }
+        }, desktopPollMs);
       });
     }
     // Faz tahta ve dokunmatik dizüstü: parmak hedefleri + uzun-basım sağ tık.
@@ -279,6 +291,7 @@
     };
     window.DynamicIsland = DynamicIsland;
     window.WindowManager = WindowManager;
+    window.FileManager = FileManager;
     window.StoreManager = StoreManager;
     window.ThemeManager = ThemeManager;
     window.Studio = Studio;
@@ -311,6 +324,11 @@
     const pkgCancelBtn = document.getElementById('btn-pkg-inst-cancel');
     if (pkgCancelBtn) {
       pkgCancelBtn.addEventListener('click', () => WindowManager.close('win-pkg-installer'));
+    }
+
+    // Açılışta kapalı duran pencereleri boşta DOM'dan ayır (RAM ve çizim yükü düşer).
+    if (!isStandalone && typeof WindowManager.detachClosedWindowsOnIdle === 'function') {
+      WindowManager.detachClosedWindowsOnIdle();
     }
   }
 
