@@ -16,6 +16,7 @@
   --spark-shadow: 0 18px 42px rgba(0, 0, 0, 0.36);
 }
 
+body.theme-light,
 body.is-light-theme {
   --spark-bg: #f6f7f9;
   --spark-surface: #ffffff;
@@ -27,18 +28,29 @@ body.is-light-theme {
   --spark-shadow: 0 18px 36px rgba(15, 23, 42, 0.14);
 }
 
+/* Hidden kapilari */
+.spark-cmd-overlay[hidden],
+.spark-ql-overlay[hidden],
+.spark-oobe-overlay[hidden],
+.spark-snap-popover[hidden] {
+  display: none !important;
+}
+
 /* Odak halkasi */
 .spark-focusable:focus-visible,
 .spark-cmd-input:focus-visible,
 .spark-cmd-item:focus-visible,
 .spark-snap-btn:focus-visible,
 .spark-layout-card:focus-visible,
-.spark-pill-btn:focus-visible {
+.spark-pill-btn:focus-visible,
+.spark-primary-btn:focus-visible,
+.spark-secondary-btn:focus-visible,
+.spark-oobe-close:focus-visible {
   outline: 2px solid var(--spark-accent);
   outline-offset: 2px;
 }
 
-/* 1. Ankora Komut Merkezi (Alt+Space / Ctrl+Space) */
+/* 1. Ankora Komut Merkezi (Alt+Space) */
 .spark-cmd-overlay {
   position: fixed;
   inset: 0;
@@ -48,10 +60,6 @@ body.is-light-theme {
   justify-content: center;
   padding: 11vh 16px 24px;
   background: rgba(10, 12, 16, 0.54);
-}
-
-.spark-cmd-overlay[hidden] {
-  display: none;
 }
 
 .spark-cmd-panel {
@@ -132,6 +140,10 @@ body.is-light-theme {
   border-color: var(--spark-border);
 }
 
+.spark-cmd-item:active {
+  border-color: var(--spark-accent);
+}
+
 .spark-cmd-item-main {
   display: flex;
   flex-direction: column;
@@ -193,10 +205,6 @@ body.is-light-theme {
   background: rgba(10, 12, 16, 0.62);
 }
 
-.spark-ql-overlay[hidden] {
-  display: none;
-}
-
 .spark-ql-card {
   width: min(860px, 100%);
   max-height: 86vh;
@@ -224,8 +232,10 @@ body.is-light-theme {
   overflow: auto;
   min-height: 180px;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 12px;
 }
 
 .spark-ql-body img,
@@ -258,9 +268,35 @@ body.is-light-theme {
   line-height: 1.5;
   white-space: pre-wrap;
   word-break: break-word;
+  box-sizing: border-box;
 }
 
-/* 3. Snap Layouts secici */
+.spark-ql-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 16px;
+  text-align: center;
+  color: var(--spark-muted);
+  font-size: 13px;
+}
+
+.spark-ql-meta strong {
+  color: var(--spark-ink);
+  font-size: 14px;
+  word-break: break-word;
+}
+
+.spark-ql-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* 3. Snap Layouts secici (Alt+Shift+S klavye/dokunmatik) */
 .spark-snap-popover {
   position: fixed;
   z-index: 9970;
@@ -272,10 +308,6 @@ body.is-light-theme {
   display: grid;
   grid-template-columns: repeat(3, 44px);
   gap: 6px;
-}
-
-.spark-snap-popover[hidden] {
-  display: none;
 }
 
 .spark-snap-btn {
@@ -298,39 +330,76 @@ body.is-light-theme {
   border-color: var(--spark-accent);
 }
 
-/* 4. Gelismis Dinamik Ada (Canli Sistem Seridi) */
+.spark-snap-btn:active {
+  border-color: var(--spark-accent);
+  font-weight: 700;
+}
+
+/* 4. Gelismis Dinamik Ada (#di-expanded-card icine gomulu) */
 .spark-island-bar {
-  position: fixed;
-  top: 8px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 9960;
-  display: inline-flex;
+  position: static;
+  transform: none;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  padding: 4px 8px;
-  border-radius: 999px;
-  background: var(--spark-surface);
+  width: 100%;
+  padding: 8px 0 4px;
+  margin-top: 4px;
+  border-top: 1px solid var(--spark-border);
+  background: transparent;
   color: var(--spark-ink);
-  border: 1px solid var(--spark-border);
   font-size: 12px;
+  box-sizing: border-box;
 }
 
 .spark-island-bar[data-drop-active="true"] {
   border-color: var(--spark-accent);
   background: var(--spark-accent-soft);
+  border-radius: 8px;
+  padding: 8px 6px 4px;
+}
+
+.spark-di-indicators {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 4px;
+  flex: 0 0 auto;
+}
+
+.spark-di-indicators[hidden] {
+  display: none !important;
+}
+
+.spark-dnd-tag {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--spark-border);
+  background: var(--spark-accent-soft);
+  color: var(--spark-ink);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.spark-dnd-tag[hidden] {
+  display: none !important;
 }
 
 .spark-pill-btn {
+  min-width: 44px;
   min-height: 44px;
   padding: 0 12px;
   border-radius: 999px;
-  border: 1px solid transparent;
-  background: transparent;
+  border: 1px solid var(--spark-border);
+  background: var(--spark-bg);
   color: var(--spark-ink);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
   font-size: 12px;
   font-weight: 500;
@@ -338,6 +407,30 @@ body.is-light-theme {
 
 .spark-pill-btn:hover {
   background: var(--spark-accent-soft);
+  border-color: var(--spark-accent);
+}
+
+.spark-pill-btn:active {
+  border-color: var(--spark-accent);
+  font-weight: 600;
+}
+
+.spark-pill-btn[aria-pressed="true"] {
+  background: var(--spark-accent-soft);
+  border-color: var(--spark-accent);
+  color: var(--spark-ink);
+  font-weight: 600;
+}
+
+.spark-pill-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.spark-bt-label {
+  font-size: 11px;
+  color: var(--spark-muted);
+  font-weight: 500;
 }
 
 .spark-privacy-dot {
@@ -346,10 +439,11 @@ body.is-light-theme {
   border-radius: 999px;
   background: var(--spark-danger);
   display: inline-block;
+  flex: 0 0 auto;
 }
 
 .spark-privacy-dot[hidden] {
-  display: none;
+  display: none !important;
 }
 
 .spark-progress {
@@ -358,10 +452,11 @@ body.is-light-theme {
   border-radius: 999px;
   background: var(--spark-border);
   overflow: hidden;
+  flex: 0 0 auto;
 }
 
 .spark-progress[hidden] {
-  display: none;
+  display: none !important;
 }
 
 .spark-progress > span {
@@ -383,10 +478,6 @@ body.is-light-theme {
   background: rgba(10, 12, 16, 0.58);
 }
 
-.spark-oobe-overlay[hidden] {
-  display: none;
-}
-
 .spark-oobe-card {
   width: min(720px, 100%);
   padding: 24px;
@@ -397,9 +488,36 @@ body.is-light-theme {
   box-shadow: var(--spark-shadow);
 }
 
+.spark-oobe-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
 .spark-oobe-card h2 {
-  margin: 0 0 6px;
+  margin: 0;
   font-size: 20px;
+}
+
+.spark-oobe-close {
+  flex: 0 0 auto;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--spark-border);
+  border-radius: 9px;
+  background: var(--spark-bg);
+  color: var(--spark-ink);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.spark-oobe-close:hover {
+  background: var(--spark-accent-soft);
+  border-color: var(--spark-accent);
 }
 
 .spark-oobe-sub {
@@ -429,6 +547,10 @@ body.is-light-theme {
   gap: 4px;
 }
 
+.spark-layout-card:hover {
+  border-color: var(--spark-accent);
+}
+
 .spark-layout-card[aria-pressed="true"] {
   border-color: var(--spark-accent);
   background: var(--spark-accent-soft);
@@ -455,6 +577,7 @@ body.is-light-theme {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  flex-wrap: wrap;
 }
 
 .spark-primary-btn {
@@ -469,6 +592,14 @@ body.is-light-theme {
   cursor: pointer;
 }
 
+.spark-primary-btn:hover {
+  filter: brightness(1.06);
+}
+
+.spark-primary-btn:active {
+  filter: brightness(0.95);
+}
+
 .spark-secondary-btn {
   min-height: 44px;
   padding: 0 14px;
@@ -481,9 +612,21 @@ body.is-light-theme {
   cursor: pointer;
 }
 
+.spark-secondary-btn:hover {
+  background: var(--spark-accent-soft);
+  border-color: var(--spark-accent);
+}
+
 .spark-secondary-btn[aria-pressed="true"] {
   border-color: var(--spark-accent);
   background: var(--spark-accent-soft);
+  font-weight: 600;
+}
+
+.spark-secondary-btn:disabled,
+.spark-primary-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -492,7 +635,10 @@ body.is-light-theme {
   .spark-oobe-overlay,
   .spark-pill-btn,
   .spark-snap-btn,
-  .spark-layout-card {
+  .spark-layout-card,
+  .spark-primary-btn,
+  .spark-secondary-btn,
+  .spark-oobe-close {
     transition: none !important;
     animation: none !important;
   }

@@ -426,7 +426,7 @@
       const visible = this.visibleSorted(this.items || []);
       this.selectedItems = visible.slice();
       this.selectedItem = visible[visible.length - 1] || null;
-      cards.forEach(c => c.classList.add('selected'));
+      cards.forEach(c => { c.classList.add('selected'); c.setAttribute('aria-selected', 'true'); });
       const statusSelected = document.getElementById('files-status-selected');
       if (statusSelected) {
         statusSelected.textContent = `${this.selectedItems.length} öge seçili`;
@@ -802,7 +802,7 @@
       if (!area) return;
       area.addEventListener('click', (e) => {
         if (e.target.closest('.files-item-card')) return;
-        document.querySelectorAll('#files-grid .files-item-card.selected').forEach(c => c.classList.remove('selected'));
+        document.querySelectorAll('#files-grid .files-item-card.selected').forEach(c => { c.classList.remove('selected'); c.setAttribute('aria-selected', 'false'); });
         this.selectedItem = null;
         this.selectedItems = [];
         const statusSelected = document.getElementById('files-status-selected');
@@ -1010,6 +1010,7 @@
             card.className = 'files-item-card';
             card.dataset.path = item.path || '';
             card.dataset.name = item.name || '';
+            card.setAttribute('aria-selected', 'false');
             card.title = `${item.name} (${item.size_str || '-'})`;
             card.draggable = true;
 
@@ -1077,9 +1078,11 @@
                 if (exists === -1) {
                   this.selectedItems.push(item);
                   card.classList.add('selected');
+                  card.setAttribute('aria-selected', 'true');
                 } else {
                   this.selectedItems.splice(exists, 1);
                   card.classList.remove('selected');
+                  card.setAttribute('aria-selected', 'false');
                 }
                 this.selectedItem = item;
                 if (statusSelected) {
@@ -1089,8 +1092,9 @@
                 }
                 return;
               }
-              document.querySelectorAll('.files-item-card').forEach(c => c.classList.remove('selected'));
+              document.querySelectorAll('.files-item-card').forEach(c => { c.classList.remove('selected'); c.setAttribute('aria-selected', 'false'); });
               card.classList.add('selected');
+              card.setAttribute('aria-selected', 'true');
               this.selectedItem = item;
               this.selectedItems = [item];
               if (statusSelected) {
@@ -1471,6 +1475,9 @@
         items.forEach(item => {
           const card = document.createElement('div');
           card.className = 'files-item-card';
+          card.dataset.path = item.path || '';
+          card.dataset.name = item.name || '';
+          card.setAttribute('aria-selected', 'false');
           card.title = `${item.name} (${item.size_str || '-'})`;
 
           let icon = '<svg class="glyph" aria-hidden="true"><use href="#ico-file"></use></svg>';
@@ -1492,8 +1499,9 @@
 
           card.addEventListener('click', (e) => {
             e.stopPropagation();
-            document.querySelectorAll('.files-item-card').forEach(c => c.classList.remove('selected'));
+            document.querySelectorAll('.files-item-card').forEach(c => { c.classList.remove('selected'); c.setAttribute('aria-selected', 'false'); });
             card.classList.add('selected');
+            card.setAttribute('aria-selected', 'true');
             this.selectedItem = item;
             if (statusSelected) {
               statusSelected.textContent = `${item.name} (${item.is_dir ? 'Klasör' : item.size_str})`;

@@ -1443,6 +1443,10 @@
       if (winOffice && !winOffice.classList.contains('open') && typeof OfficeManager !== 'undefined') {
         OfficeManager.clearFrame();
       }
+      const winSettings = document.getElementById('win-settings');
+      if ((!winSettings || !winSettings.classList.contains('open')) && typeof ThemeManager !== 'undefined' && typeof ThemeManager.releaseWallpaperThumbs === 'function') {
+        ThemeManager.releaseWallpaperThumbs();
+      }
 
       // 3. AI mesaj listesini hafiflet
       if (AIAgent && AIAgent.feed && AIAgent.feed.children.length > 15) {
@@ -2632,7 +2636,7 @@
 
       // Standart Ankora Linux Telemetri Fallback
       this.telemetry = {
-        os_name: 'Ankora Linux 5.0',
+        os_name: 'Ankora Linux 5.2 (Spark)',
         kernel: 'Linux 6.12.0-amd64',
         init_system: 'SysVinit (systemd-free)',
         memory_used_mb: 1140,

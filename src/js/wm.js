@@ -257,7 +257,7 @@
 
         const btnMax = win.querySelector('.ctrl-btn.max');
         if (btnMax) {
-          btnMax.addEventListener('mouseenter', () => {
+          const openSnapForBtn = () => {
             const menu = document.getElementById('snap-layouts-menu');
             if (!menu) return;
             const bRect = btnMax.getBoundingClientRect();
@@ -265,15 +265,32 @@
             menu.style.left = `${Math.max(10, bRect.right - 240)}px`;
             menu.classList.add('open');
             this.activeSnapTargetWin = win;
+            this.activeSnapTriggerBtn = btnMax;
+          };
+          btnMax.addEventListener('mouseenter', openSnapForBtn);
+          btnMax.addEventListener('focus', openSnapForBtn);
+          btnMax.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            openSnapForBtn();
           });
           btnMax.addEventListener('mouseleave', () => {
             const menu = document.getElementById('snap-layouts-menu');
             if (!menu) return;
             setTimeout(() => {
-              if (!menu.matches(':hover') && !btnMax.matches(':hover')) {
+              if (!menu.matches(':hover') && !btnMax.matches(':hover') && !menu.contains(document.activeElement)) {
                 menu.classList.remove('open');
               }
             }, 250);
+          });
+          btnMax.addEventListener('blur', () => {
+            const menu = document.getElementById('snap-layouts-menu');
+            if (!menu) return;
+            setTimeout(() => {
+              if (!menu.contains(document.activeElement) && !menu.matches(':hover') && document.activeElement !== btnMax) {
+                menu.classList.remove('open');
+              }
+            }, 150);
           });
         }
 
@@ -631,14 +648,34 @@
         snapMenu.addEventListener('mouseleave', () => {
           snapMenu.classList.remove('open');
         });
+        snapMenu.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && snapMenu.classList.contains('open')) {
+            e.preventDefault();
+            e.stopPropagation();
+            snapMenu.classList.remove('open');
+            if (this.activeSnapTriggerBtn && typeof this.activeSnapTriggerBtn.focus === 'function') {
+              try { this.activeSnapTriggerBtn.focus(); } catch (err) {}
+            }
+          }
+        });
         snapMenu.querySelectorAll('.snap-zone').forEach(zone => {
-          zone.addEventListener('click', (e) => {
+          const activateZone = (e) => {
             e.stopPropagation();
             const snapType = zone.getAttribute('data-snap');
             if (this.activeSnapTargetWin && snapType) {
               this.snapWindow(this.activeSnapTargetWin, snapType);
             }
             snapMenu.classList.remove('open');
+            if (this.activeSnapTriggerBtn && typeof this.activeSnapTriggerBtn.focus === 'function') {
+              try { this.activeSnapTriggerBtn.focus(); } catch (err) {}
+            }
+          };
+          zone.addEventListener('click', activateZone);
+          zone.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              activateZone(e);
+            }
           });
         });
       }
@@ -739,6 +776,9 @@
       if (targetId === 'win-store' && typeof StoreManager !== 'undefined' && typeof StoreManager.ensureRendered === 'function') {
         StoreManager.ensureRendered();
       }
+      if (targetId === 'win-settings' && typeof ThemeManager !== 'undefined' && typeof ThemeManager.hydrateWallpaperThumbs === 'function') {
+        ThemeManager.hydrateWallpaperThumbs(win);
+      }
       if (targetId === 'win-phone-connect' && typeof PhoneConnectManager !== 'undefined') {
         PhoneConnectManager.refresh();
       }
@@ -782,6 +822,9 @@
           const frame = document.getElementById('browser-iframe') || document.getElementById('browser-frame');
           if (frame) frame.src = 'about:blank';
         }
+        if (win.id === 'win-settings' && typeof ThemeManager !== 'undefined' && typeof ThemeManager.releaseWallpaperThumbs === 'function') {
+          ThemeManager.releaseWallpaperThumbs(win);
+        }
         // Kapanan pencere sonrası ekranda kalan en üst pencereye odaklan
         const nextActive = this.getActiveWindow();
         if (nextActive) {
@@ -811,6 +854,46 @@
         console.warn('[WindowManager.close]', err);
         this.syncTabs();
       }
+    },
+
+    detachClosedWindowsOnIdle() {
+      if (
+        (document.body && document.body.classList.contains('standalone-app')) ||
+        typeof window.__TAURI_INTERNALS__ === 'undefined' ||
+        window.__TEST_LOG__
+      ) {
+        return;
+      }
+      const run = () => {
+        const list = Array.isArray(this.windows) ? this.windows : [];
+        let detachedCount = 0;
+        list.forEach((win) => {
+          if (!win || !win.id || this.detached.has(win.id)) return;
+          if (win.classList.contains('open')) return;
+          const cont = win.parentNode;
+          if (!cont) return;
+          if (win.id === 'win-settings' && typeof ThemeManager !== 'undefined' && typeof ThemeManager.releaseWallpaperThumbs === 'function') {
+            ThemeManager.releaseWallpaperThumbs(win);
+          }
+          try {
+            win.querySelectorAll('iframe').forEach(f => { f.src = 'about:blank'; });
+          } catch (_) {}
+          this.detached.set(win.id, { el: win, cont, next: win.nextSibling });
+          win.remove();
+          detachedCount++;
+        });
+        if (detachedCount > 0) {
+          this.syncTabs();
+        }
+      };
+      const delay = document.body && document.body.classList.contains('low-spec') ? 800 : 1500;
+      setTimeout(() => {
+        if (typeof window.requestIdleCallback === 'function') {
+          window.requestIdleCallback(run, { timeout: 2000 });
+        } else {
+          run();
+        }
+      }, delay);
     },
 
     minimize(winInput) {

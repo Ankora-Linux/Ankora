@@ -719,6 +719,27 @@
       TauriBridge.invoke('sync_desktop_theme', { isDark, accent: colorHex }).catch(() => {});
     },
 
+    hydrateWallpaperThumbs(root) {
+      const scope = root || document;
+      scope.querySelectorAll('.thumb-img[data-thumb-bg]').forEach(el => {
+        if (el.style.backgroundImage) return;
+        const raw = el.getAttribute('data-thumb-bg') || '';
+        const clean = raw.replace(/["'\\()]/g, '').trim();
+        if (clean) {
+          el.style.backgroundImage = `url("${encodeURI(clean)}")`;
+        }
+      });
+    },
+
+    releaseWallpaperThumbs(root) {
+      const scope = root || document;
+      scope.querySelectorAll('.thumb-img[data-thumb-bg]').forEach(el => {
+        if (el.style.backgroundImage) {
+          el.style.backgroundImage = '';
+        }
+      });
+    },
+
     setWallpaper(wpFile, persist = true) {
       if (!wpFile || typeof wpFile !== 'string') return;
       // M3: CSS injection engeli - tırnak, ters eğik çizgi ve parantez karakterlerini temizle
