@@ -1098,6 +1098,62 @@ pub(crate) fn unique_trash_name(files_dir: &Path, info_dir: &Path, base_name: &s
     candidate
 }
 
+pub(crate) fn percent_encode_trash_path(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for b in raw.as_bytes() {
+        let safe = b.is_ascii_alphanumeric()
+            || matches!(b, b'/' | b'-' | b'_' | b'.' | b'~' | b'!' | b'$' | b'&' | b'\'' | b'(' | b')' | b'*' | b'+' | b',' | b';' | b'=' | b':' | b'@');
+        if safe {
+            out.push(*b as char);
+        } else {
+            out.push_str(&format!("%{:02X}", b));
+        }
+    }
+    out
+}
+
+pub(crate) fn percent_decode_trash_path(raw: &str) -> String {
+    let bytes = raw.as_bytes();
+    let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let Ok(hex) = std::str::from_utf8(&bytes[i + 1..i + 3]) {
+                if let Ok(val) = u8::from_str_radix(hex, 16) {
+                    out.push(val);
+                    i += 3;
+                    continue;
+                }
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).to_string()
+}
+
+pub(crate) fn unique_restore_dest(target: &Path) -> PathBuf {
+    if fs::symlink_metadata(target).is_err() {
+        return target.to_path_buf();
+    }
+    let parent = target.parent().unwrap_or_else(|| Path::new("/"));
+    let stem = target
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| "dosya".to_string());
+    let ext = target
+        .extension()
+        .map(|s| format!(".{}", s.to_string_lossy()))
+        .unwrap_or_default();
+    for idx in 1..=9999 {
+        let candidate = parent.join(format!("{} (geri-yuklenen-{}){}", stem, idx, ext));
+        if fs::symlink_metadata(&candidate).is_err() {
+            return candidate;
+        }
+    }
+    target.to_path_buf()
+}
+
 fn current_trash_deletion_date() -> String {
     Command::new("date")
         .arg("+%Y-%m-%dT%H:%M:%S")
@@ -1152,6 +1208,11 @@ pub async fn move_to_trash(path: String) -> Result<String, String> {
         );
     }
 
+    let trash_dir = home_canon.join(".local/share/Trash");
+    if resolved_entry == trash_dir || resolved_entry.starts_with(&trash_dir) {
+        return Err("Bu öğe zaten çöp kutusunun içinde yer alıyor.".to_string());
+    }
+
     #[cfg(target_os = "linux")]
     {
         if let Ok(out) = Command::new("gio").args(["trash", "--", &resolved_str]).output() {
@@ -1161,7 +1222,6 @@ pub async fn move_to_trash(path: String) -> Result<String, String> {
         }
     }
 
-    let trash_dir = home_canon.join(".local/share/Trash");
     let files_dir = trash_dir.join("files");
     let info_dir = trash_dir.join("info");
     let _ = fs::create_dir_all(&files_dir);
@@ -1178,7 +1238,7 @@ pub async fn move_to_trash(path: String) -> Result<String, String> {
 
     let info_content = format!(
         "[Trash Info]\nPath={}\nDeletionDate={}\n",
-        resolved_str,
+        percent_encode_trash_path(&resolved_str),
         current_trash_deletion_date()
     );
     let _ = fs::write(&dest_info, info_content);
@@ -1191,11 +1251,18 @@ pub async fn move_to_trash(path: String) -> Result<String, String> {
                     .map_err(|e| format!("Sembolik bağ okunamadı: {}", e))?;
                 std::os::unix::fs::symlink(&target, &dest_file)
                     .map_err(|e| format!("Sembolik bağ çöpe taşınamadı: {}", e))?;
-                let _ = fs::remove_file(&resolved_entry);
+                if let Err(e) = fs::remove_file(&resolved_entry) {
+                    let _ = fs::remove_file(&dest_file);
+                    let _ = fs::remove_file(&dest_info);
+                    return Err(format!("Sembolik bağ kaynaktan kaldırılamadı: {}", e));
+                }
             }
             #[cfg(not(unix))]
             {
-                let _ = fs::remove_file(&resolved_entry);
+                if let Err(e) = fs::remove_file(&resolved_entry) {
+                    let _ = fs::remove_file(&dest_info);
+                    return Err(format!("Sembolik bağ kaldırılamadı: {}", e));
+                }
             }
         } else if resolved_entry.is_dir() {
             let status = Command::new("mv")
@@ -1207,12 +1274,61 @@ pub async fn move_to_trash(path: String) -> Result<String, String> {
                 return Err("Dizin çöp kutusuna taşınamadı.".to_string());
             }
         } else {
-            fs::copy(&resolved_entry, &dest_file)
-                .map_err(|e| format!("Dosya çöp kutusuna kopyalanamadı: {}", e))?;
-            let _ = fs::remove_file(&resolved_entry);
+            if let Err(e) = fs::copy(&resolved_entry, &dest_file) {
+                let _ = fs::remove_file(&dest_info);
+                return Err(format!("Dosya çöp kutusuna kopyalanamadı: {}", e));
+            }
+            if let Err(e) = fs::remove_file(&resolved_entry) {
+                let _ = fs::remove_file(&dest_file);
+                let _ = fs::remove_file(&dest_info);
+                return Err(format!("Dosya kaynaktan kaldırılamadı: {}", e));
+            }
         }
     }
     Ok(format!("Çöp kutusuna taşındı: {}", file_name))
+}
+
+fn collect_trash_dir_items(trash_files: &Path, items: &mut Vec<DirectoryItem>) {
+    if !trash_files.is_dir() {
+        return;
+    }
+    if let Ok(entries) = fs::read_dir(trash_files) {
+        for entry in entries.flatten() {
+            let p = entry.path();
+            let name = entry.file_name().to_string_lossy().to_string();
+            let sym_meta = fs::symlink_metadata(&p).ok();
+            let is_symlink = sym_meta
+                .as_ref()
+                .map(|m| m.file_type().is_symlink())
+                .unwrap_or(false);
+            let is_dir = !is_symlink && p.is_dir();
+            let size = if is_dir {
+                0
+            } else {
+                sym_meta.as_ref().map(|m| m.len()).unwrap_or(0)
+            };
+            let ext = p
+                .extension()
+                .and_then(|s| s.to_str())
+                .unwrap_or("")
+                .to_lowercase();
+            let mtime = sym_meta
+                .and_then(|m| m.modified().ok())
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            items.push(DirectoryItem {
+                name,
+                path: p.to_string_lossy().to_string(),
+                is_dir,
+                size_str: format_file_size(size),
+                ext,
+                is_hidden: false,
+                size_bytes: size,
+                mtime,
+            });
+        }
+    }
 }
 
 #[tauri::command]
@@ -1220,41 +1336,38 @@ pub async fn list_trash() -> Result<Vec<DirectoryItem>, String> {
     let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("/home/ankora"));
     let trash_files = home.join(".local/share/Trash/files");
     let mut items = Vec::new();
-    if trash_files.exists() {
-        if let Ok(entries) = fs::read_dir(trash_files) {
-            for entry in entries.flatten() {
-                let p = entry.path();
-                let name = entry.file_name().to_string_lossy().to_string();
-                let is_dir = p.is_dir();
-                let size = if is_dir {
-                    0
-                } else {
-                    p.metadata().map(|m| m.len()).unwrap_or(0)
-                };
-                let ext = p
-                    .extension()
-                    .and_then(|s| s.to_str())
-                    .unwrap_or("")
-                    .to_lowercase();
-                items.push(DirectoryItem {
-                    name,
-                    path: p.to_string_lossy().to_string(),
-                    is_dir,
-                    size_str: format_file_size(size),
-                    ext,
-                    is_hidden: false,
-                    size_bytes: size,
-                    mtime: p
-                        .metadata()
-                        .ok()
-                        .and_then(|m| m.modified().ok())
-                        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                        .map(|d| d.as_secs())
-                        .unwrap_or(0),
-                });
+    collect_trash_dir_items(&trash_files, &mut items);
+
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if let Ok(home_meta) = fs::metadata(&home) {
+            let ext_trash_name = format!(".Trash-{}", home_meta.uid());
+            for base in ["/media", "/mnt", "/run/media"] {
+                let bp = Path::new(base);
+                if let Ok(l1) = fs::read_dir(bp) {
+                    for e1 in l1.flatten() {
+                        let p1 = e1.path();
+                        if !p1.is_dir() {
+                            continue;
+                        }
+                        let direct = p1.join(&ext_trash_name).join("files");
+                        collect_trash_dir_items(&direct, &mut items);
+                        if let Ok(l2) = fs::read_dir(&p1) {
+                            for e2 in l2.flatten() {
+                                let p2 = e2.path();
+                                if p2.is_dir() {
+                                    let nested = p2.join(&ext_trash_name).join("files");
+                                    collect_trash_dir_items(&nested, &mut items);
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
+
     items.sort_by(|a, b| {
         b.is_dir
             .cmp(&a.is_dir)
@@ -1282,20 +1395,25 @@ pub async fn restore_trash_item(fileName: String) -> Result<String, String> {
         .join("info")
         .join(format!("{}.trashinfo", fileName));
 
-    if !file_path.exists() {
-        return Err("Geri yüklenecek dosya bulunamadı.".to_string());
-    }
+    let src_meta = fs::symlink_metadata(&file_path)
+        .map_err(|_| "Geri yüklenecek dosya bulunamadı.".to_string())?;
+    let is_symlink = src_meta.file_type().is_symlink();
 
     let mut target_dest = resolve_user_desktop_dir(&real_home).join(&fileName);
     if info_path.exists() {
         if let Ok(content) = fs::read_to_string(&info_path) {
             for line in content.lines() {
                 if let Some(orig_path) = line.strip_prefix("Path=") {
-                    let p = PathBuf::from(orig_path.trim());
+                    let decoded = percent_decode_trash_path(orig_path.trim());
+                    let p = PathBuf::from(decoded);
                     if !p.components().any(|c| matches!(c, std::path::Component::ParentDir)) {
                         if let Some(parent) = p.parent() {
                             if let Ok(canon_parent) = fs::canonicalize(parent) {
-                                if canon_parent.starts_with(&real_home) || canon_parent.starts_with("/tmp") {
+                                if canon_parent.starts_with(&real_home)
+                                    || canon_parent.starts_with("/tmp")
+                                    || canon_parent.starts_with("/media")
+                                    || canon_parent.starts_with("/mnt")
+                                {
                                     if let Some(fname) = p.file_name() {
                                         target_dest = canon_parent.join(fname);
                                     }
@@ -1309,9 +1427,42 @@ pub async fn restore_trash_item(fileName: String) -> Result<String, String> {
         }
     }
 
-    fs::rename(&file_path, &target_dest).map_err(|e| e.to_string())?;
+    let safe_dest = unique_restore_dest(&target_dest);
+    if fs::rename(&file_path, &safe_dest).is_err() {
+        if is_symlink {
+            #[cfg(unix)]
+            {
+                let link_target = fs::read_link(&file_path)
+                    .map_err(|e| format!("Sembolik bağ okunamadı: {}", e))?;
+                std::os::unix::fs::symlink(&link_target, &safe_dest)
+                    .map_err(|e| format!("Sembolik bağ geri yüklenemedi: {}", e))?;
+                let _ = fs::remove_file(&file_path);
+            }
+            #[cfg(not(unix))]
+            {
+                return Err("Sembolik bağ bu platformda geri yüklenemedi.".to_string());
+            }
+        } else if src_meta.is_dir() {
+            let status = Command::new("mv")
+                .args([
+                    "--",
+                    &file_path.to_string_lossy().to_string(),
+                    &safe_dest.to_string_lossy().to_string(),
+                ])
+                .status()
+                .map_err(|e| format!("Klasör geri yüklenemedi: {}", e))?;
+            if !status.success() {
+                return Err("Klasör çöp kutusundan geri yüklenemedi.".to_string());
+            }
+        } else {
+            fs::copy(&file_path, &safe_dest)
+                .map_err(|e| format!("Dosya geri yüklenemedi: {}", e))?;
+            fs::remove_file(&file_path)
+                .map_err(|e| format!("Çöp kopyası temizlenemedi: {}", e))?;
+        }
+    }
     let _ = fs::remove_file(info_path);
-    Ok(format!("Geri yüklendi: {}", target_dest.to_string_lossy()))
+    Ok(format!("Geri yüklendi: {}", safe_dest.to_string_lossy()))
 }
 
 #[tauri::command]
@@ -2423,4 +2574,553 @@ pub async fn get_open_with_apps(file_path: String) -> Result<Vec<OpenWithAppInfo
     })
     .await
     .map_err(|e| format!("Birlikte aç uygulamaları okunamadı: {}", e))?
+}
+
+// ============================================================================
+// Ankora 5.2 Spark — Linux inotify Canlı İzleyici, Hızlı Bakış ve Komut Merkezi
+// ============================================================================
+
+#[cfg(target_os = "linux")]
+pub(crate) fn spawn_desktop_and_apps_watcher(app_handle: tauri::AppHandle) {
+    use std::collections::HashMap;
+    use std::ffi::{c_char, c_int, c_void, CString};
+    use std::time::{Duration, Instant};
+
+    const IN_NONBLOCK: c_int = 0x0000_0800;
+    const IN_CLOEXEC: c_int = 0x0008_0000;
+    const IN_MODIFY: u32 = 0x0000_0002;
+    const IN_CLOSE_WRITE: u32 = 0x0000_0008;
+    const IN_MOVED_FROM: u32 = 0x0000_0040;
+    const IN_MOVED_TO: u32 = 0x0000_0080;
+    const IN_CREATE: u32 = 0x0000_0100;
+    const IN_DELETE: u32 = 0x0000_0200;
+    const WATCH_MASK: u32 =
+        IN_MODIFY | IN_CLOSE_WRITE | IN_MOVED_FROM | IN_MOVED_TO | IN_CREATE | IN_DELETE;
+
+    #[repr(C)]
+    struct InotifyEventHeader {
+        wd: c_int,
+        mask: u32,
+        cookie: u32,
+        len: u32,
+    }
+
+    extern "C" {
+        fn inotify_init1(flags: c_int) -> c_int;
+        fn inotify_add_watch(fd: c_int, pathname: *const c_char, mask: u32) -> c_int;
+        fn read(fd: c_int, buf: *mut c_void, count: usize) -> isize;
+        fn close(fd: c_int) -> c_int;
+    }
+
+    std::thread::spawn(move || {
+        let fd = unsafe { inotify_init1(IN_NONBLOCK | IN_CLOEXEC) };
+        if fd < 0 {
+            return;
+        }
+        let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("/home/ankora"));
+        let mut watch_targets: Vec<(PathBuf, &'static str)> = vec![
+            (home.join("Masaüstü"), "desktop"),
+            (home.join("Desktop"), "desktop"),
+            (home.join(".local/share/Trash/files"), "trash"),
+            (home.join(".local/share/applications"), "apps"),
+            (home.join(".local/share/flatpak/exports/share/applications"), "apps"),
+            (home.join(".local/bin"), "apps"),
+            (PathBuf::from("/usr/share/applications"), "apps"),
+            (PathBuf::from("/usr/local/share/applications"), "apps"),
+            (PathBuf::from("/var/lib/flatpak/exports/share/applications"), "apps"),
+        ];
+        if let Ok(xdg) = get_xdg_user_dirs() {
+            let xdg_desk = PathBuf::from(xdg.desktop);
+            if !watch_targets.iter().any(|(p, _)| p == &xdg_desk) {
+                watch_targets.push((xdg_desk, "desktop"));
+            }
+        }
+
+        let mut wd_kind: HashMap<c_int, &'static str> = HashMap::new();
+        for (dir, kind) in watch_targets {
+            if dir.is_dir() {
+                if let Ok(cpath) = CString::new(dir.to_string_lossy().as_bytes()) {
+                    let wd = unsafe { inotify_add_watch(fd, cpath.as_ptr(), WATCH_MASK) };
+                    if wd >= 0 {
+                        wd_kind.insert(wd, kind);
+                    }
+                }
+            }
+        }
+        if wd_kind.is_empty() {
+            unsafe {
+                close(fd);
+            }
+            return;
+        }
+
+        let mut buf = [0u8; 4096];
+        let mut last_desktop = Instant::now() - Duration::from_secs(5);
+        let mut last_apps = Instant::now() - Duration::from_secs(5);
+        let mut last_trash = Instant::now() - Duration::from_secs(5);
+        let debounce = Duration::from_millis(250);
+        let hdr_size = std::mem::size_of::<InotifyEventHeader>();
+
+        loop {
+            let n = unsafe { read(fd, buf.as_mut_ptr() as *mut c_void, buf.len()) };
+            if n > 0 {
+                let mut offset = 0usize;
+                let total = n as usize;
+                let mut hit_desktop = false;
+                let mut hit_apps = false;
+                let mut hit_trash = false;
+                while offset + hdr_size <= total {
+                    let hdr = unsafe {
+                        std::ptr::read_unaligned(buf.as_ptr().add(offset) as *const InotifyEventHeader)
+                    };
+                    if let Some(&kind) = wd_kind.get(&hdr.wd) {
+                        match kind {
+                            "desktop" => hit_desktop = true,
+                            "apps" => hit_apps = true,
+                            "trash" => hit_trash = true,
+                            _ => {}
+                        }
+                    }
+                    let step = hdr_size.saturating_add(hdr.len as usize);
+                    if step == 0 {
+                        break;
+                    }
+                    offset = offset.saturating_add(step);
+                }
+                let now = Instant::now();
+                if hit_desktop && now.duration_since(last_desktop) >= debounce {
+                    last_desktop = now;
+                    let _ = app_handle.emit("ankora://desktop-changed", serde_json::json!({"source": "inotify"}));
+                }
+                if hit_apps && now.duration_since(last_apps) >= debounce {
+                    last_apps = now;
+                    let _ = app_handle.emit("ankora://apps-changed", serde_json::json!({"source": "inotify"}));
+                }
+                if hit_trash && now.duration_since(last_trash) >= debounce {
+                    last_trash = now;
+                    let _ = app_handle.emit("ankora://trash-changed", serde_json::json!({"source": "inotify"}));
+                }
+            }
+            std::thread::sleep(Duration::from_millis(160));
+        }
+    });
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct QuickLookPayload {
+    pub name: String,
+    pub path: String,
+    pub kind: String,
+    pub mime: String,
+    pub size_bytes: u64,
+    pub size_str: String,
+    pub mtime: u64,
+    pub preview_text: Option<String>,
+    pub line_count: usize,
+    pub can_preview: bool,
+}
+
+#[tauri::command]
+pub async fn quick_look_file(path: String) -> Result<QuickLookPayload, String> {
+    let clean = path.trim().to_string();
+    if clean.is_empty() || clean.contains('\0') {
+        return Err("Geçersiz dosya yolu.".to_string());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let p = PathBuf::from(&clean);
+        let canon = fs::canonicalize(&p).map_err(|_| "Dosya bulunamadı.".to_string())?;
+        let canon_str = canon.to_string_lossy().to_string();
+        let low_path = canon_str.to_lowercase();
+        if SENSITIVE_FILE_PATTERNS.iter().any(|pat| low_path.contains(pat)) {
+            return Err("Güvenlik İlkesi: Hassas sistem dosyaları önizlenemez.".to_string());
+        }
+        let meta = fs::metadata(&canon).map_err(|e| format!("Dosya bilgisi okunamadı: {}", e))?;
+        let name = canon
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| clean.clone());
+        let mtime = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        if meta.is_dir() {
+            let count = fs::read_dir(&canon).map(|it| it.count()).unwrap_or(0);
+            return Ok(QuickLookPayload {
+                name,
+                path: canon_str,
+                kind: "folder".to_string(),
+                mime: "inode/directory".to_string(),
+                size_bytes: 0,
+                size_str: format!("{} öğe", count),
+                mtime,
+                preview_text: None,
+                line_count: count,
+                can_preview: true,
+            });
+        }
+        let size_bytes = meta.len();
+        let size_str = format_file_size(size_bytes);
+        let ext = canon
+            .extension()
+            .and_then(|s| s.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let (kind, mime) = match ext.as_str() {
+            "png" => ("image", "image/png"),
+            "jpg" | "jpeg" => ("image", "image/jpeg"),
+            "webp" => ("image", "image/webp"),
+            "gif" => ("image", "image/gif"),
+            "svg" => ("image", "image/svg+xml"),
+            "mp4" | "webm" | "mkv" | "mov" => ("video", "video/mp4"),
+            "mp3" | "ogg" | "wav" | "flac" | "m4a" => ("audio", "audio/mpeg"),
+            "pdf" => ("pdf", "application/pdf"),
+            "rs" | "js" | "ts" | "py" | "sh" | "c" | "cpp" | "h" | "css" | "html" | "json"
+            | "toml" | "yaml" | "yml" | "xml" | "sql" => ("code", "text/plain"),
+            "txt" | "md" | "log" | "conf" | "ini" | "csv" => ("text", "text/plain"),
+            _ => ("binary", "application/octet-stream"),
+        };
+
+        let mut preview_text: Option<String> = None;
+        let mut line_count: usize = 0;
+
+        if kind == "text" || kind == "code" {
+            if let Ok(mut f) = fs::File::open(&canon) {
+                let mut buf = vec![0u8; 65_536];
+                if let Ok(n) = f.read(&mut buf) {
+                    buf.truncate(n);
+                    let txt = String::from_utf8_lossy(&buf).to_string();
+                    line_count = txt.lines().count();
+                    preview_text = Some(txt);
+                }
+            }
+        } else if kind == "pdf" {
+            #[cfg(target_os = "linux")]
+            {
+                if let Ok(out) = Command::new("pdftotext")
+                    .args(["-l", "3", "-q", &canon_str, "-"])
+                    .output()
+                {
+                    if out.status.success() {
+                        let txt: String = String::from_utf8_lossy(&out.stdout)
+                            .chars()
+                            .take(16_000)
+                            .collect();
+                        if !txt.trim().is_empty() {
+                            line_count = txt.lines().count();
+                            preview_text = Some(txt);
+                        }
+                    }
+                }
+            }
+        }
+
+        let can_preview = kind != "binary";
+        Ok(QuickLookPayload {
+            name,
+            path: canon_str,
+            kind: kind.to_string(),
+            mime: mime.to_string(),
+            size_bytes,
+            size_str,
+            mtime,
+            preview_text,
+            line_count,
+            can_preview,
+        })
+    })
+    .await
+    .map_err(|e| format!("Hızlı Bakış hatası: {}", e))?
+}
+
+// Güvenli saf Rust aritmetik değerlendirici (+, -, *, /, %, parantez)
+pub(crate) fn eval_safe_math(input: &str) -> Option<String> {
+    let trimmed = input.trim();
+    if trimmed.is_empty() || trimmed.len() > 96 {
+        return None;
+    }
+    if !trimmed
+        .chars()
+        .all(|c| c.is_ascii_digit() || matches!(c, '+' | '-' | '*' | '/' | '%' | '(' | ')' | '.' | ' '))
+    {
+        return None;
+    }
+    if !trimmed.chars().any(|c| matches!(c, '+' | '-' | '*' | '/' | '%')) {
+        return None;
+    }
+    #[derive(Clone, Copy, PartialEq)]
+    enum Tok {
+        Num(f64),
+        Plus,
+        Minus,
+        Star,
+        Slash,
+        Percent,
+        LParen,
+        RParen,
+    }
+    let mut toks = Vec::new();
+    let bytes = trimmed.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b' ' => i += 1,
+            b'+' => { toks.push(Tok::Plus); i += 1; }
+            b'-' => { toks.push(Tok::Minus); i += 1; }
+            b'*' => { toks.push(Tok::Star); i += 1; }
+            b'/' => { toks.push(Tok::Slash); i += 1; }
+            b'%' => { toks.push(Tok::Percent); i += 1; }
+            b'(' => { toks.push(Tok::LParen); i += 1; }
+            b')' => { toks.push(Tok::RParen); i += 1; }
+            b'0'..=b'9' | b'.' => {
+                let start = i;
+                while i < bytes.len() && (bytes[i].is_ascii_digit() || bytes[i] == b'.') {
+                    i += 1;
+                }
+                let s = std::str::from_utf8(&bytes[start..i]).ok()?;
+                let v = s.parse::<f64>().ok()?;
+                if !v.is_finite() {
+                    return None;
+                }
+                toks.push(Tok::Num(v));
+            }
+            _ => return None,
+        }
+    }
+    struct Parser {
+        toks: Vec<Tok>,
+        pos: usize,
+    }
+    impl Parser {
+        fn peek(&self) -> Option<Tok> {
+            self.toks.get(self.pos).copied()
+        }
+        fn parse_expr(&mut self) -> Option<f64> {
+            let mut v = self.parse_term()?;
+            while let Some(t) = self.peek() {
+                match t {
+                    Tok::Plus => { self.pos += 1; v += self.parse_term()?; }
+                    Tok::Minus => { self.pos += 1; v -= self.parse_term()?; }
+                    _ => break,
+                }
+            }
+            Some(v)
+        }
+        fn parse_term(&mut self) -> Option<f64> {
+            let mut v = self.parse_unary()?;
+            while let Some(t) = self.peek() {
+                match t {
+                    Tok::Star => { self.pos += 1; v *= self.parse_unary()?; }
+                    Tok::Slash => {
+                        self.pos += 1;
+                        let r = self.parse_unary()?;
+                        if r == 0.0 { return None; }
+                        v /= r;
+                    }
+                    Tok::Percent => {
+                        self.pos += 1;
+                        let r = self.parse_unary()?;
+                        if r == 0.0 { return None; }
+                        v %= r;
+                    }
+                    _ => break,
+                }
+            }
+            Some(v)
+        }
+        fn parse_unary(&mut self) -> Option<f64> {
+            match self.peek() {
+                Some(Tok::Minus) => { self.pos += 1; Some(-self.parse_unary()?) }
+                Some(Tok::Plus) => { self.pos += 1; self.parse_unary() }
+                _ => self.parse_primary(),
+            }
+        }
+        fn parse_primary(&mut self) -> Option<f64> {
+            match self.peek()? {
+                Tok::Num(v) => { self.pos += 1; Some(v) }
+                Tok::LParen => {
+                    self.pos += 1;
+                    let v = self.parse_expr()?;
+                    if self.peek() != Some(Tok::RParen) {
+                        return None;
+                    }
+                    self.pos += 1;
+                    Some(v)
+                }
+                _ => None,
+            }
+        }
+    }
+    let mut parser = Parser { toks, pos: 0 };
+    let val = parser.parse_expr()?;
+    if parser.pos != parser.toks.len() || !val.is_finite() {
+        return None;
+    }
+    if (val - val.round()).abs() < 1e-9 && val.abs() < 1e15 {
+        Some(format!("{}", val.round() as i64))
+    } else {
+        let s = format!("{:.6}", val);
+        Some(s.trim_end_matches('0').trim_end_matches('.').to_string())
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct CommandCenterAction {
+    pub id: String,
+    pub label: String,
+    pub label_en: String,
+    pub category: String,
+    pub action: String,
+}
+
+pub(crate) fn match_system_actions(query: &str) -> Vec<CommandCenterAction> {
+    let q = query.trim().to_lowercase();
+    if q.is_empty() {
+        return vec![];
+    }
+    const CATALOG: &[(&str, &str, &str, &str, &str, &[&str])] = &[
+        ("night-light", "Gece Modunu Aç / Kapat", "Toggle Night Light", "display", "toggle_night_light", &["gece", "night", "mavi", "ekran", "göz"]),
+        ("extend-display", "İkinci Ekranı Genişlet", "Extend Secondary Display", "display", "extend_display", &["ikinci", "ekran", "monitör", "monitor", "genişlet", "extend", "projeksiyon"]),
+        ("power-saver", "Pil Tasarrufu Modu", "Enable Power Saver", "power", "power_saver", &["pil", "batarya", "tasarruf", "power", "battery", "güç"]),
+        ("dnd", "Rahatsız Etme Modu", "Toggle Do Not Disturb", "focus", "toggle_dnd", &["rahatsız", "odak", "focus", "dnd", "sessiz", "bildirim"]),
+        ("doctor", "Sistem Doktorunu Çalıştır", "Run System Doctor", "system", "run_doctor", &["doktor", "doctor", "onar", "sağlık", "bakım", "repair"]),
+        ("time-machine", "Zaman Makinesi (Anlık Görüntü)", "Time Machine Snapshot", "system", "open_snapshots", &["zaman", "makine", "yedek", "snapshot", "btrfs", "geri al"]),
+        ("phone-bridge", "Telefon Köprüsünü Aç", "Open Phone Bridge", "connect", "open_phone_bridge", &["telefon", "phone", "qr", "kdeconnect", "pano", "eşleştir"]),
+        ("language", "Dil Değiştir (TR / EN)", "Switch Language (TR / EN)", "system", "open_language", &["dil", "ingilizce", "türkçe", "language", "english", "locale"]),
+        ("gaming-hub", "Oyun ve Windows Kapsül Merkezi", "Gaming & Windows Capsule Hub", "gaming", "open_gaming_hub", &["oyun", "game", "windows", "exe", "wine", "kapsül", "proton"]),
+        ("lock", "Ekranı Kilitle", "Lock Screen", "security", "lock_screen", &["kilitle", "kilit", "lock"]),
+        ("screenshot", "Ekran Görüntüsü Al", "Take Screenshot", "utility", "take_screenshot", &["ekran görüntüsü", "screenshot", "yakala"]),
+        ("ai-assistant", "Yapay Zekâ Asistanına Sor", "Ask AI Assistant", "ai", "open_ai", &["ai", "yapay", "sor", "özetle", "antigravity", "ollama"]),
+    ];
+    let mut out = Vec::new();
+    for (id, label, label_en, cat, action, keys) in CATALOG {
+        if keys.iter().any(|k| q.contains(k) || k.contains(q.as_str()))
+            || label.to_lowercase().contains(&q)
+            || label_en.to_lowercase().contains(&q)
+        {
+            out.push(CommandCenterAction {
+                id: (*id).to_string(),
+                label: (*label).to_string(),
+                label_en: (*label_en).to_string(),
+                category: (*cat).to_string(),
+                action: (*action).to_string(),
+            });
+        }
+    }
+    out
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct CommandCenterResult {
+    pub math_result: Option<String>,
+    pub actions: Vec<CommandCenterAction>,
+    pub apps: Vec<XdgApplication>,
+    pub files: Vec<SpotlightSearchResult>,
+}
+
+#[tauri::command]
+pub async fn command_center_search(query: String) -> Result<CommandCenterResult, String> {
+    let clean_q = query.trim().to_string();
+    if clean_q.is_empty() {
+        return Ok(CommandCenterResult {
+            math_result: None,
+            actions: vec![],
+            apps: vec![],
+            files: vec![],
+        });
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let math_result = eval_safe_math(&clean_q);
+        let actions = match_system_actions(&clean_q);
+        let q_low = clean_q.to_lowercase();
+
+        let apps: Vec<XdgApplication> = crate::store::scan_xdg_applications_blocking()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|a| {
+                a.name.to_lowercase().contains(&q_low)
+                    || a.id.to_lowercase().contains(&q_low)
+                    || a.comment.to_lowercase().contains(&q_low)
+            })
+            .take(10)
+            .collect();
+
+        let mut files: Vec<SpotlightSearchResult> = Vec::new();
+        let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("/home/ankora"));
+        let mut roots = Vec::new();
+        if let Ok(xdg) = get_xdg_user_dirs() {
+            for p in [xdg.desktop, xdg.documents, xdg.download, xdg.pictures, xdg.videos, xdg.music] {
+                let pb = PathBuf::from(p);
+                if pb.is_dir() && !roots.contains(&pb) {
+                    roots.push(pb);
+                }
+            }
+        }
+        if roots.is_empty() {
+            roots.push(home);
+        }
+        fn walk_bounded(dir: &Path, q: &str, depth: u8, out: &mut Vec<SpotlightSearchResult>) {
+            if depth == 0 || out.len() >= 15 {
+                return;
+            }
+            if let Ok(entries) = fs::read_dir(dir) {
+                for entry in entries.flatten() {
+                    if out.len() >= 15 {
+                        break;
+                    }
+                    let fname = entry.file_name().to_string_lossy().to_string();
+                    if fname.starts_with('.') {
+                        continue;
+                    }
+                    let path = entry.path();
+                    let is_dir = path.is_dir();
+                    if fname.to_lowercase().contains(q) {
+                        let ext = path
+                            .extension()
+                            .and_then(|s| s.to_str())
+                            .unwrap_or("")
+                            .to_lowercase();
+                        let size = if is_dir {
+                            0
+                        } else {
+                            entry.metadata().map(|m| m.len()).unwrap_or(0)
+                        };
+                        let pstr = path.to_string_lossy().to_string();
+                        if !out.iter().any(|r| r.path == pstr) {
+                            out.push(SpotlightSearchResult {
+                                name: fname,
+                                path: pstr,
+                                ext,
+                                is_dir,
+                                size_str: if is_dir {
+                                    "Klasör".to_string()
+                                } else {
+                                    format_file_size(size)
+                                },
+                            });
+                        }
+                    }
+                    if is_dir && depth > 1 {
+                        walk_bounded(&path, q, depth - 1, out);
+                    }
+                }
+            }
+        }
+        for r in &roots {
+            walk_bounded(r, &q_low, 2, &mut files);
+            if files.len() >= 15 {
+                break;
+            }
+        }
+
+        Ok(CommandCenterResult {
+            math_result,
+            actions,
+            apps,
+            files,
+        })
+    })
+    .await
+    .map_err(|e| format!("Komut Merkezi arama hatası: {}", e))?
 }

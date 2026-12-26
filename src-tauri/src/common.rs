@@ -1020,7 +1020,7 @@ pub(crate) fn parse_ankora_base_files_str(raw: &str, source: &str) -> Option<Ank
         return None;
     }
     if codename.is_empty() {
-        codename = "Bora".to_string();
+        codename = "Spark".to_string();
     }
     if id.is_empty() {
         id = "ankora".to_string();
@@ -1056,9 +1056,9 @@ pub fn read_ankora_base_files() -> AnkoraBaseFiles {
         let ver = raw.trim().to_string();
         if !ver.is_empty() {
             return AnkoraBaseFiles {
-                pretty_name: format!("Ankora Linux {} (Bora)", ver),
+                pretty_name: format!("Ankora Linux {} (Spark)", ver),
                 version: ver,
-                codename: "Bora".to_string(),
+                codename: "Spark".to_string(),
                 id: "ankora".to_string(),
                 source: "/etc/ankora/version".to_string(),
                 is_live_session: live,
@@ -1067,9 +1067,9 @@ pub fn read_ankora_base_files() -> AnkoraBaseFiles {
     }
     let fallback_ver = env!("CARGO_PKG_VERSION").to_string();
     AnkoraBaseFiles {
-        pretty_name: format!("Ankora Linux {} (Bora)", fallback_ver),
+        pretty_name: format!("Ankora Linux {} (Spark)", fallback_ver),
         version: fallback_ver,
-        codename: "Bora".to_string(),
+        codename: "Spark".to_string(),
         id: "ankora".to_string(),
         source: "build-fallback".to_string(),
         is_live_session: live,

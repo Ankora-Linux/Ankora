@@ -326,7 +326,25 @@ pub async fn scan_xdg_applications() -> Result<Vec<XdgApplication>, String> {
         .map_err(|e| format!("XDG taraması yürütülemedi: {}", e))?
 }
 
-fn scan_xdg_applications_blocking() -> Result<Vec<XdgApplication>, String> {
+fn collect_desktop_files_recursive(dir: &Path, depth: u8, out: &mut Vec<PathBuf>) {
+    if depth == 0 || !dir.is_dir() {
+        return;
+    }
+    if let Ok(entries) = fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                if depth > 1 {
+                    collect_desktop_files_recursive(&path, depth - 1, out);
+                }
+            } else if path.extension().and_then(|s| s.to_str()) == Some("desktop") {
+                out.push(path);
+            }
+        }
+    }
+}
+
+pub(crate) fn scan_xdg_applications_blocking() -> Result<Vec<XdgApplication>, String> {
     #[cfg(target_os = "linux")]
     {
         let mut apps = Vec::new();
@@ -350,27 +368,69 @@ fn scan_xdg_applications_blocking() -> Result<Vec<XdgApplication>, String> {
 
         for dir in &search_dirs {
             if dir.exists() {
-                if let Ok(entries) = fs::read_dir(dir) {
-                    for entry in entries.flatten() {
-                        let path = entry.path();
-                        if path.extension().and_then(|s| s.to_str()) == Some("desktop") {
-                            let Some(stem) = path.file_stem().map(|s| s.to_string_lossy().to_string()) else {
-                                continue;
-                            };
-                            if !seen_ids.insert(stem) {
-                                continue;
-                            }
-                            if let Some(mut app) = parse_desktop_entry(&path) {
-                                // Kullanıcı dizinleri veya Flatpak dizinlerindeki uygulamalar kullanıcı kurulumudur
-                                if dir == &user_apps_dir
-                                    || dir == &user_flatpak_dir
-                                    || dir == &flatpak_sys_dir
-                                {
-                                    app.is_installed_by_user = true;
-                                }
-                                apps.push(app);
-                            }
+                let mut desktop_paths = Vec::new();
+                collect_desktop_files_recursive(dir, 2, &mut desktop_paths);
+                for path in desktop_paths {
+                    let Some(stem) = path.file_stem().map(|s| s.to_string_lossy().to_string()) else {
+                        continue;
+                    };
+                    if !seen_ids.insert(stem) {
+                        continue;
+                    }
+                    if let Some(mut app) = parse_desktop_entry(&path) {
+                        // Kullanıcı dizinleri veya Flatpak dizinlerindeki uygulamalar kullanıcı kurulumudur
+                        if dir == &user_apps_dir
+                            || dir == &user_flatpak_dir
+                            || dir == &flatpak_sys_dir
+                        {
+                            app.is_installed_by_user = true;
                         }
+                        apps.push(app);
+                    }
+                }
+            }
+        }
+
+        // ~/.local/bin altındaki kullanıcı yürütülebilir / AppImage dosyalarını da kapsa
+        if let Some(home) = dirs::home_dir() {
+            let local_bin = home.join(".local/bin");
+            if let Ok(entries) = fs::read_dir(&local_bin) {
+                use std::os::unix::fs::PermissionsExt;
+                for entry in entries.flatten() {
+                    let path = entry.path();
+                    if !path.is_file() {
+                        continue;
+                    }
+                    let Ok(meta) = fs::metadata(&path) else { continue; };
+                    if meta.permissions().mode() & 0o111 == 0 {
+                        continue;
+                    }
+                    let Some(fname) = path.file_name().and_then(|n| n.to_str()) else { continue; };
+                    if fname.starts_with('.') {
+                        continue;
+                    }
+                    let stem = path
+                        .file_stem()
+                        .map(|s| s.to_string_lossy().to_string())
+                        .unwrap_or_else(|| fname.to_string());
+                    if !seen_ids.insert(stem.clone()) {
+                        continue;
+                    }
+                    let low = fname.to_ascii_lowercase();
+                    let is_appimage = low.ends_with(".appimage");
+                    if is_appimage {
+                        apps.push(XdgApplication {
+                            id: stem.clone(),
+                            name: stem,
+                            exec: path.to_string_lossy().to_string(),
+                            icon: "application-x-executable".to_string(),
+                            comment: "Yerel AppImage uygulaması (~/.local/bin)".to_string(),
+                            categories: vec!["Utility".to_string()],
+                            desktop_file: String::new(),
+                            is_installed_by_user: true,
+                            terminal: false,
+                            startup_wm_class: String::new(),
+                        });
                     }
                 }
             }
@@ -1149,8 +1209,10 @@ pub(crate) fn find_icon_file(candidates: &[String]) -> Option<(PathBuf, &'static
     let mut search_dirs: Vec<PathBuf> = Vec::new();
     if let Some(home) = dirs::home_dir() {
         search_dirs.push(home.join(".local/share/icons"));
+        search_dirs.push(home.join(".local/share/flatpak/exports/share/icons"));
         search_dirs.push(home.join(".icons"));
     }
+    search_dirs.push(PathBuf::from("/var/lib/flatpak/exports/share/icons"));
     search_dirs.push(PathBuf::from("/usr/share/icons"));
     search_dirs.push(PathBuf::from("/usr/share/pixmaps"));
     search_dirs.push(PathBuf::from("/usr/local/share/icons"));
@@ -1186,7 +1248,10 @@ pub(crate) fn find_icon_file(candidates: &[String]) -> Option<(PathBuf, &'static
                 format!("{}.png", base),
                 format!("{}.svg", base),
                 format!("{}.xpm", base),
-                // FairyWren Ayaz seçkisi (ISO ile kurulur, düz dizin).
+                // FairyWren Dark/Light ve Ayaz seçkisi (ISO ile kurulur).
+                format!("FairyWren_Dark/scalable/apps/{}.svg", base),
+                format!("FairyWren_Light/scalable/apps/{}.svg", base),
+                format!("FairyWren_Dark/64x64/apps/{}.svg", base),
                 format!("FairyWren_Ayaz/apps/{}.svg", base),
                 format!("FairyWren_Ayaz/apps/{}.png", base),
                 // Papirus (FairyWren seçkisinin taban seti, ISO paketi).
@@ -2515,7 +2580,7 @@ pub async fn search_apt_packages(
     .map_err(|e| format!("APT araması yürütülemedi: {}", e))?
 }
 
-const MAX_TASKBAR_PINS: usize = 24;
+const MAX_TASKBAR_PINS: usize = 32;
 
 pub(crate) fn sanitize_taskbar_pin(pin: &TaskbarPin) -> Option<TaskbarPin> {
     let clean_text = |s: &str, max_len: usize| -> String {

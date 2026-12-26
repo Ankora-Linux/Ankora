@@ -1170,3 +1170,49 @@ fn test_eta_touchdrv_vendor_and_driver_allowlist() {
     assert!(!is_allowed_driver_id("eta-touchdrv;id"));
     assert!(is_valid_deb_package_name("eta-touchdrv"));
 }
+
+#[test]
+fn test_spark_52_trash_codec_math_snap_and_capsules() {
+    use crate::files::{
+        eval_safe_math, match_system_actions, percent_decode_trash_path, percent_encode_trash_path,
+    };
+    use crate::webapps::is_valid_capsule_slug;
+    use crate::wm::compute_snap_rect;
+
+    // 1. FreeDesktop Trash RFC-2396 yol kodlama / çözme (boşluk, Türkçe UTF-8 ve %)
+    let orig = "/home/ankora/Masaüstü/Rapor 50% (Final).pdf";
+    let enc = percent_encode_trash_path(orig);
+    assert!(!enc.contains(' '));
+    assert!(enc.contains("%25"));
+    assert_eq!(percent_decode_trash_path(&enc), orig);
+
+    // 2. Güvenli Komut Merkezi aritmetik değerlendirici
+    assert_eq!(eval_safe_math("(125 * 4) / 2"), Some("250".to_string()));
+    assert_eq!(eval_safe_math("10 + 2.5 * 4"), Some("20".to_string()));
+    assert_eq!(eval_safe_math("10 / 0"), None);
+    assert_eq!(eval_safe_math("rm -rf /"), None);
+
+    // 3. Doğal dil sistem eylem eşleştirme (TR + EN)
+    let tr_hits = match_system_actions("gece modu");
+    assert!(tr_hits.iter().any(|a| a.id == "night-light"));
+    let en_hits = match_system_actions("time machine");
+    assert!(en_hits.iter().any(|a| a.id == "time-machine"));
+
+    // 4. Snap Layouts koordinat hesaplaması (yarım, çeyrek, üçlü sütun)
+    assert_eq!(compute_snap_rect((0, 0, 1920, 1032), "left"), Some((0, 0, 960, 1032)));
+    assert_eq!(compute_snap_rect((0, 0, 1920, 1032), "right"), Some((960, 0, 960, 1032)));
+    assert_eq!(compute_snap_rect((0, 0, 1920, 1032), "center-third"), Some((640, 0, 640, 1032)));
+    assert_eq!(compute_snap_rect((0, 0, 1920, 1032), "invalid-layout"), None);
+
+    // 5. Windows Uygulama Kapsülü slug güvenlik doğrulaması
+    assert!(is_valid_capsule_slug("notepad-plus-plus"));
+    assert!(!is_valid_capsule_slug("../etc"));
+    assert!(!is_valid_capsule_slug("app/evil"));
+
+    // 6. Spark kod adı ayrıştırması
+    let spark_raw = "ANKORA_VERSION=\"5.2.0\"\nANKORA_CODENAME=\"Spark\"\n";
+    let parsed = parse_ankora_base_files_str(spark_raw, "test").expect("spark parse");
+    assert_eq!(parsed.version, "5.2.0");
+    assert_eq!(parsed.codename, "Spark");
+    assert_eq!(parsed.pretty_name, "Ankora Linux 5.2.0 (Spark)");
+}

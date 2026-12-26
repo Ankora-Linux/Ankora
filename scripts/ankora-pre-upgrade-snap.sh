@@ -30,10 +30,13 @@ if [ -r "$STAMP_FILE" ]; then
     fi
 fi
 
-# Yeni Btrfs anlık görüntüsünü oluştur
+# Yeni Btrfs anlık görüntüsünü oluştur ve GRUB Zaman Makinesi menüsünü yenile
 if /usr/local/bin/ayaz-pkg-helper snapshot-create "auto_apt" >/dev/null 2>&1; then
     printf '%s\n' "$NOW" > "$STAMP_FILE" 2>/dev/null || true
     chmod 0644 "$STAMP_FILE" 2>/dev/null || true
+    if [ -x /usr/local/sbin/ankora-boot-health ]; then
+        /usr/local/sbin/ankora-boot-health refresh-grub-snapshots >/dev/null 2>&1 || true
+    fi
 fi
 
 # En yeni 5 otomatik anlık görüntüyü koru, eskileri sil

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Ayaz DE (Wayland - Deneysel)
+Name[en]=Ayaz DE (Wayland - Experimental)
+Comment=Ankora Linux 5.2 Spark — Çoklu DPI ve yüksek yenileme hızı için deneysel Wayland oturumu
+Comment[en]=Ankora Linux 5.2 Spark — Experimental Wayland session for mixed-DPI and high-refresh displays
+Exec=/usr/bin/ayaz-wayland-session
+TryExec=/usr/bin/labwc
+Type=Application
+DesktopNames=Ayaz;Wayland

@@ -65,6 +65,16 @@ mkdir -p "$CHROOT_DIR/usr/share/ayaz/grub-theme-ankora" "$CHROOT_DIR/usr/share/a
     "$CHROOT_DIR/boot/grub/themes/ankora" "$CHROOT_DIR/boot/grub/fonts"
 cp "$ROOT_DIR/scripts/grub-theme-ankora/theme.txt" "$CHROOT_DIR/usr/share/ayaz/grub-theme-ankora/theme.txt" || true
 cp "$ROOT_DIR/scripts/grub-theme-ankora/theme.txt" "$CHROOT_DIR/boot/grub/themes/ankora/theme.txt" || true
+if [ -f "$ROOT_DIR/scripts/grub-theme-ankora/bg.png.b64" ]; then
+    base64 -d "$ROOT_DIR/scripts/grub-theme-ankora/bg.png.b64" > "$CHROOT_DIR/usr/share/ayaz/grub-theme-ankora/bg.png" 2>/dev/null || true
+    cp -f "$CHROOT_DIR/usr/share/ayaz/grub-theme-ankora/bg.png" "$CHROOT_DIR/boot/grub/themes/ankora/bg.png" 2>/dev/null || true
+elif [ -f "$ROOT_DIR/scripts/grub-theme-ankora/bg.png" ]; then
+    cp -f "$ROOT_DIR/scripts/grub-theme-ankora/bg.png" "$CHROOT_DIR/usr/share/ayaz/grub-theme-ankora/bg.png" || true
+    cp -f "$ROOT_DIR/scripts/grub-theme-ankora/bg.png" "$CHROOT_DIR/boot/grub/themes/ankora/bg.png" || true
+fi
+sed -i -E "s/Ankora Linux [0-9]+(\.[0-9]+)+/Ankora Linux ${AYAZ_VERSION}/g" \
+    "$CHROOT_DIR/usr/share/ayaz/grub-theme-ankora/theme.txt" \
+    "$CHROOT_DIR/boot/grub/themes/ankora/theme.txt" 2>/dev/null || true
 for _gfont in "$CHROOT_DIR/usr/share/grub/unicode.pf2" "$CHROOT_DIR/usr/share/grub/fonts/unicode.pf2" /usr/share/grub/unicode.pf2 /usr/share/grub/fonts/unicode.pf2; do
     if [ -f "$_gfont" ]; then
         cp -f "$_gfont" "$CHROOT_DIR/boot/grub/fonts/unicode.pf2" || true
@@ -82,6 +92,9 @@ cp "$ROOT_DIR/assets/logo.png" "$CHROOT_DIR/usr/share/ayaz/plymouth-theme-ankora
 mkdir -p "$CHROOT_DIR/usr/share/plymouth/themes/ankora"
 cp "$ROOT_DIR/scripts/plymouth-theme-ankora/ankora.plymouth" "$CHROOT_DIR/usr/share/plymouth/themes/ankora/ankora.plymouth" || true
 cp "$ROOT_DIR/scripts/plymouth-theme-ankora/ankora.script" "$CHROOT_DIR/usr/share/plymouth/themes/ankora/ankora.script" || true
+sed -i -E "s|Ankora Linux [0-9]+(\.[0-9]+)+[[:space:]]*\|[[:space:]]*[A-Za-z0-9_-]+|Ankora Linux ${AYAZ_VERSION}  |  Spark|g" \
+    "$CHROOT_DIR/usr/share/ayaz/plymouth-theme-ankora/ankora.script" \
+    "$CHROOT_DIR/usr/share/plymouth/themes/ankora/ankora.script" 2>/dev/null || true
 cp "$ROOT_DIR/assets/logo.png" "$CHROOT_DIR/usr/share/plymouth/themes/ankora/logo.png" 2>/dev/null || true
 if chroot "$CHROOT_DIR" plymouth-set-default-theme -R ankora 2>"$WORK_DIR/plymouth-theme.log"; then
     echo "[OK] Plymouth teması: ankora"
@@ -224,6 +237,17 @@ cp "$ROOT_DIR/scripts/ayaz-ctl" "$CHROOT_DIR/usr/bin/ayaz-ctl" || true
 chmod +x "$CHROOT_DIR/usr/bin/ayaz-ctl" || true
 cp "$ROOT_DIR/scripts/ayaz-session" "$CHROOT_DIR/usr/bin/ayaz-session" || true
 chmod +x "$CHROOT_DIR/usr/bin/ayaz-session" || true
+if [ -f "$ROOT_DIR/scripts/ayaz-wayland-session" ]; then
+    install -m 0755 "$ROOT_DIR/scripts/ayaz-wayland-session" "$CHROOT_DIR/usr/bin/ayaz-wayland-session" || true
+fi
+if [ -f "$ROOT_DIR/scripts/ayaz-wayland.desktop" ] && [ -x "$CHROOT_DIR/usr/bin/labwc" ]; then
+    mkdir -p "$CHROOT_DIR/usr/share/wayland-sessions"
+    install -m 0644 "$ROOT_DIR/scripts/ayaz-wayland.desktop" "$CHROOT_DIR/usr/share/wayland-sessions/ayaz-wayland.desktop" || true
+fi
+if [ -f "$ROOT_DIR/scripts/ankora-boot-health.sh" ]; then
+    mkdir -p "$CHROOT_DIR/usr/local/sbin"
+    install -m 0755 "$ROOT_DIR/scripts/ankora-boot-health.sh" "$CHROOT_DIR/usr/local/sbin/ankora-boot-health" || true
+fi
 
 cp "$ROOT_DIR/scripts/ayaz.desktop" "$CHROOT_DIR/usr/share/applications/ayaz.desktop" || true
 cp "$ROOT_DIR/scripts/ayaz-session.desktop" "$CHROOT_DIR/usr/share/xsessions/ayaz.desktop" || true

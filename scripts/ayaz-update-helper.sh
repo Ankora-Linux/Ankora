@@ -426,10 +426,14 @@ if [[ -n "$PREV_VERSION" && "$(norm_ver "$PREV_VERSION")" != "$(norm_ver "$PKG_V
     rm -rf "$TMP_DL"
 fi
 
-# Güncelleme öncesi hafif sistem kurtarma noktası al (kurulu sistemde, hata verirse bloklamaz)
+# Güncelleme öncesi hafif sistem kurtarma noktası al ve GRUB Zaman Makinesi menüsünü yenile
 if [[ -x /usr/local/bin/ayaz-pkg-helper && ! -d /run/live/medium ]]; then
     _SNAP_TAG="$(printf '%s' "pre-upgrade-${PKG_VERSION}" | tr -cd 'a-zA-Z0-9_-')"
-    /usr/local/bin/ayaz-pkg-helper snapshot-create "${_SNAP_TAG:-pre-upgrade}" >/dev/null 2>&1 || true
+    if /usr/local/bin/ayaz-pkg-helper snapshot-create "${_SNAP_TAG:-pre-upgrade}" >/dev/null 2>&1; then
+        if [[ -x /usr/local/sbin/ankora-boot-health ]]; then
+            /usr/local/sbin/ankora-boot-health refresh-grub-snapshots >/dev/null 2>&1 || true
+        fi
+    fi
     unset _SNAP_TAG
 fi
 

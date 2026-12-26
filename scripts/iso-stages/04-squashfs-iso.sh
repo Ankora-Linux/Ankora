@@ -139,7 +139,7 @@ cat > "$CHROOT_DIR/usr/share/ayaz/manifest.json" <<MANIFEST_JSON
 {
   "product": "Ankora Linux (Ayaz DE)",
   "version": "${AYAZ_VERSION}",
-  "codename": "Bora",
+  "codename": "Spark",
   "build_date": "${BUILD_DATE}",
   "git_revision": "${GIT_REV}",
   "architecture": "amd64",
@@ -210,7 +210,7 @@ mksquashfs "$CHROOT_DIR" "$IMAGE_DIR/live/filesystem.squashfs" -comp zstd -b 262
 # 9. Önyükleyici (Bootloader: GRUB BIOS El Torito + GRUB EFI) Yapılandırması
 echo "[6/8] EFI ve BIOS hibrit önyükleyicileri hazırlanıyor..."
 mkdir -p "$IMAGE_DIR/.disk" "$IMAGE_DIR/boot/grub"
-printf 'Ankora Linux %s (Bora)\n' "${AYAZ_VERSION}" > "$IMAGE_DIR/.disk/ankora-live"
+printf 'Ankora Linux %s (Spark)\n' "${AYAZ_VERSION}" > "$IMAGE_DIR/.disk/ankora-live"
 
 # Not: grub-mkimage -c betiği GRUB kurtarma (rescue) ayrıştırıcısında çalışır;
 # bu aşamada if/[ /then/fi desteklenmez. Yalnız yalın komutlar kullanılır.
@@ -300,28 +300,28 @@ if [ -n "$iso_path" ]; then
     set findiso_opt="findiso=$iso_path"
 fi
 
-menuentry "Ankora Linux 5.0 (Bora) - Canlı Masaüstü" {
+menuentry "Ankora Linux 5.2 (Spark) - Canlı Masaüstü" {
     linux /live/vmlinuz boot=live live-media-path=/live union=overlay overlay-size=75% components live-config.nox11autologin username=ankora hostname=ankora-live locales=tr_TR.UTF-8 keyboard-layouts=tr timezone=Europe/Istanbul utc=yes noeject noswap $findiso_opt splash quiet loglevel=3
     initrd /live/initrd
 }
 
-menuentry "Ankora Linux 5.0 (Bora) - Live Desktop (English)" {
+menuentry "Ankora Linux 5.2 (Spark) - Live Desktop (English)" {
     linux /live/vmlinuz boot=live live-media-path=/live union=overlay overlay-size=75% components live-config.nox11autologin username=ankora hostname=ankora-live locales=en_US.UTF-8 keyboard-layouts=us timezone=UTC utc=yes noeject noswap $findiso_opt splash quiet loglevel=3
     initrd /live/initrd
 }
 
-menuentry "Ankora Linux 5.0 (Bora) - Canlı Masaüstü (RAM'den Açılış / Ventoy)" {
+menuentry "Ankora Linux 5.2 (Spark) - Canlı Masaüstü (RAM'den Açılış / Ventoy)" {
     linux /live/vmlinuz boot=live live-media-path=/live union=overlay overlay-size=75% components live-config.nox11autologin username=ankora hostname=ankora-live locales=tr_TR.UTF-8 keyboard-layouts=tr timezone=Europe/Istanbul utc=yes noeject noswap toram $findiso_opt splash quiet loglevel=3
     initrd /live/initrd
 }
 
-menuentry "Ankora Linux 5.0 (Bora) - Güvenli Mod (Failsafe)" {
+menuentry "Ankora Linux 5.2 (Spark) - Güvenli Mod (Failsafe)" {
     set gfxpayload="text"
     linux /live/vmlinuz boot=live live-media-path=/live union=overlay components username=ankora hostname=ankora-live locales=tr_TR.UTF-8 keyboard-layouts=tr timezone=Europe/Istanbul noeject noswap $findiso_opt nomodeset noapic noacpi
     initrd /live/initrd
 }
 
-menuentry "Ankora Linux 5.0 (Bora) - Donanım Teşhisi (Ayrıntılı Günlük)" {
+menuentry "Ankora Linux 5.2 (Spark) - Donanım Teşhisi (Ayrıntılı Günlük)" {
     set gfxpayload="text"
     linux /live/vmlinuz boot=live live-media-path=/live union=overlay components username=ankora hostname=ankora-live locales=tr_TR.UTF-8 keyboard-layouts=tr timezone=Europe/Istanbul utc=yes noeject noswap $findiso_opt verbose loglevel=7
     initrd /live/initrd
@@ -360,9 +360,14 @@ if [ "$(tr -cd '{' < "$THEME_TXT" | wc -c)" != "$(tr -cd '}' < "$THEME_TXT" | wc
 fi
 echo "[OK] GRUB teması doğrulandı."
 
-# GRUB teması + yazı tipi ISO içine konur (sürüm damgalı tema + chroot/host font yedeği).
+# GRUB teması + arka plan PNG + yazı tipi ISO içine konur (sürüm damgalı tema + chroot/host font yedeği).
 mkdir -p "$IMAGE_DIR/boot/grub/themes/ankora" "$IMAGE_DIR/boot/grub/fonts"
 cp -f "$THEME_TXT" "$IMAGE_DIR/boot/grub/themes/ankora/theme.txt"
+if [ -f "$ROOT_DIR/scripts/grub-theme-ankora/bg.png.b64" ]; then
+    base64 -d "$ROOT_DIR/scripts/grub-theme-ankora/bg.png.b64" > "$IMAGE_DIR/boot/grub/themes/ankora/bg.png"
+elif [ -f "$ROOT_DIR/scripts/grub-theme-ankora/bg.png" ]; then
+    cp -f "$ROOT_DIR/scripts/grub-theme-ankora/bg.png" "$IMAGE_DIR/boot/grub/themes/ankora/bg.png"
+fi
 sed -i -E "s/Ankora Linux [0-9]+(\.[0-9]+)+/Ankora Linux ${AYAZ_VERSION}/g" "$IMAGE_DIR/boot/grub/themes/ankora/theme.txt"
 for _pf2 in "$CHROOT_DIR/usr/share/grub/unicode.pf2" "$CHROOT_DIR/usr/share/grub/fonts/unicode.pf2" /usr/share/grub/unicode.pf2 /usr/share/grub/fonts/unicode.pf2; do
     if [ -f "$_pf2" ]; then
@@ -372,15 +377,55 @@ for _pf2 in "$CHROOT_DIR/usr/share/grub/unicode.pf2" "$CHROOT_DIR/usr/share/grub
 done
 unset _pf2
 
-# EFI Bağımsız Önyükleyici ve efi.img Üretimi (UEFI standart tek yol: /EFI/BOOT/BOOTX64.EFI)
+# EFI Önyükleyici ve efi.img Üretimi (UEFI Secure Boot shim-signed + standalone yedek)
 mkdir -p "$IMAGE_DIR/EFI/BOOT"
 
-if command -v grub-mkstandalone &>/dev/null; then
+SHIM_EFI=""
+GRUB_SIGNED_EFI=""
+MM_EFI=""
+for _cand in \
+    "$CHROOT_DIR/usr/lib/shim/shimx64.efi.signed" \
+    "$CHROOT_DIR/usr/lib/shim/shimx64.efi.signed.latest" \
+    /usr/lib/shim/shimx64.efi.signed; do
+    if [ -s "$_cand" ]; then SHIM_EFI="$_cand"; break; fi
+done
+for _cand in \
+    "$CHROOT_DIR/usr/lib/grub/x86_64-efi-signed/grubx64.efi.signed" \
+    /usr/lib/grub/x86_64-efi-signed/grubx64.efi.signed; do
+    if [ -s "$_cand" ]; then GRUB_SIGNED_EFI="$_cand"; break; fi
+done
+for _cand in \
+    "$CHROOT_DIR/usr/lib/shim/mmx64.efi" \
+    /usr/lib/shim/mmx64.efi; do
+    if [ -s "$_cand" ]; then MM_EFI="$_cand"; break; fi
+done
+unset _cand
+
+SECURE_BOOT_ACTIVE=0
+if [ -n "$SHIM_EFI" ] && [ -n "$GRUB_SIGNED_EFI" ]; then
+    echo "[EFI] UEFI Secure Boot (shim-signed + grubx64.efi.signed) paketleniyor..."
+    cp -f "$SHIM_EFI" "$IMAGE_DIR/EFI/BOOT/BOOTX64.EFI"
+    cp -f "$GRUB_SIGNED_EFI" "$IMAGE_DIR/EFI/BOOT/grubx64.efi"
+    if [ -n "$MM_EFI" ]; then
+        cp -f "$MM_EFI" "$IMAGE_DIR/EFI/BOOT/mmx64.efi"
+    fi
+    mkdir -p "$IMAGE_DIR/EFI/debian"
+    cat << 'SB_GRUB_CFG' > "$IMAGE_DIR/EFI/BOOT/grub.cfg"
+search --no-floppy --file --set=root /.disk/ankora-live
+set prefix=($root)/boot/grub
+configfile ($root)/boot/grub/grub.cfg
+SB_GRUB_CFG
+    cp -f "$IMAGE_DIR/EFI/BOOT/grub.cfg" "$IMAGE_DIR/EFI/debian/grub.cfg"
+    SECURE_BOOT_ACTIVE=1
+elif command -v grub-mkstandalone &>/dev/null; then
     echo "[EFI] grub-mkstandalone ile BOOTX64.EFI üretiliyor..."
     EFI_MEMDISK_ARGS=(
         "boot/grub/grub.cfg=$IMAGE_DIR/boot/grub/grub.cfg"
         "boot/grub/themes/ankora/theme.txt=$IMAGE_DIR/boot/grub/themes/ankora/theme.txt"
     )
+    if [ -f "$IMAGE_DIR/boot/grub/themes/ankora/bg.png" ]; then
+        EFI_MEMDISK_ARGS+=("boot/grub/themes/ankora/bg.png=$IMAGE_DIR/boot/grub/themes/ankora/bg.png")
+    fi
     EFI_FONTS="unicode"
     if [ -f "$IMAGE_DIR/boot/grub/fonts/unicode.pf2" ]; then
         EFI_MEMDISK_ARGS+=("boot/grub/fonts/unicode.pf2=$IMAGE_DIR/boot/grub/fonts/unicode.pf2")
@@ -401,8 +446,8 @@ fi
 
 if [ -f "$IMAGE_DIR/EFI/BOOT/BOOTX64.EFI" ]; then
     echo "[EFI] efi.img FAT disk imajı hazırlanıyor..."
-    EFI_BYTES=$(stat -c%s "$IMAGE_DIR/EFI/BOOT/BOOTX64.EFI" 2>/dev/null || wc -c < "$IMAGE_DIR/EFI/BOOT/BOOTX64.EFI")
-    EFI_IMG_MB=$(( (EFI_BYTES / 1048576) + 6 ))
+    EFI_BYTES=$(du -sb "$IMAGE_DIR/EFI" 2>/dev/null | awk '{print $1}' || stat -c%s "$IMAGE_DIR/EFI/BOOT/BOOTX64.EFI" 2>/dev/null || echo 8388608)
+    EFI_IMG_MB=$(( (EFI_BYTES / 1048576) + 8 ))
     [ "$EFI_IMG_MB" -lt 16 ] && EFI_IMG_MB=16
     dd if=/dev/zero of="$IMAGE_DIR/boot/grub/efi.img" bs=1M count="$EFI_IMG_MB" || { echo "[HATA] efi.img oluşturulamadı!" >&2; exit 1; }
     mkfs.vfat "$IMAGE_DIR/boot/grub/efi.img" || { echo "[HATA] efi.img dosya sistemi biçimlendirilemedi!" >&2; exit 1; }
@@ -412,6 +457,14 @@ if [ -f "$IMAGE_DIR/EFI/BOOT/BOOTX64.EFI" ]; then
             echo "[HATA] BOOTX64.EFI efi.img içine kopyalanamadı!" >&2
             exit 1
         }
+        if [ "$SECURE_BOOT_ACTIVE" = "1" ]; then
+            mcopy -i "$IMAGE_DIR/boot/grub/efi.img" "$IMAGE_DIR/EFI/BOOT/grubx64.efi" ::/EFI/BOOT/grubx64.efi || true
+            [ -f "$IMAGE_DIR/EFI/BOOT/mmx64.efi" ] && mcopy -i "$IMAGE_DIR/boot/grub/efi.img" "$IMAGE_DIR/EFI/BOOT/mmx64.efi" ::/EFI/BOOT/mmx64.efi || true
+            [ -f "$IMAGE_DIR/EFI/BOOT/grub.cfg" ] && mcopy -i "$IMAGE_DIR/boot/grub/efi.img" "$IMAGE_DIR/EFI/BOOT/grub.cfg" ::/EFI/BOOT/grub.cfg || true
+            mmd -i "$IMAGE_DIR/boot/grub/efi.img" ::/EFI/debian || true
+            [ -f "$IMAGE_DIR/EFI/debian/grub.cfg" ] && mcopy -i "$IMAGE_DIR/boot/grub/efi.img" "$IMAGE_DIR/EFI/debian/grub.cfg" ::/EFI/debian/grub.cfg || true
+            echo "[OK] efi.img UEFI Secure Boot (shim + grubx64.efi) ile paketlendi."
+        fi
     else
         echo "[HATA] mtools (mmd/mcopy) kullanılamıyor: efi.img boş kalır, UEFI USB boot ölü doğar." >&2
         echo "       Kurulum: sudo apt-get install mtools ; derleme durduruldu." >&2

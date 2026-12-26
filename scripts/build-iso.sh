@@ -1,6 +1,6 @@
 #!/bin/bash
 # ==============================================================================
-# Ankora Linux 5.0 (Bora) - Canlı (Live) ISO Derleme Betiği (Modüler Giriş)
+# Ankora Linux 5.2 (Spark) - Canlı (Live) ISO Derleme Betiği (Modüler Giriş)
 # Masaüstü Ortamı: Ayaz DE / KDE Plasma 6 / Xfce (SysVinit Core)
 # Mimari: x86_64 (UEFI + BIOS Hibrit Boot)
 #
@@ -55,7 +55,7 @@ echo
 echo "======================================================================"
 echo "   ANKORA LINUX $AYAZ_VERSION (AYAZ DE) CANLI ISO DERLEME SİSTEMİ      "
 echo "======================================================================"
-echo "Sürüm: $AYAZ_VERSION (Bora / SysVinit Core)"
+echo "Sürüm: $AYAZ_VERSION (Spark / SysVinit Core)"
 echo "Masaüstü Profili: $ANKORA_DE (Workshop=$ANKORA_WORKSHOP)"
 echo "Çıktı Hedefi: $ROOT_DIR/dist/$ISO_NAME"
 echo "======================================================================"

@@ -2833,3 +2833,117 @@ pub fn set_desktop_wallpaper(file_path: String) -> Result<String, String> {
     }
     Ok("Duvar kağıdı uygulandı".into())
 }
+
+/// Windows 11 / modern Snap Layouts için hedef pencere koordinatını hesaplar.
+pub(crate) fn compute_snap_rect(
+    workarea: (i32, i32, u32, u32),
+    layout: &str,
+) -> Option<(i32, i32, u32, u32)> {
+    let (wx, wy, ww, wh) = workarea;
+    if ww < 320 || wh < 240 {
+        return None;
+    }
+    let half_w = ww / 2;
+    let half_h = wh / 2;
+    let third_w = ww / 3;
+    match layout.trim().to_ascii_lowercase().as_str() {
+        "left" => Some((wx, wy, half_w, wh)),
+        "right" => Some((wx + half_w as i32, wy, ww - half_w, wh)),
+        "top-left" => Some((wx, wy, half_w, half_h)),
+        "top-right" => Some((wx + half_w as i32, wy, ww - half_w, half_h)),
+        "bottom-left" => Some((wx, wy + half_h as i32, half_w, wh - half_h)),
+        "bottom-right" => Some((wx + half_w as i32, wy + half_h as i32, ww - half_w, wh - half_h)),
+        "left-third" => Some((wx, wy, third_w, wh)),
+        "center-third" => Some((wx + third_w as i32, wy, third_w, wh)),
+        "right-third" => Some((wx + (third_w * 2) as i32, wy, ww - third_w * 2, wh)),
+        "left-two-thirds" => Some((wx, wy, third_w * 2, wh)),
+        "right-two-thirds" => Some((wx + third_w as i32, wy, ww - third_w, wh)),
+        "center" => {
+            let cw = ((ww as f64) * 0.72).round() as u32;
+            let ch = ((wh as f64) * 0.78).round() as u32;
+            let cx = wx + ((ww.saturating_sub(cw)) / 2) as i32;
+            let cy = wy + ((wh.saturating_sub(ch)) / 2) as i32;
+            Some((cx, cy, cw, ch))
+        }
+        "maximize" => Some((wx, wy, ww, wh)),
+        _ => None,
+    }
+}
+
+#[tauri::command]
+pub async fn snap_native_window(id: Option<String>, layout: String) -> Result<bool, String> {
+    let clean_layout = layout.trim().to_ascii_lowercase();
+    if compute_snap_rect((0, 0, 1920, 1080), &clean_layout).is_none() {
+        return Err(format!("Desteklenmeyen pencere yerleşimi: {}", layout));
+    }
+    let clean_id = id
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    if let Some(ref wid) = clean_id {
+        if !is_valid_x11_window_id(wid) {
+            return Err("Geçersiz X11 pencere kimliği.".to_string());
+        }
+    }
+
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "linux")]
+        {
+            let target_id = match clean_id {
+                Some(wid) => wid,
+                None => {
+                    let out = Command::new("xdotool")
+                        .arg("getactivewindow")
+                        .output()
+                        .map_err(|e| format!("Aktif pencere alınamadı: {}", e))?;
+                    let dec = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                    let num = dec
+                        .parse::<u64>()
+                        .map_err(|_| "Aktif X11 penceresi bulunamadı.".to_string())?;
+                    format!("0x{:08x}", num)
+                }
+            };
+            // Ayaz kabuk penceresi asla dış snap ile taşınmaz
+            if let Some(ayaz_id) = find_ayaz_window_id() {
+                if u64::from_str_radix(ayaz_id.trim_start_matches("0x"), 16).ok()
+                    == u64::from_str_radix(target_id.trim_start_matches("0x"), 16).ok()
+                {
+                    return Ok(false);
+                }
+            }
+            if clean_layout == "maximize" {
+                let _ = Command::new("wmctrl")
+                    .args(["-i", "-r", &target_id, "-b", "add,maximized_vert,maximized_horz"])
+                    .output();
+                return Ok(true);
+            }
+            let workarea = detect_workarea_rect()
+                .or_else(detect_primary_monitor_rect)
+                .unwrap_or((0, 0, 1280, 752));
+            let Some((x, y, w, h)) = compute_snap_rect(workarea, &clean_layout) else {
+                return Err("Pencere geometrisi hesaplanamadı.".to_string());
+            };
+            let _ = Command::new("wmctrl")
+                .args([
+                    "-i",
+                    "-r",
+                    &target_id,
+                    "-b",
+                    "remove,maximized_vert,maximized_horz,shaded",
+                ])
+                .output();
+            let geom = format!("0,{},{},{},{}", x, y, w, h);
+            let _ = Command::new("wmctrl")
+                .args(["-i", "-r", &target_id, "-e", &geom])
+                .output();
+            let _ = Command::new("wmctrl").args(["-i", "-a", &target_id]).output();
+            Ok(true)
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = clean_id;
+            Ok(true)
+        }
+    })
+    .await
+    .map_err(|e| format!("Pencere hizalama hatası: {}", e))?
+}

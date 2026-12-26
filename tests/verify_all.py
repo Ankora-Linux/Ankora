@@ -77,6 +77,7 @@ def main():
         check(f"bash -n {rel}", ok, err)
     for extra in (
         "scripts/ayaz-session",
+        "scripts/ayaz-wayland-session",
         "scripts/xinitrc",
         "scripts/ayaz-ctl",
         "scripts/eta-touchdrv",
@@ -511,6 +512,36 @@ def main():
               and "https://sertifika.meb.gov.tr/MEB_SERTIFIKASI.zip" in helper
               and '"6615:"' in rust_src
               and '"eta-touchdrv"' in rust_src)
+        tauri_conf_txt = (ROOT / "src-tauri/tauri.conf.json").read_text(encoding="utf-8")
+        part_conf_txt = (ROOT / "scripts/calamares/modules/partition.conf").read_text(encoding="utf-8")
+        win_runner_txt = (ROOT / "scripts/ankora-win-runner.sh").read_text(encoding="utf-8")
+        check("5.2 Spark çekirdek: GRUB bg.png, Plymouth Spark, Secure Boot, Btrfs ve dragDropEnabled",
+              (ROOT / "scripts/grub-theme-ankora/bg.png.b64").is_file()
+              and 'desktop-image: "bg.png"' in (ROOT / "scripts/grub-theme-ankora/theme.txt").read_text(encoding="utf-8")
+              and "Spark" in (ROOT / "scripts/plymouth-theme-ankora/ankora.script").read_text(encoding="utf-8")
+              and '"dragDropEnabled": false' in tauri_conf_txt
+              and 'defaultFileSystemType: "btrfs"' in part_conf_txt
+              and "shim-signed" in iso
+              and "debounce_trigger" in ayaz_ctl)
+        check("5.2 Spark Rust arka ucu: inotify, Komut Merkezi, Quick Look, Kapsül, AI/Antigravity, Ada, Snap",
+              all(sym in main_rs for sym in (
+                  "files::quick_look_file,",
+                  "files::command_center_search,",
+                  "webapps::list_win_capsules,",
+                  "webapps::run_windows_capsule,",
+                  "webapps::remove_win_capsule,",
+                  "webapps::phone_connect_qr_info,",
+                  "system::get_dynamic_island_state,",
+                  "system::set_dnd_mode,",
+                  "ai::get_ai_providers_status,",
+                  "ai::ai_explain_doctor,",
+                  "ai::ai_summarize_content,",
+                  "ai::ai_find_setting,",
+                  "wm::snap_native_window,",
+                  "spawn_desktop_and_apps_watcher",
+              ))
+              and "inotify_init1" in rust_src
+              and "--remove-capsule" in win_runner_txt)
     except Exception as e:
         check("apt3 ve 60fps render denetimleri", False, str(e)[:200])
 

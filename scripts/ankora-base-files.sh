@@ -57,8 +57,8 @@ ANKORA_NAME="Ankora Linux"
 ANKORA_ID="ankora"
 ANKORA_ID_LIKE="debian"
 ANKORA_VERSION=""
-ANKORA_CODENAME="Bora"
-ANKORA_CODENAME_ID="bora"
+ANKORA_CODENAME="Spark"
+ANKORA_CODENAME_ID="spark"
 ANKORA_HOME_URL="https://ankora-linux.github.io/"
 ANKORA_SUPPORT_URL="https://github.com/Ankora-Linux/Ankora/issues"
 ANKORA_BUG_URL="https://github.com/Ankora-Linux/Ankora/issues"
@@ -116,7 +116,7 @@ if [ -z "$ANKORA_VERSION" ]; then
     echo "[HATA] Geçerli bir Ankora sürümü bulunamadı (/etc/ankora/base-files veya --version)." >&2
     exit 1
 fi
-[ -n "$ANKORA_CODENAME_ID" ] || ANKORA_CODENAME_ID="bora"
+[ -n "$ANKORA_CODENAME_ID" ] || ANKORA_CODENAME_ID="spark"
 
 mkdir -p "${TARGET_ROOT}/etc/ankora" "${TARGET_ROOT}/usr/lib"
 

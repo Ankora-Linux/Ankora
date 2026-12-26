@@ -1,0 +1,63 @@
+#!/bin/bash
+# ==============================================================================
+# Ankora Linux 5.2 (Spark) — Deneysel Ayaz DE Wayland Oturumu (labwc + XWayland)
+# Çoklu DPI, 120/144 Hz ve modern ekranlar için isteğe bağlı Wayland oturum yolu.
+# Kararlı varsayılan oturum X11 + Openbox (ayaz-session) olarak korunur.
+# ==============================================================================
+
+if [ -r /etc/default/locale ]; then
+    _SYS_L="$(sed -n 's/^LANG=//p' /etc/default/locale | head -n 1 | tr -d '"' | tr -d "'" | tr -d '\r')"
+    case "$_SYS_L" in
+        tr_TR.UTF-8|en_US.UTF-8) export LANG="$_SYS_L" ;;
+    esac
+    unset _SYS_L
+fi
+if [ -r "$HOME/.config/ankora/locale.env" ]; then
+    _USR_L="$(sed -n 's/^LANG=//p' "$HOME/.config/ankora/locale.env" | head -n 1 | tr -d '"' | tr -d "'" | tr -d '\r')"
+    case "$_USR_L" in
+        tr_TR.UTF-8|en_US.UTF-8) export LANG="$_USR_L" ;;
+    esac
+    unset _USR_L
+fi
+
+export XDG_CURRENT_DESKTOP="Ayaz:Wayland"
+export XDG_SESSION_TYPE="wayland"
+export MOZ_ENABLE_WAYLAND=1
+export QT_QPA_PLATFORM="wayland;xcb"
+export GDK_BACKEND="wayland,x11"
+export ANKORA_WAYLAND_EXPERIMENTAL=1
+
+if [ -z "${XDG_RUNTIME_DIR:-}" ] || [ ! -d "${XDG_RUNTIME_DIR}" ]; then
+    if [ -d "/run/user/$(id -u)" ] && [ -w "/run/user/$(id -u)" ]; then
+        export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+    else
+        _XR_FALLBACK="/tmp/ankora-runtime-$(id -u)"
+        mkdir -p "$_XR_FALLBACK" 2>/dev/null || true
+        chmod 0700 "$_XR_FALLBACK" 2>/dev/null || true
+        export XDG_RUNTIME_DIR="$_XR_FALLBACK"
+        unset _XR_FALLBACK
+    fi
+fi
+
+if ! command -v labwc >/dev/null 2>&1; then
+    echo "[UYARI] labwc kurulu değil; Ayaz X11 oturumuna geri dönülüyor." >&2
+    exec /usr/bin/ayaz-session
+fi
+
+if [ -x /usr/local/bin/ankora-audio-start ]; then
+    /usr/local/bin/ankora-audio-start >/dev/null 2>&1 &
+fi
+
+_LABWC_CFG="$HOME/.config/labwc"
+mkdir -p "$_LABWC_CFG" 2>/dev/null || true
+cat << 'AUTOSTART' > "$_LABWC_CFG/autostart"
+if [ -x /usr/bin/lxpolkit ]; then
+    /usr/bin/lxpolkit >/dev/null 2>&1 &
+fi
+if [ -x /usr/bin/ayaz-de ]; then
+    /usr/bin/ayaz-de >/dev/null 2>&1 &
+fi
+AUTOSTART
+chmod 0755 "$_LABWC_CFG/autostart" 2>/dev/null || true
+
+exec labwc -C "$_LABWC_CFG"

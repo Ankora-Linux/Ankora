@@ -1,5 +1,5 @@
 #!/bin/sh
-# Ankora Linux 5.0 (Bora) - Calamares kurulum sonrasi temizlik ve profil yapilandirmasi
+# Ankora Linux 5.2 (Spark) - Calamares kurulum sonrasi temizlik ve profil yapilandirmasi
 set -e
 export DEBIAN_FRONTEND=noninteractive
 
@@ -43,7 +43,7 @@ if [ -x /usr/bin/startplasma-x11 ] && [ -x /usr/local/bin/ankora-plasma-x11 ]; t
     unset _kde_x11
 fi
 if [ ! -x /usr/bin/labwc ]; then
-    rm -f /usr/share/wayland-sessions/xfce*.desktop 2>/dev/null || true
+    rm -f /usr/share/wayland-sessions/xfce*.desktop /usr/share/wayland-sessions/ayaz-wayland.desktop 2>/dev/null || true
 fi
 
 if [ -f /etc/lightdm/lightdm.conf.d/50-ankora.conf ]; then
@@ -272,11 +272,11 @@ elif [ -f /etc/ankora/version ]; then
     ANKORA_VER=$(tr -d '[:space:]\r' < /etc/ankora/version)
     if [ -n "$ANKORA_VER" ]; then
         cat << OSREL > /etc/os-release
-PRETTY_NAME="Ankora Linux ${ANKORA_VER} (Bora)"
+PRETTY_NAME="Ankora Linux ${ANKORA_VER} (Spark)"
 NAME="Ankora Linux"
 VERSION_ID="${ANKORA_VER}"
-VERSION="${ANKORA_VER} (Bora)"
-VERSION_CODENAME=bora
+VERSION="${ANKORA_VER} (Spark)"
+VERSION_CODENAME=spark
 ID=ankora
 ID_LIKE=debian
 HOME_URL="https://ankora-linux.github.io/"
@@ -285,8 +285,8 @@ BUG_REPORT_URL="https://github.com/Ankora-Linux/Ankora/issues"
 OSREL
         chmod 0644 /etc/os-release
         [ -d /usr/lib ] && cp -f /etc/os-release /usr/lib/os-release 2>/dev/null || true
-        printf 'Ankora Linux %s (Bora) \\n \\l\n\n' "$ANKORA_VER" > /etc/issue
-        printf 'Ankora Linux %s (Bora)\n' "$ANKORA_VER" > /etc/issue.net
+        printf 'Ankora Linux %s (Spark) \\n \\l\n\n' "$ANKORA_VER" > /etc/issue
+        printf 'Ankora Linux %s (Spark)\n' "$ANKORA_VER" > /etc/issue.net
         chmod 0644 /etc/issue /etc/issue.net
     fi
 fi
@@ -298,6 +298,9 @@ rm -f /etc/rcS.d/S*live-config* /etc/init.d/live-config* 2>/dev/null || true
 if [ -f /usr/share/ayaz/grub-theme-ankora/theme.txt ]; then
     mkdir -p /boot/grub/themes/ankora
     cp -f /usr/share/ayaz/grub-theme-ankora/theme.txt /boot/grub/themes/ankora/theme.txt
+    if [ -f /usr/share/ayaz/grub-theme-ankora/bg.png ]; then
+        cp -f /usr/share/ayaz/grub-theme-ankora/bg.png /boot/grub/themes/ankora/bg.png
+    fi
 fi
 if [ -f /etc/default/grub ]; then
     if grep -q '^GRUB_DISTRIBUTOR=' /etc/default/grub; then

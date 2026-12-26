@@ -108,8 +108,14 @@ install -m 0755 "$BIN_PATH" "$STAGE_ROOT/usr/bin/ayaz-de"
 ln -sf /usr/bin/ayaz-de "$STAGE_ROOT/usr/bin/ayaz"
 
 install -m 0755 "$ROOT_DIR/scripts/ayaz-session" "$STAGE_ROOT/usr/bin/ayaz-session"
+if [ -f "$ROOT_DIR/scripts/ayaz-wayland-session" ]; then
+    install -m 0755 "$ROOT_DIR/scripts/ayaz-wayland-session" "$STAGE_ROOT/usr/bin/ayaz-wayland-session"
+fi
 install -m 0755 "$ROOT_DIR/scripts/ayaz-ctl" "$STAGE_ROOT/usr/bin/ayaz-ctl"
 install -m 0755 "$ROOT_DIR/scripts/eta-touchdrv" "$STAGE_ROOT/usr/bin/eta-touchdrv"
+if [ -f "$ROOT_DIR/scripts/ankora-boot-health.sh" ]; then
+    install -m 0755 "$ROOT_DIR/scripts/ankora-boot-health.sh" "$STAGE_ROOT/usr/local/sbin/ankora-boot-health"
+fi
 
 install -m 0755 "$ROOT_DIR/scripts/ayaz-update-helper.sh" "$STAGE_ROOT/usr/local/bin/ayaz-update-helper"
 install -m 0755 "$ROOT_DIR/scripts/ayaz-pkg-helper.sh" "$STAGE_ROOT/usr/local/bin/ayaz-pkg-helper"
@@ -198,6 +204,12 @@ if [ -d "$ROOT_DIR/scripts/ankora-openbox" ]; then
     unset _ob_theme
 fi
 install -m 0644 "$ROOT_DIR/scripts/grub-theme-ankora/theme.txt" "$STAGE_ROOT/usr/share/ayaz/grub-theme-ankora/theme.txt"
+if [ -f "$ROOT_DIR/scripts/grub-theme-ankora/bg.png.b64" ]; then
+    base64 -d "$ROOT_DIR/scripts/grub-theme-ankora/bg.png.b64" > "$STAGE_ROOT/usr/share/ayaz/grub-theme-ankora/bg.png"
+    chmod 0644 "$STAGE_ROOT/usr/share/ayaz/grub-theme-ankora/bg.png"
+elif [ -f "$ROOT_DIR/scripts/grub-theme-ankora/bg.png" ]; then
+    install -m 0644 "$ROOT_DIR/scripts/grub-theme-ankora/bg.png" "$STAGE_ROOT/usr/share/ayaz/grub-theme-ankora/bg.png"
+fi
 install -m 0644 "$ROOT_DIR/scripts/ankora-grub-default" "$STAGE_ROOT/usr/share/ayaz/ankora-grub-default"
 install -m 0644 "$ROOT_DIR/scripts/plymouth-theme-ankora/ankora.plymouth" "$STAGE_ROOT/usr/share/ayaz/plymouth-theme-ankora/ankora.plymouth"
 install -m 0644 "$ROOT_DIR/scripts/plymouth-theme-ankora/ankora.script" "$STAGE_ROOT/usr/share/ayaz/plymouth-theme-ankora/ankora.script"
