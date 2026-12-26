@@ -1,0 +1,10 @@
+title = "Ankora Linux Gitleaks Config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Klavye kısayol kombinasyonları (örneğin Ctrl+Shift+Escape) yanlış pozitif engellemesi"
+regexes = [
+  '''^(?:Ctrl|Alt|Super|Shift)(?:\+(?:Ctrl|Alt|Super|Shift|Escape|Enter|Space|Tab|Left|Right|Up|Down|Delete|Backspace|PrintScreen|F[0-9]{1,2}|[A-Za-z0-9]))+$'''
+]
