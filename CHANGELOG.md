@@ -1,6 +1,36 @@
 # Ankora Linux: Sürüm Notları
 
 
+## [5.2.0] - 2026-12-26
+
+### Spark: Düşük Bellek Motoru, Yeni Kabuk Araçları, UEFI Secure Boot ve Btrfs Zaman Makinesi
+- **Performans Kayıpsız Düşük RAM Motoru (`src-tauri/src/memory.rs`, `common.rs`, `scripts/iso-stages/02b-core-tuning.sh`, `scripts/ayaz-session`, `scripts/xinitrc`):** WebKitGTK 4.1 C API üzerinden fiziksel belleğe uyarlanabilir `WebKitMemoryPressureSettings` (160/220/300/384 MB, `kill_threshold=0.0`) ve `WEBKIT_CACHE_MODEL_DOCUMENT_VIEWER` önbellek modeli eklendi. Açılış tahsisleri oturduktan sonra tek seferlik `malloc_trim(0)` (`t=15s`, `t=45s`), Linux 6.12 `transparent_hugepage=madvise`, `MGLRU`, uyarlanabilir `min_free_kbytes`, `vm.vfs_cache_pressure=100`, `lxpolkit` için `GDK_GL=disable` ve boşta `ModemManager`/`speech-dispatcher` temizliği devreye alındı. Kabuk kısıtları `spawn_reaped` içinde yalnızca AyazDE ile sınırlandırıldı; kullanıcı uygulamaları ve oyunlar tam Mesa/glibc/GVFS varsayılanlarıyla ve 4 GB üstü cihazlarda açık `JSC_useDFGJIT` ile çalışır.
+- **Spark Arayüz Paketi (`src/js/spark-shell.js`, `src/css/spark-shell.css`, `src/js/i18n.js`, `src/js/shell-ui.js`, `src/faces.js`):** Komut Merkezi (`Alt+Space`), Başlat Menüsü (`Super` / `Ctrl+Space` ayrımı ve `ayaz-ctl` milisaniye debounce koruması), Hızlı Bakış (Quick Look), Pencere Yerleşimleri (Snap Layouts) ve Odak Modu, Dinamik Ada medya/telemetri/DND/mikrofon/kayıt denetimleri, İlk Açılış (OOBE) düzen (`default`/`3`/`2`) ve TR/EN çalışma anı dil seçicisi (`i18n.js`), görev çubuğu sabitleme ve sıfır bağımlılıklı Linux `inotify` canlı dosya/uygulama/çöp kutusu izleyicisi eklendi.
+- **Çekirdek, Btrfs Zaman Makinesi ve UEFI Secure Boot (`scripts/calamares/`, `scripts/iso-stages/04-squashfs-iso.sh`, `scripts/ankora-boot-health.sh`, `scripts/ankora-pre-upgrade-snap.sh`, `src-tauri/src/spark_compat.rs`):** `shim-signed` ve `grub-efi-amd64-signed` ile UEFI Secure Boot uyumu (`EFI/BOOT`, `EFI/debian` ve `EFI/devuan` altına `grub.cfg` yazımı), Calamares varsayılan `/@` ve `/@home` Btrfs alt birimleri, yükseltme öncesi otomatik anlık görüntü + GRUB yenileme, `bg.png.b64` ile GRUB `null src bitmap` düzeltmesi, antislop Plymouth Spark teması, deneysel `labwc` Wayland oturumu (`ayaz-wayland-session`) ve `spark_compat` (`run_system_doctor`, `launch_app`, `read_text_file`) dahil 228 kayıtlı IPC komutu eklendi.
+- **Güvenlik, Windows Uygulama Kapsülü ve QA Kapıları (`scripts/ankora-win-runner.sh`, `.github/workflows/secret-scan.yml`, `.gitleaks.toml`, `.github/workflows/build-iso.yml`):** `ufw`, `earlyoom`, `dragDropEnabled: false`, RFC-2396 çöp kutusu URL çözümü ve harici `.Trash-<uid>` desteği, `ankora-win-runner.sh` için `is_valid_slug`/sembolik bağ reddi/`readlink -f` kanonik önek doğrulaması, SHA-256 doğrulamalı Gitleaks gizli bilgi taraması ve ISO QA/QEMU önyükleme ekran + günlük tarama kapıları eklendi.
+- **Canlı QEMU 11.2.0 Ölçümü (2048 MB RAM, 2 vCPU):** Boşta RAM `382 MB` (`free -m` `used`; `5.1.5` sürümündeki `491,5 MB` tabanına göre `-109,5 MB` / `-%22,3`, `1590 MB` kullanılabilir bellek), `/dev/zram0` `986,8 MB` `zstd`, `127` süreç, `0` dış açık port, `ankora-doctor` `7/7` geçiş doğrulandı.
+
+
+## [5.1.5] - 2026-12-21
+
+### GRUB Önyükleme, Arduvaz Görev Çubuğu, Mağaza APT Güvenliği ve Sonraki 5.2 Hazırlıkları
+- **GRUB, Taskbar ve Mağaza Düzeltmeleri (`#58`, `#59`, `aa12664c`):** `early-bios.cfg` kurtarma ayrıştırıcı hatası ve `set have_font` düzeltmesi, `/.disk/ankora-live` + `findiso` çoklu disk/Ventoy uyumu, Arduvaz varsayılan yüzünde açık X11 pencere/dock senkronizasyonu (`syncRunningState` + `wm_class` ikon eşleşmesi), CLI/APT mağaza uygulamaları için güvenli sistem uçbirimi ve `pkexec` yolu ayrımı ile dinamik boyutlu `efi.img` (`16 MiB+`) düzeltmeleri yayımlandı.
+- **Canlı QEMU 11.2.0 Karşılaştırma Tabanı (2048 MB RAM, 2 vCPU):** Ankora 5.1.5 `491,5 MB` boşta RAM (`128` süreç, `986,8 MB` `zstd` ZRAM, `0` dış açık port, `ankora-doctor` `7/7`) ile ölçülerek Pardus 23.5 (`541,2 MB`, `163` süreç, `4` UDP port) karşısında doğrulandı.
+- **5.2.0 Spark İçinde Birleştirilen Ön Çalışmalar (`#60`-`#63`):** `5.1.6` ara sürümü yerine doğrudan `5.2.0 Spark` hedefine geçildiği için sağ tık/çöpe sürükle-bırak/disk simgeleri (`#60`), kurulu sistemde yükleyici temizliği ve doğrudan sistem yükseltme arka ucu (`#61`), canlı Calamares koruması + tam İngilizce yerel ayar + görev çubuğu sabitleme (`#62`) ve FATİH/ETAP `eta-touchdrv` `0.5.1` SysVinit/udev köprüsü + `sertifika.meb.gov.tr` güncellemesi (`#63`) `5.2.0` içine alındı.
+
+
+## [5.1.3] - 2026-12-20
+
+### X11 Koruma, Calamares Sarmalayıcı ve Güvenlik Sertleştirmesi
+- **Çekirdek, Calamares ve Güvenlik (`#55`, `#56`, `#57`):** AyazDE X11 hata işleyici koruması, Calamares başlatıcı sarmalayıcısı, çekirdek IPC/MEB NSS/sudoers/Polkit sertleştirmesi, sistem metin yenilemesi ve `guide-store.css` tasarım/odak halkası düzeltmeleri yayımlandı.
+
+
+## [5.1.2] - 2026-12-19
+
+### Kararlılık ve Paketleme Güncellemesi
+- **5.1.2 Yayını:** AyazDE kararlılık iyileştirmeleri ve güncellenmiş canlı ISO / `.deb` varlıkları yayımlandı.
+
+
 ## [5.0.8] - 2026-12-16
 
 ### Odak Düzeltmesi, Antislop Arayüz, Eski PC Hafif Modu, Geliştirici Akışı ve Windows Geçiş İyileştirmeleri
@@ -17,10 +47,10 @@
 - **Etkileşimli Sistem Yardımcı Rehberi (src/js/guide.js, src/guide-store.css):** İlk 5 Dakika kontrol listesi, Windows'tan Geçiş sözlüğü, kısayollar, sorun giderme ve okul/akıllı tahta ipuçlarını içeren yerleşik rehber (win-guide) eklendi.
 - **Modern Yazılım Mağazası ve Uygulama Birleşimi (src/js/store-modern.js, scripts/ayaz-pkg-helper.sh):** Kurulu Uygulamalar filtresi ve toplu kurulum kuyruğu eklendi; WebApp'ler (WhatsApp, ChatGPT, Claude) ve Oyun/Windows Uyumluluk Merkezi tek mağaza altında birleştirildi. OpenBot, T3 Code, Antigravity (Architectures: amd64 düzeltmesiyle), OpenAI Codex, Claude, OpenCode ile resmî depo.pardus.org.tr üzerinden sabitlenmiş SHA-256 doğrulamalı pardus-image-writer ve pardus-usb-formatter eklendi.
 - **FATİH FAZ-1 Dokunmatik ve Kalibrasyon (scripts/99-faz-touch.conf, 99-faz-touch.rules, eta-touchdrv, src-tauri/src/terminal.rs):** FAZ-1 optik paneller X11 evdev sürücüsüne yönlendirildi; FAZ-2/3 çoklu dokunmatik paneller libinput'ta korundu. eta-touchdrv içine hem evdev hem libinput destekleyen GTK3 4 noktalı kalibratör ve kalıcı matris kaydı eklendi.
-- **RAM Azaltma ve Erken Bellek Koruması (scripts/iso-stages/02b-core-tuning.sh, yaz-session, xinitrc):** earlyoom SysVinit servisi, ZRAM çekirdek ayarı (m.swappiness=130), PulseAudio boşta uyku ayarı, 	ty3..6 kapatma ve WebKit/JSC dinamik heap sınırı eklendi.
-- **Ankora AI Güvenlik ve GPU Desteği (src-tauri/src/ai.rs, scripts/ankora-ollama-install.sh):** Ollama yerel URL SSRF koruması, Gemini yol geçişi engeli, 12 MB görsel sınırı, sabit zamanlı token karşılaştırması, ideo/ender GPU erişimi ve RAM/VRAM tabanlı yerel model seçici eklendi.
-- **Akıllı Donanım/Sürücü Yöneticisi ve Gerçek Dizüstü Güç Yönetimi (src-tauri/src/hardware.rs, power.rs, system.rs, src/js/settings-hw.js):** Beyaz listeli sürücü tarama/kurulum, PRIME seçimi, /sys/class/backlight donanım parlaklığı, 	lp/	hermald, %60-%100 pil şarj sınırı ve Gece Işığı eklendi; arayüz ve arka uç komutları hizalandı.
-- **MEB Okul Ağı Sertifikası (scripts/ayaz-pkg-helper.sh, nkora-doctor.sh):** Birincil HTTPS (sertifika.meb.gov.tr) ve resmî Pardus eba-certs sabitlenmiş SHA-256 yedeğiyle sistem CA, p11-kit, ~/.pki/nssdb ve Firefox politikalarına kurulum eklendi.
+- **RAM Azaltma ve Erken Bellek Koruması (scripts/iso-stages/02b-core-tuning.sh, ayaz-session, xinitrc):** earlyoom SysVinit servisi, ZRAM çekirdek ayarı (vm.swappiness=130), PulseAudio boşta uyku ayarı, tty3..6 kapatma ve WebKit/JSC dinamik heap sınırı eklendi.
+- **Ankora AI Güvenlik ve GPU Desteği (src-tauri/src/ai.rs, scripts/ankora-ollama-install.sh):** Ollama yerel URL SSRF koruması, Gemini yol geçişi engeli, 12 MB görsel sınırı, sabit zamanlı token karşılaştırması, video/render GPU erişimi ve RAM/VRAM tabanlı yerel model seçici eklendi.
+- **Akıllı Donanım/Sürücü Yöneticisi ve Gerçek Dizüstü Güç Yönetimi (src-tauri/src/hardware.rs, power.rs, system.rs, src/js/settings-hw.js):** Beyaz listeli sürücü tarama/kurulum, PRIME seçimi, /sys/class/backlight donanım parlaklığı, tlp/thermald, %60-%100 pil şarj sınırı ve Gece Işığı eklendi; arayüz ve arka uç komutları hizalandı.
+- **MEB Okul Ağı Sertifikası (scripts/ayaz-pkg-helper.sh, ankora-doctor.sh):** Birincil HTTPS (sertifika.meb.gov.tr) ve resmî Pardus eba-certs sabitlenmiş SHA-256 yedeğiyle sistem CA, p11-kit, ~/.pki/nssdb ve Firefox politikalarına kurulum eklendi.
 - **Doğrulama Notu:** Tüm Rust, arayüz, sözleşme ve kabuk betik CI kontrolleri geçti; FATİH FAZ-1 tahta, dizüstü donanım parlaklığı/pil şarj eşiği ve okul içi MEB proxy ağı fiziksel cihazda ilk kurulum sonrası doğrulanmalıdır.
 
 ## [5.0.6] - 2026-12-13
@@ -137,7 +167,6 @@
 ### Paket Yöneticisi ve Ayaz Güncelleyici
 - **Güvenlik İlkesi ve Root Yetkisi İyileştirmeleri**: Sudoers yapılandırmasına `%sudo` grubu NOPASSWD erişimi eklendi; farklı kullanıcı adlarıyla yapılan kurulumlarda şifresiz güncelleme ve bakım yardımcılarının çalışması garanti altına alındı.
 - **Ayaz Güncelleyici Staging ve Sudo Entegrasyonu**: Rust backend'indeki güncelleme çağrısına `-n` ve `--stage` adımları entegre edildi, `/bin/true` ve `/usr/bin/true` üzerinden tam yollu sudo kontrolü sağlandı.
-
 ### Masaüstü Widget Saat Uygulamacığı
 - **Takılmayan Senkronize Saat**: Masaüstü saat widget'ı tek seferlik gecikmeli zamanlayıcı yerine saniyelik kaymasız döngüye ve görev çubuğu saatiyle doğrudan senkronizasyona bağlandı. Sekme/ekran odak değişimlerinde anlık uyanma sağlandı, saat takılması sorunu çözüldü.
 
@@ -233,7 +262,7 @@
 ...
 ## 4.0.1 (2026-10-29)
 - Siyah Ekran Güvencesi: Canlı oturumda masaüstü (`ayaz`) başlatılamazsa ekran artık sessiz siyah kalmıyor. Hata günlüğü `/tmp/ayaz.log` dosyasına yazılıp xterm penceresinde son 60 satır gösteriliyor ve kabuk açılıyor. Otomatik `startx` yeniden deneme döngüsü `/tmp/ankora-desktop-failed` işaretiyle kırılıyor; kullanıcı `rm /tmp/ankora-desktop-failed && startx` ile bilinçli olarak yeniden deniyor.
-- VT Kaçışı: tty1 otomatik girişinde `startx -- -keeptty` yerine `startx` kullanılıyor. Önceki davranışta siyah ekranda kalan kullanıcı Ctrl+Alt+F2 ile metin konsoluna geçemiyordu.
+- VT Kaçışı: tty1 otomatik girişinde `startx -- -keeptty` yerine `startx` kullanılıyor. Önerilen önceki davranışta siyah ekranda kalan kullanıcı Ctrl+Alt+F2 ile metin konsoluna geçemiyordu.
 - Ses Sunucusu: `pulseaudio --start` arka planda başlatılıyor; ses sunucusu takılsa bile oturum başlatmayı bloklamıyor.
 - Sanal Makine Notu: VirtualBox'ta VMSVGA + 16 MB VRAM birleşiminde sanal GPU kilitlenmesi (guest %0 CPU, ACPI yanıtsız) gözlendi. Önerilen ayar VBoxSVGA veya VMSVGA + VRAM ≥ 64 MB, 3D kapalı. Kurtarma için GRUB "Güvenli Mod (Failsafe)" (`nomodeset`) girdisi kullanılabilir.
 

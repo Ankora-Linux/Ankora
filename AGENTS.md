@@ -5,6 +5,7 @@ Bu depo, Ankora Linux projesinin resmî ana deposudur. Burada Ayaz Desktop Envir
 ## Proje genel bakış
 
 - Ana kullanım amacı: Devuan 6 (Excalibur) tabanlı Ankora Linux için hafif, kiosk odaklı masaüstü ortamı.
+- Güncel sürüm: `5.2.0` (`Spark`)
 - Teknoloji yığını: Tauri 2.0 + Rust + WebKitGTK 4.1 (`libwebkit2gtk-4.1-dev`)
 - Sistem modeli: SysVinit tabanlı çalışma, systemd yerine
 - Paketleme: Canlı ISO üretimi (`scripts/build-iso.sh`) ve tam payload içeren `ayaz-de-latest-amd64.deb` (`scripts/package-deb.sh`, `/usr/bin/ayaz-de` ikilisi + `/usr/bin/ayaz` sembolik bağı)
@@ -14,13 +15,16 @@ Bu depo, Ankora Linux projesinin resmî ana deposudur. Burada Ayaz Desktop Envir
 | Dosya | İçerik |
 |---|---|
 | `src/index.html` | Masaüstü arayüzü, pencereler, başlat menüsü |
-| `src/app.js` | Pencere yöneticisi, 378 paketlik mağaza, güncelleyici, AI ajanı |
-| `src/faces.js` | 4 arayüz yüzü (Klasik, Bakır, Bostan, Cıvata) ve dock senkronu |
+| `src/app.js` | Ayaz DE ana başlatıcısı (orchestrator) |
+| `src/js/*.js` | 16 modüler alt sistem (565 paketlik mağaza, WM, dosya yöneticisi, Komut Merkezi, Quick Look, i18n, AI, ayarlar) |
+| `src/faces.js` | 5 arayüz yüzü (Arduvaz, Bostan, Bakır, Cıvata, Klasik) ve dock senkronu |
 | `src/faces.css` | Yüzlere özel tasarım kuralları ve açık yüzey kontrastı |
-| `src/style.css` | Tasarım sistemi ve 24 tema |
-| `src-tauri/src/main.rs` | Sistem telemetrisi, IPC, güncelleme motoru, güvenlik kalkanı |
-| `scripts/*.sh` | ISO üretimi, güvenli kurulum yardımcıları ve üst seviye betikler |
+| `src/style.css` & `src/css/` | Tasarım sistemi, 12 tema ve Spark kabuk stilleri |
+| `src-tauri/src/` | Rust arka ucu (228 IPC komutu, `memory.rs`, `spark_compat.rs`, `security.rs`, `wm.rs`, `store.rs`, `files.rs`, `ai.rs`, `updater.rs`) |
+| `scripts/*.sh` & `scripts/iso-stages/` | ISO üretimi, `ankora-win-runner.sh`, `ankora-pre-upgrade-snap.sh`, `ayaz-wayland-session` ve güvenli yardımcılar |
 | `HARDWARE.md` | Desteklenen donanım ve akıllı tahta uyumluluk tablosu |
+| `SECURITY.md` | Güvenlik mimarisi ve STRIDE tehdit modeli |
+| `CHANGELOG.md` | Sürüm notları |
 | `third_party/` | Üçüncü parti paketler ve Devuan keyring dosyaları |
 
 ## Geliştirme kuralları
@@ -141,6 +145,11 @@ tarihli satır olarak eklenir; silinmez.
   - Giriş kutuları odak hatası (Ankora AI mini/tam pencere, Başlat araması, Spotlight, Mağaza) Rust X11 `_NET_ACTIVE_WINDOW` + `XSetInputFocus` (`focus_ayaz_window`), `window.focusDesktopInput`, yapışkan `body.is-dragging` temizliği ve çift `Meta` `keydown` çakışmasının giderilmesiyle çözüldü.
   - Arduvaz yüzü Başlat etiketi geri getirilerek CI düzeltildi; `src/guide-store.css` üzerinden tüm iç yüzeyler antislop ilkesiyle matlaştırıldı; 4 GB RAM/yazılım render için otomatik `body.low-spec` Hafif Modu ve pencere-duyarlı arka plan polling optimizasyonu eklendi.
   - Yazılımcılar için `podman`/`distrobox`/`build-essential`/`python3-venv` + Mağaza Hazır Yığınlar, Openbox `Super+1..4` çalışma alanı ve çeyrek ekran döşeme, Spotlight önekleri (`ai`, `kur`, `~/`, `pano`) ve Ayarlar > Geliştirici & SysVinit Servisleri sekmesi eklendi; Windows'tan geçenler için `Super+E/I/R/V/A/Shift+S` / `Ctrl+Shift+Esc` kısayolları, akıllı `.exe` alternatifi diyaloğu, *Windows’tan Geçtim* / *Eski Bilgisayar* OOBE profilleri ve Office fontları eklendi.
+
+- 2026-12-26: v5.2.0 Spark yayımlandı:
+  - PR #65-#71 ile Spark kabuk araçları (Komut Merkezi, Quick Look, Snap Layouts, Dinamik Ada, OOBE, TR/EN i18n, Linux `inotify`), performans kayıpsız düşük RAM motoru (`memory.rs` WebKitGTK C API, `malloc_trim(0)`, `THP=madvise`, `MGLRU`, `spawn_reaped`), UEFI Secure Boot (`shim-signed`, `EFI/BOOT`/`EFI/debian`/`EFI/devuan`), Btrfs `/@` + `/@home` Zaman Makinesi, `ankora-win-runner.sh` kapsül izolasyonu, Gitleaks CI (`secret-scan.yml`) ve ISO QA kapıları (`build-iso.yml`) `main` dalına (`639f9ae6`) alındı.
+  - Yerel QEMU 11.2.0 canlı ölçümünde (`2048 MB` RAM, `2` vCPU) boşta RAM kullanımı `v5.1.5` (`491,5 MB`) tabanından `382 MB` düzeyine (`free -m` `used`, `1590 MB` kullanılabilir) indi; `ankora-doctor` `7/7` ve `0` dış açık port doğrulandı.
+  - `CHANGELOG.md`, `README.md`, `HARDWARE.md`, `SECURITY.md` ve `AGENTS.md` dokümanları `5.2.0 Spark` verileriyle eşitlendi.
 
 ## Not
 
