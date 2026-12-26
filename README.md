@@ -68,14 +68,15 @@ kaynakları boşalır; yeniden açılışta geri takılır.
 Ölçülen kaynak kullanımı ve bellek politikası:
 
 - **QEMU 11.2.0 canlı oturum ölçümü (`2048 MB` RAM, `2` vCPU):** `5.2.0 Spark`
-  oturumunda boşta RAM kullanımı **`382 MB`** (`free -m` `used`, `1590 MB`
-  kullanılabilir bellek; `5.1.5` sürümündeki `491,5 MB` tabanına göre
-  `109,5 MB` / `%22,3` düşüş), `127` süreç ve `0` dış açık port olarak ölçülmüştür.
+  oturumunda **net boşta RAM kullanımı `382 MB`** (`free -m` `used`, sayfa
+  önbelleği hariç `1590 MB` kullanılabilir; `5.1.5` sürümündeki `491,5 MB` net
+  tabanına göre `109,5 MB` / `%22,3` düşüş; brüt ayrılmış bellek `1002 MB`),
+  `127` süreç ve `0` dış açık port olarak ölçülmüştür.
 - **Çok katmanlı bellek motoru (`memory.rs` + `ankora-mem-tune`):** WebKitGTK 4.1
   C API üzerinden RAM boyutuna uyarlanabilir `WebKitMemoryPressureSettings` ve
   `WEBKIT_CACHE_MODEL_DOCUMENT_VIEWER`, açılış sonrası `malloc_trim(0)`, Linux
-  6.12 `THP=madvise`, `MGLRU`, `earlyoom` ve **ZRAM** (`zstd`/`lz4`, RAM'in
-  `%50`'si) birlikte çalışır.
+  6.12 `THP=madvise`, `MGLRU` ve **ZRAM** (`zstd`/`lz4`, RAM'in `%50`'si)
+  birlikte çalışır.
 - **Çift dil (TR / EN) kabuk ve sistem:** Açılış sihirbazı, GRUB canlı oturum
   seçeneği ve çalışma anı arayüz çevirisi (`src/js/i18n.js`) Türkçe ve İngilizce
   olarak sunulur; klavye düzeninde Türkçe, İngilizce, Almanca, Fransızca ve
@@ -95,7 +96,7 @@ kaynakları boşalır; yeniden açılışta geri takılır.
   Küreler, Karlı Şafak, Gece Zirve Yolu, Sonbahar Sisi ve yüzlere özel fotoğraf
   arka planların yanında vektörel SVG duvar kağıtları Ayarlar içinden seçilebilir.
 * **Komut Merkezi (`Alt+Space`), Hızlı Bakış ve Pencere Yerleşimleri (`src/js/spark-shell.js`)**:
-  Uygulama, ayar, dosya ve hesap makinesi araması sunan Komut Merkezi; boşluk/önizleme
+  Uygulama, ayar, dosya ve hesap makinesi araması sunan Komut Merkezi; önizleme
   kısayoluyla Hızlı Bakış (Quick Look); üçlü sütun dahil Snap Layouts ve Odak Modu.
 * **Sıfır bağımlılıklı Linux `inotify` izleyici**: Masaüstü, uygulama menüsü ve
   çöp kutusu değişiklikleri çekirdek olaylarıyla izlenir.

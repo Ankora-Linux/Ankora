@@ -2,7 +2,7 @@
 
 Bu belge, **Ankora Linux 5.2.0 "Spark"** (Devuan 6.0 Excalibur tabanlı, SysVinit init sistemi, Linux 6.12 LTS çekirdek hattı ve Ayaz DE Tauri 2.0 / WebKitGTK 4.1 masaüstü ortamı) için hedeflenen donanım profillerini ve doğrulama durumunu listeler.
 
-> **Doğrulama durumu (2026-12-26):** v5.2.0 ("Spark") kaynak kodu, `.deb` paketleme, ISO QA kapıları ve **QEMU 11.2.0 BIOS/UEFI canlı önyükleme + bellek ölçümü** (`2048 MB` RAM, `2` vCPU: `382 MB` boşta RAM, `986,8 MB` `zstd` ZRAM, `127` süreç, `0` dış port, `ankora-doctor` `7/7`) tamamlandı. Gerçek fiziksel donanımda (özellikle FATİH FAZ 1/2/3 tahtalar, dizüstü güç eşikleri ve çıplak metal kurulumlar) uçtan uca doğrulama henüz yapılmadı; test sonuçlarınızı GitHub Issues üzerinden bildirebilirsiniz.
+> **Doğrulama durumu (2026-12-26):** v5.2.0 ("Spark") kaynak kodu, `.deb` paketleme, ISO QA kapıları ve **QEMU 11.2.0 BIOS/UEFI canlı önyükleme + bellek ölçümü** (`2048 MB` RAM, `2` vCPU: `382 MB` net boşta RAM [`free -m` `used`, sayfa önbelleği hariç; `1590 MB` kullanılabilir, `1002 MB` brüt ayrılmış], `986,8 MB` `zstd` ZRAM, `127` süreç, `0` dış port, `ankora-doctor` `7/7`) tamamlandı. Gerçek fiziksel donanımda (özellikle FATİH FAZ 1/2/3 tahtalar, dizüstü güç eşikleri ve çıplak metal kurulumlar) uçtan uca doğrulama henüz yapılmadı; test sonuçlarınızı GitHub Issues üzerinden bildirebilirsiniz.
 
 ---
 
@@ -25,7 +25,7 @@ Ankora Linux; okullardaki FAZ 1, FAZ 2 ve FAZ 3 etkileşimli tahtaların kızıl
 
 ## 2. Ekran Kartları (GPU) ve Görüntü Sürücüleri
 
-Canlı ISO imajında açık kaynak Mesa sürücüleri ve ikili (binary) çekirdek firmware paketleri (`firmware-linux-free`, `firmware-linux-nonfree`, `firmware-amd-graphics`, `firmware-misc-nonfree`) birlikte yer alır. `4 GB` üstü GPU'larda donanımsal VSync (`picom`), düşük donanımda otomatik yazılım kipine düşüş uygulanır.
+Canlı ISO imajında açık kaynak Mesa sürücüleri ve ikili (binary) çekirdek firmware paketleri (`firmware-linux-free`, `firmware-linux-nonfree`, `firmware-amd-graphics`, `firmware-misc-nonfree`) birlikte yer alır. `4 GB` üstü GPU'larda donanımsal VSync, düşük donanımda otomatik yazılım kipine düşüş uygulanır.
 
 | GPU Ailesi | Örnek Modeller | Çekirdek / Mesa Sürücüsü | Firmware / Durum |
 | :--- | :--- | :--- | :--- |
@@ -41,14 +41,14 @@ Canlı ISO imajında açık kaynak Mesa sürücüleri ve ikili (binary) çekirde
 Ankora Linux 5.2.0 Spark, eski masaüstü ve dizüstü bilgisayarlarda performans kaybı olmadan bellek baskısını azaltmak için çok katmanlı bellek yönetimi uygular:
 
 * **ZRAM algoritması ve boyutu:** `zstd` > `lz4` > `lzo`; toplam fiziksel RAM'in `%50`'si (`DISKSIZE = MemTotal / 2`), takas önceliği `100`, `vm.swappiness=130`.
-* **Çekirdek ve çalışma anı ayarı (`ankora-mem-tune` + `memory.rs`):** Linux 6.12 üzerinde `transparent_hugepage=madvise`, `MGLRU` (`0x0007`), `vm.vfs_cache_pressure=100`, `earlyoom` servisi, WebKitGTK 4.1 C API bellek baskısı (`WEBKIT_CACHE_MODEL_DOCUMENT_VIEWER`) ve açılış sonrası `malloc_trim(0)` uygulanır. `4 GB` üstü sistemlerde `JSC_useDFGJIT` açık tutulur.
+* **Çekirdek ve çalışma anı ayarı (`ankora-mem-tune` + `memory.rs`):** Linux 6.12 üzerinde `transparent_hugepage=madvise`, `MGLRU` (`0x0007`), `vm.vfs_cache_pressure=100`, WebKitGTK 4.1 C API bellek baskısı (`WEBKIT_CACHE_MODEL_DOCUMENT_VIEWER`) ve açılış sonrası `malloc_trim(0)` uygulanır. `4 GB` üstü sistemlerde `JSC_useDFGJIT` açık tutulur.
 * **Ölçülen QEMU 11.2.0 canlı bellek değerleri (`2048 MB` RAM, `2` vCPU):**
-  * **Ankora Linux 5.1.5:** `491,5 MB` boşta RAM (`128` süreç, `986,8 MB` `zstd` ZRAM).
-  * **Ankora Linux 5.2.0 Spark:** **`382 MB`** boşta RAM (`free -m` `used`, `1590 MB` kullanılabilir bellek; `127` süreç, `986,8 MB` `zstd` ZRAM).
+  * **Ankora Linux 5.1.5:** `491,5 MB` net boşta RAM (`128` süreç, `986,8 MB` `zstd` ZRAM).
+  * **Ankora Linux 5.2.0 Spark (`639f9ae6`):** **`382 MB`** net boşta RAM (`free -m` `used`, sayfa önbelleği hariç; `1590 MB` kullanılabilir bellek, `1002 MB` brüt ayrılmış bellek, `127` süreç, `986,8 MB` `zstd` ZRAM).
 
 | Bellek Miktarı | Öneri |
 | :--- | :--- |
-| **2 GB RAM** | Canlı oturum açılır (`382 MB` boşta RAM); ağır harici tarayıcı sekmeleri + ofis eşzamanlı kullanımında ZRAM devreye girer. |
+| **2 GB RAM** | Canlı oturum açılır (`382 MB` net boşta RAM); ağır harici tarayıcı sekmeleri + ofis eşzamanlı kullanımında ZRAM devreye girer. |
 | **4 GB RAM** | Tüm yüzler, günlük kullanım ve ofis işleri için önerilen alt sınır. |
 | **8 GB+ RAM** | Yerel AI (Ollama) modelleri ve Windows Uygulama Kapsülü için önerilir. |
 

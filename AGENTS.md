@@ -5,7 +5,7 @@ Bu depo, Ankora Linux projesinin resmî ana deposudur. Burada Ayaz Desktop Envir
 ## Proje genel bakış
 
 - Ana kullanım amacı: Devuan 6 (Excalibur) tabanlı Ankora Linux için hafif, kiosk odaklı masaüstü ortamı.
-- Güncel sürüm: `5.2.0` (`Spark`)
+- Güncel hedef sürüm: `5.2.0` (`Spark`)
 - Teknoloji yığını: Tauri 2.0 + Rust + WebKitGTK 4.1 (`libwebkit2gtk-4.1-dev`)
 - Sistem modeli: SysVinit tabanlı çalışma, systemd yerine
 - Paketleme: Canlı ISO üretimi (`scripts/build-iso.sh`) ve tam payload içeren `ayaz-de-latest-amd64.deb` (`scripts/package-deb.sh`, `/usr/bin/ayaz-de` ikilisi + `/usr/bin/ayaz` sembolik bağı)
@@ -146,10 +146,10 @@ tarihli satır olarak eklenir; silinmez.
   - Arduvaz yüzü Başlat etiketi geri getirilerek CI düzeltildi; `src/guide-store.css` üzerinden tüm iç yüzeyler antislop ilkesiyle matlaştırıldı; 4 GB RAM/yazılım render için otomatik `body.low-spec` Hafif Modu ve pencere-duyarlı arka plan polling optimizasyonu eklendi.
   - Yazılımcılar için `podman`/`distrobox`/`build-essential`/`python3-venv` + Mağaza Hazır Yığınlar, Openbox `Super+1..4` çalışma alanı ve çeyrek ekran döşeme, Spotlight önekleri (`ai`, `kur`, `~/`, `pano`) ve Ayarlar > Geliştirici & SysVinit Servisleri sekmesi eklendi; Windows'tan geçenler için `Super+E/I/R/V/A/Shift+S` / `Ctrl+Shift+Esc` kısayolları, akıllı `.exe` alternatifi diyaloğu, *Windows’tan Geçtim* / *Eski Bilgisayar* OOBE profilleri ve Office fontları eklendi.
 
-- 2026-12-26: v5.2.0 Spark yayımlandı:
+- 2026-12-26: 5.2.0 Spark dokümantasyonu ve ön doğrulama (`639f9ae6`):
   - PR #65-#71 ile Spark kabuk araçları (Komut Merkezi, Quick Look, Snap Layouts, Dinamik Ada, OOBE, TR/EN i18n, Linux `inotify`), performans kayıpsız düşük RAM motoru (`memory.rs` WebKitGTK C API, `malloc_trim(0)`, `THP=madvise`, `MGLRU`, `spawn_reaped`), UEFI Secure Boot (`shim-signed`, `EFI/BOOT`/`EFI/debian`/`EFI/devuan`), Btrfs `/@` + `/@home` Zaman Makinesi, `ankora-win-runner.sh` kapsül izolasyonu, Gitleaks CI (`secret-scan.yml`) ve ISO QA kapıları (`build-iso.yml`) `main` dalına (`639f9ae6`) alındı.
-  - Yerel QEMU 11.2.0 canlı ölçümünde (`2048 MB` RAM, `2` vCPU) boşta RAM kullanımı `v5.1.5` (`491,5 MB`) tabanından `382 MB` düzeyine (`free -m` `used`, `1590 MB` kullanılabilir) indi; `ankora-doctor` `7/7` ve `0` dış açık port doğrulandı.
-  - `CHANGELOG.md`, `README.md`, `HARDWARE.md`, `SECURITY.md` ve `AGENTS.md` dokümanları `5.2.0 Spark` verileriyle eşitlendi.
+  - Yerel QEMU 11.2.0 canlı ölçümünde (`2048 MB` RAM, `2` vCPU) net boşta RAM kullanımı `v5.1.5` (`491,5 MB`) tabanından `382 MB` düzeyine (`free -m` `used`, sayfa önbelleği hariç; `1590 MB` kullanılabilir, `1002 MB` brüt ayrılmış) indi; `ankora-doctor` `7/7` ve `0` dış açık port doğrulandı.
+  - `02b-core-tuning.sh` paket kurulumlarının (`earlyoom`, `grub-btrfs`, `tlp`, `acpid`, `thermald`, `picom`, CPU microcode) apt önbelleği temizlendikten sonra atlandığı saptanarak ilk `v5.2.0` yayını geri çekildi; `CHANGELOG.md`, `README.md`, `HARDWARE.md`, `SECURITY.md`, `AGENTS.md` ve Calamares `show.qml` / `ankora-install.desktop` metinleri `5.2.0 Spark` verileriyle güncellendi.
 
 ## Not
 
