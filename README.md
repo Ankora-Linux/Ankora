@@ -19,6 +19,7 @@
      <a href="https://github.com/Ankora-Linux/Ankora/releases">Sürümler</a> ·
      <a href="CHANGELOG.md">Sürüm notları</a> ·
      <a href="HARDWARE.md">Donanım uyumu</a> ·
+     <a href="SECURITY.md">Güvenlik</a> ·
      <a href="https://www.instagram.com/ankoralinux/">Instagram</a> ·
      <a href="https://x.com/ankoralinux">X</a> ·
      <a href="https://www.youtube.com/@AnkoraLinux">YouTube</a></p>
@@ -33,24 +34,26 @@ yönetilir.
 Depoda yer alan temel bileşenler:
 
 - **Ayaz Desktop Environment (Ayaz DE)**: Rust + WebKitGTK 4.1 (Tauri 2.0)
-  üzerine kurulu, SysVinit tabanlı masaüstü ortamı
+  üzerine kurulu, SysVinit tabanlı masaüstü ortamı (`228` Tauri IPC komutu)
 - **Ankora Yapay Zekâ Asistanı**: yerel Ollama ve bulut sağlayıcılarla
   çalışan, beyaz liste denetimli sistem ajanı
-- **Yazılım Mağazası ve İç Güncelleme Kanalı**: Flathub/APT kaynakları
-  birleştiren 561 paketlik mağaza (506 `.deb`, 52 Flatpak, 2 sistem eylemi,
-  1 harici bağlantı) ve yayımlanan `.deb` paketi üzerinden sürüm içi yükseltme
+- **Yazılım Mağazası ve İç Güncelleme Kanalı**: Flathub/APT kaynaklarını
+  birleştiren **565 paketlik** mağaza (`507` `.deb`, `52` Flatpak, `3` vendor,
+  `2` sistem eylemi, `1` harici bağlantı) ve yayımlanan `.deb` paketi üzerinden
+  sürüm içi yükseltme
 - **Devuan 6 Excalibur tabanlı sistem yapılandırmaları**: debootstrap düşük
-  seviye hattı, GRUB/plymouth temaları, MEB okul sertifikasyon araçları,
-  CUPS/SANE yazıcı ve tarayıcı altyapısı
+  seviye hattı, UEFI Secure Boot (`shim-signed`), Btrfs Zaman Makinesi
+  (`/@` ve `/@home`), GRUB/Plymouth Spark temaları, MEB okul sertifikasyon
+  araçları, CUPS/SANE yazıcı ve tarayıcı altyapısı
 - **ISO üretim betikleri ve doğrulama araçları**
 
 Ayaz DE yalnız **Ankora Linux** ile dağıtılır. Tek kaynaklı ikili dosya
 `/usr/bin/ayaz-de` (`/usr/bin/ayaz` bunun sembolik bağıdır) hem canlı ISO
 içine yerleştirilir hem de yardımcı betikler ve sudoers tanımıyla birlikte
 `ayaz-de-latest-amd64.deb` paketine derlenip GitHub Releases sayfasına yüklenir.
-Kurulu `4.7.x` / `5.0.x` sistemler **Ayaz Güncelleyici** üzerinden sürüm içi
-güncelleme alır; `4.6.x` (Daedalus) tabanından `5.0.0` (Excalibur) sürümüne geçiş
-için temiz ISO kurulumu gerekir.
+Kurulu `4.7.x`, `5.0.x` ve `5.1.x` sistemler **Ayaz Güncelleyici** üzerinden
+sürüm içi güncelleme alır; `4.6.x` (Daedalus) tabanından `5.x` (Excalibur)
+sürümüne geçiş için temiz ISO kurulumu gerekir.
 
 ## Ayaz DE nedir?
 
@@ -62,140 +65,128 @@ kabuğunda yaşar. Sistem, kalıcı DOM ağacı yerine tembel görünüm devri
 kullanır: kapatılan pencere 30 saniye sonra DOM'dan çıkarılır ve
 kaynakları boşalır; yeniden açılışta geri takılır.
 
-Boyut ve tepki hedefleri:
+Ölçülen kaynak kullanımı ve bellek politikası:
 
-- Canlı sistem boştayken yaklaşık **750 MB RAM** (panel, pencereler ve
-  sistem hizmetleri dahil).
-- **4 GB altı** bellekte **Eco RAM+ (ZRAM)** kipi açılışta otomatik devreye
-  girer; `zstd`/`lz4` sıkıştırmalı bellek takas alanı (RAM'in %50'si) ile sistem hafifletilir.
-- Sistem dili tamamen Türkçedir; klavye düzeninde Türkçe, İngilizce,
-  Almanca, Fransızca ve İngiliz (GB) seçenekleri sunulur.
+- **QEMU 11.2.0 canlı oturum ölçümü (`2048 MB` RAM, `2` vCPU):** `5.2.0 Spark`
+  oturumunda **net boşta RAM kullanımı `382 MB`** (`free -m` `used`, sayfa
+  önbelleği hariç `1590 MB` kullanılabilir; `5.1.5` sürümündeki `491,5 MB` net
+  tabanına göre `109,5 MB` / `%22,3` düşüş; brüt ayrılmış bellek `1002 MB`),
+  `127` süreç ve `0` dış açık port olarak ölçülmüştür.
+- **Çok katmanlı bellek motoru (`memory.rs` + `ankora-mem-tune`):** WebKitGTK 4.1
+  C API üzerinden RAM boyutuna uyarlanabilir `WebKitMemoryPressureSettings` ve
+  `WEBKIT_CACHE_MODEL_DOCUMENT_VIEWER`, açılış sonrası `malloc_trim(0)`, Linux
+  6.12 `THP=madvise`, `MGLRU` ve **ZRAM** (`zstd`/`lz4`, RAM'in `%50`'si)
+  birlikte çalışır.
+- **Çift dil (TR / EN) kabuk ve sistem:** Açılış sihirbazı, GRUB canlı oturum
+  seçeneği ve çalışma anı arayüz çevirisi (`src/js/i18n.js`) Türkçe ve İngilizce
+  olarak sunulur; klavye düzeninde Türkçe, İngilizce, Almanca, Fransızca ve
+  İngiliz (GB) seçenekleri bulunur.
 
 ## Özellikler
 
-### Masaüstü
+### Masaüstü ve 5.2.0 Spark Yenilikleri
 
-* **24 tam sistem teması ve 4 masaüstü yüzü (Klasik, Bakır, Bostan, Cıvata)**:
-  Nordik Açık, Modern Grafit, Derin Gece, Kuzey Fjordu, Çam Ormanı,
-  Kor Ateşi (Ember), Arktik Serinlik, Çınar, Meltem, Kor, Dem, Boğaz,
-  Ayna, Cumhuriyet ve 10 editoryal tema (Matbaa, Bakır, Bostan, Hat,
-  Konsol, Kesit, Fener, Cıvata, Mina, Meridyen). Ayrıca 4 farklı kabuk
-  mimarisi (Klasik alt görev çubuğu, Yüz 2 Bakır zanaatkar dock, Yüz 3
-  Bostan organik kapsül dock, Yüz 8 Cıvata endüstriyel üst bar + teknik
-  dock) arasında anında geçiş yapılabilir; açık iç ve harici X11
-  uygulamaları (Brave, VLC, LibreOffice vb.) tüm yüzlerin dock ve
+* **12 tam sistem teması ve 5 masaüstü yüzü (`Arduvaz` [varsayılan], `Bostan`, `Bakır`, `Cıvata`, `Klasik`)**:
+  Aydınlık, Arduvaz Koyu, Klasik Koyu, Gece Yarısı, Nordik, Orman, Kor,
+  Arktik, Bakır, Bostan, Cıvata ve Cumhuriyet temaları (artı özel tema desteği)
+  ile 5 farklı kabuk düzeni arasında anında geçiş yapılabilir; açık iç ve harici
+  X11 uygulamaları (Brave, VLC, LibreOffice vb.) tüm yüzlerin dock ve
   panellerinde listelenir.
-* **19 arka plan**: Kobalt Dalgalar, Kozmik Küreler, Karlı Şafak ve
-  Gece Zirve Yolu fotoğraf duvar kağıtları 24 sistem temasına varsayılan
-  olarak eşlenmiştir; matrix, aurora, obsidian, topo, zenith, nordik ve
-  Cumhuriyet dahil önceki 15 vektörel duvar kağıdı da Ayarlar içinden
-  seçilebilir. Duvar kağıdı değiştirme Klasik, Bakır, Bostan ve Cıvata
-  yüzlerinin tümünde çalışır.
-* **Dinamik Ada (Dynamic Island)**: ekranın üstünde cam kapsül: MPRIS medya
-  oynatıcı kontrolleri, bildirim tostları, indirme ilerlemesi, AI işlem mikro
-  etkileşimi ve canlı CPU/RAM telemetrisi. Beş ayrı yoldan açılabilir/kapatılabilir:
-  Ayarlar anahtarı, Hızlı Ayarlar karo, masaüstü sağ tık menüsü, kapsül
-  sağ tık menüsü ("Gizle") ve kapsül içi düğme; her yol kalıcı yazılır.
-* **Görev çubuğu ve başlat menüsü**: ortalanmış düzen; Sabitleme: Başlat
-  menüsüne, Araç Çubuğuna, Masaüstüne.
-* **Masaüstü kategori klasörleri**: 2x2 mini önizleme karoları, sürükle
-  gruplama, sağ tık menüleri (aç/yeniden adlandır/sil/çıkar).
-* **Dosya yöneticisi**: kes/kopyala/yapıştır ilerleme çubukları,
-  özellikler/izinler penceresi, çoklu seçim, çıkarılabilir diskler,
-  "Şuraya Kopyala"/yazdırma ve `.deb`/`.AppImage` grafik paket kurucu.
-* **Canlı hava durumu widget'ı**: Open-Meteo (API anahtar gerektirmez),
-  3 günlük şerit, şehir arama, anlık yenileme, 15 dakikalık önbellek.
+* **14 duvar kağıdı seçici kartı (SVG + fotoğraf)**: Kobalt Dalgalar, Kozmik
+  Küreler, Karlı Şafak, Gece Zirve Yolu, Sonbahar Sisi ve yüzlere özel fotoğraf
+  arka planların yanında vektörel SVG duvar kağıtları Ayarlar içinden seçilebilir.
+* **Komut Merkezi (`Alt+Space`), Hızlı Bakış ve Pencere Yerleşimleri (`src/js/spark-shell.js`)**:
+  Uygulama, ayar, dosya ve hesap makinesi araması sunan Komut Merkezi; önizleme
+  kısayoluyla Hızlı Bakış (Quick Look); üçlü sütun dahil Snap Layouts ve Odak Modu.
+* **Sıfır bağımlılıklı Linux `inotify` izleyici**: Masaüstü, uygulama menüsü ve
+  çöp kutusu değişiklikleri çekirdek olaylarıyla izlenir.
+* **Dinamik Ada (Dynamic Island)**: Ekranın üstünde mat kapsül: MPRIS medya
+  oynatıcı kontrolleri, bildirim tostları, indirme ilerlemesi, mikrofon/kayıt/DND
+  durumları, AI işlem mikro etkileşimi ve canlı CPU/RAM telemetrisi.
+* **Btrfs Zaman Makinesi ve deneysel Wayland oturumu**: Calamares kurulumunda
+  varsayılan `/@` ve `/@home` Btrfs alt birimleri, yükseltme öncesi otomatik
+  anlık görüntü + GRUB girişi yenileme (`ankora-pre-upgrade-snap.sh`) ve
+  `labwc` tabanlı deneysel `ayaz-wayland-session` seçeneği.
+* **Görev çubuğu ve başlat menüsü (`Super` / `Ctrl+Space`)**: Ortalanmış düzen;
+  atomik `~/.config/ankora/taskbar-pins.json` kaydıyla Başlat menüsüne, Araç
+  Çubuğuna ve Masaüstüne sabitleme.
+* **Dosya yöneticisi ve çöp kutusu**: Kes/kopyala/yapıştır ilerleme çubukları,
+  özellikler/izinler penceresi, çıkarılabilir disk algılama, RFC-2396 uyumlu
+  çöp kutusu çözümleme, harici `.Trash-<uid>` desteği ve `.deb`/`.AppImage`
+  grafik paket kurucu.
 * **Fatih Kalem 2 ve ETA dokunmatik tahta desteği**: FAZ 1/2/3 etkileşimli
-  tahtalar için `eta-touchdrv` sürücü ve kalibrasyon aracı; Ada kontrol
-  kartından, Mağazadan ve Başlat menüsünden başlatılır.
-* **MEB Okul Sertifikası**: Mağaza'daki `meb-cert` eylemiyle kurulur;
-  `mebcert-remove` kök sertifikayı sistem ve tarayıcı NSS
-  depolarından (`~/.pki/nssdb`) eksiksiz kaldırır; profil klasörlerine
-  sahte veri yazılmaz.
+  tahtalar için `eta-touchdrv` `0.5.1` (`VID 6615` / `2621`, SysVinit + udev
+  köprüsü) ve 4 noktalı kalibrasyon aracı.
+* **MEB Okul Sertifikası**: `sertifika.meb.gov.tr` ve sabitlenmiş SHA-256 yedek
+  kaynaklı `meb-cert` kurulumu ile `mebcert-remove` eksiksiz kaldırma akışı.
 
 ### Yazılım Mağazası ve Güncelleme
 
-* **561 doğrulanmış paket**: okul/eğitim, bilim, geliştirme, medya, grafik,
-  ağ, ofis ve sistem kategorilerinde (506 `.deb`, 52 Flatpak, 2 sistem eylemi,
-  1 harici bağlantı); kaynak rozetleri (Flathub / Devuan APT / Sistem deposu),
-  uygulama detay görünümü, mimari uyum tespiti.
-* **Ekosistem & Uyumluluk Araçları**: 4 adımlı İlk Açılış Sihirbazı (OOBE +
-  Windows geçiş başlangıç paketi), Telefon Bağlantısı (KDE Connect), **Ankora Web
-  Mağazası (WebApp)** (Instagram, YouTube, EBA veya herhangi bir web sitesini ayrı
-  pencere, `.desktop` kaydı ve izole profille masaüstü uygulaması olarak kurma) ve
-  Oyun & Windows Uyumluluk Merkezi (Steam Proton, Heroic, Lutris, Bottles, Wine,
-  temel Windows fontları).
-* **Ayaz Güncelleyici**: GitHub Releases tabanlı: sürümü kontrol et,
-  indir ve kur; `ayaz-update-helper --fetch-and-install` paketi doğrudan
-  root izole dizininde indirir, SHA-256 ve isteğe bağlı `gpgv` imzasını
-  doğrular, hata halinde önceki sürüme otomatik geri döner (rollback).
-  Kurulu sistemin Ankora olduğu doğrulanmadan ağ sorgusu yapılmaz; `4.6.x`
-  (Daedalus) tabanından `5.0.0` (Excalibur) sürümüne geçiş temiz ISO
-  kurulumu gerektirir.
+* **565 doğrulanmış paket**: okul/eğitim, bilim, geliştirme, medya, grafik,
+  ağ, ofis ve sistem kategorilerinde (`507` `.deb`, `52` Flatpak, `3` vendor,
+  `2` sistem eylemi, `1` harici bağlantı); kaynak rozetleri (Flathub / Devuan
+  APT / Sistem deposu), uygulama detay görünümü, mimari uyum tespiti.
+* **Ekosistem & Uyumluluk Araçları**: İlk Açılış (OOBE) düzen ve dil seçicisi,
+  Telefon Bağlantısı QR köprüsü, **Ankora Web Mağazası (WebApp)**, Windows
+  Uygulama Kapsülü (`ankora-win-runner.sh`) ve Oyun & Windows Uyumluluk
+  Merkezi (Steam Proton, Heroic, Lutris, Bottles, Wine).
+* **Ayaz Güncelleyici**: GitHub Releases tabanlı sürüm kontrolü ve doğrulamalı
+  güncelleme (`ayaz-update-helper --fetch-and-install`); paketi doğrudan root
+  izole dizininde indirir, SHA-256 ve isteğe bağlı `gpgv` imzasını doğrular,
+  hata halinde önceki sürüme otomatik geri döner (rollback).
 
 ### Yapay Zekâ Ajanı
 
 * **Sağlayıcılar:** Ollama (localhost, tek tıkla yerel model indirme),
-  Google Gemini, Groq, OpenAI ve OpenRouter; seçim panelden yapılır.
+  Google Gemini, Groq, OpenAI, OpenRouter, Anthropic ve Antigravity yerel
+  köprü desteği; seçim panelden yapılır.
 * **Görüntü anlama ("Ekranı İzle", "Bak ve Anlat")**: Gemini, OpenAI ve
   OpenRouter görüntü girdisi kabul eder; Ollama ve Groq metin notu verir.
-* **Beyaz liste denetimli eylemler**: 31 izinli komut (`apt-get clean`,
-  `df -h` gibi) ve 15 ajan eylemi; her yürütme tek vuruşluk jeton ister,
-  jeton başka eylemde yeniden kullanılamaz.
+* **Beyaz liste denetimli eylemler**: `28` izinli yardımcı ikili
+  (`ALLOWED_UTILITIES`) ve doğrulamalı ajan eylemleri; her yürütme tek
+  vuruşluk jeton ister, jeton başka eylemde yeniden kullanılamaz.
 * **Kasa:** AI sağlayıcı anahtarları Rust tarafındaki şifreli kasada
-  tutulur (`get_ai_credential`), düz localStorage'a yazılmaz.
-* **Mini sohbet balonu ve Sistem Doktoru**: görev çubuğu ve yüzlerde sağ
-  üst balon; dosya bırakma (özetle/kod analiz), Günün Planı widget'ı ve
-  `ankora-doctor` ile tek tıkla sistem teşhis/onarım eylemi.
+  tutulur (`get_ai_credential`), düz `localStorage`'a yazılmaz.
+* **Mini sohbet balonu ve Sistem Doktoru**: Görev çubuğu ve yüzlerde sağ
+  üst balon; dosya bırakma (özetle/kod analiz) ve `ankora-doctor` (`7/7`)
+  ile tek tıkla sistem teşhis/onarım eylemi.
 
 ### Güvenlik
 
-* **Kilit ekranı sertleştirmesi**: girişim sınırlayıcı, 30 saniyelik tek
-  vuruşluk kilit açma yetkisi; `ankora_lock_on_startup` ile açılışta
-  otomatik kilit.
-* **Pano koruması**: kilitliyken pano sızıntısı engellenir.
-* **Tauri 2.0 IPC ve sıkı CSP**: `withGlobalTauri: false`; `tauri.conf.json`
-  ve `index.html` aynı CSP dizesini paylaşır (`script-src 'self' file:`,
-  `object-src 'none'`; `img-src`, `connect-src`, `frame-src` beyaz listeli
-  olup çıplak `https:` jokeri içermez).
+* **Kilit ekranı ve pano koruması**: Girişim sınırlayıcı, 30 saniyelik tek
+  vuruşluk kilit açma yetkisi; `ankora_lock_on_startup` ve kilitliyken pano
+  sızıntısı engeli.
+* **Tauri 2.0 IPC ve sıkı CSP**: `withGlobalTauri: false`, `dragDropEnabled: false`;
+  `tauri.conf.json` ve `index.html` aynı CSP dizesini paylaşır (`script-src 'self' file:`,
+  `object-src 'none'`; `img-src`, `connect-src`, `frame-src` beyaz listelidir).
 * **Çalışma anı WebKitGTK sandbox denetimi**: `xinitrc`, `ayaz-session` ve
   `ayaz-de` açılışta `bubblewrap` (`bwrap --ro-bind / / /bin/true`) testini
   çalıştırır; unprivileged user namespace destekleyen çekirdeklerde WebKit
-  sandbox açık tutulur, yalnızca desteklenmeyen kısıtlı ortamlarda devreden
-  çıkarılır.
-* **En az ayrıcalık & komut beyaz listesi**: 31 izinli komut; `sudo`, `su`,
-  `pkexec`, `dd` gibi ikililerin yetkisiz çalıştırılmasına kapalıdır. Paket
-  kurma/kaldırma, USB yazma/biçimlendirme ve anlık görüntü işlemleri için
-  `pkexec` ile yönetici onayı istenir; USB yardımcıları yalnızca
-  çıkarılabilir/USB taşıma aygıtlarına yazar (`validate_usb_block_device`).
-* **Saldırı yüzeyi azaltma**: `ayaz-update-helper --stage` kalıcı olarak
-  kapalıdır; `validate_non_system_path` (`.vault_secret`, `vault.enc`,
-  `update-endpoint`, autostart/desktop yazım engeli), `set_file_permissions`
-  (çalıştırma biti engeli), `execute_desktop_program` (otomatik `chmod +x`
-  yok), MEB sertifikasında `CA:TRUE` denetimi, Helium için sabitlenmiş GPG
-  parmak izi ve PBKDF2-HMAC-SHA256 anahtar kasası uygulanır.
-* **Bağımlılık sağlığı ve imza bütünlüğü**: `reqwest` 0.12 (h2 >= 0.4.20,
-  RUSTSEC-2026-0258 kapalı); CI hattında `cargo audit` çalıştırılır ve
-  sürüm varlıkları `SHA256SUMS` + isteğe bağlı GPG `.asc` imzalarıyla yayınlanır.
-* **Güvenlik geçmişi**: ayrıntılar `CHANGELOG.md` ve `SECURITY.md` dosyalarındadır.
+  sandbox açık tutulur.
+* **En az ayrıcalık, `ufw` ve kapsül izolasyonu**: Paket kurma/kaldırma, USB
+  yazma/biçimlendirme ve anlık görüntü işlemleri için `pkexec` ile yönetici
+  onayı istenir; USB yardımcıları yalnızca çıkarılabilir/USB taşıma
+  aygıtlarına yazar (`validate_usb_block_device`); `ankora-win-runner.sh`
+  kapsül işlemlerinde slug ve kanonik yol (`readlink -f`) denetimi uygular.
+* **Bağımlılık, gizli bilgi ve imza bütünlüğü**: CI hattında `cargo audit`,
+  `npm audit`, SHA-256 doğrulamalı Gitleaks taraması (`secret-scan.yml` +
+  `.gitleaks.toml`) çalıştırılır ve sürüm varlıkları `SHA256SUMS` + isteğe
+  bağlı GPG `.asc` imzalarıyla yayımlanır.
+* **Güvenlik geçmişi**: Ayrıntılar `CHANGELOG.md` ve `SECURITY.md` dosyalarındadır.
 
 ### Sistem
 
 * **Devuan 6.0 Excalibur** (SysVinit, Linux 6.12 LTS çekirdek hattı):
-  systemd yok; X11 `nodm` ve Openbox oturum yönetimi, `https://pkgmaster.devuan.org/merged`
+  systemd yok; X11 `LightDM`/`Openbox` oturum yönetimi, `https://pkgmaster.devuan.org/merged`
   depoları ve GPG parmak izi doğrulamalı `devuan-keyring`.
-* **Hibrit canlı ISO**: aynı dosya hem BIOS (isohdpfx MBR) hem UEFI
-  (GPT bas-dat) firmware'den başlatılabilir; derleme sonunda sistem
-  alanı bayt düzeyinden doğrulanır ve CI'da QEMU BIOS/UEFI önyükleme duman
-  testinden geçirilir.
-* **GPU firmware ve çevre birimi desteği**: AMD/Radeon (`firmware-amd-graphics`,
-  `/lib/firmware/radeon` ve `/lib/firmware/amdgpu`), Intel ve Wi-Fi firmware
-  paketleri yerleşiktir. Yazıcılar için **CUPS** (`cups`, `printer-driver-gutenprint`,
-  `system-config-printer`) ve tarayıcılar için **SANE** (`sane-utils`, `simple-scan`)
-  ISO üretim hattında öntanımlı kurulur (ayrıntılar için bkz. [HARDWARE.md](HARDWARE.md)).
-* **USB başlatma güvencesi**: hibrit derleme adımının sessiz CD-only
-  fallback'i kaldırıldı; isohdpfx MBR veya efi.img eksikse derleme açık
-  hatayla durur.
+* **Hibrit canlı ISO & UEFI Secure Boot**: Aynı dosya hem BIOS (`isohdpfx` MBR)
+  hem UEFI (`GPT bas-dat`, `shim-signed` + `grub-efi-amd64-signed`, `EFI/BOOT`,
+  `EFI/debian`, `EFI/devuan`) firmware'den başlatılabilir; derleme sonunda
+  sistem alanı bayt düzeyinden doğrulanır ve CI'da QEMU BIOS/UEFI önyükleme
+  duman testinden geçirilir.
+* **GPU firmware ve çevre birimi desteği**: AMD/Radeon (`firmware-amd-graphics`),
+  Intel ve Wi-Fi firmware paketleri, **CUPS** yazıcı ve **SANE** tarayıcı
+  altyapısı ISO üretim hattında öntanımlı kurulur (ayrıntılar için bkz. [HARDWARE.md](HARDWARE.md)).
 
 ## İndir
 
@@ -205,7 +196,7 @@ En son sürüm [GitHub Releases sayfasında](https://github.com/Ankora-Linux/Ank
 |---|---|
 | `ankora-linux-<sürüm>-ayaz-amd64.iso` | Canlı ISO: USB'ye yazdırıp başlatılır |
 | `ankora-linux-<sürüm>-ayaz-amd64.iso.sha256` | ISO SHA-256 bütünlük özeti |
-| `ayaz-de-latest-amd64.deb` | Excalibur tabanlı (`4.7.x` / `5.0.x`) sürüm içi masaüstü ve yardımcı güncelleme paketi |
+| `ayaz-de-latest-amd64.deb` | Excalibur tabanlı (`4.7.x` / `5.x`) sürüm içi masaüstü ve yardımcı güncelleme paketi |
 | `ayaz-de-latest-amd64.deb.sha256` | `.deb` SHA-256 bütünlük özeti |
 | `SHA256SUMS` (+ isteğe bağlı `.asc` imzalar) | Birleşik sağlama toplamı ve GPG imza dosyaları |
 
@@ -217,7 +208,7 @@ sha256sum -c SHA256SUMS
 gpg --verify SHA256SUMS.asc SHA256SUMS
 ```
 
-Not: `4.6.x` (Devuan 5 Daedalus / Tauri 1.5) kurulu sistemlerden `5.0.0`
+Not: `4.6.x` (Devuan 5 Daedalus / Tauri 1.5) kurulu sistemlerden `5.x`
 (Devuan 6 Excalibur / Tauri 2.0) sürümüne yerinde `.deb` yükseltmesi
 yapılmaz; lütfen canlı ISO ile temiz kurulum yapın.
 
@@ -231,7 +222,7 @@ ve yazdırma hedefinin başında bölüm numarası **olmayan** cihaz
 ```bash
 # Uyarı: /dev/sdX yerine kendi cihazınızı yazın. Yanlış hedef diskteki
 # tüm verileri siler.
-sudo dd if=ankora-linux-5.0.0-ayaz-amd64.iso of=/dev/sdX bs=4M oflag=direct status=progress
+sudo dd if=ankora-linux-5.2.0-ayaz-amd64.iso of=/dev/sdX bs=4M oflag=direct status=progress
 sync
 ```
 
@@ -241,109 +232,105 @@ görsel yazıcılar da kullanılabilir. ISO'yu dosya olarak kopyalamak değil,
 
 Belleği cihaza taktıktan sonra bilgisayarın BIOS/UEFI önyükleme menüsünden
 belleği seçin. Canlı sistemi başlatmak diskteki verilere dokunmaz;
-kurulum istediğinizde masaüstündeki "Sistemi Kur" simgesi Ayaz Kurulum
-Sihirbazı'nı açar ve adım adım yol gösterir.
+kurulum istediğinizde masaüstündeki "Sistemi Kur" simgesi Calamares
+Kurulum Sihirbazı'nı açar ve adım adım yol gösterir.
 
 ## Sanal makinede çalıştırma
 
-Canlı ISO, VirtualBox ve QEMU altında açılır. VirtualBox için önerilen
-ayarlar:
+Canlı ISO, VirtualBox ve QEMU altında açılır. Önerilen ayarlar:
 
 | Ayar | Değer |
 |---|---|
-| Grafik denetleyicisi | VBoxSVGA veya VMSVGA (64 MB+ VRAM ile) |
+| Grafik denetleyicisi | QEMU: `std` (`VGA`) veya `Virtio`; VirtualBox: `VBoxSVGA` veya `VMSVGA` (64 MB+ VRAM) |
 | Video belleği | 64 MB veya üzeri |
-| 3D hızlandırma | Kapalı |
+| 3D hızlandırma | Kapalı (canlı VM oturumunda) |
 | Bellek | 2048 MB veya üzeri |
 | Önyükleme sırası | DVD/ISO ilk sırada; disket yok |
 
 VMSVGA + 16 MB video belleği birleşiminde sanal GPU sürücüsü
-kilitlenebiliyor. Belirtisi, Plymouth'tan sonra düz siyah ekran ve
-Ctrl+Alt+F2'nin yanıt vermemesidir. Bu durumda makineyi kapatıp video
-belleğini yükseltin ya da GRUB menüsünden **Güvenli Mod (Failsafe)**
-(`nomodeset`) ile açın. Masaüstü başlatılamazsa hata,
-`/tmp/ayaz.log` günlüğüyle birlikte bir terminal penceresinde gösterilir.
+kilitlenebiliyor. Bu durumda video belleğini yükseltin ya da GRUB menüsünden
+**Güvenli Mod (Failsafe)** (`nomodeset`) ile açın. Masaüstü başlatılamazsa
+hata, `/tmp/ayaz.log` günlüğüyle birlikte bir terminal penceresinde gösterilir.
 
 ## Sürüm dağıtımı ve güncellenme akışı
 
 ```text
-git tag v5.0.0
-git push origin v5.0.0
+git tag v5.2.0
+git push origin v5.2.0
 ```
 
 `build-iso.yml` iş akışı tetiklenir ve sırasıyla:
 
 1. Sürüm damgalarını doğrular (`tauri.conf.json` = `VERSION` = `Cargo.toml`
    = `Cargo.lock` = `package.json`).
-2. Güvenlik ve bütünlük denetimini çalıştırır (`verify_all.py` + `verify_plymouth.py`).
-3. Ayaz DE iç paketini derler (ISO içi enjeksiyon).
-4. `build-iso.sh` ile hibrit canlı ISO'yu üretir (8 aşama) ve sonunda
-   sistem alanını doğrular:
-   - MBR 1. bölüm girişi önyüklenebilir (`0x80`, offset 446),
-   - MBR 2. bölüm girişi EFI tipinde (`0xef`, offset 466),
-   - LBA 1'de GPT imzası (`EFI PART`),
-   - isohdpfx bootloader kodu ISO'nun ilk 432 baytında birebir.
-5. ISO ve `.deb` için `.sha256`, birleşik `SHA256SUMS` ve (tanımlıysa GPG
-   `.asc`) imza dosyalarını oluşturur, ISO'yu QEMU BIOS/UEFI önyükleme
-   duman testinden geçirir ve GitHub Releases'a yükler. `releases/latest`
-   güncellenir; kurulu `4.7.x` / `5.0.x` sistemlerindeki Ayaz Güncelleyici bu sürümü görür.
-
-Kurulu `4.7.x` / `5.0.x` sistemler için uygun **sürüm içi yükseltme yolu**:
-masaüstündeki Ayaz Güncelleyici -> Kontrol Et -> İndir -> Kur; `ayaz-update-helper --fetch-and-install`
-paketi root yetkisiyle doğrudan GitHub Releases'tan çeker, SHA-256 ve
-(etkinse `gpgv`) imzasını doğrulayıp kurar. `4.6.x` (Daedalus) -> `5.0.0`
-(Excalibur) geçişi için temiz ISO kurulumu gerekir.
+2. Güvenlik ve bütünlük denetimini çalıştırır (`verify_all.py`, `validate_yaml.py`,
+   `verify_plymouth.py`, `test_bridge_logic.py`, `test_store_data.js`, `cargo audit`).
+3. Ayaz DE `.deb` paketini derler (`scripts/package-deb.sh`).
+4. `build-iso.sh` ile hibrit canlı ISO'yu üretir ve sistem alanını bayt
+   düzeyinde doğrular (MBR 1 `0x80`, MBR 2 `0xef`, GPT `EFI PART`, `isohdpfx`).
+5. `SHA256SUMS` (+ isteğe bağlı GPG `.asc`) üretir, ISO'da GRUB `bg.png`/sürüm
+   kapısı ve Spark 5.2 paket denetimini çalıştırır, QEMU BIOS/UEFI önyükleme
+   kanıtı alır ve `publish-release` ile GitHub Releases'a yükler.
 
 ## Dizin yapısı
 
 ```text
 Ankora/
 ├── .github/workflows/
-│   ├── build-iso.yml            # Canlı ISO + DEB + QEMU test + imza iş akışı
-│   └── ci.yml                   # Kalite denetimi (cargo check/clippy/audit, 5 dosya sürüm uyumu, sözleşme testleri)
+│   ├── build-iso.yml            # Canlı ISO + DEB + QA + QEMU test + yayın akışı
+│   ├── ci.yml                   # Kalite denetimi (cargo check/clippy/audit, 5 dosya sürüm uyumu, sözleşme/UI testleri)
+│   └── secret-scan.yml          # SHA-256 doğrulamalı Gitleaks gizli bilgi taraması
+├── .gitleaks.toml               # Klavye kısayolu yanlış pozitif istisnası
 ├── assets/                      # Logo, duvar kağıdı önizlemeleri, masaüstü ekran görseli
 ├── scripts/
+│   ├── ankora-boot-health.sh    # Btrfs / açılış sağlığı doğrulama betiği
 │   ├── ankora-doctor.sh         # Sistem doktoru ve hızlı onarım aracı
 │   ├── ankora-grub-default      # Kurulum aracının /etc/default/grub yazımı
+│   ├── ankora-pre-upgrade-snap.sh # Yükseltme öncesi Btrfs anlık görüntü ve GRUB yenileme
 │   ├── ankora-updater-sudoers   # Dar kapsamlı sudoers güncelleme/bakım izinleri
-│   ├── ayaz-ctl                 # Masaüstü ve X11 uyumluluk köprüsü
+│   ├── ankora-win-runner.sh     # Windows Uygulama Kapsülü (izole Wine öneki)
+│   ├── ayaz-ctl                 # Masaüstü ve X11 uyumluluk köprüsü (Super debounce)
 │   ├── ayaz-pkg-helper.sh       # Root yetkisiyle paket ve çıkarılabilir USB yardımcısı
-│   ├── ayaz-session             # Ayaz DE oturum başlatıcı (openbox + ayaz-de)
-│   ├── ayaz-session.desktop     # X11 oturum kaydı
+│   ├── ayaz-session             # Ayaz DE X11 oturum başlatıcı (openbox + ayaz-de)
+│   ├── ayaz-wayland-session     # Deneysel labwc Wayland oturumu
 │   ├── ayaz-update-helper.sh    # Doğrulanmış --fetch-and-install .deb güncelleyici + rollback
-│   ├── ayaz.desktop             # Uygulama kısayolu (/usr/bin/ayaz-de)
-│   ├── build-iso.sh             # Hibrit canlı ISO derleme betiği (8 aşama + doğrulama)
-│   ├── build-on-windows.ps1     # Windows'tan ISO derleme yardımcısı
-│   ├── eta-touchdrv             # Faz/eGalax dokunmatik tahta sürücü yardımcısı
-│   ├── grub-theme-ankora/       # GRUB teması
-│   ├── openbox-rc.xml           # X window yöneticisi yapılandırması
-│   ├── package-deb.sh           # Tam Ayaz DE .deb paketleme (ikili + betikler + SHA256SUMS/.asc)
-│   ├── plymouth-theme-ankora/   # Açılış splash teması
+│   ├── build-iso.sh             # Hibrit canlı ISO derleme betiği (iso-stages/ ile)
+│   ├── eta-touchdrv             # FATİH FAZ/eGalax/ETAP dokunmatik tahta sürücü yardımcısı
+│   ├── grub-theme-ankora/       # GRUB teması (bg.png.b64 dahil)
+│   ├── iso-stages/              # 01-debootstrap, 02-chroot-setup, 02b-core-tuning, 03-desktop-assets, 04-squashfs-iso
+│   ├── openbox-rc.xml           # X pencere yöneticisi yapılandırması
+│   ├── package-deb.sh           # Tam Ayaz DE .deb paketleme
+│   ├── plymouth-theme-ankora/   # Açılış Spark splash teması
 │   └── xinitrc                  # X oturum başlangıç betiği (/usr/bin/ayaz-de + bwrap denemesi)
 ├── src/                         # Arayüz
-│   ├── js/                      # 11 modüler alt sistem (core, wm, store [561 paket], apps, files, desktop, settings, shell-ui, system, ai, ecosystem)
+│   ├── css/                     # Spark kabuk biçim kuralları (spark-shell.css)
+│   ├── js/                      # 16 modüler alt sistem (core, wm, store [565 paket], store-modern, apps, files, desktop, settings, settings-hw, shell-ui, spark-shell, i18n, guide, system, ai, ecosystem)
 │   ├── app.js                   # Ayaz DE ana başlatıcısı (orchestrator)
-│   ├── faces.js                 # Arayüz yüzleri (Bostan, Arduvaz, Bakır, Cıvata, Klasik) ve dock senkronu
+│   ├── faces.js                 # 5 arayüz yüzü (Arduvaz, Bostan, Bakır, Cıvata, Klasik) ve dock senkronu
 │   ├── faces.css                # Yüzlere özel tasarım kuralları ve açık yüzey kontrastı
+│   ├── guide-store.css          # Rehber ve mağaza yüzeyi stilleri
 │   ├── index.html               # Masaüstü, pencereler, başlat menüsü, mağaza
-│   ├── style.css                # Tasarım sistemi ve temalar
+│   ├── style.css                # Tasarım sistemi ve 12 tema
 │   └── wallpaper-*.{svg,jpg}    # Vektörel SVG ve fotoğraf duvar kağıtları
-├── src-tauri/                   # Rust arka ucu (Tauri 2.0)
+├── src-tauri/                   # Rust arka ucu (Tauri 2.0, 228 IPC komutu)
 │   ├── Cargo.toml
 │   ├── tauri.conf.json          # Kiosk pencere kuralları, CSP, sürüm damgası
-│   └── src/main.rs              # Sistem telemetrisi, IPC, güncelleyici ve güvenlik kalkanı
+│   └── src/                     # main.rs, ai.rs, common.rs, files.rs, hardware.rs, installer.rs, memory.rs, power.rs, security.rs, spark_compat.rs, store.rs, system.rs, terminal.rs, tests.rs, updater.rs, webapps.rs, wm.rs
 ├── docs/dev-orchestrator/       # Yapılandırma orkestratörü ve beceri tanımları
 ├── tests/
 │   ├── test_bridge_logic.py     # Tek kaynak arka uç, sudoers ve güvenlik sözleşme testleri
-│   ├── test_store_data.js       # Mağaza veri doğrulama testi (561 paket)
-│   ├── test_ui_comprehensive.py # Headless tarayıcıda 24 tema, 4 yüz, dock ve mağaza testi
-│   └── verify_all.py            # ISO/GRUB/plymouth/kurulum betik yapısı denetimi
+│   ├── test_store_data.js       # Mağaza veri doğrulama testi (565 paket)
+│   ├── test_ui_comprehensive.py # Headless tarayıcıda tema, yüz, dock ve mağaza testi
+│   ├── validate_yaml.py         # GitHub Actions ve Calamares YAML doğrulaması
+│   ├── verify_all.py            # ISO/GRUB/plymouth/kurulum betik yapısı denetimi
+│   └── verify_plymouth.py       # Plymouth Spark betik sözleşme denetimi
 ├── third_party/                 # Devuan keyring, Fatih Kalem 2, üçüncü parti paketler
 ├── AGENTS.md                    # Depo geliştirici kuralları ve oturum hafızası
 ├── CHANGELOG.md                 # Sürüm notları
 ├── HARDWARE.md                  # Desteklenen donanım ve akıllı tahta uyumluluk tablosu
 ├── LICENSE                      # GPL-3.0
 ├── SECURITY.md                  # Güvenlik mimarisi ve tehdit modeli
+├── VERSION                      # Tek sürüm dosyası (5.2.0)
 ├── package.json
 └── README.md
 ```
@@ -352,11 +339,8 @@ Ankora/
 
 ### Gereksinimler
 
-* Rust:
-  ```bash
-  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-  ```
-* Node.js v18, v20 veya v22
+* Rust (`https://sh.rustup.rs`)
+* Node.js v22 (veya v18/v20)
 * Debian/Devuan kütüphaneleri:
   ```bash
   sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libssl-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev bubblewrap xdg-dbus-proxy
@@ -375,75 +359,26 @@ Yapı değişimlerinde hızlı sözdizimi ve sözleşme kapısı:
 node --check src/app.js
 node --check src/faces.js
 for f in src/js/*.js; do node --check "$f"; done
-for f in scripts/*.sh scripts/ayaz-session scripts/xinitrc scripts/ayaz-ctl scripts/eta-touchdrv; do bash -n "$f"; done
+for f in scripts/*.sh scripts/iso-stages/*.sh scripts/ayaz-session scripts/xinitrc scripts/ayaz-ctl scripts/eta-touchdrv; do bash -n "$f"; done
 python3 tests/verify_all.py         # ISO/GRUB/plymouth/kurulum betik denetimi
 python3 tests/test_bridge_logic.py  # Tek kaynak Tauri 2 ve güvenlik sözleşme testleri
-node tests/test_store_data.js       # Mağaza veri doğrulaması (561 paket)
+node tests/test_store_data.js       # Mağaza veri doğrulaması (565 paket)
 ```
 
-### Üretim derlemesi (Canlı ISO)
+### Üretim derlemesi (Canlı ISO ve `.deb`)
 
 ```bash
 sudo bash scripts/build-iso.sh
-```
-
-Betiğin işleyişi: apt düşük seviye araçlarını (debootstrap, xorriso,
-mtools, grub-*) kendisi kurar ve doğrular; 8 aşamalı hat
-aşağıdaki kapılara sahiptir: MBR bootloader kodu, UEFI efi.img ve GPT
-yapısından biri üretilmezse derleme açık hatayla durur:
-
-1. Host paketleri ve Devuan anahtarlık GPG parmak izi denetimi
-2. debootstrap ile Devuan 6.0 Excalibur taban sistemi (`https://pkgmaster.devuan.org/merged`)
-3. Ayaz DE Tauri 2.0 ikilisi (`/usr/bin/ayaz-de` + `/usr/bin/ayaz` sembolik bağı) kurulumu
-4. GRUB BIOS/UEFI önyükleyicileri (grub-mkimage + grub-mkstandalone)
-5. mksquashfs canlı dosya sistemi
-6. EFI ve BIOS hibrit önyükleyici hazırlığı (isohdpfx MBR + efi.img)
-7. Xorriso hibrit ISO üretimi (isohybrid + gpt-basdat)
-8. Sistem alanı bayt doğrulaması + SHA256 özeti
-
-ISO çıktısı `dist/ankora-linux-<sürüm>-ayaz-amd64.iso` dosyasıdır.
-`ayaz-de-latest-amd64.deb` üretimi `scripts/package-deb.sh` tarafından
-yapılır ve `build-iso` iş akışı her sürümle beraber `.sha256`, `SHA256SUMS`
-ve (tanımlıysa) GPG `.asc` imzalarıyla birlikte Releases sayfasına yükler.
-
-### Ayaz DE .deb paketi
-
-```bash
 sudo bash scripts/package-deb.sh
 ```
-
-Derleme ortamından `/usr/bin/ayaz-de` ikilisini, `/usr/bin/ayaz` sembolik
-bağını, oturum/sürücü betiklerini ve güncelleyici sudoers yapılandırmasını
-paketler; `dist/ayaz-de-latest-amd64.deb`, `.sha256`, `SHA256SUMS` ve
-(anahtar verilmişse) `.asc` imzalarını yazar. Bu asset `4.7.x` / `5.0.x` kurulu
-sistemlerde Ayaz Güncelleyici için sürüm içi güncelleme kanalıdır.
-
-### ISO derlemesini CI'dan tetikleme
-
-Depoda yeni bir **etiket push edildiğinde** `build-iso.yml` otomatik
-tetiklenir ve derlemeyi etiketin işaret ettiği commit'ten yapar. Sürüm
-damgaları (`tauri.conf.json` = `VERSION` = `Cargo.toml` = `Cargo.lock` = `package.json`)
-uyuşmazsa iş başlangıçta durur.
 
 Sürüm damgası her sürümde beş dosyada da güncellenmelidir:
 `src-tauri/tauri.conf.json` (tek kaynak), `VERSION`, `src-tauri/Cargo.toml`,
 `src-tauri/Cargo.lock`, `package.json`. CI bu beşi karşılaştırır ve uyuşmazlıkta işi durdurur.
 
-## Test ve doğrulama
-
-`tests/verify_all.py`, ISO üretim hattının kritik kapılarını süzer:
-grub.cfg sözdizimi ve tema yapısı, plymouth sprite API kuralları, kurulum
-betikleri, dokunmatik tahta sürücü kancaları, CUPS/SANE yazıcı-tarayıcı
-paketleri, GRUB tema kalabalığı ve font kapıları, ISO hibrit satırları.
-
-`node tests/test_store_data.js` mağaza veri bütünlüğünü doğrular:
-561 benzersiz kayıt, zorunlu alanlar (isim, kategori, kaynak, kurulum yolu,
-boyut), kategori geçerliliği ve öne çıkan eşleşmeleri.
-
 ## Web sitesi ve topluluk
 
 - Site: [https://ankora-linux.github.io/](https://ankora-linux.github.io/)
-  (indirme, kurulum, güvenlik ve SSS sayfaları; site deposu açık kodlu).
 - Hata bildirimi: depo GitHub **Issues** sekmesi.
 - Güvenlik açığı bildirimi: `linuxankora@gmail.com` adresine e-posta
   gönderin; duyarlı bildirimleri genel Issues'ta açmayın.
@@ -455,6 +390,3 @@ boyut), kategori geçerliliği ve öne çıkan eşleşmeleri.
 
 Bu proje GNU General Public License v3.0 ile lisanslıdır; tam metin
 `LICENSE` dosyasındadır.
-
-Ankora Linux projesinin ana deposu olarak bu repo, proje için merkezî
-geliştirme ve dağıtım noktasıdır.
