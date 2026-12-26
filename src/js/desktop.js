@@ -77,10 +77,17 @@
           deb: full.deb || '',
           flatpak: full.flatpak || ''
         });
-        this.write(this.TASKBAR_KEY, pins.slice(-8)); // panelde en fazla 8 özel simge
-        ReportManager?.showToast('Uygulama görev çubuğuna eklendi.');
+        this.write(this.TASKBAR_KEY, pins); // 5.2 Spark: 8 simge sessiz silme sınırı kaldırıldı
+        ReportManager?.showToast(
+          (window.AnkoraI18n && window.AnkoraI18n.t)
+            ? window.AnkoraI18n.t('toast_pinned', 'Uygulama görev çubuğuna eklendi.')
+            : 'Uygulama görev çubuğuna eklendi.'
+        );
       }
       this.renderTaskbarPins();
+      if (typeof FaceManager !== 'undefined' && typeof FaceManager.syncRunningState === 'function') {
+        FaceManager.syncRunningState();
+      }
     },
 
     // Başlat menüsündeki statik "Sabitlemeler" bölümünün üstüne kendi

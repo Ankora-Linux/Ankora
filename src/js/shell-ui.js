@@ -628,28 +628,43 @@
         return;
       }
 
-      // Ctrl + Space veya tekil Super/Meta tuşu -> Başlat Menüsü Toggle.
-      if (e.ctrlKey && e.code === 'Space') {
+      // Ctrl + Space / Alt + Space -> Ankora Komut Merkezi (Spotlight + Raycast).
+      if ((e.ctrlKey || e.altKey) && e.code === 'Space') {
         e.preventDefault();
-        toggleStart();
+        if (window.AnkoraCommandPalette && typeof window.AnkoraCommandPalette.toggle === 'function') {
+          window.AnkoraCommandPalette.toggle();
+        } else {
+          toggleStart();
+        }
       }
     });
 
-    // Super (Meta) yalnızca kısa ve tekil basışta menüyü açar; tuş basılı
-    // tutulup başka bir tuşla birleşime girerse menü tetiklenmez.
+    // Super (Meta/OS) yalnızca kısa, tekrarsız ve tekil basışta menüyü açar;
+    // tuş basılı tutulursa veya başka bir tuşla birleşirse tetiklenmez.
     let superDownAt = 0;
+    let superComboUsed = false;
     window.addEventListener('keydown', (e) => {
-      if (e.key === 'Meta' && !e.repeat) {
-        superDownAt = Date.now();
-      } else {
-        superDownAt = 0;
+      if (e.key === 'Meta' || e.key === 'OS') {
+        if (!e.repeat && superDownAt === 0) {
+          superDownAt = Date.now();
+          superComboUsed = false;
+        }
+      } else if (superDownAt > 0) {
+        superComboUsed = true;
       }
     });
     window.addEventListener('keyup', (e) => {
-      if (e.key === 'Meta' && superDownAt > 0 && Date.now() - superDownAt < 600) {
-        toggleStart();
+      if (e.key === 'Meta' || e.key === 'OS') {
+        if (!superComboUsed && superDownAt > 0 && Date.now() - superDownAt < 500) {
+          toggleStart();
+        }
+        superDownAt = 0;
+        superComboUsed = false;
       }
+    });
+    window.addEventListener('blur', () => {
       superDownAt = 0;
+      superComboUsed = false;
     });
 
     // 1. Sabitlenmiş Uygulamalar (Pinned Apps Grid) + "Sabitlemeden Kaldır" bağlam menüsü

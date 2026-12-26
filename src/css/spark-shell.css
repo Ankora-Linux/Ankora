@@ -1,0 +1,499 @@
+/* Ankora Linux 5.2 Spark - Arayuz katmani
+ * Arduvaz Light/Dark paletiyle uyumlu, agir blur/glow icermeyen mat yuzeyler,
+ * 44 px dokunmatik hedefler, gorunur odak halkasi ve prefers-reduced-motion.
+ */
+
+:root {
+  --spark-bg: #16191f;
+  --spark-surface: #1e222a;
+  --spark-border: rgba(255, 255, 255, 0.12);
+  --spark-ink: #eef1f6;
+  --spark-muted: #9aa3b2;
+  --spark-accent: #5b8af0;
+  --spark-accent-soft: rgba(91, 138, 240, 0.16);
+  --spark-danger: #d95a5a;
+  --spark-ok: #3ea86b;
+  --spark-shadow: 0 18px 42px rgba(0, 0, 0, 0.36);
+}
+
+body.is-light-theme {
+  --spark-bg: #f6f7f9;
+  --spark-surface: #ffffff;
+  --spark-border: rgba(20, 25, 34, 0.12);
+  --spark-ink: #161a22;
+  --spark-muted: #596374;
+  --spark-accent: #2f65d8;
+  --spark-accent-soft: rgba(47, 101, 216, 0.11);
+  --spark-shadow: 0 18px 36px rgba(15, 23, 42, 0.14);
+}
+
+/* Odak halkasi */
+.spark-focusable:focus-visible,
+.spark-cmd-input:focus-visible,
+.spark-cmd-item:focus-visible,
+.spark-snap-btn:focus-visible,
+.spark-layout-card:focus-visible,
+.spark-pill-btn:focus-visible {
+  outline: 2px solid var(--spark-accent);
+  outline-offset: 2px;
+}
+
+/* 1. Ankora Komut Merkezi (Alt+Space / Ctrl+Space) */
+.spark-cmd-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9990;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 11vh 16px 24px;
+  background: rgba(10, 12, 16, 0.54);
+}
+
+.spark-cmd-overlay[hidden] {
+  display: none;
+}
+
+.spark-cmd-panel {
+  width: min(640px, 100%);
+  background: var(--spark-surface);
+  color: var(--spark-ink);
+  border: 1px solid var(--spark-border);
+  border-radius: 14px;
+  box-shadow: var(--spark-shadow);
+  overflow: hidden;
+  font-family: inherit;
+}
+
+.spark-cmd-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--spark-border);
+}
+
+.spark-cmd-badge {
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--spark-accent-soft);
+  color: var(--spark-accent);
+}
+
+.spark-cmd-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  border: none;
+  background: transparent;
+  color: var(--spark-ink);
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+.spark-cmd-input::placeholder {
+  color: var(--spark-muted);
+}
+
+.spark-cmd-input:focus {
+  outline: none;
+}
+
+.spark-cmd-list {
+  max-height: 360px;
+  overflow-y: auto;
+  padding: 6px;
+}
+
+.spark-cmd-item {
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--spark-ink);
+  text-align: left;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.spark-cmd-item[aria-selected="true"],
+.spark-cmd-item:hover {
+  background: var(--spark-accent-soft);
+  border-color: var(--spark-border);
+}
+
+.spark-cmd-item-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.spark-cmd-item-title {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.spark-cmd-item-sub {
+  font-size: 12px;
+  color: var(--spark-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.spark-cmd-item-cat {
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--spark-muted);
+  padding: 3px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--spark-border);
+}
+
+.spark-cmd-empty {
+  padding: 18px 14px;
+  color: var(--spark-muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.spark-cmd-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 14px;
+  border-top: 1px solid var(--spark-border);
+  font-size: 12px;
+  color: var(--spark-muted);
+}
+
+/* 2. Hizli Bakis (Quick Look) */
+.spark-ql-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9985;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(10, 12, 16, 0.62);
+}
+
+.spark-ql-overlay[hidden] {
+  display: none;
+}
+
+.spark-ql-card {
+  width: min(860px, 100%);
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--spark-surface);
+  color: var(--spark-ink);
+  border: 1px solid var(--spark-border);
+  border-radius: 14px;
+  box-shadow: var(--spark-shadow);
+  overflow: hidden;
+}
+
+.spark-ql-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--spark-border);
+}
+
+.spark-ql-body {
+  padding: 14px;
+  overflow: auto;
+  min-height: 180px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.spark-ql-body img,
+.spark-ql-body video {
+  max-width: 100%;
+  max-height: 68vh;
+  border-radius: 8px;
+}
+
+.spark-ql-body iframe {
+  width: 100%;
+  height: 68vh;
+  border: 1px solid var(--spark-border);
+  border-radius: 8px;
+  background: #fff;
+}
+
+.spark-ql-text {
+  width: 100%;
+  max-height: 68vh;
+  margin: 0;
+  padding: 12px;
+  overflow: auto;
+  background: var(--spark-bg);
+  color: var(--spark-ink);
+  border: 1px solid var(--spark-border);
+  border-radius: 8px;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* 3. Snap Layouts secici */
+.spark-snap-popover {
+  position: fixed;
+  z-index: 9970;
+  padding: 8px;
+  background: var(--spark-surface);
+  border: 1px solid var(--spark-border);
+  border-radius: 10px;
+  box-shadow: var(--spark-shadow);
+  display: grid;
+  grid-template-columns: repeat(3, 44px);
+  gap: 6px;
+}
+
+.spark-snap-popover[hidden] {
+  display: none;
+}
+
+.spark-snap-btn {
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid var(--spark-border);
+  border-radius: 7px;
+  background: var(--spark-bg);
+  color: var(--spark-ink);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.spark-snap-btn:hover {
+  background: var(--spark-accent-soft);
+  border-color: var(--spark-accent);
+}
+
+/* 4. Gelismis Dinamik Ada (Canli Sistem Seridi) */
+.spark-island-bar {
+  position: fixed;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9960;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--spark-surface);
+  color: var(--spark-ink);
+  border: 1px solid var(--spark-border);
+  font-size: 12px;
+}
+
+.spark-island-bar[data-drop-active="true"] {
+  border-color: var(--spark-accent);
+  background: var(--spark-accent-soft);
+}
+
+.spark-pill-btn {
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--spark-ink);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.spark-pill-btn:hover {
+  background: var(--spark-accent-soft);
+}
+
+.spark-privacy-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--spark-danger);
+  display: inline-block;
+}
+
+.spark-privacy-dot[hidden] {
+  display: none;
+}
+
+.spark-progress {
+  width: 64px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--spark-border);
+  overflow: hidden;
+}
+
+.spark-progress[hidden] {
+  display: none;
+}
+
+.spark-progress > span {
+  display: block;
+  height: 100%;
+  background: var(--spark-accent);
+  width: 0%;
+}
+
+/* 5. Ilk acilis "Eski Aliskanlik" ve TR/EN secici */
+.spark-oobe-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9995;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(10, 12, 16, 0.58);
+}
+
+.spark-oobe-overlay[hidden] {
+  display: none;
+}
+
+.spark-oobe-card {
+  width: min(720px, 100%);
+  padding: 24px;
+  background: var(--spark-surface);
+  color: var(--spark-ink);
+  border: 1px solid var(--spark-border);
+  border-radius: 14px;
+  box-shadow: var(--spark-shadow);
+}
+
+.spark-oobe-card h2 {
+  margin: 0 0 6px;
+  font-size: 20px;
+}
+
+.spark-oobe-sub {
+  margin: 0 0 18px;
+  font-size: 13px;
+  color: var(--spark-muted);
+}
+
+.spark-layout-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.spark-layout-card {
+  min-height: 88px;
+  padding: 14px;
+  border: 1px solid var(--spark-border);
+  border-radius: 10px;
+  background: var(--spark-bg);
+  color: var(--spark-ink);
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.spark-layout-card[aria-pressed="true"] {
+  border-color: var(--spark-accent);
+  background: var(--spark-accent-soft);
+}
+
+.spark-layout-card strong {
+  font-size: 14px;
+}
+
+.spark-layout-card span {
+  font-size: 12px;
+  color: var(--spark-muted);
+}
+
+.spark-oobe-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.spark-lang-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.spark-primary-btn {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--spark-accent);
+  border-radius: 9px;
+  background: var(--spark-accent);
+  color: #fff;
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.spark-secondary-btn {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--spark-border);
+  border-radius: 9px;
+  background: var(--spark-bg);
+  color: var(--spark-ink);
+  font-weight: 500;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.spark-secondary-btn[aria-pressed="true"] {
+  border-color: var(--spark-accent);
+  background: var(--spark-accent-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spark-cmd-overlay,
+  .spark-ql-overlay,
+  .spark-oobe-overlay,
+  .spark-pill-btn,
+  .spark-snap-btn,
+  .spark-layout-card {
+    transition: none !important;
+    animation: none !important;
+  }
+}
