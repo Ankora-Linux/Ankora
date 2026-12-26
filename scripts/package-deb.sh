@@ -100,6 +100,7 @@ mkdir -p \
     "$STAGE_ROOT/usr/share/ayaz/plymouth-theme-ankora" \
     "$STAGE_ROOT/usr/share/applications" \
     "$STAGE_ROOT/usr/share/xsessions" \
+    "$STAGE_ROOT/usr/share/wayland-sessions" \
     "$STAGE_ROOT/usr/share/pixmaps" \
     "$STAGE_ROOT/usr/share/icons/hicolor/scalable/apps" \
     "$STAGE_ROOT/usr/share/icons/hicolor/512x512/apps"
@@ -216,6 +217,9 @@ install -m 0644 "$ROOT_DIR/scripts/plymouth-theme-ankora/ankora.script" "$STAGE_
 
 install -m 0644 "$ROOT_DIR/scripts/ayaz.desktop" "$STAGE_ROOT/usr/share/applications/ayaz.desktop"
 install -m 0644 "$ROOT_DIR/scripts/ayaz-session.desktop" "$STAGE_ROOT/usr/share/xsessions/ayaz.desktop"
+if [ -f "$ROOT_DIR/scripts/ayaz-wayland.desktop" ]; then
+    install -m 0644 "$ROOT_DIR/scripts/ayaz-wayland.desktop" "$STAGE_ROOT/usr/share/wayland-sessions/ayaz-wayland.desktop"
+fi
 if [ -f "$ROOT_DIR/assets/logo.png" ]; then
     install -m 0644 "$ROOT_DIR/assets/logo.png" "$STAGE_ROOT/usr/share/icons/hicolor/512x512/apps/ayaz-de.png"
     install -m 0644 "$ROOT_DIR/assets/logo.png" "$STAGE_ROOT/usr/share/pixmaps/ankora.png"
@@ -361,8 +365,10 @@ fi
 # CRLF temizliği (yalnızca metin/betik dosyaları, ikili/symlink hariç)
 for txtf in \
     "$STAGE_ROOT/usr/bin/ayaz-session" \
+    "$STAGE_ROOT/usr/bin/ayaz-wayland-session" \
     "$STAGE_ROOT/usr/bin/ayaz-ctl" \
     "$STAGE_ROOT/usr/bin/eta-touchdrv" \
+    "$STAGE_ROOT/usr/local/sbin/ankora-boot-health" \
     "$STAGE_ROOT/usr/local/bin/ayaz-update-helper" \
     "$STAGE_ROOT/usr/local/bin/ayaz-pkg-helper" \
     "$STAGE_ROOT/usr/local/bin/ankora-doctor" \
@@ -390,7 +396,8 @@ for txtf in \
     "$STAGE_ROOT/usr/share/X11/xorg.conf.d/99-faz-touch.conf" \
     "$STAGE_ROOT/etc/skel/.xinitrc" \
     "$STAGE_ROOT/usr/share/applications/ayaz.desktop" \
-    "$STAGE_ROOT/usr/share/xsessions/ayaz.desktop"; do
+    "$STAGE_ROOT/usr/share/xsessions/ayaz.desktop" \
+    "$STAGE_ROOT/usr/share/wayland-sessions/ayaz-wayland.desktop"; do
     if [ -f "$txtf" ] && [ ! -L "$txtf" ]; then
         sed -i 's/\r$//' "$txtf"
     fi
@@ -420,7 +427,7 @@ set -e
 chmod 0440 /etc/sudoers.d/ankora-updater 2>/dev/null || true
 chmod 0755 /etc/polkit-1 /etc/polkit-1/rules.d /usr/share/polkit-1 /usr/share/polkit-1/rules.d 2>/dev/null || true
 chmod 0644 /etc/polkit-1/rules.d/49-ankora-admin.rules /usr/share/polkit-1/rules.d/49-ankora-admin.rules /usr/share/polkit-1/actions/org.ankora.ayaz.pkg-helper.policy 2>/dev/null || true
-chmod 0755 /usr/bin/ayaz-de /usr/bin/ayaz-session /usr/bin/ayaz-ctl /usr/bin/eta-touchdrv \
+chmod 0755 /usr/bin/ayaz-de /usr/bin/ayaz-session /usr/bin/ayaz-wayland-session /usr/bin/ayaz-ctl /usr/bin/eta-touchdrv \
     /usr/local/bin/ayaz-update-helper /usr/local/bin/ayaz-pkg-helper \
     /usr/local/bin/ankora-doctor /usr/local/bin/ankora-ollama-install \
     /usr/local/bin/ankora-export-xfce /usr/local/bin/ankora-export-kde \
@@ -429,7 +436,7 @@ chmod 0755 /usr/bin/ayaz-de /usr/bin/ayaz-session /usr/bin/ayaz-ctl /usr/bin/eta
     /usr/local/bin/ankora-win-runner /usr/local/sbin/ankora-ensure-default-session \
     /usr/local/bin/ankora-plasma-wayland \
     /usr/local/bin/ankora-plasma-x11 /usr/local/sbin/ankora-sync-base-files \
-    /usr/local/sbin/ankora-pre-upgrade-snap 2>/dev/null || true
+    /usr/local/sbin/ankora-boot-health /usr/local/sbin/ankora-pre-upgrade-snap 2>/dev/null || true
 
 # Merkezi base-files sürüm/kimlik dosyalarını kurulan ayaz-de sürümüyle tek kaynaktan eşitle
 # (dpkg /etc/ankora/base-files conffile'ını eski sürümde tutmuş olsa bile yeni sürüm yazılır)
