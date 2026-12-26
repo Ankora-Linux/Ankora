@@ -121,29 +121,35 @@ else
     export WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1
 fi
 
-# Düşük RAM optimizasyonları (kararlı WebKitGTK 2.54+ uyumlu profil)
-# Glibc thread arena kısıtlaması: WebKit thread patlamasını ve bellek şişmesini önler
-export MALLOC_ARENA_MAX=2
-# WebKitGTK önbellek modelini masaüstü/kiosk için hafif tutar
-export WEBKIT_CACHE_MODEL=DOCUMENT_VIEWER
-# JavaScriptCore ağır üst-kademe JIT havuzlarını kapatır (kararlı GC ayarları korunur)
-export JSC_useFTLJIT=0
-export JSC_useDFGJIT=0
-export JSC_useBBQJIT=0
-export JSC_useOMGJIT=0
+# Düşük RAM profili (performans kaybı olmadan yalnızca ayaz-de kabuğuna uygulanır;
+# kullanıcı uygulamaları ve oyunlar tam Mesa/glibc/GVFS/Portal varsayılanlarıyla açılır)
 _AYAZ_MEM_KB=$(grep -m1 MemTotal /proc/meminfo 2>/dev/null | awk '{print $2}')
-if [ -n "${_AYAZ_MEM_KB:-}" ] && [ "$_AYAZ_MEM_KB" -le 4194304 ] 2>/dev/null; then
-    export JSC_gcMaxHeapSize=167772160
-else
-    unset JSC_gcMaxHeapSize
+_AYAZ_A11Y=0
+if [ -r "$HOME/.config/ankora/a11y.conf" ]; then
+    _A11Y_CFG=$(sed -n 's/^ENABLED=//p' "$HOME/.config/ankora/a11y.conf" | head -n 1 | tr -cd '01')
+    [ "$_A11Y_CFG" = "1" ] && _AYAZ_A11Y=1
+    unset _A11Y_CFG
 fi
-unset _AYAZ_MEM_KB
-# WebKit içinde gereksiz GStreamer eklenti taramasının RAM şişirmesini önler
-export GST_REGISTRY_UPDATE=no
-# Glibc ayrılmış blokları çekirdeğe daha hızlı iade eder
-export MALLOC_TRIM_THRESHOLD_=65536
-export MALLOC_MMAP_THRESHOLD_=65536
-export MESA_SHADER_CACHE_MAX_SIZE=16M
+_AYAZ_SHELL_ENV=(
+    "MALLOC_ARENA_MAX=2"
+    "MALLOC_TRIM_THRESHOLD_=65536"
+    "MALLOC_MMAP_THRESHOLD_=65536"
+    "MESA_SHADER_CACHE_MAX_SIZE=16M"
+    "GST_REGISTRY_UPDATE=no"
+    "GTK_USE_PORTAL=0"
+    "GIO_USE_VFS=local"
+    "GIO_USE_VOLUME_MONITOR=unix"
+    "JSC_useFTLJIT=0"
+    "JSC_useBBQJIT=0"
+    "JSC_useOMGJIT=0"
+)
+if [ "$_AYAZ_A11Y" != "1" ]; then
+    _AYAZ_SHELL_ENV+=("NO_AT_BRIDGE=1")
+fi
+if [ -n "${_AYAZ_MEM_KB:-}" ] && [ "$_AYAZ_MEM_KB" -le 4194304 ] 2>/dev/null; then
+    _AYAZ_SHELL_ENV+=("JSC_useDFGJIT=0" "JSC_gcMaxHeapSize=167772160")
+fi
+unset _AYAZ_MEM_KB _AYAZ_A11Y
 
 # Kullanıcı hibrit GPU PRIME tercihi (integrated | hybrid | nvidia)
 if [ -r "$HOME/.config/ankora/gpu-prime.conf" ]; then
@@ -460,9 +466,9 @@ fi
 unset _COMP_ENABLED
 
 if command -v lxpolkit >/dev/null 2>&1; then
-    lxpolkit &
+    env GDK_GL=disable NO_AT_BRIDGE=1 MALLOC_ARENA_MAX=1 MALLOC_TRIM_THRESHOLD_=65536 lxpolkit &
 elif [ -x /usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1 ]; then
-    /usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1 &
+    env GDK_GL=disable NO_AT_BRIDGE=1 MALLOC_ARENA_MAX=1 MALLOC_TRIM_THRESHOLD_=65536 /usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1 &
 fi
 
 # 5. XSettings Daemon (GTK/Qt Tema Eşitleme)
@@ -505,7 +511,11 @@ if [ -n "$AYAZ_BIN" ]; then
     _SAFE_RETRIED=0
     while :; do
         rm -f /tmp/ayaz-restart-requested "$_RESTART_USER_FLAG" 2>/dev/null || true
-        "$AYAZ_BIN" >>"$_AYAZ_LOG" 2>&1
+        if [ "${#_AYAZ_SHELL_ENV[@]}" -gt 0 ]; then
+            env "${_AYAZ_SHELL_ENV[@]}" "$AYAZ_BIN" >>"$_AYAZ_LOG" 2>&1
+        else
+            "$AYAZ_BIN" >>"$_AYAZ_LOG" 2>&1
+        fi
         AYAZ_RC=$?
         if [ "$AYAZ_RC" -eq 0 ] && { [ -f /tmp/ayaz-restart-requested ] || [ -f "$_RESTART_USER_FLAG" ]; }; then
             rm -f /tmp/ayaz-restart-requested "$_RESTART_USER_FLAG" 2>/dev/null || true
@@ -519,10 +529,12 @@ if [ -n "$AYAZ_BIN" ]; then
             _SAFE_RETRIED=1
             printf '[Ayaz] İlk deneme çıkış kodu %s ile sonlandı; güvenli yazılım kipi deneniyor...\n' "$AYAZ_RC" >>"$_AYAZ_LOG" 2>/dev/null || true
             pkill -u "$(id -u)" -x picom 2>/dev/null || true
+            _AYAZ_SHELL_ENV=()
             unset JSC_useFTLJIT JSC_useDFGJIT JSC_useBBQJIT JSC_useOMGJIT \
                   JSC_useConcurrentGC JSC_useGenerationalGC JSC_gcMaxHeapSize \
                   JSC_maxPerThreadStackUsage MALLOC_ARENA_MAX MALLOC_TRIM_THRESHOLD_ \
-                  MALLOC_MMAP_THRESHOLD_ G_SLICE
+                  MALLOC_MMAP_THRESHOLD_ G_SLICE GTK_USE_PORTAL GIO_USE_VFS \
+                  GIO_USE_VOLUME_MONITOR NO_AT_BRIDGE MESA_SHADER_CACHE_MAX_SIZE
             export ANKORA_SAFE_MODE=1
             export ANKORA_RENDER_MODE=software
             export LIBGL_ALWAYS_SOFTWARE=1
