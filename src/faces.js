@@ -661,7 +661,14 @@
       `;
       tray.querySelector('.bostan-tray-search').addEventListener('click', (e) => {
         e.stopPropagation();
-        if (window.SpotlightManager && window.SpotlightManager.toggle) window.SpotlightManager.toggle();
+        if (window.AnkoraCommandPalette && typeof window.AnkoraCommandPalette.toggle === 'function') {
+          if (window.SpotlightManager && window.SpotlightManager.isOpen && typeof window.SpotlightManager.close === 'function') {
+            window.SpotlightManager.close();
+          }
+          window.AnkoraCommandPalette.toggle();
+        } else if (window.SpotlightManager && window.SpotlightManager.toggle) {
+          window.SpotlightManager.toggle();
+        }
       });
       tray.querySelector('.bostan-tray-wifi').addEventListener('click', (e) => {
         e.stopPropagation();

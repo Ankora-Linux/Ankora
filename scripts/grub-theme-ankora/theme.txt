@@ -10,7 +10,7 @@ desktop-color: "#0b0e17"
 terminal-font: "unicode"
 
 + label {
-    top = 10%
+    top = 8%
     left = 0
     width = 100%
     align = "center"
@@ -20,44 +20,44 @@ terminal-font: "unicode"
 }
 
 + label {
-    top = 15%
+    top = 13%
     left = 0
     width = 100%
     align = "center"
     text = "Ankora Linux 5.2.0  -  Spark  -  Ayaz DE"
-    color = "#64748b"
+    color = "#94a3b8"
     font = "unicode"
 }
 
 + boot_menu {
-    left = 22%
-    top = 27%
-    width = 56%
-    height = 44%
+    left = 10%
+    top = 23%
+    width = 80%
+    height = 49%
     item_font = "unicode"
-    item_color = "#c3c9d8"
-    selected_item_color = "#ffffff"
-    item_height = 32
-    item_padding = 8
-    item_spacing = 6
+    item_color = "#cbd5e1"
+    selected_item_color = "#38bdf8"
+    item_height = 28
+    item_padding = 6
+    item_spacing = 4
     icon_width = 0
     icon_height = 0
 }
 
 + label {
-    top = 74%
+    top = 75%
     left = 0
     width = 100%
     align = "center"
-    text = "Canli sistem diske dokunmaz  -  Guvenli Mod donanim sorunlarinda kullanilir"
-    color = "#475569"
+    text = "Canlı sistem diske dokunmaz  -  Güvenli Mod donanım sorunlarında kullanılır"
+    color = "#94a3b8"
     font = "unicode"
 }
 
 + progress_bar {
     id = "__timeout__"
     left = 30%
-    top = 80%
+    top = 81%
     width = 40%
     height = 6
     fg_color = "#2563eb"
@@ -67,11 +67,11 @@ terminal-font: "unicode"
 }
 
 + label {
-    top = 85%
+    top = 89%
     left = 0
     width = 100%
     align = "center"
-    text = "Secim: yukari/asagi  -  Acilis: Enter  -  Duzenle: E  -  Komut: C"
-    color = "#5a687d"
+    text = "Seçim: Yukarı/Aşağı  -  Açılış: Enter  -  Düzenle: E  -  Komut: C"
+    color = "#94a3b8"
     font = "unicode"
 }

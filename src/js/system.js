@@ -2878,6 +2878,9 @@
 
     open() {
       if (!this.overlay || !this.input) return;
+      if (window.AnkoraCommandPalette && typeof window.AnkoraCommandPalette.close === 'function') {
+        window.AnkoraCommandPalette.close(false);
+      }
       this.isOpen = true;
       this.overlay.style.display = 'flex';
       this.input.value = '';

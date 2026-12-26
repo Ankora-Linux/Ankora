@@ -7,7 +7,7 @@
   // 11. ANKORA GÜNCELLEYİCİ (ANKORA DE UPDATE MANAGER)
   // ============================================================================
   const UpdaterManager = {
-    currentVersion: '5.1.0',
+    currentVersion: '5.2.0',
     latestRelease: null,
     desktopEnv: { id: 'ayaz', label: 'Ayaz DE', is_standalone: false },
 
@@ -1481,7 +1481,7 @@
       { id: 'clipboard', name: 'Pano Geçmişi (Clipboard)', keys: 'Super+V' },
       { id: 'show_desktop', name: 'Masaüstünü Göster/Gizle', keys: 'Super+D' },
       { id: 'ram_clean', name: 'Hızlı RAM Temizleme', keys: 'Ctrl+Alt+R' },
-      { id: 'quick_search', name: 'Evrensel Arama (Spotlight)', keys: 'Alt+Space' },
+      { id: 'quick_search', name: 'Ankora Komut Merkezi', keys: 'Alt+Space' },
       { id: 'snap_left', name: 'Pencereyi Sola Yasla (Aero Snap)', keys: 'Super+Left' },
       { id: 'snap_right', name: 'Pencereyi Sağa Yasla (Aero Snap)', keys: 'Super+Right' },
       { id: 'snap_up', name: 'Pencereyi Büyüt / Yukarı Yasla', keys: 'Super+Up' },
@@ -1695,7 +1695,12 @@
           break;
         case 'quick_search':
         case 'spotlight':
-          if (typeof SpotlightManager !== 'undefined') {
+          if (window.AnkoraCommandPalette && typeof window.AnkoraCommandPalette.toggle === 'function') {
+            if (typeof SpotlightManager !== 'undefined' && SpotlightManager.isOpen && typeof SpotlightManager.close === 'function') {
+              SpotlightManager.close();
+            }
+            window.AnkoraCommandPalette.toggle();
+          } else if (typeof SpotlightManager !== 'undefined') {
             SpotlightManager.toggle();
           } else {
             const startBtn = document.getElementById('start-btn');
@@ -1751,6 +1756,7 @@
             continue;
           }
           e.preventDefault();
+          if (e.repeat) return true;
           this.dispatch(sc.id);
           return true;
         }
@@ -2203,7 +2209,7 @@
           this.collapse();
           return;
         }
-        if (e.target.closest('.di-card-btn') || e.target.closest('.di-footer-lock-btn')) {
+        if (e.target.closest('.di-card-btn') || e.target.closest('.di-footer-lock-btn') || e.target.closest('.spark-island-bar')) {
           return;
         }
         if (this.el.classList.contains('state-toast') || this.el.classList.contains('state-progress')) {
