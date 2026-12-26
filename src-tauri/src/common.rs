@@ -578,6 +578,7 @@ pub(crate) fn get_ankora_config_dir() -> PathBuf {
 
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub(crate) fn spawn_reaped(cmd: &mut Command) -> std::io::Result<()> {
+    crate::memory::apply_child_memory_env_policy(cmd);
     let mut child = cmd.spawn()?;
     std::thread::spawn(move || {
         let _ = child.wait();

@@ -542,6 +542,23 @@ def main():
               ))
               and "inotify_init1" in rust_src
               and "--remove-capsule" in win_runner_txt)
+        check("5.2 Spark performans kayıpsız düşük RAM: WebKit C API, THP madvise, MGLRU ve ortam izolasyonu",
+              all(sym in rust_src for sym in (
+                  "configure_webkit_memory_pressure",
+                  "apply_webkit_document_viewer_cache_model",
+                  "webkit_website_data_manager_set_memory_pressure_settings",
+                  "webkit_web_context_set_cache_model",
+                  "apply_child_memory_env_policy",
+                  "spawn_post_boot_heap_trimmer",
+              ))
+              and "transparent_hugepage=madvise" in grubdef
+              and "transparent_hugepage=madvise" in iso
+              and "ankora-mem-tune" in iso
+              and "lru_gen/enabled" in iso
+              and "GTK_USE_PORTAL=0" in ayaz_sess
+              and "GDK_GL=disable" in ayaz_sess
+              and "GTK_USE_PORTAL=0" in xinit_sh
+              and "GDK_GL=disable" in xinit_sh)
     except Exception as e:
         check("apt3 ve 60fps render denetimleri", False, str(e)[:200])
 

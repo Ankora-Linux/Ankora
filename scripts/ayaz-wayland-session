@@ -52,10 +52,10 @@ _LABWC_CFG="$HOME/.config/labwc"
 mkdir -p "$_LABWC_CFG" 2>/dev/null || true
 cat << 'AUTOSTART' > "$_LABWC_CFG/autostart"
 if [ -x /usr/bin/lxpolkit ]; then
-    /usr/bin/lxpolkit >/dev/null 2>&1 &
+    env GDK_GL=disable NO_AT_BRIDGE=1 MALLOC_ARENA_MAX=1 MALLOC_TRIM_THRESHOLD_=65536 /usr/bin/lxpolkit >/dev/null 2>&1 &
 fi
 if [ -x /usr/bin/ayaz-de ]; then
-    /usr/bin/ayaz-de >/dev/null 2>&1 &
+    env MALLOC_ARENA_MAX=2 MALLOC_TRIM_THRESHOLD_=65536 MALLOC_MMAP_THRESHOLD_=65536 MESA_SHADER_CACHE_MAX_SIZE=16M GST_REGISTRY_UPDATE=no GTK_USE_PORTAL=0 GIO_USE_VFS=local GIO_USE_VOLUME_MONITOR=unix NO_AT_BRIDGE=1 JSC_useFTLJIT=0 JSC_useBBQJIT=0 JSC_useOMGJIT=0 /usr/bin/ayaz-de >/dev/null 2>&1 &
 fi
 AUTOSTART
 chmod 0755 "$_LABWC_CFG/autostart" 2>/dev/null || true

@@ -5,6 +5,7 @@ mod common;
 mod files;
 mod hardware;
 mod installer;
+mod memory;
 mod power;
 mod security;
 mod store;
@@ -36,6 +37,8 @@ fn main() {
     x11_lock::init_x11_safety();
     let standalone_win = init_standalone_app_from_args();
     configure_render_environment();
+    #[cfg(target_os = "linux")]
+    memory::configure_webkit_memory_pressure();
     let safe_mode = std::env::var("ANKORA_SAFE_MODE")
         .map(|v| v == "1")
         .unwrap_or(false);
@@ -356,6 +359,8 @@ fn main() {
                             let _ = win.center();
                         }
                         let _ = win.show();
+                        memory::apply_webkit_document_viewer_cache_model();
+                        memory::spawn_post_boot_heap_trimmer();
                     }
                     return Ok(());
                 }
@@ -385,6 +390,8 @@ fn main() {
                         ));
                     }
                     let _ = win.show();
+                    memory::apply_webkit_document_viewer_cache_model();
+                    memory::spawn_post_boot_heap_trimmer();
                     spawn_ayaz_geometry_guardian(app.handle().clone());
                     files::spawn_desktop_and_apps_watcher(app.handle().clone());
                     // Sağlıklı önyükleme damgası (Btrfs Zaman Makinesi sağlık kaydı)
