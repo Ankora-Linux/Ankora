@@ -1556,7 +1556,16 @@ pub async fn get_ai_providers_status() -> Result<serde_json::Value, String> {
             ollama_running = resp.status().is_success();
         }
     }
-    let agy_cli_installed = which_exists("agy") || which_exists("antigravity");
+    let cli_in_path = |bin: &str| -> bool {
+        Command::new("which")
+            .arg(bin)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false)
+    };
+    let agy_cli_installed = cli_in_path("agy") || cli_in_path("antigravity");
     let has_key = |k: &str| creds.get(k).map(|v| !v.trim().is_empty()).unwrap_or(false);
 
     Ok(serde_json::json!({
