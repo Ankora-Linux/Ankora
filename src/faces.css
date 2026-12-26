@@ -3720,6 +3720,7 @@ body.is-light-theme .status-pill {
   border-radius: 7px !important;
   background: transparent !important;
   border: 1px solid transparent !important;
+  color: #e5e2de !important;
   overflow: visible !important;
   transition: background-color 0.14s ease, color 0.14s ease !important;
 }
@@ -3745,6 +3746,7 @@ body.is-light-theme .status-pill {
 
 [data-face="2"] .face-dock-app:hover {
   background: rgba(255, 255, 255, 0.09) !important;
+  color: #ffffff !important;
 }
 
 [data-face="2"] .face-dock-app:hover img,
@@ -3922,14 +3924,14 @@ body[data-face="default"].taskbar-align-left .taskbar-center-cluster {
   color: #ffffff !important;
 }
 
-/* Arduvaz sade mat masaüstü saat bileşeni (blur/kart yığını yok) */
+/* Arduvaz sade mat masaüstü saat bileşeni (blur yok, okunaklı zemin) */
 [data-face="default"] .desk-widget {
-  background: transparent !important;
+  background: rgba(19, 20, 27, 0.90) !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
-  border: none !important;
-  border-radius: 0 !important;
-  box-shadow: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  border-radius: 12px !important;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.34) !important;
 }
 
 [data-face="default"] .window {

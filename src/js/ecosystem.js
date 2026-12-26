@@ -110,7 +110,7 @@
 
       if (badge) badge.textContent = de.label || 'Ayaz DE';
       if (nameEl) nameEl.textContent = de.label || 'Ayaz DE';
-      if (subEl) subEl.textContent = `Bora · ${de.label || 'Ayaz DE'}`;
+      if (subEl) subEl.textContent = `Spark · ${de.label || 'Ayaz DE'}`;
 
       if (descEl) {
         if (de.id === 'kde') {

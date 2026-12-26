@@ -5,15 +5,26 @@ html.ankora-night-light body {
 
 .store-batch-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   padding: 10px 16px;
   margin: 0 18px 8px;
   border-radius: 10px;
-  background: var(--bg-elevated, rgba(255, 255, 255, 0.06));
-  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.12));
+  background: #1b1c26;
+  color: #f5f6fa;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   font-size: 13px;
+}
+.store-batch-bar[hidden] {
+  display: none !important;
+}
+body.theme-light .store-batch-bar,
+body.is-light-theme .store-batch-bar {
+  background: #f1f5f9;
+  color: #0f172a;
+  border-color: rgba(15, 23, 42, 0.14);
 }
 .store-batch-actions { display: flex; gap: 8px; }
 .btn-pkg-queue {
@@ -115,13 +126,22 @@ body[data-face="default"].panel-top .window.maximized {
 }
 
 [data-face="default"] .desk-widget {
-  background: transparent !important;
+  background: rgba(19, 20, 27, 0.90) !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
-  border: none !important;
-  border-radius: 0 !important;
-  box-shadow: none !important;
-  padding: 4px 8px !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  border-radius: 12px !important;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.34) !important;
+  padding: 12px 14px !important;
+  color: #f5f6fa !important;
+}
+
+body[data-face="default"].theme-light .desk-widget,
+body[data-face="default"].is-light-theme .desk-widget {
+  background: rgba(255, 255, 255, 0.94) !important;
+  border: 1px solid rgba(15, 23, 42, 0.10) !important;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.08) !important;
+  color: #0f172a !important;
 }
 
 [data-face="default"] .desk-widget .dw-time {
@@ -129,30 +149,109 @@ body[data-face="default"].panel-top .window.maximized {
   font-weight: 300;
   line-height: 1.05;
   letter-spacing: -0.02em;
-  color: #f8fafc;
+  color: #f5f6fa;
   text-align: right;
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+  text-shadow: none;
 }
 
 [data-face="default"] .desk-widget .dw-date {
   font-size: 15px;
   font-weight: 400;
-  color: rgba(248, 250, 252, 0.88);
+  color: #cbd5e1;
   text-align: right;
   margin-top: 2px;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+  text-shadow: none;
+}
+
+[data-face="default"] .desk-widget .dw-head,
+[data-face="default"] .desk-widget .dw-sub,
+[data-face="default"] .desk-widget .dw-weather-meta,
+[data-face="default"] .desk-widget .dw-weather-day,
+[data-face="default"] .desk-widget .dw-weather-day .day-temp small,
+[data-face="default"] .desk-widget .dw-weather-city-btn,
+[data-face="default"] .desk-widget .dw-weather-refresh-btn {
+  color: #94a3b8;
+}
+
+[data-face="default"] .desk-widget .dw-rows,
+[data-face="default"] .desk-widget .dw-weather-desc,
+[data-face="default"] .desk-widget .dw-weather-temp .unit,
+[data-face="default"] .desk-widget .dw-weather-icon.wx-cloud,
+[data-face="default"] .desk-widget .dw-weather-day svg {
+  color: #cbd5e1;
+}
+
+[data-face="default"] .desk-widget .dw-weather-temp,
+[data-face="default"] .desk-widget .dw-weather-place,
+[data-face="default"] .desk-widget .dw-weather-day .day-temp {
+  color: #f5f6fa;
+}
+
+[data-face="default"] .desk-widget .dw-weather-days {
+  border-top-color: rgba(255, 255, 255, 0.12);
+}
+
+[data-face="default"] .desk-widget .dw-meter {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+[data-face="default"] .desk-widget .dw-meter-fill {
+  background: #3b82f6;
 }
 
 body[data-face="default"].theme-light .desk-widget .dw-time,
-body[data-face="default"].is-light-theme .desk-widget .dw-time {
+body[data-face="default"].is-light-theme .desk-widget .dw-time,
+body[data-face="default"].theme-light .desk-widget .dw-weather-temp,
+body[data-face="default"].is-light-theme .desk-widget .dw-weather-temp,
+body[data-face="default"].theme-light .desk-widget .dw-weather-place,
+body[data-face="default"].is-light-theme .desk-widget .dw-weather-place,
+body[data-face="default"].theme-light .desk-widget .dw-weather-day .day-temp,
+body[data-face="default"].is-light-theme .desk-widget .dw-weather-day .day-temp {
   color: #0f172a;
   text-shadow: none;
 }
 
 body[data-face="default"].theme-light .desk-widget .dw-date,
-body[data-face="default"].is-light-theme .desk-widget .dw-date {
+body[data-face="default"].is-light-theme .desk-widget .dw-date,
+body[data-face="default"].theme-light .desk-widget .dw-rows,
+body[data-face="default"].is-light-theme .desk-widget .dw-rows,
+body[data-face="default"].theme-light .desk-widget .dw-weather-desc,
+body[data-face="default"].is-light-theme .desk-widget .dw-weather-desc,
+body[data-face="default"].theme-light .desk-widget .dw-weather-temp .unit,
+body[data-face="default"].is-light-theme .desk-widget .dw-weather-temp .unit,
+body[data-face="default"].theme-light .desk-widget .dw-weather-icon.wx-cloud,
+body[data-face="default"].is-light-theme .desk-widget .dw-weather-icon.wx-cloud,
+body[data-face="default"].theme-light .desk-widget .dw-weather-day svg,
+body[data-face="default"].is-light-theme .desk-widget .dw-weather-day svg {
   color: #334155;
   text-shadow: none;
+}
+
+body[data-face="default"].theme-light .desk-widget .dw-head,
+body[data-face="default"].is-light-theme .desk-widget .dw-head,
+body[data-face="default"].theme-light .desk-widget .dw-sub,
+body[data-face="default"].is-light-theme .desk-widget .dw-sub,
+body[data-face="default"].theme-light .desk-widget .dw-weather-meta,
+body[data-face="default"].is-light-theme .desk-widget .dw-weather-meta,
+body[data-face="default"].theme-light .desk-widget .dw-weather-day,
+body[data-face="default"].is-light-theme .desk-widget .dw-weather-day,
+body[data-face="default"].theme-light .desk-widget .dw-weather-day .day-temp small,
+body[data-face="default"].is-light-theme .desk-widget .dw-weather-day .day-temp small,
+body[data-face="default"].theme-light .desk-widget .dw-weather-city-btn,
+body[data-face="default"].is-light-theme .desk-widget .dw-weather-city-btn,
+body[data-face="default"].theme-light .desk-widget .dw-weather-refresh-btn,
+body[data-face="default"].is-light-theme .desk-widget .dw-weather-refresh-btn {
+  color: #475569;
+}
+
+body[data-face="default"].theme-light .desk-widget .dw-weather-days,
+body[data-face="default"].is-light-theme .desk-widget .dw-weather-days {
+  border-top-color: rgba(15, 23, 42, 0.10);
+}
+
+body[data-face="default"].theme-light .desk-widget .dw-meter,
+body[data-face="default"].is-light-theme .desk-widget .dw-meter {
+  background: rgba(15, 23, 42, 0.10);
 }
 
 [data-face="default"] .window {

@@ -589,7 +589,12 @@
       // Hızlı Çalıştır / Arama: Super + R (Windows Çalıştır alışkanlığı)
       if (e.metaKey && (e.key === 'r' || e.key === 'R')) {
         e.preventDefault();
-        if (typeof SpotlightManager !== 'undefined' && SpotlightManager.open) {
+        if (window.AnkoraCommandPalette && typeof window.AnkoraCommandPalette.open === 'function') {
+          if (typeof SpotlightManager !== 'undefined' && SpotlightManager.isOpen && typeof SpotlightManager.close === 'function') {
+            SpotlightManager.close();
+          }
+          window.AnkoraCommandPalette.open();
+        } else if (typeof SpotlightManager !== 'undefined' && SpotlightManager.open) {
           SpotlightManager.open();
         }
         return;
@@ -630,9 +635,13 @@
 
       // Alt + Space -> Ankora Komut Merkezi (Spotlight + Raycast).
       if (e.altKey && !e.ctrlKey && e.code === 'Space') {
+        if (e.defaultPrevented) return;
         e.preventDefault();
         if (!e.repeat) {
           if (window.AnkoraCommandPalette && typeof window.AnkoraCommandPalette.toggle === 'function') {
+            if (typeof SpotlightManager !== 'undefined' && SpotlightManager.isOpen && typeof SpotlightManager.close === 'function') {
+              SpotlightManager.close();
+            }
             window.AnkoraCommandPalette.toggle();
           } else {
             toggleStart();

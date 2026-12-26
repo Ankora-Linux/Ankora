@@ -44,6 +44,26 @@
     return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
   }
 
+  function raiseOverlayLayer(focusEl) {
+    if (window.WindowManager && typeof window.WindowManager.ensureDesktopLayer === 'function') {
+      window.WindowManager.ensureDesktopLayer(true, true);
+    }
+    if (focusEl) {
+      if (typeof window.focusDesktopInput === 'function') {
+        window.focusDesktopInput(focusEl, { raise: true });
+      } else if (typeof focusEl.focus === 'function') {
+        try { focusEl.focus(); } catch (e) {}
+      }
+    }
+  }
+
+  function releaseOverlayLayer() {
+    if (window.LockManager && window.LockManager.isLocked) return;
+    if (window.WindowManager && typeof window.WindowManager.syncDesktopLayer === 'function') {
+      window.WindowManager.syncDesktopLayer();
+    }
+  }
+
   // Guvenli aritmetik hesaplayici (eval / new Function kullanmaz).
   function evaluateMath(raw) {
     const expr = (raw || '').replace(/,/g, '.').trim();
@@ -527,12 +547,15 @@
     }
 
     function open() {
+      if (window.SpotlightManager && window.SpotlightManager.isOpen && typeof window.SpotlightManager.close === 'function') {
+        window.SpotlightManager.close();
+      }
       prevFocus = document.activeElement;
       syncLocaleTexts();
       overlay.hidden = false;
       input.value = '';
       render('');
-      requestAnimationFrame(() => input.focus());
+      requestAnimationFrame(() => raiseOverlayLayer(input));
     }
 
     function close(restoreFocus = true) {
@@ -544,6 +567,7 @@
       overlay.hidden = true;
       input.removeAttribute('aria-activedescendant');
       list.replaceChildren();
+      releaseOverlayLayer();
       if (restoreFocus && prevFocus && typeof prevFocus.focus === 'function') {
         try { prevFocus.focus(); } catch (e) {}
       }
@@ -669,6 +693,7 @@
       });
       body.replaceChildren();
       overlay.hidden = true;
+      releaseOverlayLayer();
       if (prevFocus && typeof prevFocus.focus === 'function') {
         try { prevFocus.focus(); } catch (e) {}
       }
@@ -688,7 +713,7 @@
       title.textContent = `${t('quicklook_title')}: ${name}`;
       body.replaceChildren();
       overlay.hidden = false;
-      requestAnimationFrame(() => closeBtn.focus());
+      requestAnimationFrame(() => raiseOverlayLayer(closeBtn));
 
       if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp'].includes(ext)) {
         const src = resolveSafePreviewUrl(fileInfo.url, path);
@@ -1188,9 +1213,17 @@
 
     pop.addEventListener('mouseleave', () => close(false));
 
+    window.addEventListener('resize', () => close(false));
+    window.addEventListener('blur', () => close(false));
+
     document.addEventListener('click', (e) => {
-      if (!pop.hidden && !pop.contains(e.target)) close(false);
-    });
+      if (pop.hidden) return;
+      if (e.target && e.target.closest && e.target.closest('.ctrl-btn.close, .face-dock-app')) {
+        close(false);
+        return;
+      }
+      if (!pop.contains(e.target)) close(false);
+    }, true);
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && !pop.hidden) {
@@ -1367,12 +1400,14 @@
       prevFocus = document.activeElement;
       syncTexts();
       overlay.hidden = false;
-      if (buttons[0]) requestAnimationFrame(() => buttons[0].b.focus());
+      if (buttons[0]) requestAnimationFrame(() => raiseOverlayLayer(buttons[0].b));
+      else requestAnimationFrame(() => raiseOverlayLayer(null));
     }
 
     function close() {
       if (overlay.hidden) return;
       overlay.hidden = true;
+      releaseOverlayLayer();
       if (prevFocus && typeof prevFocus.focus === 'function') {
         try { prevFocus.focus(); } catch (e) {}
       }

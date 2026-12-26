@@ -10,6 +10,7 @@
   --spark-ink: #eef1f6;
   --spark-muted: #9aa3b2;
   --spark-accent: #5b8af0;
+  --spark-btn-bg: #2563eb;
   --spark-accent-soft: rgba(91, 138, 240, 0.16);
   --spark-danger: #d95a5a;
   --spark-ok: #3ea86b;
@@ -24,6 +25,7 @@ body.is-light-theme {
   --spark-ink: #161a22;
   --spark-muted: #596374;
   --spark-accent: #2f65d8;
+  --spark-btn-bg: #2563eb;
   --spark-accent-soft: rgba(47, 101, 216, 0.11);
   --spark-shadow: 0 18px 36px rgba(15, 23, 42, 0.14);
 }
@@ -54,7 +56,7 @@ body.is-light-theme {
 .spark-cmd-overlay {
   position: fixed;
   inset: 0;
-  z-index: 9990;
+  z-index: 100022;
   display: flex;
   align-items: flex-start;
   justify-content: center;
@@ -197,7 +199,7 @@ body.is-light-theme {
 .spark-ql-overlay {
   position: fixed;
   inset: 0;
-  z-index: 9985;
+  z-index: 100016;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -299,7 +301,7 @@ body.is-light-theme {
 /* 3. Snap Layouts secici (Alt+Shift+S klavye/dokunmatik) */
 .spark-snap-popover {
   position: fixed;
-  z-index: 9970;
+  z-index: 100012;
   padding: 8px;
   background: var(--spark-surface);
   border: 1px solid var(--spark-border);
@@ -470,7 +472,7 @@ body.is-light-theme {
 .spark-oobe-overlay {
   position: fixed;
   inset: 0;
-  z-index: 9995;
+  z-index: 100025;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -583,9 +585,9 @@ body.is-light-theme {
 .spark-primary-btn {
   min-height: 44px;
   padding: 0 18px;
-  border: 1px solid var(--spark-accent);
+  border: 1px solid var(--spark-btn-bg);
   border-radius: 9px;
-  background: var(--spark-accent);
+  background: var(--spark-btn-bg);
   color: #fff;
   font-weight: 600;
   font-size: 14px;
