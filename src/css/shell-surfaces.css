@@ -1,3 +1,4 @@
+@layer surfaces {
 /* ============================================================================
    AYAZ DE: AYRIK KABUK YÜZEYLERİ (ChromiumOS / FydeOS İlkeleri, Sıfırdan)
    Roller: secondary (ikincil monitör), overlay (geçici popover), shelf (raf)
@@ -47,7 +48,7 @@ body.shell-surface-secondary #snap-layouts-menu,
 body.shell-surface-secondary #snap-ghost-indicator,
 body.shell-surface-secondary #spotlight-overlay,
 body.shell-surface-secondary #workspace-overview {
-  display: none !important;
+  display: none;
   visibility: hidden;
   pointer-events: none;
 }
@@ -222,7 +223,7 @@ body.shell-surface-overlay .desktop-context-menu,
 body.shell-surface-overlay #snap-layouts-menu,
 body.shell-surface-overlay #snap-ghost-indicator,
 body.shell-surface-overlay #workspace-overview {
-  display: none !important;
+  display: none;
   visibility: hidden;
   pointer-events: none;
 }
@@ -232,7 +233,7 @@ body[data-face].shell-surface-overlay:not([data-overlay-kind="quick-settings"]) 
 body[data-face].shell-surface-overlay:not([data-overlay-kind="calendar"]) #calendar-flyout,
 body[data-face].shell-surface-overlay:not([data-overlay-kind="notifications"]) #notification-center-drawer,
 body[data-face].shell-surface-overlay:not([data-overlay-kind="spotlight"]) #spotlight-overlay {
-  display: none !important;
+  display: none;
   visibility: hidden;
   pointer-events: none;
 }
@@ -241,44 +242,44 @@ body[data-face].shell-surface-overlay[data-overlay-kind="launcher"] #start-flyou
 body[data-face].shell-surface-overlay[data-overlay-kind="quick-settings"] #quick-settings-popover,
 body[data-face].shell-surface-overlay[data-overlay-kind="calendar"] #calendar-flyout,
 body[data-face].shell-surface-overlay[data-overlay-kind="notifications"] #notification-center-drawer {
-  position: fixed !important;
-  inset: 0 !important;
-  top: 0 !important;
-  left: 0 !important;
-  right: 0 !important;
-  bottom: 0 !important;
-  width: 100% !important;
-  height: 100% !important;
-  max-width: none !important;
-  max-height: none !important;
-  box-sizing: border-box !important;
-  margin: 0 !important;
-  transform: none !important;
-  opacity: 1 !important;
-  visibility: visible !important;
-  pointer-events: auto !important;
-  border-radius: 14px !important;
-  border: 1px solid var(--border-medium, rgba(255, 255, 255, 0.14)) !important;
+  position: fixed;
+  inset: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  box-sizing: border-box;
+  margin: 0;
+  transform: none;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  border-radius: 14px;
+  border: 1px solid var(--border-medium, rgba(255, 255, 255, 0.14));
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
   z-index: 20;
 }
 
 body[data-face].shell-surface-overlay[data-overlay-kind="launcher"] #start-flyout {
-  display: flex !important;
+  display: flex;
   flex-direction: column;
   background: var(--glass-flyout, var(--bg-panel, #1b1c26));
-  backdrop-filter: blur(12px) saturate(1.3) !important;
-  -webkit-backdrop-filter: blur(12px) saturate(1.3) !important;
+  backdrop-filter: blur(12px) saturate(1.3);
+  -webkit-backdrop-filter: blur(12px) saturate(1.3);
 }
 
 body[data-face].shell-surface-overlay[data-overlay-kind="quick-settings"] #quick-settings-popover,
 body[data-face].shell-surface-overlay[data-overlay-kind="calendar"] #calendar-flyout,
 body[data-face].shell-surface-overlay[data-overlay-kind="notifications"] #notification-center-drawer {
-  display: flex !important;
+  display: flex;
   flex-direction: column;
   background: var(--bg-panel, #1b1c26);
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   overflow-y: auto;
 }
 
@@ -362,7 +363,7 @@ body.shell-surface-shelf .modal-backdrop,
 body.shell-surface-shelf .power-modal-backdrop,
 body.shell-surface-shelf .desktop-context-menu,
 body.shell-surface-shelf #workspace-overview {
-  display: none !important;
+  display: none;
   visibility: hidden;
   pointer-events: none;
 }
@@ -429,4 +430,5 @@ body.shell-surface-shelf[data-shelf-edge="top"] #face-bottom-dock {
   color: var(--text-secondary, #b2b7c6);
   font: 500 11.5px/1.2 var(--font-mono, monospace);
   font-variant-numeric: tabular-nums;
+}
 }

@@ -864,6 +864,9 @@
         if (win.id === 'win-settings' && typeof ThemeManager !== 'undefined' && typeof ThemeManager.releaseWallpaperThumbs === 'function') {
           ThemeManager.releaseWallpaperThumbs(win);
         }
+        if (win.id && window.RamOptimizer && typeof window.RamOptimizer.onWindowClosed === 'function') {
+          window.RamOptimizer.onWindowClosed(win.id);
+        }
         // Kapanan pencere sonrası ekranda kalan en üst pencereye odaklan
         const nextActive = this.getActiveWindow();
         if (nextActive) {
@@ -886,6 +889,9 @@
             } catch (e2) { /* iframe erişimi olmadıysa boş ver */ }
             this.detached.set(win.id, { el: win, cont, next: win.nextSibling });
             win.remove();
+            if (window.RamOptimizer && typeof window.RamOptimizer.onWindowClosed === 'function') {
+              window.RamOptimizer.onWindowClosed(win.id);
+            }
             this.syncTabs();
           }, detachDelay);
         }

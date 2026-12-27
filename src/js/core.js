@@ -433,7 +433,7 @@
           return {
             os_name: 'Ankora Linux 5.2.0 (Spark)',
             kernel: 'Linux 6.12.0-amd64 (Tauri Native)',
-            init_system: 'SysVinit (systemd-free)',
+            init_system: 'systemd (Debian 13 Trixie)',
             memory_used_mb: 110,
             memory_total_mb: 8192,
             cpu_cores: 4,
@@ -487,7 +487,7 @@
             current_version: '5.2.0',
             latest_version: '5.2.0',
             release_name: 'Ankora Linux 5.2.0 (Spark)',
-            release_notes: '## Ankora Linux 5.2.0 (Spark)\n- Ayaz DE, KDE Plasma ve Xfce masaüstü desteği.\n- SysVinit hafif sistem çekirdeği.\n- Merkezi güncelleme paneli ve yerel Ankora AI entegrasyonu.',
+            release_notes: '## Ankora Linux 5.2.0 (Spark)\n- Ayaz DE, KDE Plasma ve Xfce masaüstü desteği.\n- Debian 13 (Trixie) ve systemd tabanlı hafif sistem çekirdeği.\n- Merkezi güncelleme paneli ve yerel Ankora AI entegrasyonu.',
             download_url: null,
             published_at: new Date().toISOString(),
             package_size_bytes: 0,
@@ -524,7 +524,7 @@
             };
           }
           return {
-            reply: 'Ankora AI Yerel Teşhis Motoru (v5.0) aktif.\n• Çekirdek: Linux 6.12 LTS (Ankora Linux 5.0)\n• İnit: SysVinit (PID 1)\nSistem doktoru, bellek/disk analizi, uygulama açma veya ZRAM sorguları için hızlı etiketleri kullanabilir ya da API Ayarları üzerinden bulut anahtarı bağlayabilirsiniz.',
+            reply: 'Ankora AI Yerel Teşhis Motoru (v5.2) aktif.\n• Çekirdek: Linux 6.12 LTS (Ankora Linux 5.2 · Debian 13)\n• İnit: systemd (PID 1)\nSistem doktoru, bellek/disk analizi, uygulama açma veya ZRAM sorguları için hızlı etiketleri kullanabilir ya da API Ayarları üzerinden bulut anahtarı bağlayabilirsiniz.',
             has_action: false,
             action_command: null,
             action_desc: null,
@@ -776,6 +776,19 @@
   const IconResolver = {
     _cache: new Map(),
     _pending: new Map(),
+
+    trimCache(maxEntries = 120) {
+      const cap = Math.max(0, Number.isFinite(maxEntries) ? Math.floor(maxEntries) : 120);
+      let removed = 0;
+      if (this._cache.size > cap) {
+        for (const key of this._cache.keys()) {
+          if (this._cache.size <= cap) break;
+          this._cache.delete(key);
+          removed++;
+        }
+      }
+      return removed;
+    },
 
     // Yerel icons/ klasöründe bulunan hazır yüksek çözünürlüklü SVG simgeler
     LOCAL_ICONS: new Set([

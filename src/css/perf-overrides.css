@@ -1,16 +1,20 @@
+@layer overrides {
 /* ============================================================================
    AYAZ DE: PERFORMANS, CAM DOZU VE ERİŞİLEBİLİRLİK GEÇERSİZ KILMA KATMANI
-   (En son yüklenir; @layer faces ve düşük donanım / yazılım render kurallarını
-   garanti altına alır. DESIGN.md ve AntiSlop R-10/R-32/R-39 uyumludur.)
+   (@layer overrides en üst katmandır; düşük donanım, yazılım render ve
+   eco-ram-mode kurallarını !important yığını olmadan uygular.)
    ============================================================================ */
 
-/* 1. Yazılım render ve düşük donanım (low-spec): sıfır bulanıklık, düşük gölge */
+/* 1. Yazılım render, düşük donanım (low-spec) ve eco-ram-mode: sıfır bulanıklık, hafif gölge */
 body.render-software *,
 body.render-software *::before,
 body.render-software *::after,
 body.low-spec *,
 body.low-spec *::before,
 body.low-spec *::after,
+body.eco-ram-mode *,
+body.eco-ram-mode *::before,
+body.eco-ram-mode *::after,
 body[data-face].render-software #face-top-panel,
 body[data-face].render-software #face-bottom-dock,
 body[data-face].render-software #start-flyout,
@@ -18,15 +22,23 @@ body[data-face].render-software #taskbar,
 body[data-face].low-spec #face-top-panel,
 body[data-face].low-spec #face-bottom-dock,
 body[data-face].low-spec #start-flyout,
-body[data-face].low-spec #taskbar {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
+body[data-face].low-spec #taskbar,
+body[data-face].eco-ram-mode #face-top-panel,
+body[data-face].eco-ram-mode #face-bottom-dock,
+body[data-face].eco-ram-mode #start-flyout,
+body[data-face].eco-ram-mode #taskbar,
+body[data-face].shell-surface-overlay.render-software[data-overlay-kind="launcher"] #start-flyout,
+body[data-face].shell-surface-overlay.low-spec[data-overlay-kind="launcher"] #start-flyout,
+body[data-face].shell-surface-overlay.eco-ram-mode[data-overlay-kind="launcher"] #start-flyout {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 body.render-software .window,
-body.low-spec .window {
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.24) !important;
-  transition: none !important;
+body.low-spec .window,
+body.eco-ram-mode .window {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.24);
+  transition: none;
 }
 
 /* 2. Cam dozu sınırı (R-10): yalnız görev çubuğu ve başlat menüsünde blur (<= 12px);
@@ -81,4 +93,5 @@ textarea:focus-visible,
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
 }

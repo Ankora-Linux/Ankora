@@ -916,6 +916,7 @@
           this.stopClock();
           return;
         }
+        if (document.hidden || (window.LockManager && window.LockManager.isLocked)) return;
         this.paintClock();
       }, 1000);
     },
@@ -983,7 +984,7 @@
       const kernel = document.getElementById('dw-distro-kernel');
       if (kernel) kernel.textContent = tele.kernel || '—';
       const init = document.getElementById('dw-distro-init');
-      if (init) init.textContent = tele.init_system || '—';
+      if (init) init.textContent = tele.init_system || '-';
     },
 
     formatUptime(seconds) {
@@ -3255,7 +3256,7 @@
         { name: 'Klavye Kısayolları', id: 'pane-set-shortcuts', terms: ['kisayol', 'klavye', 'shortcuts', 'tus'] },
         { name: 'Bölge & Dil (Saat, Klavye, Sistem Dili)', id: 'pane-set-region', terms: ['bolge', 'dil', 'saat', 'zaman', 'klavye duzeni', 'keyboard layout', 'timezone', 'locale', 'language', 'saat dilimi', 'istanbul'] },
         { name: 'Donanım & Sürücü', id: 'pane-set-hardware', terms: ['donanim', 'surucu', 'driver', 'gpu', 'hardware'] },
-        { name: 'Geliştirici & SysVinit Servisleri', id: 'pane-set-dev', terms: ['servis', 'service', 'gelistirici', 'git', 'ssh', 'dev', 'podman'] },
+        { name: 'Geliştirici & Sistem Servisleri', id: 'pane-set-dev', terms: ['servis', 'service', 'systemd', 'systemctl', 'gelistirici', 'git', 'ssh', 'dev', 'podman'] },
         { name: 'Depolama & Disk Yönetimi', id: 'pane-set-storage', terms: ['depolama', 'disk', 'storage', 'hdd', 'ssd'] },
         { name: 'Güç & Kiosk Modu', id: 'pane-set-power', terms: ['guc', 'power', 'pil', 'kiosk', 'uyku', 'gece'] },
         { name: 'Sistem Bilgisi & Telemetri', id: 'pane-set-about', terms: ['sistem', 'hakkinda', 'surum', 'about', 'ankora'] }
@@ -3417,10 +3418,26 @@
         if (document.body.classList.contains('low-spec') && mprisTick === 1) return;
         this.update();
       }, 8000);
-      if (this.tickTimer) clearInterval(this.tickTimer);
-      this.tickTimer = setInterval(() => {
-        if (!document.hidden && !document.body.classList.contains('is-dragging') && !(window.LockManager && window.LockManager.isLocked) && this.isPlaying()) this.paintProgress();
-      }, 1000);
+      this.syncTickTimer();
+    },
+
+    syncTickTimer() {
+      if (this.isPlaying()) {
+        if (!this.tickTimer) {
+          this.tickTimer = setInterval(() => {
+            if (!this.isPlaying()) {
+              this.syncTickTimer();
+              return;
+            }
+            if (!document.hidden && !document.body.classList.contains('is-dragging') && !(window.LockManager && window.LockManager.isLocked)) {
+              this.paintProgress();
+            }
+          }, 1000);
+        }
+      } else if (this.tickTimer) {
+        clearInterval(this.tickTimer);
+        this.tickTimer = null;
+      }
     },
 
     isPlaying() {
@@ -3517,6 +3534,7 @@
 
         this.renderPlayers(res ? res.players : []);
         this.paintProgress();
+        this.syncTickTimer();
 
         if (typeof DynamicIsland !== 'undefined' && DynamicIsland.setMediaStatus) {
           DynamicIsland.setMediaStatus(res);
@@ -3587,6 +3605,7 @@
         }
       } catch (err) {
         this.currentStatus = null;
+        this.syncTickTimer();
         if (typeof DynamicIsland !== 'undefined' && DynamicIsland.setMediaStatus) {
           DynamicIsland.setMediaStatus(null);
         }

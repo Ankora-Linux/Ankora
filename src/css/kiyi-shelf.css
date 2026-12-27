@@ -1,3 +1,4 @@
+@layer kiyi {
 /* ============================================================================
    AYAZ DE: YÜZ 5 · KIYI (ChromeOS / Windows Modern Raf ve Tema Mimarisi)
    Varsayılan: Sol dikey 56px raf (ChromeOS Shelf).
@@ -126,7 +127,7 @@ body[data-face="5"] #face-desk-hero,
 body[data-face="5"] #face-meta-note,
 body[data-face="5"] #face-ai-bubble,
 body[data-face="5"] #dynamic-island-container {
-  display: none !important;
+  display: none;
 }
 
 /* ----------------------------------------------------------------------------
@@ -575,17 +576,17 @@ body[data-face="5"].is-light-theme .window {
 }
 
 body[data-face="5"] .window.maximized {
-  top: var(--workarea-top, 0px) !important;
-  left: var(--workarea-left, 56px) !important;
-  right: var(--workarea-right, 0px) !important;
-  bottom: var(--workarea-bottom, 0px) !important;
-  width: calc(100vw - var(--workarea-left, 56px) - var(--workarea-right, 0px)) !important;
-  height: calc(100dvh - var(--workarea-top, 0px) - var(--workarea-bottom, 0px)) !important;
-  max-height: none !important;
-  border-radius: 0 !important;
-  border-left: none !important;
-  border-right: none !important;
-  box-shadow: none !important;
+  top: var(--workarea-top, 0px);
+  left: var(--workarea-left, 56px);
+  right: var(--workarea-right, 0px);
+  bottom: var(--workarea-bottom, 0px);
+  width: calc(100vw - var(--workarea-left, 56px) - var(--workarea-right, 0px));
+  height: calc(100dvh - var(--workarea-top, 0px) - var(--workarea-bottom, 0px));
+  max-height: none;
+  border-radius: 0;
+  border-left: none;
+  border-right: none;
+  box-shadow: none;
 }
 
 body[data-face="5"]:not(.kiyi-horizontal) #dynamic-desktop-icons {
@@ -634,7 +635,7 @@ body[data-face="5"] #notification-center-drawer {
 
 body[data-face="5"] #notification-center-drawer:not(.open),
 body[data-face="5"] #notification-center-drawer[hidden] {
-  display: none !important;
+  display: none;
   visibility: hidden;
   pointer-events: none;
 }
@@ -1083,4 +1084,5 @@ body[data-face="5"].kiyi-horizontal #notification-center-drawer.open {
   body[data-face="5"].kiyi-horizontal #start-flyout.open {
     transform: translateY(0);
   }
+}
 }
