@@ -8,6 +8,7 @@ Mevcut `main` dalını kırmadan kademeli çalışır:
     verilirse) sıkı doğrulama yapar; henüz birleştirilmediyse uyarı verir.
 """
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -49,7 +50,7 @@ def main() -> int:
     has_polkit = "50-ankora-udisks.rules" in iso_txt
     storage_rs = ROOT / "src-tauri/src/storage.rs"
     if has_polkit:
-        if "subject.local && subject.active" not in iso_txt:
+        if not re.search(r"subject\.local\s*&&\s*subject\.active", iso_txt):
             failures.append("50-ankora-udisks.rules içinde 'subject.local && subject.active' kısıtı eksik")
         else:
             print("[OK  ] ISO polkit udisks2 kuralı (50-ankora-udisks.rules) en az yetkiyle doğrulandı.")
