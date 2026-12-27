@@ -2211,17 +2211,7 @@
         });
       }
 
-      const chkDynamicIsland = document.getElementById('settings-dynamic-island');
-      if (chkDynamicIsland) {
-        chkDynamicIsland.checked = SafeStorage.getItem('ankora_dynamic_island') === '1';
-        chkDynamicIsland.addEventListener('change', () => {
-          if (typeof DynamicIsland !== 'undefined' && DynamicIsland.setEnabled) {
-            DynamicIsland.setEnabled(chkDynamicIsland.checked);
-          } else {
-            SafeStorage.setItem('ankora_dynamic_island', chkDynamicIsland.checked ? '1' : '0');
-          }
-        });
-      }
+      // Dinamik Ada anahtarı apps.js içindeki DynamicIsland.init() tarafından yönetilir.
     }
   };
 

@@ -148,8 +148,10 @@ def run_tests():
         // 2. Dinamik Ada Medya Görünümü Denetimi
         const diMedia = document.getElementById('di-view-media');
         assert('Dinamik Ada Medya Görünümü Var', !!diMedia);
-        if (window.DynamicIslandManager && window.DynamicIslandManager.setMediaStatus) {
-            window.DynamicIslandManager.setMediaStatus({
+        if (window.DynamicIsland && window.DynamicIsland.setMediaStatus) {
+            const prevDiEnabled = window.DynamicIsland.isEnabled();
+            window.DynamicIsland.setEnabled(true);
+            window.DynamicIsland.setMediaStatus({
                 is_active: true,
                 player_name: 'Brave',
                 playback_status: 'Playing',
@@ -161,8 +163,9 @@ def run_tests():
             assert('Dinamik Ada playing Aldı', diEl && diEl.classList.contains('playing'));
             assert('Dinamik Ada Başlık Güncellendi', document.getElementById('di-media-title').textContent === 'Test Parça');
 
-            window.DynamicIslandManager.setMediaStatus(null);
+            window.DynamicIsland.setMediaStatus(null);
             assert('Dinamik Ada Medya Durduktan Sonra state-media Çıktı', diEl && !diEl.classList.contains('state-media'));
+            window.DynamicIsland.setEnabled(prevDiEnabled);
         }
 
         // 3. Paket Yükleyici Penceresi Denetimi

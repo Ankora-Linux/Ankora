@@ -347,7 +347,8 @@
 
       this.activeKey = key;
       this.hasSavedKey = Boolean(key);
-      const detection = this.detectProviderAndModel(key, selectedProv);
+      const effectiveProv = (selectedProv === 'ollama' && key) ? 'auto' : selectedProv;
+      const detection = this.detectProviderAndModel(key, effectiveProv);
       this.provider = detection.provider;
       this.model = detection.model;
       this.endpoint = detection.endpoint;
@@ -425,6 +426,12 @@
       SafeStorage.setItem('ankora_ai_provider', 'ollama');
       SafeStorage.setItem('ankora_ai_model', 'qwen2.5:0.5b');
       SafeStorage.setItem('ankora_ai_endpoint', this.endpoint);
+
+      const provSelect = document.getElementById('ai-provider-select');
+      if (provSelect) provSelect.value = 'ollama';
+      const customRow = document.getElementById('ai-custom-endpoint-row');
+      if (customRow) customRow.hidden = true;
+      this.renderModelOptions(this.defaultModelsFor('ollama'), false);
 
       this.updateBadges();
 
@@ -559,7 +566,16 @@
           if (!m) return;
           this.model = m;
           SafeStorage.setItem('ankora_ai_model', m);
-          this.renderModelOptions(this.defaultModelsFor(this.provider), false);
+          if (modelSelect) {
+            const exists = Array.from(modelSelect.options).some(opt => opt.value === m);
+            if (!exists) {
+              const opt = document.createElement('option');
+              opt.value = m;
+              opt.textContent = `${m} (Özel)`;
+              modelSelect.appendChild(opt);
+            }
+            modelSelect.value = m;
+          }
           this.updateBadges();
         };
         modelCustomInput.addEventListener('change', applyCustomModel);
