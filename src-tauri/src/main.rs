@@ -2,6 +2,7 @@
 
 mod ai;
 mod common;
+mod display;
 mod files;
 mod hardware;
 mod installer;
@@ -9,6 +10,7 @@ mod memory;
 mod power;
 mod security;
 mod spark_compat;
+mod storage;
 mod store;
 mod system;
 mod terminal;
@@ -188,11 +190,11 @@ fn main() {
             wm::set_desktop_layer,
             wm::focus_ayaz_window,
             wm::set_openbox_margins,
-            wm::get_display_modes,
-            wm::set_display_mode,
-            files::get_removable_drives,
-            files::mount_drive,
-            files::unmount_drive,
+            display::get_display_modes,
+            display::set_display_mode,
+            storage::get_removable_drives,
+            storage::mount_drive,
+            storage::unmount_drive,
             system::get_clipboard_text,
             system::set_clipboard_text,
             store::list_installed_deb_packages,
@@ -200,10 +202,10 @@ fn main() {
             terminal::system_browser_available,
             system::get_cpu_governor,
             system::set_cpu_governor,
-            wm::set_dpms_timeout,
-            wm::confirm_display_mode,
-            wm::revert_display_mode,
-            wm::set_display_scale,
+            display::set_dpms_timeout,
+            display::confirm_display_mode,
+            display::revert_display_mode,
+            display::set_display_scale,
             store::install_flatpak_app,
             store::remove_flatpak_app,
             store::list_installed_flatpaks,
@@ -247,8 +249,8 @@ fn main() {
             installer::restore_system_snapshot,
             installer::delete_system_snapshot,
             terminal::launch_interactive_terminal,
-            wm::get_all_monitors,
-            wm::set_multi_monitor_layout,
+            display::get_all_monitors,
+            display::set_multi_monitor_layout,
             system::mark_notifications_read,
             system::list_system_users,
             system::system_user_info,
@@ -398,6 +400,8 @@ fn main() {
                     memory::spawn_post_boot_heap_trimmer();
                     spawn_ayaz_geometry_guardian(app.handle().clone());
                     files::spawn_desktop_and_apps_watcher(app.handle().clone());
+                    display::spawn_display_hotplug_watcher(app.handle().clone());
+                    storage::spawn_usb_drive_watcher(app.handle().clone());
                     // Sağlıklı önyükleme damgası (Btrfs Zaman Makinesi sağlık kaydı)
                     if std::path::Path::new("/usr/local/sbin/ankora-boot-health").exists() {
                         let mut bh = Command::new("/usr/local/sbin/ankora-boot-health");

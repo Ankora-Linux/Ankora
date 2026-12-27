@@ -271,6 +271,7 @@ apt-get install -y --no-install-recommends \
     network-manager \
     orphan-sysvinit-scripts \
     bluez \
+    upower \
     udisks2 \
     polkitd \
     pkexec \
@@ -863,6 +864,23 @@ cat << 'SUDO' > /etc/sudoers.d/ankora
 ankora ALL=(ALL:ALL) NOPASSWD: ALL
 SUDO
 chmod 0440 /etc/sudoers.d/ankora
+
+# Yerel aktif oturum kullanıcıları için udisks2 USB bağlama / güvenle çıkarma izni
+mkdir -p /etc/polkit-1/rules.d
+cat << 'POLKIT' > /etc/polkit-1/rules.d/50-ankora-udisks.rules
+polkit.addRule(function(action, subject) {
+    if (
+        (action.id === "org.freedesktop.udisks2.filesystem-mount" ||
+         action.id === "org.freedesktop.udisks2.eject-media" ||
+         action.id === "org.freedesktop.udisks2.power-off-drive") &&
+        subject.local &&
+        subject.active
+    ) {
+        return polkit.Result.YES;
+    }
+});
+POLKIT
+chmod 0644 /etc/polkit-1/rules.d/50-ankora-udisks.rules
 
 # WebKitGTK sandbox ve tarayıcı süreçleri için yetkisiz kullanıcı ad alanları (userns)
 mkdir -p /etc/sysctl.d

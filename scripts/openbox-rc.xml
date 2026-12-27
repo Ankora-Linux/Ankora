@@ -16,8 +16,8 @@
     <followMouse>no</followMouse>
     <focusLast>yes</focusLast>
     <underMouse>no</underMouse>
-    <focusDelay>200</focusDelay>
-    <raiseOnFocus>no</raiseOnFocus>
+    <focusDelay>0</focusDelay>
+    <raiseOnFocus>yes</raiseOnFocus>
   </focus>
 
   <placement>
@@ -582,7 +582,11 @@
     <!-- Ayaz Masaüstü Kabuğu: Çerçevesiz, tam ekran (0,0), görev çubuğunda görünmez.
          force="yes" kullanılmaz; aksi halde Openbox reconfigure anında pencereyi
          workarea üst kenar boşluğu kadar aşağı kaydırıp geri oturtur. -->
-    <application class="ayaz-de">
+    <!-- Ayaz Masaüstü Kabuğu: Yalnızca ana masaüstü penceresine uygulanır.
+         Geniş *ayaz* / *Ayaz* jokerleri kaldırıldı; böylece başlığında "Ayaz"
+         geçen harici uygulamalar ve bağımsız uygulama pencereleri normal odak/katman
+         kurallarıyla çalışır. -->
+    <application class="ayaz-de" title="Ayaz · Ankora" type="normal">
       <decor>no</decor>
       <position>
         <x>0</x>
@@ -596,49 +600,7 @@
       <skip_taskbar>yes</skip_taskbar>
       <skip_pager>yes</skip_pager>
     </application>
-    <application name="*ayaz*">
-      <decor>no</decor>
-      <position>
-        <x>0</x>
-        <y>0</y>
-        <monitor>primary</monitor>
-      </position>
-      <maximized>no</maximized>
-      <focus>yes</focus>
-      <layer>below</layer>
-      <desktop>all</desktop>
-      <skip_taskbar>yes</skip_taskbar>
-      <skip_pager>yes</skip_pager>
-    </application>
-    <application class="*ayaz*">
-      <decor>no</decor>
-      <position>
-        <x>0</x>
-        <y>0</y>
-        <monitor>primary</monitor>
-      </position>
-      <maximized>no</maximized>
-      <focus>yes</focus>
-      <layer>below</layer>
-      <desktop>all</desktop>
-      <skip_taskbar>yes</skip_taskbar>
-      <skip_pager>yes</skip_pager>
-    </application>
-    <application class="*Ayaz*">
-      <decor>no</decor>
-      <position>
-        <x>0</x>
-        <y>0</y>
-        <monitor>primary</monitor>
-      </position>
-      <maximized>no</maximized>
-      <focus>yes</focus>
-      <layer>below</layer>
-      <desktop>all</desktop>
-      <skip_taskbar>yes</skip_taskbar>
-      <skip_pager>yes</skip_pager>
-    </application>
-    <application title="*Ayaz*">
+    <application name="ankora-desktop" title="Ayaz · Ankora" type="normal">
       <decor>no</decor>
       <position>
         <x>0</x>
