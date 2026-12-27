@@ -1215,4 +1215,14 @@ fn test_spark_52_trash_codec_math_snap_and_capsules() {
     assert_eq!(parsed.version, "5.2.0");
     assert_eq!(parsed.codename, "Spark");
     assert_eq!(parsed.pretty_name, "Ankora Linux 5.2.0 (Spark)");
+
+    // 7. Ağ paylaşımı URI doğrulaması (SMB/SFTP/FTP)
+    assert!(crate::files::is_safe_network_share_uri("smb://192.168.1.10/paylasim"));
+    assert!(crate::files::is_safe_network_share_uri("sftp://user@nas.local:22/home"));
+    assert!(crate::files::is_safe_network_share_uri("ftp://files.example.org/pub"));
+    assert!(!crate::files::is_safe_network_share_uri("file:///etc/passwd"));
+    assert!(!crate::files::is_safe_network_share_uri("javascript:alert(1)"));
+    assert!(!crate::files::is_safe_network_share_uri("smb://-evil/share"));
+    assert!(!crate::files::is_safe_network_share_uri("smb://host/share;id"));
+    assert!(!crate::files::is_safe_network_share_uri("smb://host/share\n--flag"));
 }
