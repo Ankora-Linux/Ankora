@@ -9,6 +9,8 @@
   <link rel="stylesheet" href="fonts/fonts.css">
   <link rel="stylesheet" href="faces.css">
   <link rel="stylesheet" href="css/spark-shell.css?v=5.2.0">
+  <link rel="stylesheet" href="css/kiyi-shelf.css?v=5.2.0">
+  <link rel="stylesheet" href="css/perf-overrides.css?v=5.2.0">
 </head>
 <body class="desktop-body theme-light is-light-theme" data-face="default">
 
@@ -405,6 +407,10 @@
                     <button type="button" class="welcome-face-chip" data-face="8" title="Kompakt geliştirici düzeni">
                       <span class="wf-dot" style="background:#1d4ed8;"></span>
                       <span>Cıvata</span>
+                    </button>
+                    <button type="button" class="welcome-face-chip" data-face="5" title="Sol dikey ChromeOS ve Windows raf düzeni">
+                      <span class="wf-dot" style="background:#60a5fa;"></span>
+                      <span>Kıyı</span>
                     </button>
                   </div>
                 </div>
@@ -1651,6 +1657,25 @@
                     <strong>Yüz 8 · Cıvata</strong>
                     <span>Alt dock olmadan 3 ayrık yüzen üst Waybar modülü ve 2px kobalt pencere çerçevesi</span>
                   </div>
+                  <div class="face-card-choice" data-face="5">
+                    <div class="face-preview-box face-preview-5">
+                      <div class="fp-preview-rail-5"></div>
+                      <div class="fp-preview-desk-5"></div>
+                    </div>
+                    <strong>Yüz 5 · Kıyı</strong>
+                    <span>Sol dikey ChromeOS rafı veya alt yatay Windows çubuğu, iki satırlı saat ve durum kapsülü</span>
+                  </div>
+                </div>
+
+                <div style="margin-top:12px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+                  <div>
+                    <span class="card-group-title" style="display:block;font-size:12px;">Kıyı Raf Konumu (Yüz 5)</span>
+                    <span style="font-size:11.5px;color:var(--text-muted);">Dikey sol raf veya klasik alt yatay görev çubuğu arasında geçiş yapın.</span>
+                  </div>
+                  <div class="option-pill-group" id="group-kiyi-orientation">
+                    <button type="button" class="option-pill-btn active" data-kiyi-orient="vertical">Sol Dikey</button>
+                    <button type="button" class="option-pill-btn" data-kiyi-orient="horizontal">Alt Yatay</button>
+                  </div>
                 </div>
 
                 <div style="margin-top:12px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
@@ -1723,6 +1748,22 @@
                     </div>
                     <strong>Cıvata</strong>
                     <span>Teknik çizim kâğıdı, sert 1.5px çerçeve ve kobalt vurgu</span>
+                  </div>
+                  <div class="theme-card-choice" data-theme="theme-kiyi">
+                    <div class="theme-preview-box kiyi-dark" style="background:#12141a;border:1px solid rgba(255,255,255,0.14);">
+                      <div class="preview-mini-bar" style="background:#090a0d;"></div>
+                      <div class="preview-mini-card" style="background:#22252d;"></div>
+                    </div>
+                    <strong>Kıyı Koyu</strong>
+                    <span>Koyu obsidyen raf, grafit yüzey ve sade mavi vurgu</span>
+                  </div>
+                  <div class="theme-card-choice" data-theme="theme-kiyi-light">
+                    <div class="theme-preview-box kiyi-light" style="background:#f2f5f9;border:1px solid rgba(15,23,42,0.14);">
+                      <div class="preview-mini-bar" style="background:#e4e9f2;"></div>
+                      <div class="preview-mini-card" style="background:#ffffff;"></div>
+                    </div>
+                    <strong>Kıyı Açık</strong>
+                    <span>Açık mimari kâğıt yüzeyi ve yüksek kontrastlı mavi vurgu</span>
                   </div>
                 </div>
 
@@ -1964,6 +2005,16 @@
                 </div>
               </div>
 
+              <div class="display-map-panel" id="display-map-panel">
+                <div class="display-map-canvas" id="display-arrangement-map" role="group" aria-label="Bağlı ekran yerleşim haritası">
+                  <div class="display-map-empty">Bağlı monitörler taranıyor...</div>
+                </div>
+                <div class="display-selected-bar">
+                  <span class="display-selected-title" id="display-selected-title">Seçili ekran: Varsayılan</span>
+                  <button type="button" class="btn-pill" id="btn-make-primary" disabled>Birincil Ekran Yap</button>
+                </div>
+              </div>
+
               <div class="setting-row-item">
                 <div class="row-desc">
                   <strong>Ekran Çözünürlüğü</strong>
@@ -2046,6 +2097,8 @@
                     <option value="auto" selected>Otomatik Düzenle</option>
                     <option value="extend-right">Sağa Genişlet (Çift Ekran)</option>
                     <option value="extend-left">Sola Genişlet</option>
+                    <option value="extend-above">Üste Genişlet</option>
+                    <option value="extend-below">Alta Genişlet</option>
                     <option value="mirror">Ayna Modu (Ekranları Klonla)</option>
                     <option value="single-primary">Yalnızca Birincil Ekran</option>
                   </select>
@@ -4386,6 +4439,11 @@
   <script src="js/apps.js?v=5.2.0"></script>
   <script src="js/system.js?v=5.2.0"></script>
   <script src="js/ecosystem.js?v=5.2.0"></script>
+  <script src="js/focus-guard.js?v=5.2.0"></script>
+  <script src="js/drive-store.js?v=5.2.0"></script>
+  <script src="js/display-manager.js?v=5.2.0"></script>
+  <script src="js/kiyi-shelf.js?v=5.2.0"></script>
+  <script src="js/window-switcher.js?v=5.2.0"></script>
   <script src="app.js?v=5.2.0"></script>
   <script src="faces.js?v=5.2.0"></script>
   <script src="js/i18n.js?v=5.2.0"></script>

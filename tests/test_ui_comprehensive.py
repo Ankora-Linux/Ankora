@@ -687,6 +687,141 @@ def run_tests():
                 document.querySelectorAll('#store-packs-bar .store-pack-chip').length >= 5
                 && !!document.getElementById('pane-set-dev'),
                 `packCount=${document.querySelectorAll('#store-packs-bar .store-pack-chip').length}, devPane=${!!document.getElementById('pane-set-dev')}`);
+
+            // 10. Yüz 5 · Kıyı (ChromeOS Sol Dikey Raf + Alt Yatay Mod + Temalar + Sistem Uyumluluğu)
+            if (window.KiyiShelf && window.FaceManager) {
+                window.KiyiShelf.applyOrientation('vertical', false);
+                window.FaceManager.setFace('5', false);
+                await waitFrame(90);
+                const kDock = document.getElementById('face-bottom-dock');
+                const kRect = kDock ? kDock.getBoundingClientRect() : null;
+                assert('Yüz 5 (Kıyı): Sol dikey raf ve durum kapsülleri görünür',
+                    !!(kRect && kRect.width >= 52 && kRect.width <= 64 && kRect.height >= window.innerHeight - 2
+                        && document.getElementById('kiyi-clock-hh')
+                        && document.getElementById('kiyi-cal-day')
+                        && document.getElementById('kiyi-notif-count')
+                        && document.getElementById('kiyi-media-btn')),
+                    `rect=${kRect ? Math.round(kRect.width)+'x'+Math.round(kRect.height) : 'null'}`);
+
+                if (window.ThemeManager) {
+                    window.ThemeManager.setTheme('theme-kiyi', false);
+                    await waitFrame(40);
+                    window.ThemeManager.toggleLightDark();
+                    await waitFrame(40);
+                    const lightOk = document.body.classList.contains('theme-kiyi-light') && document.body.classList.contains('is-light-theme');
+                    window.ThemeManager.toggleLightDark();
+                    await waitFrame(40);
+                    const darkOk = document.body.classList.contains('theme-kiyi') && !document.body.classList.contains('is-light-theme');
+                    assert('Yüz 5 (Kıyı): Kıyı Koyu <-> Kıyı Açık tema geçişi çalışır', lightOk && darkOk, `light=${lightOk}, dark=${darkOk}`);
+                }
+
+                window.WindowManager.nativeWindows = [
+                    { id: '0x03000001', title: 'Test - Brave', app_name: 'Brave', wm_class: 'brave.Brave', is_active: true }
+                ];
+                window.WindowManager._tabsSig = '';
+                window.WindowManager.syncTabs();
+                await waitFrame(40);
+                const kNativeInSlot = document.querySelectorAll('#kiyi-apps-slot .face-dock-native').length;
+                assert('Yüz 5 (Kıyı): Harici X11 uygulaması uygulama slotunda görünür', kNativeInSlot === 1, `sayı=${kNativeInSlot}`);
+
+                window.WindowManager.open('win-settings');
+                await waitFrame(60);
+                if (!winSettings.classList.contains('maximized')) {
+                    window.WindowManager.toggleMaximize('win-settings');
+                    await waitFrame(120);
+                }
+                const kMaxRect = winSettings.getBoundingClientRect();
+                assert('Yüz 5 (Kıyı): Büyütülmüş pencere sol rafın üzerine binmez', kMaxRect.left >= 55, `left=${Math.round(kMaxRect.left)}`);
+                if (window.XdgDesktopEngine && window.XdgDesktopEngine.layoutDesktopIcons) {
+                    window.XdgDesktopEngine.layoutDesktopIcons();
+                    await waitFrame(40);
+                }
+                const kIcons = Array.from(document.querySelectorAll('#dynamic-desktop-icons .desktop-item'));
+                const kIconOverlap = kIcons.filter(el => el.getBoundingClientRect().left < 55);
+                assert('Yüz 5 (Kıyı): Masaüstü simgeleri sol rafla çakışmaz', kIconOverlap.length === 0, `çakışan=${kIconOverlap.length}`);
+
+                window.KiyiShelf.applyOrientation('horizontal', false);
+                await waitFrame(80);
+                const khRect = kDock ? kDock.getBoundingClientRect() : null;
+                const waLeftH = getComputedStyle(document.documentElement).getPropertyValue('--workarea-left').trim();
+                assert('Yüz 5 (Kıyı): Alt yatay mod çalışır ve workarea-left sıfırlanır',
+                    !!(document.body.classList.contains('kiyi-horizontal') && khRect && khRect.height <= 60 && waLeftH === '0px'),
+                    `h=${khRect ? Math.round(khRect.height) : 'null'}, waLeft=${waLeftH}`);
+                window.KiyiShelf.applyOrientation('vertical', false);
+
+                if (winSettings.classList.contains('maximized')) window.WindowManager.toggleMaximize('win-settings');
+                window.WindowManager.close('win-settings');
+                window.WindowManager.nativeWindows = [];
+                window.WindowManager._tabsSig = '';
+                window.WindowManager.syncTabs();
+            }
+
+            // 11. DriveStore (DOM detach/reopen sonrası USB listesi korunur)
+            if (window.DriveStore) {
+                window.DriveStore.drives = [{ name: 'sdb1', label: 'TEST_USB', size: '16G', fstype: 'vfat', removable: true, mountpoint: '/run/media/ankora/TEST_USB' }];
+                window.DriveStore.status = 'ready';
+                const wf = document.getElementById('win-files');
+                if (wf && !window.WindowManager.detached.has('win-files')) {
+                    const cont = wf.parentNode;
+                    const next = wf.nextSibling;
+                    window.WindowManager.detached.set('win-files', { el: wf, cont, next });
+                    wf.remove();
+                }
+                window.DriveStore.render();
+                window.WindowManager.open('win-files');
+                await waitFrame(60);
+                const usbText = document.getElementById('side-nav-usb-drives')?.textContent || '';
+                assert('DriveStore: Sökülüp açılan Dosyalar penceresinde USB sürücü hemen görünür',
+                    usbText.includes('TEST_USB'), `text=${usbText}`);
+                window.WindowManager.close('win-files');
+            }
+
+            // 12. DisplayManager (çoklu monitör haritası + em-dash'siz geri alma çubuğu)
+            if (window.DisplayManager) {
+                window.DisplayManager.monitors = [
+                    { name: 'eDP-1', connected: true, is_primary: true, x: 0, y: 0, width: 1920, height: 1080, current_mode: '1920x1080', current_rate: '60.00' },
+                    { name: 'HDMI-1', connected: true, is_primary: false, x: 1920, y: 0, width: 1920, height: 1080, current_mode: '1920x1080', current_rate: '75.00' }
+                ];
+                window.DisplayManager.primaryOutput = 'eDP-1';
+                window.DisplayManager.selectedOutput = 'HDMI-1';
+                window.DisplayManager.renderArrangementMap(document.getElementById('display-arrangement-map'));
+                const tiles = document.querySelectorAll('#display-arrangement-map .display-map-tile');
+                window.DisplayManager.startRevertCountdown(15);
+                const revLabel = document.getElementById('display-revert-label')?.textContent || '';
+                if (window.DisplayManager.revertTimer) { clearInterval(window.DisplayManager.revertTimer); window.DisplayManager.revertTimer = null; }
+                const revBar = document.getElementById('display-revert-bar');
+                if (revBar) revBar.style.display = 'none';
+                assert('DisplayManager: Çoklu monitör haritası çizilir ve geri alma metninde uzun çizgi yoktur',
+                    tiles.length === 2 && revLabel.includes('15 saniye') && !revLabel.includes('—'),
+                    `tiles=${tiles.length}, label=${revLabel}`);
+            }
+
+            // 13. WindowSwitcher (Alt+Tab) ve render-software blur koruması
+            if (window.WindowSwitcher) {
+                window.WindowManager.open('win-calc');
+                await waitFrame(40);
+                window.WindowSwitcher.open(0);
+                const swOpen = !!document.getElementById('ayaz-window-switcher');
+                window.WindowSwitcher.close();
+                window.WindowManager.close('win-calc');
+                assert('WindowSwitcher: Açık pencereleri listeler ve temiz kapanır', swOpen && !document.getElementById('ayaz-window-switcher'));
+            }
+
+            document.body.classList.add('render-software');
+            window.FaceManager.setFace('3', false);
+            await waitFrame(40);
+            const f3PanelBlur = getComputedStyle(document.getElementById('face-top-panel')).backdropFilter;
+            window.FaceManager.setFace('5', false);
+            await waitFrame(40);
+            const f5DockBlur = getComputedStyle(document.getElementById('face-bottom-dock')).backdropFilter;
+            document.body.classList.remove('render-software');
+            assert('perf-overrides: render-software modunda Yüz 3 ve Yüz 5 blur kapatılır',
+                f3PanelBlur === 'none' && f5DockBlur === 'none',
+                `f3=${f3PanelBlur}, f5=${f5DockBlur}`);
+
+            // Varsayılan yüz ve temaya geri dön
+            window.FaceManager.setFace('default', false);
+            if (window.ThemeManager) window.ThemeManager.setTheme('theme-light', false);
         }
 
         document.body.setAttribute('data-test-done', '1');

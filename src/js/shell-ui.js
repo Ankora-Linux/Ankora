@@ -427,7 +427,11 @@
         ].some(id => document.getElementById(id)?.classList.contains('open'));
         if (typeof WindowManager !== 'undefined') {
           if (anyOpen) WindowManager.ensureDesktopLayer(true, Boolean(forceRaise));
-          else WindowManager.checkAllMinimizedOrClosed();
+          else if (window.FocusGuard && !document.querySelector('.window.open:not(.minimized)')) {
+            window.FocusGuard.dropDesktopLayer();
+          } else {
+            WindowManager.checkAllMinimizedOrClosed();
+          }
         } else {
           TauriBridge.invoke('set_desktop_layer', { above: anyOpen }).catch(() => {});
         }
@@ -443,7 +447,7 @@
       const isOpen = typeof forceState === 'boolean' ? forceState : !startFlyout.classList.contains('open');
       startFlyout.classList.toggle('open', isOpen);
       if (startBtn) startBtn.classList.toggle('active', isOpen);
-      document.querySelectorAll('.bostan-start-btn, .bakir-start-btn, .civata-btn-apps').forEach(btn => {
+      document.querySelectorAll('.bostan-start-btn, .bakir-start-btn, .civata-btn-apps, .kiyi-start-btn').forEach(btn => {
         btn.classList.toggle('active', isOpen);
       });
       if (isOpen && typeof window.toggleAiMiniChat === 'function' && document.getElementById('ai-mini-popover')?.classList.contains('open')) {
@@ -485,7 +489,7 @@
         document.querySelectorAll('.desktop-item.selected').forEach(el => el.classList.remove('selected'));
       }
       if (startFlyout && startFlyout.classList.contains('open')) {
-        const isTrigger = e.target.closest('#start-btn, .face-dock-app[data-app-id="start"], .face-brand-label, .bostan-start-btn, .bostan-nav-apps, .bakir-start-btn, .civata-btn-apps, .civata-brand, .ayaz-start-trigger');
+        const isTrigger = e.target.closest('#start-btn, .face-dock-app[data-app-id="start"], .face-brand-label, .bostan-start-btn, .bostan-nav-apps, .bakir-start-btn, .civata-btn-apps, .civata-brand, .kiyi-start-btn, .ayaz-start-trigger');
         if (!startFlyout.contains(e.target) && !isTrigger) {
           toggleStart(false);
         }

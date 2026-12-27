@@ -1193,8 +1193,12 @@
       const rect = (container && typeof container.getBoundingClientRect === 'function')
         ? container.getBoundingClientRect()
         : null;
+      const waLeft = (typeof WindowManager !== 'undefined' && typeof WindowManager.getWorkArea === 'function')
+        ? (WindowManager.getWorkArea().left || 0)
+        : 0;
       const topOffset = (rect && Number.isFinite(rect.top) && rect.top >= 0) ? rect.top : 48;
-      const leftOffset = (rect && Number.isFinite(rect.left) && rect.left >= 0) ? rect.left : 24;
+      const rawLeft = (rect && Number.isFinite(rect.left) && rect.left >= 0) ? rect.left : 24;
+      const leftOffset = Math.max(rawLeft, waLeft);
       const viewportW = Math.max(320, (window.innerWidth || 1280) - leftOffset - 24);
       const viewportH = Math.max(120, (window.innerHeight || 720) - topOffset - 78);
       const w = (container && container.clientWidth > 0)
@@ -1755,7 +1759,7 @@
         const isShellOnly = shellOnlyTools.has(execBase) || shellOnlyTools.has(String(app.id || '').toLowerCase());
         Terminal.log(`[AYAZ BAŞLATICI] '${app.name}' etkileşimli sistem terminalinde başlatılıyor: ${rawCmd}`, 'cmd');
         try {
-          WindowManager.ensureDesktopLayer(false);
+          WindowManager.ensureDesktopLayer(false, true);
           await TauriBridge.invoke('launch_interactive_terminal', { command: isShellOnly ? '' : rawCmd });
           setTimeout(() => WindowManager.refreshNativeWindows(true), 600);
           setTimeout(() => WindowManager.refreshNativeWindows(true), 1800);
@@ -1767,7 +1771,7 @@
       } else {
         Terminal.log(`[AYAZ BAŞLATICI] '${app.name}' yerel uygulama olarak başlatılıyor: ${app.exec}`, 'cmd');
         try {
-          WindowManager.ensureDesktopLayer(false);
+          WindowManager.ensureDesktopLayer(false, true);
           await TauriBridge.invoke('launch_application', { exec: app.exec });
           setTimeout(() => WindowManager.refreshNativeWindows(true), 600);
           setTimeout(() => WindowManager.refreshNativeWindows(true), 1800);

@@ -1,0 +1,84 @@
+/* ============================================================================
+   AYAZ DE: PERFORMANS, CAM DOZU VE ERİŞİLEBİLİRLİK GEÇERSİZ KILMA KATMANI
+   (En son yüklenir; @layer faces ve düşük donanım / yazılım render kurallarını
+   garanti altına alır. DESIGN.md ve AntiSlop R-10/R-32/R-39 uyumludur.)
+   ============================================================================ */
+
+/* 1. Yazılım render ve düşük donanım (low-spec): sıfır bulanıklık, düşük gölge */
+body.render-software *,
+body.render-software *::before,
+body.render-software *::after,
+body.low-spec *,
+body.low-spec *::before,
+body.low-spec *::after,
+body[data-face].render-software #face-top-panel,
+body[data-face].render-software #face-bottom-dock,
+body[data-face].render-software #start-flyout,
+body[data-face].render-software #taskbar,
+body[data-face].low-spec #face-top-panel,
+body[data-face].low-spec #face-bottom-dock,
+body[data-face].low-spec #start-flyout,
+body[data-face].low-spec #taskbar {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+body.render-software .window,
+body.low-spec .window {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.24) !important;
+  transition: none !important;
+}
+
+/* 2. Cam dozu sınırı (R-10): yalnız görev çubuğu ve başlat menüsünde blur (<= 12px);
+      ikincil açılır yüzeyler mat ve okunur kalır. */
+body[data-face] #quick-settings-popover,
+body[data-face] #calendar-flyout,
+body[data-face] #notification-center-drawer,
+body[data-face] #ai-mini-popover,
+body[data-face] .desktop-context-menu {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* 3. Etkileşim imleci ve devre dışı durumları (R-39) */
+button:not(:disabled),
+[role="button"]:not([aria-disabled="true"]),
+select:not(:disabled),
+summary,
+a[href],
+label[for] {
+  cursor: pointer;
+}
+
+button:disabled,
+input:disabled,
+select:disabled,
+[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+/* 4. Klavye odak göstergesi (R-32) */
+button:focus-visible,
+[role="button"]:focus-visible,
+a[href]:focus-visible,
+select:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+.display-map-tile:focus-visible,
+.ayaz-switcher-item:focus-visible {
+  outline: 2px solid var(--accent-active, #2563eb);
+  outline-offset: 2px;
+}
+
+/* 5. Azaltılmış hareket tercihi (R-39) */
+@media (prefers-reduced-motion: reduce) {
+  body[data-face] *,
+  body[data-face] *::before,
+  body[data-face] *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

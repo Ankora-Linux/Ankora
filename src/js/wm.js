@@ -9,6 +9,10 @@
   }
 
   window.focusDesktopInput = function focusDesktopInput(el, opts = {}) {
+    if (window.FocusGuard && typeof window.FocusGuard.ensureInputFocus === 'function') {
+      window.FocusGuard.ensureInputFocus(el, opts);
+      return;
+    }
     clearStuckDraggingState();
     const shouldRaise = opts.raise !== false;
     if (typeof TauriBridge !== 'undefined' && TauriBridge && TauriBridge.isAvailable) {
@@ -64,12 +68,18 @@
       const curFace = document.body.getAttribute('data-face');
       const isDefaultFace = curFace === 'default';
       const isBakirFace = curFace === '2';
+      const isKiyiFace = curFace === '5';
+      const isKiyiHoriz = isKiyiFace && document.body.classList.contains('kiyi-horizontal');
       const isPanelTop = document.body.classList.contains('panel-top');
-      let top = ((isDefaultFace && !isPanelTop) || isBakirFace) ? 0 : parseInt(rootCs.getPropertyValue('--workarea-top'), 10);
-      let bottom = parseInt(rootCs.getPropertyValue('--workarea-bottom'), 10);
+      let top = ((isDefaultFace && !isPanelTop) || isBakirFace || isKiyiFace) ? 0 : parseInt(rootCs.getPropertyValue('--workarea-top'), 10);
+      let bottom = (isKiyiFace && !isKiyiHoriz) ? 0 : parseInt(rootCs.getPropertyValue('--workarea-bottom'), 10);
+      let left = parseInt(rootCs.getPropertyValue('--workarea-left'), 10);
+      let right = parseInt(rootCs.getPropertyValue('--workarea-right'), 10);
       top = Number.isFinite(top) ? top : 0;
       const tbVar = parseInt(rootCs.getPropertyValue('--taskbar-height'), 10);
-      bottom = Number.isFinite(bottom) ? bottom : (Number.isFinite(tbVar) ? tbVar : 46);
+      bottom = Number.isFinite(bottom) ? bottom : ((isKiyiFace && !isKiyiHoriz) ? 0 : (Number.isFinite(tbVar) ? tbVar : 46));
+      left = Number.isFinite(left) ? left : ((isKiyiFace && !isKiyiHoriz) ? 56 : 0);
+      right = Number.isFinite(right) ? right : 0;
 
       const taskbar = document.getElementById('taskbar');
       if (taskbar && getComputedStyle(taskbar).display !== 'none') {
@@ -83,7 +93,7 @@
         }
       }
 
-      if (!isDefaultFace && !isBakirFace) {
+      if (!isDefaultFace && !isBakirFace && !isKiyiFace) {
         const topPanel = document.getElementById('face-top-panel');
         if (topPanel && getComputedStyle(topPanel).display !== 'none') {
           const tpRect = topPanel.getBoundingClientRect();
@@ -93,14 +103,18 @@
       const dock = document.getElementById('face-bottom-dock');
       if (dock && getComputedStyle(dock).display !== 'none') {
         const dRect = dock.getBoundingClientRect();
-        if (dRect.height > 0 && dRect.top < window.innerHeight) {
+        if (isKiyiFace && !isKiyiHoriz) {
+          if (dRect.width > 0 && dRect.right < window.innerWidth * 0.35 && dRect.right > left) {
+            left = Math.ceil(dRect.right);
+          }
+        } else if (dRect.height > 0 && dRect.top < window.innerHeight) {
           const usedBottom = Math.ceil(window.innerHeight - dRect.top);
           if (usedBottom > bottom && usedBottom < window.innerHeight * 0.35) bottom = usedBottom;
         }
       }
-      const width = Math.max(320, window.innerWidth);
+      const width = Math.max(320, window.innerWidth - left - right);
       const height = Math.max(260, window.innerHeight - top - bottom);
-      return { top, bottom, width, height };
+      return { top, bottom, left, right, width, height };
     },
 
     clampWindow(win) {
@@ -118,9 +132,10 @@
       if (rect.height > maxAvailH) {
         win.style.height = `${maxAvailH}px`;
       }
+      const minLeft = wa.left || 0;
       const clampedTop = Math.max(minTop, Math.min(effectiveTop, maxTop));
-      const maxLeft = Math.max(0, wa.width - Math.min(rect.width || 300, 160));
-      const clampedLeft = Math.max(0, Math.min(effectiveLeft, maxLeft));
+      const maxLeft = Math.max(minLeft, minLeft + wa.width - Math.min(rect.width || 300, 160));
+      const clampedLeft = Math.max(minLeft, Math.min(effectiveLeft, maxLeft));
 
       win.style.top = `${Math.round(clampedTop)}px`;
       win.style.left = `${Math.round(clampedLeft)}px`;
@@ -140,7 +155,7 @@
         want = true;
       }
       const hasNative = Array.isArray(this.nativeWindows) && this.nativeWindows.some(nw => !nw.is_minimized);
-      if (!force && !isLocked && !hasNative && !(want && !this._isLayerAbove)) {
+      if (!force && !isLocked && !hasNative && !(want && !this._isLayerAbove) && !(!want && this._isLayerAbove)) {
         return;
       }
       if (!force && this._isLayerAbove === want) return;
@@ -190,7 +205,9 @@
           clearStuckDraggingState();
         }
         if (directInput) {
-          if (!document.hasFocus() || document.body.classList.contains('is-dragging')) {
+          if (window.FocusGuard && typeof window.FocusGuard.ensureInputFocus === 'function') {
+            window.FocusGuard.ensureInputFocus(directInput, { raise: false });
+          } else if (!document.hasFocus() || document.body.classList.contains('is-dragging')) {
             window.focusDesktopInput(directInput, { raise: false });
           }
           return;
@@ -699,12 +716,17 @@
           this.highestZ = 20 + i;
         });
       }
+      const wasActive = win.classList.contains('active');
       this.highestZ++;
       win.style.zIndex = Math.min(this.highestZ, Z_WINDOW_MAX);
       this.windows.forEach(w => w.classList.remove('active'));
       win.classList.add('active');
-      this.syncTabs();
-      this.ensureDesktopLayer(true);
+      if (!wasActive) {
+        this.syncTabs();
+      }
+      if (!this._isLayerAbove) {
+        this.ensureDesktopLayer(true);
+      }
       if (!document.hasFocus() && typeof TauriBridge !== 'undefined' && TauriBridge?.isAvailable) {
         TauriBridge.invoke('focus_ayaz_window', { raise: false }).catch(() => {});
       }
@@ -778,6 +800,13 @@
       }
       if (targetId === 'win-settings' && typeof ThemeManager !== 'undefined' && typeof ThemeManager.hydrateWallpaperThumbs === 'function') {
         ThemeManager.hydrateWallpaperThumbs(win);
+      }
+      if (targetId === 'win-files' && window.DriveStore && typeof window.DriveStore.onFilesWindowOpened === 'function') {
+        window.DriveStore.onFilesWindowOpened();
+      }
+      if (targetId === 'win-settings' && window.DisplayManager && typeof window.DisplayManager.refresh === 'function') {
+        const dispPane = document.getElementById('pane-set-display');
+        if (dispPane && dispPane.classList.contains('active')) window.DisplayManager.refresh();
       }
       if (targetId === 'win-phone-connect' && typeof PhoneConnectManager !== 'undefined') {
         PhoneConnectManager.refresh();
@@ -925,6 +954,10 @@
         win.dataset.preMaxLeft = win.style.left || `${win.offsetLeft}px`;
         win.dataset.preMaxTop = win.style.top || `${win.offsetTop}px`;
         win.classList.add('maximized');
+        win.style.width = '';
+        win.style.height = '';
+        win.style.left = '';
+        win.style.top = '';
       } else {
         win.classList.remove('maximized');
         if (win.dataset.preMaxW) {
@@ -953,73 +986,76 @@
       this.bringToFront(win);
 
       const wa = this.getWorkArea();
+      const wl = wa.left || 0;
       const wt = wa.top;
       const sw = wa.width;
       const sh = wa.height;
 
       switch(layout) {
         case 'left-half':
-          win.style.left = '0px';
+        case 'left':
+          win.style.left = `${wl}px`;
           win.style.top = `${wt}px`;
           win.style.width = `${sw * 0.5}px`;
           win.style.height = `${sh}px`;
           break;
         case 'right-half':
-          win.style.left = `${sw * 0.5}px`;
+        case 'right':
+          win.style.left = `${wl + sw * 0.5}px`;
           win.style.top = `${wt}px`;
           win.style.width = `${sw * 0.5}px`;
           win.style.height = `${sh}px`;
           break;
         case 'left-focus':
-          win.style.left = '0px';
+          win.style.left = `${wl}px`;
           win.style.top = `${wt}px`;
           win.style.width = `${sw * 0.7}px`;
           win.style.height = `${sh}px`;
           break;
         case 'right-sidebar':
-          win.style.left = `${sw * 0.7}px`;
+          win.style.left = `${wl + sw * 0.7}px`;
           win.style.top = `${wt}px`;
           win.style.width = `${sw * 0.3}px`;
           win.style.height = `${sh}px`;
           break;
         case 'col-left':
-          win.style.left = '0px';
+          win.style.left = `${wl}px`;
           win.style.top = `${wt}px`;
           win.style.width = `${sw * 0.25}px`;
           win.style.height = `${sh}px`;
           break;
         case 'col-center':
-          win.style.left = `${sw * 0.25}px`;
+          win.style.left = `${wl + sw * 0.25}px`;
           win.style.top = `${wt}px`;
           win.style.width = `${sw * 0.5}px`;
           win.style.height = `${sh}px`;
           break;
         case 'col-right':
-          win.style.left = `${sw * 0.75}px`;
+          win.style.left = `${wl + sw * 0.75}px`;
           win.style.top = `${wt}px`;
           win.style.width = `${sw * 0.25}px`;
           win.style.height = `${sh}px`;
           break;
         case 'corner-tl':
-          win.style.left = '0px';
+          win.style.left = `${wl}px`;
           win.style.top = `${wt}px`;
           win.style.width = `${sw * 0.5}px`;
           win.style.height = `${sh * 0.5}px`;
           break;
         case 'corner-tr':
-          win.style.left = `${sw * 0.5}px`;
+          win.style.left = `${wl + sw * 0.5}px`;
           win.style.top = `${wt}px`;
           win.style.width = `${sw * 0.5}px`;
           win.style.height = `${sh * 0.5}px`;
           break;
         case 'corner-bl':
-          win.style.left = '0px';
+          win.style.left = `${wl}px`;
           win.style.top = `${wt + sh * 0.5}px`;
           win.style.width = `${sw * 0.5}px`;
           win.style.height = `${sh * 0.5}px`;
           break;
         case 'corner-br':
-          win.style.left = `${sw * 0.5}px`;
+          win.style.left = `${wl + sw * 0.5}px`;
           win.style.top = `${wt + sh * 0.5}px`;
           win.style.width = `${sw * 0.5}px`;
           win.style.height = `${sh * 0.5}px`;

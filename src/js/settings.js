@@ -449,7 +449,7 @@
   const ThemeManager = {
     currentTheme: 'theme-light',
     // Açık temaları ayrı liste olarak yürüt; GTK tarafına da bunlar 'isDark=false' gider.
-    LIGHT_THEMES: ['theme-light', 'theme-arctic', 'theme-bostan', 'theme-civata'],
+    LIGHT_THEMES: ['theme-light', 'theme-arctic', 'theme-bostan', 'theme-civata', 'theme-kiyi-light'],
     // TÜM SİSTEM TEMA PAKETLERİ: Bir tema seçildiğinde yalnızca pencere
     // renkleri değil, eşleşen duvar kağıdı + ikon seti + vurgu rengi de
     // birlikte uygulanır (kullanıcı "bütün sistemin teması değişsin" isteği).
@@ -460,6 +460,8 @@
       'theme-bakir':        { wallpaper: 'wallpaper-bakir.jpg',        iconset: 'monokrom', accent: '#d88c5a' },
       'theme-bostan':       { wallpaper: 'wallpaper-bostan.jpg',       iconset: 'outline',  accent: '#3b7230' },
       'theme-civata':       { wallpaper: 'wallpaper-civata.jpg',       iconset: 'monokrom', accent: '#1d4ed8' },
+      'theme-kiyi':         { wallpaper: 'wallpaper-arduvaz.jpg',      iconset: 'monokrom', accent: '#60a5fa' },
+      'theme-kiyi-light':   { wallpaper: 'wallpaper-arduvaz-acik.jpg', iconset: 'outline',  accent: '#2563eb' },
       // Yayımlanan 4.7 Klasik Temalar (isteğe bağlı korundu)
       'theme-classic-dark': { wallpaper: 'wallpaper-kobalt.jpg',       iconset: 'nordic',   accent: '#2563eb' },
       'theme-midnight':     { wallpaper: 'wallpaper-kozmik.jpg',       iconset: 'ink',      accent: '#3b82f6' },
@@ -610,6 +612,13 @@
           const s = iconsetBtn.getAttribute('data-iconset');
           if (s) this.setIconSet(s);
         }
+
+        // Kıyı Raf Konumu (Sol Dikey / Alt Yatay)
+        const kiyiBtn = e.target.closest('#group-kiyi-orientation .option-pill-btn');
+        if (kiyiBtn && window.KiyiShelf && typeof window.KiyiShelf.applyOrientation === 'function') {
+          const orient = kiyiBtn.getAttribute('data-kiyi-orient');
+          if (orient) window.KiyiShelf.applyOrientation(orient, true);
+        }
       });
     },
 
@@ -646,7 +655,9 @@
       if (persist && themeName !== 'theme-custom' && window.FaceManager && typeof window.FaceManager.setFace === 'function') {
         const curFace = window.FaceManager.currentFace;
         let syncedFace = null;
-        if (!isLight && (curFace === '3' || curFace === '8')) {
+        if (themeName === 'theme-kiyi' || themeName === 'theme-kiyi-light') {
+          if (curFace === '5') syncedFace = null;
+        } else if (!isLight && (curFace === '3' || curFace === '8')) {
           syncedFace = themeName === 'theme-bakir' ? '2' : (themeName === 'theme-classic-dark' ? 'legacy' : 'default');
         } else if (isLight && curFace === '2') {
           syncedFace = themeName === 'theme-bostan' ? '3' : (themeName === 'theme-civata' ? '8' : 'default');
@@ -685,6 +696,10 @@
       const curFace = (window.FaceManager && window.FaceManager.currentFace) || 'default';
       const isLight = document.body.classList.contains('is-light-theme')
         || this.LIGHT_THEMES.includes(this.currentTheme);
+      if (curFace === '5') {
+        this.setTheme(isLight ? 'theme-kiyi' : 'theme-kiyi-light', true);
+        return;
+      }
       if ((curFace === '3' || curFace === '8') && window.FaceManager && typeof window.FaceManager.setFace === 'function') {
         window.FaceManager.setFace('2', true);
         return;
@@ -983,7 +998,7 @@
   // TEMA STÜDYOSU (STUDIO: GALERI + KENDI TEMA PAKETI)
   // ============================================================================
   const Studio = {
-    STUDIO_THEME_IDS: ['theme-dark', 'theme-light', 'theme-bakir', 'theme-bostan', 'theme-civata'],
+    STUDIO_THEME_IDS: ['theme-dark', 'theme-light', 'theme-bakir', 'theme-bostan', 'theme-civata', 'theme-kiyi', 'theme-kiyi-light'],
 
     // Galeri ürünü: yalnız ThemeManager.setTheme çağırır; kendisi CSS yazmaz.
     lastRemoteWarned: null,
@@ -1017,7 +1032,9 @@
         'theme-light':  { name: 'Arduvaz Açık', desc: 'Sade açık arduvaz ve mavi vurgu',  bg: '#eef2f6' },
         'theme-bakir':  { name: 'Bakır',        desc: 'Sıcak grafit ve mat bakır vurgu', bg: '#201f1e' },
         'theme-bostan': { name: 'Bostan',       desc: 'Adaçayı yeşili, mat açık',       bg: '#e6ebd8' },
-        'theme-civata': { name: 'Cıvata',       desc: 'Teknik kâğıt, is ve kobalt',     bg: '#fcfcf9' }
+        'theme-civata': { name: 'Cıvata',       desc: 'Teknik kâğıt, is ve kobalt',     bg: '#fcfcf9' },
+        'theme-kiyi':   { name: 'Kıyı Koyu',    desc: 'Obsidyen raf ve mavi vurgu',     bg: '#12141a' },
+        'theme-kiyi-light': { name: 'Kıyı Açık', desc: 'Mimari kâğıt ve mavi vurgu',    bg: '#f2f5f9' }
       };
       const current = ThemeManager.currentTheme;
       list.replaceChildren();
@@ -1343,6 +1360,9 @@
     // Ekran modları xrandr'den okunur; sunucu liste döndürmezse HTML'deki
     // sabit seçenekler olduğu gibi kalır.
     async loadDisplayModes() {
+      if (window.DisplayManager && typeof window.DisplayManager.refresh === 'function') {
+        return window.DisplayManager.refresh();
+      }
       const selMode = document.getElementById('ctrl-resolution');
       const selRate = document.getElementById('ctrl-refresh-rate');
       if (!selMode) return;
@@ -1437,6 +1457,9 @@
     revertTimer: null,
 
     startRevertCountdown(sec) {
+      if (window.DisplayManager && typeof window.DisplayManager.startRevertCountdown === 'function') {
+        return window.DisplayManager.startRevertCountdown(sec);
+      }
       const bar = document.getElementById('display-revert-bar');
       const label = document.getElementById('display-revert-label');
       if (!bar) return;
@@ -1471,6 +1494,9 @@
     },
 
     async confirmDisplayMode() {
+      if (window.DisplayManager && typeof window.DisplayManager.confirmNow === 'function') {
+        return window.DisplayManager.confirmNow();
+      }
       if (this.revertTimer) {
         clearInterval(this.revertTimer);
         this.revertTimer = null;
@@ -1486,6 +1512,9 @@
     },
 
     async revertDisplayModeNow() {
+      if (window.DisplayManager && typeof window.DisplayManager.revertNow === 'function') {
+        return window.DisplayManager.revertNow();
+      }
       if (this.revertTimer) {
         clearInterval(this.revertTimer);
         this.revertTimer = null;
@@ -1503,6 +1532,9 @@
 
     // --- Çoklu Monitör Durumu ve Yapılandırması ---
     async loadMultiMonitors() {
+      if (window.DisplayManager && typeof window.DisplayManager.refresh === 'function') {
+        return window.DisplayManager.refresh();
+      }
       const lblStatus = document.getElementById('label-multi-monitor-status');
       const boxDetected = document.getElementById('box-detected-monitors');
       const listDetected = document.getElementById('list-detected-monitors');
@@ -1787,12 +1819,16 @@
     },
 
     async init() {
-      // Çözünürlük onay çubuğu düğmeleri (kepçe: tek bağlama, tekrarsız)
-      const btnKeep = document.getElementById('btn-display-keep');
-      if (btnKeep) btnKeep.addEventListener('click', () => this.confirmDisplayMode());
+      // Çözünürlük onay çubuğu düğmeleri (DisplayManager tek kaynak)
+      if (window.DisplayManager && typeof window.DisplayManager.init === 'function') {
+        window.DisplayManager.init();
+      } else {
+        const btnKeep = document.getElementById('btn-display-keep');
+        if (btnKeep) btnKeep.addEventListener('click', () => this.confirmDisplayMode());
+        const btnRevert = document.getElementById('btn-display-revert');
+        if (btnRevert) btnRevert.addEventListener('click', () => this.revertDisplayModeNow());
+      }
       this.initTouchControls();
-      const btnRevert = document.getElementById('btn-display-revert');
-      if (btnRevert) btnRevert.addEventListener('click', () => this.revertDisplayModeNow());
 
       // 1. Sol Navigasyon Sekme Değişimi
       const navItems = document.querySelectorAll('.settings-nav-item');
@@ -1837,57 +1873,51 @@
         });
       }
 
-      // 3. Parlaklık ve Gece Işığı (yeniden başlatmada korunur, QS ile tam senkron)
+      // 3. Parlaklık ve Gece Işığı (DisplayManager tek kaynak, QS ile senkron)
       const sliderBrightness = document.getElementById('ctrl-brightness');
-      const labelBrightness = document.getElementById('brightness-val-label');
-      const dimmer = document.getElementById('screen-dimmer');
-      const applyBrightness = (val) => {
+      const applyBrightness = (val, persist = true) => {
+        if (window.DisplayManager && typeof window.DisplayManager.setBrightness === 'function') {
+          window.DisplayManager.setBrightness(val, persist);
+          return;
+        }
+        const labelBrightness = document.getElementById('brightness-val-label');
+        const dimmer = document.getElementById('screen-dimmer');
         if (labelBrightness) labelBrightness.textContent = `%${val}`;
         if (dimmer) {
           const dimOpacity = ((100 - val) / 100) * 0.75;
           dimmer.style.display = dimOpacity > 0.005 ? 'block' : 'none';
           dimmer.style.opacity = dimOpacity.toString();
         }
-        const quickBright = document.getElementById('quick-brightness-slider');
-        const quickBrightLabel = document.getElementById('quick-brightness-label');
-        if (quickBright) quickBright.value = String(val);
-        if (quickBrightLabel) quickBrightLabel.textContent = `%${val}`;
         TauriBridge.invoke('set_brightness', { level: val }).catch(() => {});
       };
       if (sliderBrightness) {
         const savedBrightness = SafeStorage.getItem('ankora_brightness');
         if (savedBrightness !== null) {
           sliderBrightness.value = savedBrightness;
-          applyBrightness(parseInt(savedBrightness, 10) || 100);
+          applyBrightness(parseInt(savedBrightness, 10) || 100, false);
         }
         sliderBrightness.addEventListener('input', (e) => {
-          const val = parseInt(e.target.value, 10);
-          SafeStorage.setItem('ankora_brightness', String(val));
-          applyBrightness(val);
+          applyBrightness(parseInt(e.target.value, 10), true);
         });
       }
 
       const chkNight = document.getElementById('ctrl-night');
       const qsNight = document.getElementById('qs-nightlight-toggle');
-      const qsNightSub = document.getElementById('qs-nightlight-sub');
-      const nightScreen = document.getElementById('screen-night');
-      const updateNightState = (enabled) => {
-        if (nightScreen) {
-          nightScreen.style.display = enabled ? 'block' : 'none';
-          nightScreen.style.opacity = enabled ? '0.35' : '0';
-          nightScreen.style.background = enabled ? 'rgba(245, 158, 11, 0.35)' : 'transparent';
+      const updateNightState = (enabled, persist = true) => {
+        if (window.DisplayManager && typeof window.DisplayManager.setNightLight === 'function') {
+          window.DisplayManager.setNightLight(enabled, persist);
+          return;
         }
         if (chkNight) chkNight.checked = enabled;
         if (qsNight) qsNight.classList.toggle('active', enabled);
-        if (qsNightSub) qsNightSub.textContent = enabled ? 'Açık' : 'Kapalı';
         SafeStorage.setItem('ankora_night_light', enabled ? '1' : '0');
       };
       if (chkNight || qsNight) {
         const nightOn = SafeStorage.getItem('ankora_night_light') === '1';
-        updateNightState(nightOn);
+        updateNightState(nightOn, false);
         if (chkNight) {
           chkNight.addEventListener('change', (e) => {
-            updateNightState(e.target.checked);
+            updateNightState(e.target.checked, true);
             Terminal.log(`[EKRAN] Gece ışığı filtresi: ${e.target.checked ? 'Etkin' : 'Kapalı'}`, 'cmd');
           });
         }
@@ -1895,31 +1925,27 @@
           qsNight.dataset.bound = '1';
           qsNight.addEventListener('click', () => {
             const next = SafeStorage.getItem('ankora_night_light') !== '1';
-            updateNightState(next);
+            updateNightState(next, true);
             Terminal.log(`[EKRAN] Gece Işığı (Mavi Işık Filtresi): ${next ? 'Etkin' : 'Kapalı'}`, 'cmd');
           });
         }
       }
 
-      // 3b. Arayüz Ölçekleme (DPI) & UI Zoom
+      // 3b. Arayüz Ölçekleme (DPI, style.zoom kullanılmaz)
       const selScale = document.getElementById('ctrl-scaling');
       if (selScale && !selScale.dataset.bound) {
         selScale.dataset.bound = '1';
         const savedScale = SafeStorage.getItem('ankora_display_scale');
         if (savedScale && Array.from(selScale.options).some(o => o.value === savedScale)) {
           selScale.value = savedScale;
-          const factor = Number(savedScale) / 100;
-          document.documentElement.style.zoom = String(factor);
-          TauriBridge.invoke('set_display_scale', { percent: Number(savedScale) }).catch(() => {});
+          if (window.DisplayManager && typeof window.DisplayManager.applyScale === 'function') {
+            window.DisplayManager.applyScale(Number(savedScale), false);
+          }
         }
         selScale.addEventListener('change', async () => {
           const val = Number(selScale.value);
-          SafeStorage.setItem('ankora_display_scale', String(val));
-          document.documentElement.style.zoom = String(val / 100);
-          try {
-            await TauriBridge.invoke('set_display_scale', { percent: val });
-          } catch (e) {
-            ReportManager.showToast(`Ölçek uygulanamadı: ${e.message || e}`);
+          if (window.DisplayManager && typeof window.DisplayManager.applyScale === 'function') {
+            await window.DisplayManager.applyScale(val, true);
           }
         });
       }

@@ -2127,6 +2127,10 @@
     _timer: null,
 
     init() {
+      if (window.DriveStore && typeof window.DriveStore.init === 'function') {
+        window.DriveStore.init();
+        return;
+      }
       this.pollDrives(true);
       let usbTick = 0;
       this._timer = setInterval(() => {
@@ -2138,6 +2142,9 @@
     },
 
     async pollDrives(isFirst) {
+      if (window.DriveStore && typeof window.DriveStore.refresh === 'function') {
+        return window.DriveStore.refresh(Boolean(isFirst), { forceRender: true });
+      }
       if ((document.hidden && !isFirst) || this._pollBusy) return;
       this._pollBusy = true;
       try {
@@ -2173,6 +2180,11 @@
     },
 
     updateFilesSidebar(drives) {
+      if (window.DriveStore && typeof window.DriveStore.render === 'function') {
+        if (Array.isArray(drives)) window.DriveStore.drives = drives;
+        window.DriveStore.render();
+        return;
+      }
       // Doğru hedef: "Sürücüler & Ağ" başlığının içindeki statik öğelerin
       // altındaki dinamik kapsayıcı. (Eskiden '.files-sidebar-section'
       // aranmıştı; bu sınıf hiçbir yerde yoktu ve disk listesi asla
@@ -2450,14 +2462,21 @@
 
     updateBadge() {
       const badge = document.getElementById('tray-notif-badge');
-      if (!badge) return;
       const unreadCount = this.notifications.filter(n => !n.read).length;
-      if (unreadCount > 0) {
-        badge.textContent = unreadCount > 99 ? '99+' : unreadCount;
-        badge.style.display = 'inline-flex';
-      } else {
-        badge.style.display = 'none';
+      if (badge) {
+        if (unreadCount > 0) {
+          badge.textContent = unreadCount > 99 ? '99+' : unreadCount;
+          badge.style.display = 'inline-flex';
+        } else {
+          badge.style.display = 'none';
+        }
       }
+      if (window.KiyiShelf && typeof window.KiyiShelf.updateNotifications === 'function') {
+        window.KiyiShelf.updateNotifications(unreadCount);
+      }
+      try {
+        window.dispatchEvent(new CustomEvent('ayaz:notifications-updated', { detail: { unreadCount } }));
+      } catch (_) {}
     },
 
     markAllAsRead() {
