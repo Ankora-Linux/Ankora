@@ -570,7 +570,8 @@ def main():
               and "RuntimeMaxUse=16M" in iso
               and "NAutoVTs=2" in iso
               and "cups.socket" in iso
-              and "apt-daily.timer.d" in iso
+              and "apt-daily.timer" in iso
+              and "99-ankora-live-guard.conf" in iso
               and "JSC_gcMaxHeapSize" in ayaz_sess
               and "WEBKIT_NICOSIA_PAINTING_THREADS" in ayaz_sess
               and "JSC_gcMaxHeapSize" in xinit_sh
