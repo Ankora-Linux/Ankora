@@ -444,6 +444,9 @@
       if (typeof LockManager !== 'undefined' && LockManager.isLocked) {
         forceState = false;
       }
+      if (window.ShellSurfaces && typeof window.ShellSurfaces.toggleOverlay === 'function' && window.ShellSurfaces.toggleOverlay('launcher', forceState)) {
+        return;
+      }
       const isOpen = typeof forceState === 'boolean' ? forceState : !startFlyout.classList.contains('open');
       startFlyout.classList.toggle('open', isOpen);
       if (startBtn) startBtn.classList.toggle('active', isOpen);
@@ -1026,6 +1029,9 @@
     const trayBatteryBtn = document.getElementById('tray-battery-btn');
 
     toggleQuickSettings = (forceState) => {
+      if (window.ShellSurfaces && typeof window.ShellSurfaces.toggleOverlay === 'function' && window.ShellSurfaces.toggleOverlay('quick-settings', forceState)) {
+        return;
+      }
       if (!qsFlyout) return;
       const isOpen = typeof forceState === 'boolean' ? forceState : !qsFlyout.classList.contains('open');
       qsFlyout.classList.toggle('open', isOpen);
@@ -1035,6 +1041,7 @@
       }
       syncPopoverDesktopLayer();
     };
+    window.toggleQuickSettings = toggleQuickSettings;
 
     // 5b. ANKORA AI MINI SOHBET (Görev Çubuğu Üstü Hızlı Sohbet)
     const aiMiniFlyout = document.getElementById('ai-mini-popover');
@@ -1392,6 +1399,9 @@
 
     // 5.3 AYAZ DE TAKVİM & BİLDİRİM MERKEZİ (CALENDAR FLYOUT)
     toggleCalendar = (forceState) => {
+      if (window.ShellSurfaces && typeof window.ShellSurfaces.toggleOverlay === 'function' && window.ShellSurfaces.toggleOverlay('calendar', forceState)) {
+        return;
+      }
       if (!calFlyout) return;
       const isOpen = typeof forceState === 'boolean' ? forceState : !calFlyout.classList.contains('open');
       calFlyout.classList.toggle('open', isOpen);
@@ -1402,6 +1412,7 @@
       }
       syncPopoverDesktopLayer();
     };
+    window.toggleCalendar = toggleCalendar;
 
     let calYear = new Date().getFullYear();
     let calMonth = new Date().getMonth();

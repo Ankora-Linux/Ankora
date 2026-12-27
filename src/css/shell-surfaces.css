@@ -1,0 +1,432 @@
+/* ============================================================================
+   AYAZ DE: AYRIK KABUK YÜZEYLERİ (ChromiumOS / FydeOS İlkeleri, Sıfırdan)
+   Roller: secondary (ikincil monitör), overlay (geçici popover), shelf (raf)
+   DESIGN.md: Dial ENERGY 2 / RHYTHM 2 / MOTION 1, 4px ızgara, cam yalnız
+   raf ve başlatıcı katmanında (blur <= 12px), ikincil yüzeyler mat kalır.
+   ============================================================================ */
+
+/* ----------------------------------------------------------------------------
+   1. İKİNCİL MONİTÖR ROLÜ (body.shell-surface-secondary)
+   ---------------------------------------------------------------------------- */
+html[data-shell-role="secondary"],
+body.shell-surface-secondary {
+  margin: 0;
+  padding: 0;
+  width: 100vw;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--desktop-bg, #0c0e14);
+}
+
+body.shell-surface-secondary #desktop-wallpaper {
+  position: fixed;
+  inset: 0;
+  display: block;
+  z-index: 0;
+}
+
+body.shell-surface-secondary #taskbar,
+body.shell-surface-secondary #face-top-panel,
+body.shell-surface-secondary #face-bottom-dock,
+body.shell-surface-secondary #desktop-windows,
+body.shell-surface-secondary #dynamic-desktop-icons,
+body.shell-surface-secondary #desktop-widgets,
+body.shell-surface-secondary #screen-lock,
+body.shell-surface-secondary #dynamic-island-container,
+body.shell-surface-secondary #start-flyout,
+body.shell-surface-secondary #quick-settings-popover,
+body.shell-surface-secondary #calendar-flyout,
+body.shell-surface-secondary #notification-center-drawer,
+body.shell-surface-secondary #ai-mini-popover,
+body.shell-surface-secondary #face-ai-bubble,
+body.shell-surface-secondary .window,
+body.shell-surface-secondary .modal-backdrop,
+body.shell-surface-secondary .power-modal-backdrop,
+body.shell-surface-secondary .desktop-context-menu,
+body.shell-surface-secondary #snap-layouts-menu,
+body.shell-surface-secondary #snap-ghost-indicator,
+body.shell-surface-secondary #spotlight-overlay,
+body.shell-surface-secondary #workspace-overview {
+  display: none !important;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.ayaz-secondary-shelf {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 44px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--kiyi-rail-bg, var(--taskbar-bg, rgba(16, 18, 24, 0.96)));
+  color: var(--text-primary, #f5f6fa);
+  border-top: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  z-index: 10;
+  font-family: var(--font-sans, system-ui, sans-serif);
+}
+
+.secondary-shelf-left,
+.secondary-shelf-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.secondary-shelf-center {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.secondary-shelf-center::-webkit-scrollbar {
+  display: none;
+}
+
+.secondary-shelf-btn {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: var(--bg-surface, rgba(255, 255, 255, 0.08));
+  color: var(--text-primary, #f5f6fa);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1), border-color 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.secondary-shelf-btn:hover {
+  background: var(--bg-surface-hover, rgba(255, 255, 255, 0.14));
+}
+
+.secondary-shelf-btn:active {
+  background: var(--bg-surface-active, rgba(255, 255, 255, 0.2));
+}
+
+.secondary-shelf-btn img {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+
+body.is-light-theme .secondary-shelf-btn .secondary-logo-img {
+  filter: brightness(0.18);
+}
+
+.secondary-shelf-btn svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.secondary-output-badge {
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.1));
+  background: var(--bg-panel, #1b1c26);
+  color: var(--text-secondary, #b2b7c6);
+  font: 500 11px/1.2 var(--font-mono, monospace);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.secondary-window-pill {
+  max-width: 200px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.1));
+  background: var(--bg-panel, #1b1c26);
+  color: var(--text-primary, #f5f6fa);
+  font: 500 12px/1 var(--font-sans, system-ui, sans-serif);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: none;
+  transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1), border-color 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.secondary-window-pill:hover {
+  background: var(--bg-surface-hover, #2a2e39);
+}
+
+.secondary-window-pill.active {
+  border-color: var(--accent-active, #60a5fa);
+  background: var(--bg-surface, #242533);
+}
+
+.secondary-empty-hint {
+  font: 400 11.5px/1.2 var(--font-sans, system-ui, sans-serif);
+  color: var(--text-muted, #8a90a2);
+  white-space: nowrap;
+}
+
+.secondary-clock {
+  min-width: 48px;
+  text-align: right;
+  font: 600 12.5px/1 var(--font-sans, system-ui, sans-serif);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary, #f5f6fa);
+}
+
+/* ----------------------------------------------------------------------------
+   2. GEÇİCİ KATMAN ROLÜ (body.shell-surface-overlay)
+   ---------------------------------------------------------------------------- */
+html[data-shell-role="overlay"],
+body.shell-surface-overlay {
+  margin: 0;
+  padding: 0;
+  width: 100vw;
+  height: 100dvh;
+  overflow: hidden;
+  background: transparent;
+}
+
+body.shell-surface-overlay #desktop-wallpaper,
+body.shell-surface-overlay #screen-dimmer,
+body.shell-surface-overlay #screen-night,
+body.shell-surface-overlay #taskbar,
+body.shell-surface-overlay #face-top-panel,
+body.shell-surface-overlay #face-bottom-dock,
+body.shell-surface-overlay #face-desk-hero,
+body.shell-surface-overlay #face-meta-note,
+body.shell-surface-overlay #face-ai-bubble,
+body.shell-surface-overlay #dynamic-island-container,
+body.shell-surface-overlay #desktop-windows,
+body.shell-surface-overlay #dynamic-desktop-icons,
+body.shell-surface-overlay #desktop-widgets,
+body.shell-surface-overlay #screen-lock,
+body.shell-surface-overlay #ai-mini-popover,
+body.shell-surface-overlay .window,
+body.shell-surface-overlay .modal-backdrop,
+body.shell-surface-overlay .power-modal-backdrop,
+body.shell-surface-overlay .desktop-context-menu,
+body.shell-surface-overlay #snap-layouts-menu,
+body.shell-surface-overlay #snap-ghost-indicator,
+body.shell-surface-overlay #workspace-overview {
+  display: none !important;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+body[data-face].shell-surface-overlay:not([data-overlay-kind="launcher"]) #start-flyout,
+body[data-face].shell-surface-overlay:not([data-overlay-kind="quick-settings"]) #quick-settings-popover,
+body[data-face].shell-surface-overlay:not([data-overlay-kind="calendar"]) #calendar-flyout,
+body[data-face].shell-surface-overlay:not([data-overlay-kind="notifications"]) #notification-center-drawer,
+body[data-face].shell-surface-overlay:not([data-overlay-kind="spotlight"]) #spotlight-overlay {
+  display: none !important;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+body[data-face].shell-surface-overlay[data-overlay-kind="launcher"] #start-flyout,
+body[data-face].shell-surface-overlay[data-overlay-kind="quick-settings"] #quick-settings-popover,
+body[data-face].shell-surface-overlay[data-overlay-kind="calendar"] #calendar-flyout,
+body[data-face].shell-surface-overlay[data-overlay-kind="notifications"] #notification-center-drawer {
+  position: fixed !important;
+  inset: 0 !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+  box-sizing: border-box !important;
+  margin: 0 !important;
+  transform: none !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+  pointer-events: auto !important;
+  border-radius: 14px !important;
+  border: 1px solid var(--border-medium, rgba(255, 255, 255, 0.14)) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  z-index: 20;
+}
+
+body[data-face].shell-surface-overlay[data-overlay-kind="launcher"] #start-flyout {
+  display: flex !important;
+  flex-direction: column;
+  background: var(--glass-flyout, var(--bg-panel, #1b1c26));
+  backdrop-filter: blur(12px) saturate(1.3) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(1.3) !important;
+}
+
+body[data-face].shell-surface-overlay[data-overlay-kind="quick-settings"] #quick-settings-popover,
+body[data-face].shell-surface-overlay[data-overlay-kind="calendar"] #calendar-flyout,
+body[data-face].shell-surface-overlay[data-overlay-kind="notifications"] #notification-center-drawer {
+  display: flex !important;
+  flex-direction: column;
+  background: var(--bg-panel, #1b1c26);
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  overflow-y: auto;
+}
+
+body.shell-surface-overlay[data-overlay-kind="spotlight"] #spotlight-overlay {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  align-items: stretch;
+  justify-content: stretch;
+  background: transparent;
+  visibility: visible;
+  pointer-events: auto;
+  z-index: 20;
+}
+
+body.shell-surface-overlay[data-overlay-kind="spotlight"] #spotlight-overlay .spotlight-box {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border-radius: 14px;
+  border: 1px solid var(--border-medium, rgba(255, 255, 255, 0.14));
+  background: var(--bg-panel, #1b1c26);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  display: flex;
+  flex-direction: column;
+}
+
+body.shell-surface-overlay[data-overlay-kind="spotlight"] .spotlight-results-container {
+  flex: 1 1 auto;
+  max-height: none;
+}
+
+body.shell-surface-overlay.is-light-theme[data-overlay-kind="launcher"] #start-flyout,
+body.shell-surface-overlay.is-light-theme[data-overlay-kind="quick-settings"] #quick-settings-popover,
+body.shell-surface-overlay.is-light-theme[data-overlay-kind="calendar"] #calendar-flyout,
+body.shell-surface-overlay.is-light-theme[data-overlay-kind="notifications"] #notification-center-drawer,
+body.shell-surface-overlay.is-light-theme[data-overlay-kind="spotlight"] #spotlight-overlay .spotlight-box {
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12);
+}
+
+/* ----------------------------------------------------------------------------
+   3. AYRIK RAF (SHELF) ROLÜ (body.shell-surface-shelf)
+   ---------------------------------------------------------------------------- */
+html[data-shell-role="shelf"],
+body.shell-surface-shelf {
+  margin: 0;
+  padding: 0;
+  width: 100vw;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--taskbar-bg, #0b0c10);
+}
+
+body.shell-surface-shelf #desktop-wallpaper,
+body.shell-surface-shelf #screen-dimmer,
+body.shell-surface-shelf #screen-night,
+body.shell-surface-shelf #desktop-windows,
+body.shell-surface-shelf #dynamic-desktop-icons,
+body.shell-surface-shelf #desktop-widgets,
+body.shell-surface-shelf #face-desk-hero,
+body.shell-surface-shelf #face-meta-note,
+body.shell-surface-shelf #face-ai-bubble,
+body.shell-surface-shelf #dynamic-island-container,
+body.shell-surface-shelf #screen-lock,
+body.shell-surface-shelf #start-flyout,
+body.shell-surface-shelf #quick-settings-popover,
+body.shell-surface-shelf #calendar-flyout,
+body.shell-surface-shelf #notification-center-drawer,
+body.shell-surface-shelf #ai-mini-popover,
+body.shell-surface-shelf #spotlight-overlay,
+body.shell-surface-shelf .window,
+body.shell-surface-shelf .modal-backdrop,
+body.shell-surface-shelf .power-modal-backdrop,
+body.shell-surface-shelf .desktop-context-menu,
+body.shell-surface-shelf #workspace-overview {
+  display: none !important;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+body.shell-surface-shelf #face-bottom-dock {
+  position: fixed;
+  inset: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  transform: none;
+  border-radius: 0;
+  margin: 0;
+}
+
+body.shell-surface-shelf[data-face="legacy"] #taskbar {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  border-radius: 0;
+}
+
+body.shell-surface-shelf[data-shelf-edge="left"] #face-bottom-dock {
+  border-right: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
+}
+
+body.shell-surface-shelf[data-shelf-edge="right"] #face-bottom-dock {
+  border-left: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
+}
+
+body.shell-surface-shelf[data-shelf-edge="bottom"] #face-bottom-dock {
+  border-top: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
+}
+
+body.shell-surface-shelf[data-shelf-edge="top"] #face-bottom-dock {
+  border-bottom: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
+}
+
+/* ----------------------------------------------------------------------------
+   4. AYARLAR: KABUK MİMARİSİ DURUM KARTI
+   ---------------------------------------------------------------------------- */
+.shell-arch-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.shell-arch-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.1));
+  background: var(--bg-surface, #242533);
+  color: var(--text-secondary, #b2b7c6);
+  font: 500 11.5px/1.2 var(--font-mono, monospace);
+  font-variant-numeric: tabular-nums;
+}

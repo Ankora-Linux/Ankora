@@ -764,6 +764,16 @@
         TauriBridge.invoke('launch_standalone_app', { app: targetId }).catch(() => {});
         return;
       }
+      if (
+        !(opts && opts.forceInternal) &&
+        targetId &&
+        window.ShellSurfaces &&
+        typeof window.ShellSurfaces.shouldLaunchStandalone === 'function' &&
+        window.ShellSurfaces.shouldLaunchStandalone(targetId)
+      ) {
+        window.ShellSurfaces.launchStandalone(targetId);
+        return;
+      }
       if (targetId && this.detached && this.detached.has(targetId)) {
         const det = this.detached.get(targetId);
         this.detached.delete(targetId);

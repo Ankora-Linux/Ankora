@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="faces.css">
   <link rel="stylesheet" href="css/spark-shell.css?v=5.2.0">
   <link rel="stylesheet" href="css/kiyi-shelf.css?v=5.2.0">
+  <link rel="stylesheet" href="css/shell-surfaces.css?v=5.2.0">
   <link rel="stylesheet" href="css/perf-overrides.css?v=5.2.0">
 </head>
 <body class="desktop-body theme-light is-light-theme" data-face="default">
@@ -2108,6 +2109,32 @@
               <div class="multi-monitor-detected-box" id="box-detected-monitors" style="padding:10px 14px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:8px;font-size:12px;margin-top:6px;display:none;">
                 <div style="font-weight:600;margin-bottom:4px;color:var(--text-primary);">Algılanan Ekranlar:</div>
                 <div id="list-detected-monitors" style="display:flex;gap:8px;flex-wrap:wrap;"></div>
+              </div>
+
+              <div class="setting-row-item" id="shell-arch-status-row">
+                <div class="row-desc">
+                  <strong>Kabuk Pencere Mimarisi</strong>
+                  <span id="shell-arch-status-text">Mod: Klasik (Tek Pencere)</span>
+                </div>
+                <div class="row-control">
+                  <div class="option-pill-group" id="group-shell-window-mode" role="group" aria-label="Kabuk pencere mimarisi">
+                    <button type="button" class="option-pill-btn active" data-shell-mode="legacy" aria-pressed="true">Klasik</button>
+                    <button type="button" class="option-pill-btn" data-shell-mode="separated" aria-pressed="false">Ayrık Yüzeyler</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="setting-row-item">
+                <div class="row-desc">
+                  <strong>İkincil Monitör Kabuk Yüzeyi</strong>
+                  <span>Bağlı ikinci ekranda duvar kâğıdı ve hafif raf yüzeyi açar</span>
+                </div>
+                <div class="row-control">
+                  <label class="toggle-switch">
+                    <input type="checkbox" id="ctrl-secondary-surfaces" aria-label="İkincil monitör kabuk yüzeyini aç">
+                    <span class="toggle-slider"></span>
+                  </label>
+                </div>
               </div>
 
               <div class="setting-row-item">
@@ -4444,6 +4471,8 @@
   <script src="js/display-manager.js?v=5.2.0"></script>
   <script src="js/kiyi-shelf.js?v=5.2.0"></script>
   <script src="js/window-switcher.js?v=5.2.0"></script>
+  <script src="js/shell-surfaces.js?v=5.2.0"></script>
+  <script src="js/surface-roles.js?v=5.2.0"></script>
   <script src="app.js?v=5.2.0"></script>
   <script src="faces.js?v=5.2.0"></script>
   <script src="js/i18n.js?v=5.2.0"></script>

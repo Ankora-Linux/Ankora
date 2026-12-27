@@ -819,6 +819,81 @@ def run_tests():
                 f3PanelBlur === 'none' && f5DockBlur === 'none',
                 `f3=${f3PanelBlur}, f5=${f5DockBlur}`);
 
+            // 14. Ayrık Kabuk Yüzeyleri (ShellSurfaces & SurfaceRoles) + DisplayManager Rust formatı
+            assert('ShellSurfaces ve SurfaceRoles tanımlı',
+                !!(window.ShellSurfaces && window.SurfaceRoles));
+            if (window.ShellSurfaces) {
+                window.FaceManager.setFace('5', false);
+                window.KiyiShelf.applyOrientation('vertical', false);
+                const s5v = window.ShellSurfaces.getShelfSpec();
+                window.KiyiShelf.applyOrientation('horizontal', false);
+                const s5h = window.ShellSurfaces.getShelfSpec();
+                window.KiyiShelf.applyOrientation('vertical', false);
+                window.FaceManager.setFace('8', false);
+                const s8 = window.ShellSurfaces.getShelfSpec();
+                window.FaceManager.setFace('default', false);
+                const sDef = window.ShellSurfaces.getShelfSpec();
+                assert('ShellSurfaces.getShelfSpec yüz ve yönelimle eşleşir',
+                    s5v.edge === 'left' && s5v.thickness === 56
+                    && s5h.edge === 'bottom' && s5h.thickness === 52
+                    && s8.edge === 'top' && s8.thickness === 46
+                    && sDef.edge === 'bottom' && sDef.thickness === 48,
+                    JSON.stringify({ s5v, s5h, s8, sDef }));
+            }
+            if (window.SurfaceRoles) {
+                const rSec = window.SurfaceRoles.parseFromLocation('?role=secondary&output=HDMI-1');
+                const rOv = window.SurfaceRoles.parseFromLocation('?role=overlay&overlay=launcher&edge=left');
+                const rSh = window.SurfaceRoles.parseFromLocation('?role=shelf&edge=left&thickness=56');
+                const rBad = window.SurfaceRoles.parseFromLocation('?role=invalid');
+                const rInj = window.SurfaceRoles.parseFromLocation('?role=secondary&output=../etc/passwd');
+                const rBadOv = window.SurfaceRoles.parseFromLocation('?role=overlay&overlay=evil');
+                assert('SurfaceRoles URL allowlist ve temizleme kuralları çalışır',
+                    rSec && rSec.output === 'HDMI-1'
+                    && rOv && rOv.overlay === 'launcher' && rOv.edge === 'left'
+                    && rSh && rSh.edge === 'left' && rSh.thickness === 56
+                    && rBad === null
+                    && rInj && rInj.output === 'İkincil Ekran'
+                    && rBadOv && rBadOv.overlay === 'launcher',
+                    JSON.stringify({ rSec, rOv, rSh, rBad, rInj, rBadOv }));
+            }
+            if (window.DisplayManager) {
+                window.DisplayManager.monitors = [
+                    { name: 'eDP-1', connected: true, is_primary: true, current_mode: '1920x1080', current_rate: '60.00', position: '0+0', modes: ['1920x1080', '1280x720'] },
+                    { name: 'HDMI-1', connected: true, is_primary: false, current_mode: '1920x1080', current_rate: '75.00', position: '1920+0', modes: ['1920x1080', '1600x900'] }
+                ];
+                window.DisplayManager.primaryOutput = 'eDP-1';
+                window.DisplayManager.selectedOutput = 'HDMI-1';
+                const mapNode = document.getElementById('display-arrangement-map');
+                window.DisplayManager.renderArrangementMap(mapNode);
+                await window.DisplayManager.loadModesForSelected(null);
+                const modeOpts = Array.from(document.getElementById('ctrl-resolution')?.options || []).map(o => o.textContent);
+                assert('DisplayManager: Rust MonitorOutputInfo biçimi uzamsal harita ve temiz mod listesi üretir',
+                    !!(mapNode && mapNode.classList.contains('is-spatial')
+                        && mapNode.querySelectorAll('.display-map-tile').length === 2
+                        && modeOpts.length === 2
+                        && modeOpts.every(t => t && !t.includes('undefined'))),
+                    `spatial=${mapNode?.classList.contains('is-spatial')}, opts=${JSON.stringify(modeOpts)}`);
+            }
+            const archGroup = document.getElementById('group-shell-window-mode');
+            const secChk = document.getElementById('ctrl-secondary-surfaces');
+            const archText = document.getElementById('shell-arch-status-text');
+            if (archGroup && secChk && archText) {
+                const sepBtn = archGroup.querySelector('[data-shell-mode="separated"]');
+                const legBtn = archGroup.querySelector('[data-shell-mode="legacy"]');
+                sepBtn?.click();
+                await waitFrame(40);
+                const sepTxt = archText.textContent || '';
+                legBtn?.click();
+                await waitFrame(40);
+                const legTxt = archText.textContent || '';
+                assert('Ayarlar: Kabuk Pencere Mimarisi geçişleri ve durum metni uzun çizgisiz çalışır',
+                    sepTxt.includes('Ayrık Yüzeyler') && !sepTxt.includes('—')
+                    && legTxt.includes('Klasik') && !legTxt.includes('—'),
+                    `sep=${sepTxt}, leg=${legTxt}`);
+            } else {
+                assert('Ayarlar: Kabuk Pencere Mimarisi kontrolleri DOM içinde mevcut', false, 'eksik kontrol');
+            }
+
             // Varsayılan yüz ve temaya geri dön
             window.FaceManager.setFace('default', false);
             if (window.ThemeManager) window.ThemeManager.setTheme('theme-light', false);

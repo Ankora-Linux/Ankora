@@ -719,6 +719,29 @@
         case 'set_multi_monitor_layout':
           return `Ekran düzeni uygulandı (simüle): ${args.layout || 'auto'}`;
 
+        case 'get_shell_architecture_status':
+          return {
+            window_mode: (typeof SafeStorage !== 'undefined' && SafeStorage.getItem('ankora_shell_window_mode')) || 'legacy',
+            display_server: 'preview',
+            secondary_surfaces_enabled: typeof SafeStorage !== 'undefined' && SafeStorage.getItem('ankora_secondary_surfaces') === '1',
+            active_surfaces: []
+          };
+
+        case 'set_shell_window_mode':
+          return (args && args.mode === 'separated') ? 'separated' : 'legacy';
+
+        case 'sync_secondary_surfaces':
+          return [];
+
+        case 'open_shell_overlay':
+          return null;
+
+        case 'close_shell_overlay':
+          return true;
+
+        case 'configure_shelf_surface':
+          return null;
+
         default:
           return null;
       }

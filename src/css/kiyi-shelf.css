@@ -53,6 +53,19 @@ body.theme-kiyi {
 /* ----------------------------------------------------------------------------
    2. KIYI AÇIK TEMASI (Mimari Kâğıt / Açık Grafit)
    ---------------------------------------------------------------------------- */
+body.theme-kiyi-light,
+body.is-light-theme[data-face="5"] {
+  --kiyi-rail-bg: rgba(244, 246, 250, 0.94);
+  --kiyi-capsule-bg: #e4e9f2;
+  --kiyi-capsule-hover: #d7dfec;
+  --kiyi-capsule-active: #cbd5e1;
+  --kiyi-pill-active: #2563eb;
+  --kiyi-pill-running: rgba(15, 23, 42, 0.42);
+  --kiyi-badge-bg: #2563eb;
+  --kiyi-badge-fg: #ffffff;
+  --kiyi-icon-bg: rgba(15, 23, 42, 0.06);
+}
+
 body.theme-kiyi-light {
   --bg-deep: #e6eaf0;
   --bg-base: #f2f5f9;
@@ -82,16 +95,6 @@ body.theme-kiyi-light {
   --glass-flyout: rgba(255, 255, 255, 0.97);
   --surface-flyout: #ffffff;
   --taskbar-bg: #f4f6fa;
-
-  --kiyi-rail-bg: rgba(244, 246, 250, 0.94);
-  --kiyi-capsule-bg: #e4e9f2;
-  --kiyi-capsule-hover: #d7dfec;
-  --kiyi-capsule-active: #cbd5e1;
-  --kiyi-pill-active: #2563eb;
-  --kiyi-pill-running: rgba(15, 23, 42, 0.42);
-  --kiyi-badge-bg: #2563eb;
-  --kiyi-badge-fg: #ffffff;
-  --kiyi-icon-bg: rgba(15, 23, 42, 0.06);
 }
 
 /* ----------------------------------------------------------------------------
@@ -196,7 +199,7 @@ body[data-face="5"] .kiyi-start-btn img {
   display: block;
 }
 
-body.theme-kiyi-light[data-face="5"] .kiyi-start-btn img {
+body.is-light-theme[data-face="5"] .kiyi-start-btn img {
   filter: brightness(0.18);
 }
 
@@ -578,6 +581,7 @@ body[data-face="5"] .window.maximized {
   bottom: var(--workarea-bottom, 0px) !important;
   width: calc(100vw - var(--workarea-left, 56px) - var(--workarea-right, 0px)) !important;
   height: calc(100dvh - var(--workarea-top, 0px) - var(--workarea-bottom, 0px)) !important;
+  max-height: none !important;
   border-radius: 0 !important;
   border-left: none !important;
   border-right: none !important;

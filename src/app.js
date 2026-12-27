@@ -34,6 +34,15 @@
     if (typeof SettingsHwEnhancer !== 'undefined') {
       safeInit('SettingsHwEnhancer', () => SettingsHwEnhancer.init());
     }
+    const surfaceRole = (typeof SurfaceRoles !== 'undefined' && typeof SurfaceRoles.parseFromLocation === 'function')
+      ? SurfaceRoles.parseFromLocation()
+      : null;
+    if (surfaceRole) {
+      safeInit('SurfaceRoles', () => SurfaceRoles.boot(surfaceRole));
+      window.SurfaceRoles = SurfaceRoles;
+      window.ShellSurfaces = (typeof ShellSurfaces !== 'undefined') ? ShellSurfaces : null;
+      return;
+    }
     let standaloneWin = null;
     let isStandaloneBubble = false;
     const hasNativeBridge = Boolean(
@@ -191,8 +200,13 @@
       safeInit('ScreenshotManager', () => ScreenshotManager.init());
       safeInit('PowerManager', () => PowerManager.init());
       safeInit('ClipboardManager', () => ClipboardManager.init());
-      safeInit('DriveStore', () => typeof DriveStore !== 'undefined' && DriveStore.init());
       safeInit('UsbDriveWatcher', () => UsbDriveWatcher.init());
+    }
+    if (!isStandalone || standaloneWin === 'win-files') {
+      safeInit('DriveStore', () => typeof DriveStore !== 'undefined' && DriveStore.init());
+    }
+    if (!isStandalone) {
+      safeInit('ShellSurfaces', () => typeof ShellSurfaces !== 'undefined' && ShellSurfaces.init());
       safeInit('ShortcutManager', () => ShortcutManager.init());
       safeInit('NotificationManager', () => NotificationManager.init());
       safeInit('AudioDeviceManager', () => AudioDeviceManager.init());
@@ -291,6 +305,8 @@
       FocusGuard: (typeof FocusGuard !== 'undefined') ? FocusGuard : null,
       KiyiShelf: (typeof KiyiShelf !== 'undefined') ? KiyiShelf : null,
       WindowSwitcher: (typeof WindowSwitcher !== 'undefined') ? WindowSwitcher : null,
+      ShellSurfaces: (typeof ShellSurfaces !== 'undefined') ? ShellSurfaces : null,
+      SurfaceRoles: (typeof SurfaceRoles !== 'undefined') ? SurfaceRoles : null,
       MprisManager,
       SystrayManager,
       FlasherManager,
@@ -318,6 +334,8 @@
     window.FocusGuard = (typeof FocusGuard !== 'undefined') ? FocusGuard : null;
     window.KiyiShelf = (typeof KiyiShelf !== 'undefined') ? KiyiShelf : null;
     window.WindowSwitcher = (typeof WindowSwitcher !== 'undefined') ? WindowSwitcher : null;
+    window.ShellSurfaces = (typeof ShellSurfaces !== 'undefined') ? ShellSurfaces : null;
+    window.SurfaceRoles = (typeof SurfaceRoles !== 'undefined') ? SurfaceRoles : null;
     window.MprisManager = MprisManager;
     window.SystrayManager = SystrayManager;
     window.FlasherManager = FlasherManager;

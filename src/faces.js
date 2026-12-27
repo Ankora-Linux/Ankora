@@ -30,6 +30,9 @@
     currentFace: 'default',
 
     init() {
+      if (document.body && (document.body.classList.contains('shell-surface-secondary') || document.body.classList.contains('shell-surface-overlay'))) {
+        return;
+      }
       // 1. Kabuk DOM kapsayıcılarını oluştur
       this.ensureShellContainers();
 
@@ -200,6 +203,9 @@
           }
           window.TauriBridge.invoke('set_openbox_margins', margins).catch(() => {});
         }
+      }
+      if (window.ShellSurfaces && typeof window.ShellSurfaces.syncShelfSurface === 'function') {
+        window.ShellSurfaces.syncShelfSurface();
       }
     },
 

@@ -38,6 +38,40 @@
       if (btnRevert) {
         btnRevert.addEventListener('click', () => this.revertNow());
       }
+      if (this.hasBridge() && typeof TauriBridge.listen === 'function') {
+        try {
+          TauriBridge.listen('display-topology-changed', () => this.refresh());
+        } catch (_) {}
+      }
+    },
+
+    parseMonitorRect(m) {
+      if (!m || typeof m !== 'object') return null;
+      const nx = Number(m.x);
+      const ny = Number(m.y);
+      const nw = Number(m.width);
+      const nh = Number(m.height);
+      if (Number.isFinite(nx) && Number.isFinite(ny) && nw > 0 && nh > 0) {
+        return { x: nx, y: ny, width: nw, height: nh };
+      }
+      const modeStr = typeof m.current_mode === 'string' ? m.current_mode.trim() : '';
+      const dims = modeStr.split('x');
+      if (dims.length !== 2) return null;
+      const width = parseInt(dims[0], 10);
+      const height = parseInt(dims[1], 10);
+      if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+        return null;
+      }
+      let x = 0;
+      let y = 0;
+      if (typeof m.position === 'string' && m.position.includes('+')) {
+        const posParts = m.position.trim().split('+');
+        const px = parseInt(posParts[0], 10);
+        const py = parseInt(posParts[1], 10);
+        if (Number.isFinite(px)) x = px;
+        if (Number.isFinite(py)) y = py;
+      }
+      return { x, y, width, height };
     },
 
     async refresh() {
@@ -114,15 +148,16 @@
         return;
       }
 
-      const hasCoords = connected.every((m) => Number.isFinite(Number(m.x)) && Number.isFinite(Number(m.y)) && Number(m.width) > 0 && Number(m.height) > 0);
+      const rectEntries = connected.map((m) => ({ monitor: m, rect: this.parseMonitorRect(m) }));
+      const hasCoords = rectEntries.every((entry) => entry.rect !== null);
       if (hasCoords && connected.length >= 2) {
         mapEl.classList.add('is-spatial');
         let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-        connected.forEach((m) => {
-          minX = Math.min(minX, Number(m.x));
-          minY = Math.min(minY, Number(m.y));
-          maxX = Math.max(maxX, Number(m.x) + Number(m.width));
-          maxY = Math.max(maxY, Number(m.y) + Number(m.height));
+        rectEntries.forEach(({ rect }) => {
+          minX = Math.min(minX, rect.x);
+          minY = Math.min(minY, rect.y);
+          maxX = Math.max(maxX, rect.x + rect.width);
+          maxY = Math.max(maxY, rect.y + rect.height);
         });
         const spanW = Math.max(1, maxX - minX);
         const spanH = Math.max(1, maxY - minY);
@@ -133,12 +168,12 @@
         const offX = pad + (innerW - spanW * scale) / 2;
         const offY = pad + (innerH - spanH * scale) / 2;
 
-        connected.forEach((m) => {
+        rectEntries.forEach(({ monitor: m, rect }) => {
           const tile = this._createMonitorTile(m);
-          tile.style.left = `${Math.round(offX + (Number(m.x) - minX) * scale)}px`;
-          tile.style.top = `${Math.round(offY + (Number(m.y) - minY) * scale)}px`;
-          tile.style.width = `${Math.max(88, Math.round(Number(m.width) * scale))}px`;
-          tile.style.height = `${Math.max(58, Math.round(Number(m.height) * scale))}px`;
+          tile.style.left = `${Math.round(offX + (rect.x - minX) * scale)}px`;
+          tile.style.top = `${Math.round(offY + (rect.y - minY) * scale)}px`;
+          tile.style.width = `${Math.max(88, Math.round(rect.width * scale))}px`;
+          tile.style.height = `${Math.max(58, Math.round(rect.height * scale))}px`;
           mapEl.appendChild(tile);
         });
       } else {
@@ -247,12 +282,27 @@
       }
       if (selectedMon && (!info || (info.output && info.output !== selectedMon.name))) {
         if (Array.isArray(selectedMon.modes) && selectedMon.modes.length > 0) {
+          const normModes = selectedMon.modes
+            .map((entry) => {
+              if (typeof entry === 'string') {
+                const token = entry.trim();
+                if (!token) return null;
+                return {
+                  mode: token,
+                  rates: [selectedMon.current_rate || '60'],
+                  current: token === selectedMon.current_mode,
+                  preferred: Boolean(selectedMon.preferred_mode && token === selectedMon.preferred_mode)
+                };
+              }
+              return entry && entry.mode ? entry : null;
+            })
+            .filter(Boolean);
           info = {
             output: selectedMon.name,
             current_mode: selectedMon.current_mode || '',
             current_rate: selectedMon.current_rate || '',
             preferred_mode: selectedMon.preferred_mode || '',
-            modes: selectedMon.modes
+            modes: normModes
           };
         }
       }

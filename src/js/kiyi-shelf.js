@@ -49,6 +49,9 @@
         requestAnimationFrame(() => WindowManager.clampAllWindows());
       }
       this.syncOpenboxMargins();
+      if (window.ShellSurfaces && typeof window.ShellSurfaces.syncShelfSurface === 'function') {
+        window.ShellSurfaces.syncShelfSurface();
+      }
     },
 
     syncOpenboxMargins() {
