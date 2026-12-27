@@ -3499,8 +3499,8 @@
         this.renderPlayers(res ? res.players : []);
         this.paintProgress();
 
-        if (typeof DynamicIslandManager !== 'undefined' && DynamicIslandManager.setMediaStatus) {
-          DynamicIslandManager.setMediaStatus(res);
+        if (typeof DynamicIsland !== 'undefined' && DynamicIsland.setMediaStatus) {
+          DynamicIsland.setMediaStatus(res);
         }
         if (typeof window.FaceManager !== 'undefined' && window.FaceManager.updateMediaBar) {
           window.FaceManager.updateMediaBar(this.currentStatus);
@@ -3568,8 +3568,8 @@
         }
       } catch (err) {
         this.currentStatus = null;
-        if (typeof DynamicIslandManager !== 'undefined' && DynamicIslandManager.setMediaStatus) {
-          DynamicIslandManager.setMediaStatus(null);
+        if (typeof DynamicIsland !== 'undefined' && DynamicIsland.setMediaStatus) {
+          DynamicIsland.setMediaStatus(null);
         }
         if (typeof window.FaceManager !== 'undefined' && window.FaceManager.updateMediaBar) {
           window.FaceManager.updateMediaBar(null);

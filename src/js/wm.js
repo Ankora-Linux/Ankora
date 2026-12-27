@@ -924,6 +924,10 @@
         win.dataset.preMaxH = win.style.height || `${win.offsetHeight}px`;
         win.dataset.preMaxLeft = win.style.left || `${win.offsetLeft}px`;
         win.dataset.preMaxTop = win.style.top || `${win.offsetTop}px`;
+        win.style.width = '';
+        win.style.height = '';
+        win.style.left = '';
+        win.style.top = '';
         win.classList.add('maximized');
       } else {
         win.classList.remove('maximized');

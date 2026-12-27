@@ -1,3 +1,4 @@
+@layer spark {
 /* Ankora Linux 5.2 Spark - Arayuz katmani
  * Arduvaz Light/Dark paletiyle uyumlu, agir blur/glow icermeyen mat yuzeyler,
  * 44 px dokunmatik hedefler, gorunur odak halkasi ve prefers-reduced-motion.
@@ -35,7 +36,7 @@ body.is-light-theme {
 .spark-ql-overlay[hidden],
 .spark-oobe-overlay[hidden],
 .spark-snap-popover[hidden] {
-  display: none !important;
+  display: none;
 }
 
 /* Odak halkasi */
@@ -371,7 +372,7 @@ body.is-light-theme {
 }
 
 .spark-di-indicators[hidden] {
-  display: none !important;
+  display: none;
 }
 
 .spark-dnd-tag {
@@ -387,7 +388,7 @@ body.is-light-theme {
 }
 
 .spark-dnd-tag[hidden] {
-  display: none !important;
+  display: none;
 }
 
 .spark-pill-btn {
@@ -445,7 +446,7 @@ body.is-light-theme {
 }
 
 .spark-privacy-dot[hidden] {
-  display: none !important;
+  display: none;
 }
 
 .spark-progress {
@@ -458,7 +459,7 @@ body.is-light-theme {
 }
 
 .spark-progress[hidden] {
-  display: none !important;
+  display: none;
 }
 
 .spark-progress > span {
@@ -641,7 +642,8 @@ body.is-light-theme {
   .spark-primary-btn,
   .spark-secondary-btn,
   .spark-oobe-close {
-    transition: none !important;
-    animation: none !important;
+    transition: none;
+    animation: none;
   }
+}
 }

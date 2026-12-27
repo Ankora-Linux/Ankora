@@ -2335,7 +2335,7 @@
       this.setEnabled(!this.isEnabled());
     },
 
-    setEnabled(enabled) {
+    setEnabled(enabled, silent = false) {
       SafeStorage.setItem(this.KEY, enabled ? '1' : '0');
       const container = document.getElementById('dynamic-island-container');
       if (container) container.style.display = enabled ? 'flex' : 'none';
@@ -2349,7 +2349,7 @@
       if (qsTile) qsTile.classList.toggle('active', enabled);
       if (qsSub) qsSub.textContent = enabled ? 'Açık' : 'Kapalı';
 
-      if (typeof ReportManager !== 'undefined' && ReportManager.showToast) {
+      if (!silent && typeof ReportManager !== 'undefined' && ReportManager.showToast) {
         ReportManager.showToast(enabled ? 'Dinamik Kapsül açıldı.' : 'Dinamik Kapsül kapatıldı (Ayarlar veya Hızlı Ayarlar\'dan tekrar açılabilir).');
       }
     },

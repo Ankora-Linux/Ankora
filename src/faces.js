@@ -197,10 +197,16 @@
       const oldArduvazPill = document.getElementById('arduvaz-status-pill');
       if (oldArduvazPill) oldArduvazPill.remove();
 
+      const island = document.getElementById('dynamic-island-container');
+      if (island) {
+        const diEnabled = window.DynamicIsland && typeof window.DynamicIsland.isEnabled === 'function'
+          ? window.DynamicIsland.isEnabled()
+          : false;
+        island.style.display = diEnabled ? 'flex' : 'none';
+      }
+
       if (this.currentFace === 'default') {
-        const island = document.getElementById('dynamic-island-container');
-        if (island) island.style.setProperty('display', 'none', 'important');
-        topPanel.style.setProperty('display', 'none', 'important');
+        topPanel.style.display = 'none';
         this.renderArduvaz(topPanel, dock, meta);
         this.updateClockDisplay();
         this.syncRunningState();
@@ -210,24 +216,11 @@
       }
 
       if (this.currentFace === 'legacy') {
-        const island = document.getElementById('dynamic-island-container');
-        if (island) {
-          const diEnabled = window.DynamicIsland && typeof window.DynamicIsland.isEnabled === 'function'
-            ? window.DynamicIsland.isEnabled()
-            : false;
-          island.style.display = diEnabled ? 'flex' : 'none';
-        }
         return;
       }
-      // Dinamik Ada (Kapsül) 2/3/8 yüzlerinde gizlenir; kendi üst panelleri vardır.
-      const island = document.getElementById('dynamic-island-container');
-      if (island) {
-        island.style.setProperty('display', 'none', 'important');
-      }
-
 
       if (this.currentFace === '2') {
-        topPanel.style.setProperty('display', 'none', 'important');
+        topPanel.style.display = 'none';
         this.renderBakir(topPanel, dock, meta);
       } else if (this.currentFace === '3') {
         this.renderBostan(topPanel, dock, hero);
