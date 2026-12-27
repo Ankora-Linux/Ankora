@@ -150,7 +150,7 @@ def run_tests():
         assert('Dinamik Ada Medya Görünümü Var', !!diMedia);
         if (window.DynamicIsland && window.DynamicIsland.setMediaStatus) {
             const prevDiEnabled = window.DynamicIsland.isEnabled();
-            window.DynamicIsland.setEnabled(true);
+            window.DynamicIsland.setEnabled(true, true);
             window.DynamicIsland.setMediaStatus({
                 is_active: true,
                 player_name: 'Brave',
@@ -165,7 +165,7 @@ def run_tests():
 
             window.DynamicIsland.setMediaStatus(null);
             assert('Dinamik Ada Medya Durduktan Sonra state-media Çıktı', diEl && !diEl.classList.contains('state-media'));
-            window.DynamicIsland.setEnabled(prevDiEnabled);
+            window.DynamicIsland.setEnabled(prevDiEnabled, true);
         }
 
         // 3. Paket Yükleyici Penceresi Denetimi
