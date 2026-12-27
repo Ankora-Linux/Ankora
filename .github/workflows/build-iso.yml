@@ -115,6 +115,8 @@ jobs:
           python3 tests/verify_plymouth.py
           python3 tests/test_bridge_logic.py
           node tests/test_store_data.js
+          python3 tests/test_x11_openbox_smoke.py --xml-only
+          python3 tests/test_iso_usb_multimonitor_gates.py
           (cd src-tauri && cargo audit)
           npm audit --audit-level=high || echo "::warning::NPM bağımlılık uyarısı"
 

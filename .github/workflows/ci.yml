@@ -83,7 +83,7 @@ jobs:
       - name: YAML Doğrulama Bağımlılıkları
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends python3-yaml shellcheck
+          sudo apt-get install -y --no-install-recommends python3-yaml shellcheck xvfb openbox x11-utils wmctrl
           python3 -c 'import yaml; print("PyYAML ready")'
       - name: Workflow ve Calamares YAML Doğrulaması
         run: python3 tests/validate_yaml.py
@@ -95,6 +95,10 @@ jobs:
           node tests/test_store_data.js
       - name: Headless Arayüz ve Dock Duman Testi
         run: python3 tests/test_ui_comprehensive.py
+      - name: X11 + Openbox Duman Testi ve ISO/USB Kapıları
+        run: |
+          python3 tests/test_x11_openbox_smoke.py
+          python3 tests/test_iso_usb_multimonitor_gates.py
       - name: Kabuk Betik Denetimi (bash -n & shellcheck)
         run: |
           shopt -s nullglob
