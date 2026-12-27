@@ -895,6 +895,7 @@ pub(crate) fn spawn_display_hotplug_watcher(app: tauri::AppHandle) {
                 last_sig = cur_sig;
                 refresh_saved_wallpaper();
                 crate::wm::pin_ayaz_window_with_app(&app);
+                crate::shell_surfaces::sync_secondary_surfaces_on_hotplug(&app);
                 if let Ok(status) = get_all_monitors() {
                     let _ = app.emit("display-topology-changed", status);
                 }

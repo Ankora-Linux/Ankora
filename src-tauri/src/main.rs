@@ -9,6 +9,7 @@ mod installer;
 mod memory;
 mod power;
 mod security;
+mod shell_surfaces;
 mod spark_compat;
 mod storage;
 mod store;
@@ -294,6 +295,12 @@ fn main() {
             wm::get_compositor_status,
             wm::set_compositor_enabled,
             wm::snap_native_window,
+            shell_surfaces::get_shell_architecture_status,
+            shell_surfaces::set_shell_window_mode,
+            shell_surfaces::sync_secondary_surfaces,
+            shell_surfaces::open_shell_overlay,
+            shell_surfaces::close_shell_overlay,
+            shell_surfaces::configure_shelf_surface,
         ])
         .setup(move |app| {
             #[cfg(target_os = "linux")]

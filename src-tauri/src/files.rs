@@ -613,10 +613,66 @@ pub async fn execute_desktop_program(path: String) -> Result<String, String> {
         .to_string())
 }
 
+pub(crate) fn is_safe_network_share_uri(uri: &str) -> bool {
+    let trimmed = uri.trim();
+    if trimmed.is_empty() || trimmed.len() > 512 {
+        return false;
+    }
+    if trimmed.chars().any(|c| {
+        c.is_control()
+            || c.is_whitespace()
+            || matches!(c, ';' | '|' | '&' | '$' | '`' | '<' | '>' | '"' | '\'' | '\\')
+    }) {
+        return false;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    let rest = if let Some(r) = lower.strip_prefix("smb://") {
+        r
+    } else if let Some(r) = lower.strip_prefix("sftp://") {
+        r
+    } else if let Some(r) = lower.strip_prefix("ftp://") {
+        r
+    } else {
+        return false;
+    };
+    let authority = rest.split('/').next().unwrap_or("");
+    let host = authority.rsplit('@').next().unwrap_or("");
+    let host_only = host.split(':').next().unwrap_or("");
+    if host_only.is_empty() || host_only.starts_with('-') || host_only.contains("..") {
+        return false;
+    }
+    host_only
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+}
+
 #[tauri::command]
 pub async fn open_path(path: String) -> Result<String, String> {
     let clean = path.trim();
-    if clean.is_empty() || !Path::new(clean).exists() {
+    if clean.is_empty() {
+        return Err("Açılacak dosya bulunamadı.".to_string());
+    }
+    if clean.contains("://") {
+        if !is_safe_network_share_uri(clean) {
+            return Err(
+                "Güvenlik Hatası: Yalnızca geçerli smb://, sftp:// veya ftp:// ağ adresleri açılabilir."
+                    .to_string(),
+            );
+        }
+        #[cfg(target_os = "linux")]
+        {
+            let dsp = std::env::var("DISPLAY").unwrap_or_else(|_| ":0".to_string());
+            let mut gio_cmd = Command::new("gio");
+            gio_cmd.args(["open", "--", clean]).env("DISPLAY", &dsp);
+            if spawn_reaped(&mut gio_cmd).is_err() {
+                let mut xdg_cmd = Command::new("xdg-open");
+                xdg_cmd.arg(clean).env("DISPLAY", &dsp);
+                spawn_reaped(&mut xdg_cmd).map_err(|e| e.to_string())?;
+            }
+        }
+        return Ok(format!("Ağ paylaşımı açıldı: {}", clean));
+    }
+    if !Path::new(clean).exists() {
         return Err("Açılacak dosya bulunamadı.".to_string());
     }
     // GÜVENLİK: Kurulabilir/çalıştırılabilir paket dosyaları xdg-open'a

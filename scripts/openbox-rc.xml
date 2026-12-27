@@ -615,6 +615,36 @@
       <skip_pager>yes</skip_pager>
     </application>
 
+    <!-- Ayrık Kabuk Yüzeyleri (ChromiumOS/FydeOS İlkeleri):
+         İkincil monitör yüzeyi kalıcı alt katmanda; raf ve geçici başlatıcı/hızlı ayar
+         katmanları ana masaüstü penceresini yukarı çekmeden yalnızca kendi alanlarında üstte açılır. -->
+    <application class="ayaz-de" title="Ayaz · Secondary*" type="normal">
+      <decor>no</decor>
+      <maximized>no</maximized>
+      <focus>no</focus>
+      <layer>below</layer>
+      <desktop>all</desktop>
+      <skip_taskbar>yes</skip_taskbar>
+      <skip_pager>yes</skip_pager>
+    </application>
+    <application class="ayaz-de" title="Ayaz · Shelf*" type="normal">
+      <decor>no</decor>
+      <maximized>no</maximized>
+      <focus>no</focus>
+      <layer>above</layer>
+      <desktop>all</desktop>
+      <skip_taskbar>yes</skip_taskbar>
+      <skip_pager>yes</skip_pager>
+    </application>
+    <application class="ayaz-de" title="Ayaz · Overlay*" type="normal">
+      <decor>no</decor>
+      <maximized>no</maximized>
+      <focus>yes</focus>
+      <layer>above</layer>
+      <skip_taskbar>yes</skip_taskbar>
+      <skip_pager>yes</skip_pager>
+    </application>
+
     <!-- Diyalog ve onay pencereleri her zaman ortalanır ve odaklanır -->
     <application type="dialog">
       <decor>yes</decor>
