@@ -427,7 +427,11 @@
         ].some(id => document.getElementById(id)?.classList.contains('open'));
         if (typeof WindowManager !== 'undefined') {
           if (anyOpen) WindowManager.ensureDesktopLayer(true, Boolean(forceRaise));
-          else WindowManager.checkAllMinimizedOrClosed();
+          else if (window.FocusGuard && !document.querySelector('.window.open:not(.minimized)')) {
+            window.FocusGuard.dropDesktopLayer();
+          } else {
+            WindowManager.checkAllMinimizedOrClosed();
+          }
         } else {
           TauriBridge.invoke('set_desktop_layer', { above: anyOpen }).catch(() => {});
         }
@@ -440,10 +444,13 @@
       if (typeof LockManager !== 'undefined' && LockManager.isLocked) {
         forceState = false;
       }
+      if (window.ShellSurfaces && typeof window.ShellSurfaces.toggleOverlay === 'function' && window.ShellSurfaces.toggleOverlay('launcher', forceState)) {
+        return;
+      }
       const isOpen = typeof forceState === 'boolean' ? forceState : !startFlyout.classList.contains('open');
       startFlyout.classList.toggle('open', isOpen);
       if (startBtn) startBtn.classList.toggle('active', isOpen);
-      document.querySelectorAll('.bostan-start-btn, .bakir-start-btn, .civata-btn-apps').forEach(btn => {
+      document.querySelectorAll('.bostan-start-btn, .bakir-start-btn, .civata-btn-apps, .kiyi-start-btn').forEach(btn => {
         btn.classList.toggle('active', isOpen);
       });
       if (isOpen && typeof window.toggleAiMiniChat === 'function' && document.getElementById('ai-mini-popover')?.classList.contains('open')) {
@@ -485,7 +492,7 @@
         document.querySelectorAll('.desktop-item.selected').forEach(el => el.classList.remove('selected'));
       }
       if (startFlyout && startFlyout.classList.contains('open')) {
-        const isTrigger = e.target.closest('#start-btn, .face-dock-app[data-app-id="start"], .face-brand-label, .bostan-start-btn, .bostan-nav-apps, .bakir-start-btn, .civata-btn-apps, .civata-brand, .ayaz-start-trigger');
+        const isTrigger = e.target.closest('#start-btn, .face-dock-app[data-app-id="start"], .face-brand-label, .bostan-start-btn, .bostan-nav-apps, .bakir-start-btn, .civata-btn-apps, .civata-brand, .kiyi-start-btn, .ayaz-start-trigger');
         if (!startFlyout.contains(e.target) && !isTrigger) {
           toggleStart(false);
         }
@@ -1022,6 +1029,9 @@
     const trayBatteryBtn = document.getElementById('tray-battery-btn');
 
     toggleQuickSettings = (forceState) => {
+      if (window.ShellSurfaces && typeof window.ShellSurfaces.toggleOverlay === 'function' && window.ShellSurfaces.toggleOverlay('quick-settings', forceState)) {
+        return;
+      }
       if (!qsFlyout) return;
       const isOpen = typeof forceState === 'boolean' ? forceState : !qsFlyout.classList.contains('open');
       qsFlyout.classList.toggle('open', isOpen);
@@ -1031,6 +1041,7 @@
       }
       syncPopoverDesktopLayer();
     };
+    window.toggleQuickSettings = toggleQuickSettings;
 
     // 5b. ANKORA AI MINI SOHBET (Görev Çubuğu Üstü Hızlı Sohbet)
     const aiMiniFlyout = document.getElementById('ai-mini-popover');
@@ -1388,6 +1399,9 @@
 
     // 5.3 AYAZ DE TAKVİM & BİLDİRİM MERKEZİ (CALENDAR FLYOUT)
     toggleCalendar = (forceState) => {
+      if (window.ShellSurfaces && typeof window.ShellSurfaces.toggleOverlay === 'function' && window.ShellSurfaces.toggleOverlay('calendar', forceState)) {
+        return;
+      }
       if (!calFlyout) return;
       const isOpen = typeof forceState === 'boolean' ? forceState : !calFlyout.classList.contains('open');
       calFlyout.classList.toggle('open', isOpen);
@@ -1398,6 +1412,7 @@
       }
       syncPopoverDesktopLayer();
     };
+    window.toggleCalendar = toggleCalendar;
 
     let calYear = new Date().getFullYear();
     let calMonth = new Date().getMonth();

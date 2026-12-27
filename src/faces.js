@@ -6,16 +6,39 @@
   // Antislop UI Mimarisi: default (Arduvaz), 2 (Bakır), 3 (Bostan), 8 (Cıvata) + legacy (4.7)
   // ============================================================================
 
+  function setSafeIconMarkup(el, rawMarkup) {
+    if (!el) return;
+    el.replaceChildren();
+    if (!rawMarkup || typeof rawMarkup !== 'string') return;
+    try {
+      const doc = new DOMParser().parseFromString(rawMarkup, 'text/html');
+      doc.body.querySelectorAll('script, iframe, object, embed, link, style').forEach((n) => n.remove());
+      doc.body.querySelectorAll('*').forEach((node) => {
+        Array.from(node.attributes).forEach((attr) => {
+          const name = attr.name.toLowerCase();
+          const val = String(attr.value || '').trim().toLowerCase();
+          if (name.startsWith('on') || ((name === 'href' || name === 'xlink:href' || name === 'src') && val.startsWith('javascript:'))) {
+            node.removeAttribute(attr.name);
+          }
+        });
+      });
+      while (doc.body.firstChild) el.appendChild(doc.body.firstChild);
+    } catch (_) {}
+  }
+
   const FaceManager = {
     currentFace: 'default',
 
     init() {
+      if (document.body && (document.body.classList.contains('shell-surface-secondary') || document.body.classList.contains('shell-surface-overlay'))) {
+        return;
+      }
       // 1. Kabuk DOM kapsayıcılarını oluştur
       this.ensureShellContainers();
 
       // 2. Kayıtlı yüzü veya URL önizleme parametresini yükle (varsayılan: Arduvaz 'default')
       const urlFace = new URLSearchParams(window.location.search).get('face');
-      if (urlFace && ['default', 'legacy', '2', '3', '8'].includes(urlFace)) {
+      if (urlFace && ['default', 'legacy', '2', '3', '5', '8'].includes(urlFace)) {
         this.setFace(urlFace, false, true, true);
       } else {
         const savedFace = (window.SafeStorage && window.SafeStorage.getItem('ankora_face')) || 'default';
@@ -109,7 +132,7 @@
 
     setFace(faceId, persist = true, syncTheme = true, forceThemeSync = false) {
       let id = String(faceId || 'default');
-      if (!['default', 'legacy', '2', '3', '8'].includes(id)) id = '3';
+      if (!['default', 'legacy', '2', '3', '5', '8'].includes(id)) id = '3';
       this.currentFace = id;
       document.documentElement.setAttribute('data-face', this.currentFace);
       document.body.setAttribute('data-face', this.currentFace);
@@ -133,15 +156,17 @@
         if (isFull || forceThemeSync) {
           const curTheme = window.ThemeManager.currentTheme;
           const keepArduvazTheme = this.currentFace === 'default' && !forceThemeSync && (curTheme === 'theme-light' || curTheme === 'theme-dark');
+          const keepKiyiTheme = this.currentFace === '5' && !forceThemeSync && (curTheme === 'theme-kiyi' || curTheme === 'theme-kiyi-light');
           const faceThemes = {
             default: 'theme-dark',
             '2': 'theme-bakir',
             '3': 'theme-bostan',
+            '5': 'theme-kiyi',
             '8': 'theme-civata',
             legacy: 'theme-classic-dark'
           };
           const targetTheme = faceThemes[this.currentFace];
-          if (targetTheme && !keepArduvazTheme && (curTheme !== targetTheme || forceThemeSync)) {
+          if (targetTheme && !keepArduvazTheme && !keepKiyiTheme && (curTheme !== targetTheme || forceThemeSync)) {
             window.ThemeManager.setTheme(targetTheme, persist, true);
           }
         }
@@ -161,19 +186,26 @@
           || parseInt(getComputedStyle(document.documentElement).getPropertyValue('--taskbar-height'), 10)
           || 46;
         const isPanelTop = document.body.classList.contains('panel-top');
-        let margins = { top: 0, bottom: tbH };
-        if (this.currentFace === 'default') {
-          const arduvazMargin = Math.max(58, tbH + 16);
-          margins = isPanelTop ? { top: arduvazMargin, bottom: 0 } : { top: 0, bottom: arduvazMargin };
-        } else if (this.currentFace === 'legacy') {
-          margins = { top: 0, bottom: tbH };
+        if (this.currentFace === '5' && window.KiyiShelf && typeof window.KiyiShelf.syncOpenboxMargins === 'function') {
+          window.KiyiShelf.syncOpenboxMargins();
         } else {
-          const dockH = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--dock-height'), 10)
-            || Math.round(tbH * 1.36);
-          const fm = { '2': [0, 58], '3': [28, dockH + 16], '8': [46, 0] }[this.currentFace];
-          if (fm) margins = { top: fm[0], bottom: fm[1] };
+          let margins = { top: 0, bottom: tbH };
+          if (this.currentFace === 'default') {
+            const arduvazMargin = Math.max(58, tbH + 16);
+            margins = isPanelTop ? { top: arduvazMargin, bottom: 0 } : { top: 0, bottom: arduvazMargin };
+          } else if (this.currentFace === 'legacy') {
+            margins = { top: 0, bottom: tbH };
+          } else {
+            const dockH = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--dock-height'), 10)
+              || Math.round(tbH * 1.36);
+            const fm = { '2': [0, 58], '3': [28, dockH + 16], '8': [46, 0] }[this.currentFace];
+            if (fm) margins = { top: fm[0], bottom: fm[1] };
+          }
+          window.TauriBridge.invoke('set_openbox_margins', margins).catch(() => {});
         }
-        window.TauriBridge.invoke('set_openbox_margins', margins).catch(() => {});
+      }
+      if (window.ShellSurfaces && typeof window.ShellSurfaces.syncShelfSurface === 'function') {
+        window.ShellSurfaces.syncShelfSurface();
       }
     },
 
@@ -182,6 +214,7 @@
       this._lastClockText = '';
       const topPanel = document.getElementById('face-top-panel');
       const dock = document.getElementById('face-bottom-dock');
+      const appSlot = (this.currentFace === '5' && document.getElementById('kiyi-apps-slot')) || dock;
       const hero = document.getElementById('face-desk-hero');
       const meta = document.getElementById('face-meta-note');
       if (!topPanel || !dock || !hero || !meta) return;
@@ -216,6 +249,21 @@
       }
 
       if (this.currentFace === 'legacy') {
+        return;
+      }
+
+      if (this.currentFace === '5') {
+        const island = document.getElementById('dynamic-island-container');
+        if (island) island.style.setProperty('display', 'none', 'important');
+        topPanel.style.setProperty('display', 'none', 'important');
+        if (window.KiyiShelf && typeof window.KiyiShelf.render === 'function') {
+          window.KiyiShelf.render(topPanel, dock, meta);
+        }
+        this.updateClockDisplay();
+        this.syncRunningState();
+        if (window.MprisManager && window.MprisManager.currentStatus) {
+          this.updateMediaBar(window.MprisManager.currentStatus);
+        }
         return;
       }
 
@@ -295,6 +343,9 @@
     },
 
     updateMediaBar(status) {
+      if (window.KiyiShelf && typeof window.KiyiShelf.updateMedia === 'function') {
+        window.KiyiShelf.updateMedia(status);
+      }
       const bar = document.querySelector('.face-media-bar');
       if (!bar) return;
       if (!status) {
@@ -827,7 +878,7 @@
         if (startBtn) startBtn.classList.toggle('active', isOpen);
       }
       const flyoutOpen = !!document.getElementById('start-flyout')?.classList.contains('open');
-      document.querySelectorAll('.bostan-start-btn, .bakir-start-btn, .civata-btn-apps').forEach(btn => {
+      document.querySelectorAll('.bostan-start-btn, .bakir-start-btn, .civata-btn-apps, .kiyi-start-btn').forEach(btn => {
         btn.classList.toggle('active', flyoutOpen);
       });
       if (flyoutOpen) {
@@ -860,6 +911,7 @@
       const openWins = Array.from(document.querySelectorAll('.window.open:not(.ws-hide)'));
       const nativeWins = (wm && Array.isArray(wm.nativeWindows)) ? wm.nativeWindows : [];
       const dock = document.getElementById('face-bottom-dock');
+      const appSlot = (this.currentFace === '5' && document.getElementById('kiyi-apps-slot')) || dock;
 
       const staticWinIds = new Set();
       if (dock) {
@@ -888,10 +940,10 @@
       if (dockSig === this._lastDockSig) return;
       this._lastDockSig = dockSig;
 
-      if (dock) {
-        dock.querySelectorAll('.face-dock-dynamic, .face-dock-sep').forEach(el => el.remove());
+      if (appSlot) {
+        appSlot.querySelectorAll('.face-dock-dynamic, .face-dock-sep').forEach(el => el.remove());
 
-        dock.querySelectorAll('.face-dock-app:not(.face-dock-dynamic)').forEach(btn => {
+        appSlot.querySelectorAll('.face-dock-app:not(.face-dock-dynamic)').forEach(btn => {
           const appId = btn.getAttribute('data-app-id');
           const winId = btn.getAttribute('data-win-id');
 
@@ -925,7 +977,7 @@
           const sep = document.createElement('span');
           sep.className = 'face-dock-sep';
           sep.setAttribute('aria-hidden', 'true');
-          dock.appendChild(sep);
+          appSlot.appendChild(sep);
         }
 
         // 1) Sabitlenmiş ek uygulamalar (açık pencerelerle eşleşenler çifte gösterilmez)
@@ -971,7 +1023,7 @@
           btn.title = `${pinLabel}${isRunning ? ' (Açık)' : ''}\nSağ tık: seçenekler`;
           btn.setAttribute('aria-label', pinLabel);
           if (window.IconResolver && window.IconResolver.getIconSvg) {
-            btn.innerHTML = window.IconResolver.getIconSvg(resolved);
+            setSafeIconMarkup(btn, window.IconResolver.getIconSvg(resolved));
           } else {
             const letterSpan = document.createElement('span');
             letterSpan.className = 'face-dock-letter';
@@ -991,10 +1043,13 @@
             if (matchedInternal) {
               this.openApp(matchedInternal.id);
             } else if (matchedNative) {
-              if (matchedNative.is_active && !(wm && wm._isLayerAbove)) {
+              const shouldMin = window.FocusGuard
+                ? window.FocusGuard.shouldMinimizeNative(matchedNative)
+                : (matchedNative.is_active && !(wm && wm._isLayerAbove));
+              if (shouldMin) {
                 if (window.TauriBridge) window.TauriBridge.invoke('minimize_native_window', { id: matchedNative.id }).catch(() => {});
               } else {
-                if (wm && typeof wm.ensureDesktopLayer === 'function') wm.ensureDesktopLayer(false);
+                if (wm && typeof wm.ensureDesktopLayer === 'function') wm.ensureDesktopLayer(false, true);
                 if (window.TauriBridge) window.TauriBridge.invoke('activate_native_window', { id: matchedNative.id }).catch(() => {});
               }
               setTimeout(() => {
@@ -1037,7 +1092,7 @@
             }
             wm.showTabMenu(e, items);
           });
-          dock.appendChild(btn);
+          appSlot.appendChild(btn);
         });
 
         // 2) Statik ve sabit dock'ta yer almayan açık iç pencereler (Notlar, Ankora AI, Hesap Makinesi vb.)
@@ -1104,7 +1159,7 @@
               { label: 'Kapat', danger: true, run: () => wm.close(win) }
             ]);
           });
-          dock.appendChild(btn);
+          appSlot.appendChild(btn);
         });
 
         // 3) Sabit dock dışı açık harici X11 pencereleri (Brave, VLC, LibreOffice, GIMP vb.)
@@ -1135,7 +1190,7 @@
             : null;
           const iconTarget = matchedApp || { id: appKey, name: nw.app_name || shortTitle };
           if (window.IconResolver && typeof window.IconResolver.getIconSvg === 'function') {
-            btn.innerHTML = window.IconResolver.getIconSvg(iconTarget);
+            setSafeIconMarkup(btn, window.IconResolver.getIconSvg(iconTarget));
           } else {
             const letterSpan = document.createElement('span');
             letterSpan.className = 'face-dock-letter';
@@ -1156,7 +1211,7 @@
             if (wm && typeof wm.refreshNativeWindows === 'function') wm.refreshNativeWindows(true);
           }, ms);
           const activate = () => {
-            if (wm && typeof wm.ensureDesktopLayer === 'function') wm.ensureDesktopLayer(false);
+            if (wm && typeof wm.ensureDesktopLayer === 'function') wm.ensureDesktopLayer(false, true);
             if (window.TauriBridge) window.TauriBridge.invoke('activate_native_window', { id: nw.id }).catch(() => {});
             refresh(250);
           };
@@ -1169,7 +1224,13 @@
             refresh(400);
           };
 
-          btn.addEventListener('click', () => (nw.is_active ? minimize() : activate()));
+          btn.addEventListener('click', () => {
+            const shouldMin = window.FocusGuard
+              ? window.FocusGuard.shouldMinimizeNative(nw)
+              : (nw.is_active && !(wm && wm._isLayerAbove));
+            if (shouldMin) minimize();
+            else activate();
+          });
           btn.addEventListener('auxclick', (e) => {
             if (e.button === 1) {
               e.preventDefault();
@@ -1186,11 +1247,11 @@
               { label: 'Kapat', danger: true, run: close }
             ]);
           });
-          dock.appendChild(btn);
+          appSlot.appendChild(btn);
         });
 
         if (window.IconResolver && typeof window.IconResolver.upgradeScope === 'function') {
-          window.IconResolver.upgradeScope(dock);
+          window.IconResolver.upgradeScope(appSlot);
         }
       }
 
@@ -1242,10 +1303,13 @@
           pill.title = `${rawTitle} (${nw.app_name || 'X11'})`;
           pill.textContent = shortTitle;
           pill.addEventListener('click', () => {
-            if (nw.is_active) {
+            const shouldMin = window.FocusGuard
+              ? window.FocusGuard.shouldMinimizeNative(nw)
+              : (nw.is_active && !(wm && wm._isLayerAbove));
+            if (shouldMin) {
               if (window.TauriBridge) window.TauriBridge.invoke('minimize_native_window', { id: nw.id }).catch(() => {});
             } else {
-              if (wm && typeof wm.ensureDesktopLayer === 'function') wm.ensureDesktopLayer(false);
+              if (wm && typeof wm.ensureDesktopLayer === 'function') wm.ensureDesktopLayer(false, true);
               if (window.TauriBridge) window.TauriBridge.invoke('activate_native_window', { id: nw.id }).catch(() => {});
             }
             setTimeout(() => {
@@ -1280,6 +1344,11 @@
       const compactDateTime = `${dayNum} ${monthName}  ${timeStr}`;
       if (this._lastClockText === compactDateTime) return;
       this._lastClockText = compactDateTime;
+
+      // Yüz 5 (Kıyı — iki satırlı saat ve canlı takvim günü)
+      if (window.KiyiShelf && typeof window.KiyiShelf.updateClock === 'function') {
+        window.KiyiShelf.updateClock(now);
+      }
 
       // Yüz 1 (Arduvaz — sağ alt durum kapsülü saati)
       const arduvazTrayTime = document.querySelector('.arduvaz-tray-time');

@@ -1432,7 +1432,7 @@
   }
 
   function boot() {
-    if (document.body && document.body.classList.contains('standalone-app')) return;
+    if (document.body && (document.body.classList.contains('standalone-app') || document.body.hasAttribute('data-shell-role'))) return;
     initCommandPalette();
     initQuickLook();
     initDynamicIsland();

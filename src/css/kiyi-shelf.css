@@ -1,0 +1,1086 @@
+/* ============================================================================
+   AYAZ DE: YÜZ 5 · KIYI (ChromeOS / Windows Modern Raf ve Tema Mimarisi)
+   Varsayılan: Sol dikey 56px raf (ChromeOS Shelf).
+   İsteğe bağlı: Alt yatay 52px çubuk (Windows / ChromeOS yatay düzen).
+   DESIGN.md uyumlu: cam yalnız sabit kabuk yüzeylerinde (blur <= 12px),
+   yüksek kontrastlı monokrom yüzeyler, sıfır parlama (glow) ve 4px ızgara.
+   ============================================================================ */
+
+/* ----------------------------------------------------------------------------
+   1. KIYI KOYU TEMASI (Obsidian / Grafit)
+   ---------------------------------------------------------------------------- */
+body.theme-kiyi {
+  --bg-deep: #0b0c10;
+  --bg-base: #12141a;
+  --bg-panel: #181a22;
+  --bg-surface: #21242d;
+  --bg-surface-hover: #2a2e39;
+  --bg-surface-active: #343947;
+
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-medium: rgba(255, 255, 255, 0.14);
+  --border-focus: rgba(96, 165, 250, 0.65);
+  --border-active-window: var(--accent-active, #60a5fa);
+  --border-highlight: #f5f6fa;
+
+  --text-primary: #f5f6fa;
+  --text-secondary: #b2b7c6;
+  --text-muted: #8a90a2;
+  --text-inverse: #0b0c10;
+
+  --accent-white: #f5f6fa;
+  --accent-gray: #8a90a2;
+  --accent-active: #60a5fa;
+  --on-accent: #0b0c10;
+
+  --desktop-bg: #0c0e14;
+  --glass-taskbar: rgba(9, 10, 13, 0.94);
+  --glass-flyout: rgba(22, 24, 32, 0.96);
+  --surface-flyout: #161820;
+  --taskbar-bg: #0b0c10;
+
+  --kiyi-rail-bg: rgba(9, 10, 13, 0.94);
+  --kiyi-capsule-bg: #22252d;
+  --kiyi-capsule-hover: #2d313c;
+  --kiyi-capsule-active: #363b48;
+  --kiyi-pill-active: #f5f6fa;
+  --kiyi-pill-running: rgba(245, 246, 250, 0.56);
+  --kiyi-badge-bg: #f5f6fa;
+  --kiyi-badge-fg: #0b0c10;
+  --kiyi-icon-bg: rgba(255, 255, 255, 0.08);
+}
+
+/* ----------------------------------------------------------------------------
+   2. KIYI AÇIK TEMASI (Mimari Kâğıt / Açık Grafit)
+   ---------------------------------------------------------------------------- */
+body.theme-kiyi-light,
+body.is-light-theme[data-face="5"] {
+  --kiyi-rail-bg: rgba(244, 246, 250, 0.94);
+  --kiyi-capsule-bg: #e4e9f2;
+  --kiyi-capsule-hover: #d7dfec;
+  --kiyi-capsule-active: #cbd5e1;
+  --kiyi-pill-active: #2563eb;
+  --kiyi-pill-running: rgba(15, 23, 42, 0.42);
+  --kiyi-badge-bg: #2563eb;
+  --kiyi-badge-fg: #ffffff;
+  --kiyi-icon-bg: rgba(15, 23, 42, 0.06);
+}
+
+body.theme-kiyi-light {
+  --bg-deep: #e6eaf0;
+  --bg-base: #f2f5f9;
+  --bg-panel: #ffffff;
+  --bg-surface: #edf1f7;
+  --bg-surface-hover: #e2e8f0;
+  --bg-surface-active: #d5dde8;
+
+  --border-subtle: rgba(15, 23, 42, 0.09);
+  --border-medium: rgba(15, 23, 42, 0.16);
+  --border-focus: rgba(37, 99, 235, 0.55);
+  --border-active-window: var(--accent-active, #2563eb);
+  --border-highlight: #0f172a;
+
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #5b697c;
+  --text-inverse: #ffffff;
+
+  --accent-white: #0f172a;
+  --accent-gray: #64748b;
+  --accent-active: #2563eb;
+  --on-accent: #ffffff;
+
+  --desktop-bg: #e8edf5;
+  --glass-taskbar: rgba(244, 246, 250, 0.94);
+  --glass-flyout: rgba(255, 255, 255, 0.97);
+  --surface-flyout: #ffffff;
+  --taskbar-bg: #f4f6fa;
+}
+
+/* ----------------------------------------------------------------------------
+   3. YÜZ 5 · KIYI VARSAYILAN DEĞİŞKENLER (SOL DİKEY RAF)
+   ---------------------------------------------------------------------------- */
+:root[data-face="5"],
+body[data-face="5"] {
+  --workarea-top: 0px;
+  --workarea-bottom: 0px;
+  --workarea-left: 56px;
+  --workarea-right: 0px;
+  --kiyi-rail-width: 56px;
+  --kiyi-bar-height: 52px;
+  --kiyi-ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+:root[data-face="5"].kiyi-horizontal,
+body[data-face="5"].kiyi-horizontal {
+  --workarea-top: 0px;
+  --workarea-bottom: 52px;
+  --workarea-left: 0px;
+  --workarea-right: 0px;
+}
+
+/* Kıyı yüzünde klasik görev çubuğu, üst bar ve dekoratif öğeler gizlenir */
+body[data-face="5"] #taskbar,
+body[data-face="5"] #face-top-panel,
+body[data-face="5"] #face-desk-hero,
+body[data-face="5"] #face-meta-note,
+body[data-face="5"] #face-ai-bubble,
+body[data-face="5"] #dynamic-island-container {
+  display: none !important;
+}
+
+/* ----------------------------------------------------------------------------
+   4. SOL DİKEY RAF (#face-bottom-dock)
+   ---------------------------------------------------------------------------- */
+body[data-face="5"] #face-bottom-dock {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: auto;
+  bottom: 0;
+  transform: none;
+  width: var(--kiyi-rail-width, 56px);
+  height: 100dvh;
+  max-width: var(--kiyi-rail-width, 56px);
+  max-height: 100dvh;
+  padding: 8px 0 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--kiyi-rail-bg, rgba(9, 10, 13, 0.94));
+  border: none;
+  border-right: 1px solid var(--border-subtle);
+  border-radius: 0;
+  box-shadow: none;
+  -webkit-backdrop-filter: blur(12px) saturate(1.35);
+  backdrop-filter: blur(12px) saturate(1.35);
+  z-index: 99990;
+  overflow: hidden;
+}
+
+/* Başlatıcı üst alanı */
+body[data-face="5"] .kiyi-launcher-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  flex: none;
+}
+
+body[data-face="5"] .kiyi-start-btn {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid transparent;
+  background: var(--kiyi-capsule-bg, #22252d);
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 160ms var(--kiyi-ease), border-color 160ms var(--kiyi-ease), transform 160ms var(--kiyi-ease);
+}
+
+body[data-face="5"] .kiyi-start-btn:hover {
+  background: var(--kiyi-capsule-hover, #2d313c);
+}
+
+body[data-face="5"] .kiyi-start-btn.active {
+  background: var(--kiyi-capsule-active, #363b48);
+  border-color: var(--accent-active, #60a5fa);
+}
+
+body[data-face="5"] .kiyi-start-btn img {
+  width: 20px;
+  height: 20px;
+  display: block;
+}
+
+body.is-light-theme[data-face="5"] .kiyi-start-btn img {
+  filter: brightness(0.18);
+}
+
+/* Uygulama ikonları kaydırılabilir orta alanı */
+body[data-face="5"] .kiyi-apps-scroll {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+}
+
+body[data-face="5"] .kiyi-apps-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+body[data-face="5"] .kiyi-apps-scroll .face-dock-app {
+  position: relative;
+  width: 48px;
+  height: 40px;
+  padding: 0;
+  margin: 0;
+  flex: none;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 160ms var(--kiyi-ease), transform 160ms var(--kiyi-ease);
+}
+
+body[data-face="5"] .kiyi-apps-scroll .face-dock-app:hover {
+  background: var(--kiyi-capsule-hover, #2d313c);
+}
+
+body[data-face="5"] .kiyi-apps-scroll .face-dock-app:active {
+  transform: scale(0.95);
+}
+
+body[data-face="5"] .kiyi-apps-scroll .face-dock-app.active {
+  background: var(--kiyi-capsule-bg, #22252d);
+}
+
+/* İmza detay: sol kenarda 3px çalışan/odaklı göstergesi */
+body[data-face="5"] .kiyi-apps-scroll .face-dock-app::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 3px;
+  height: 0;
+  border-radius: 0 4px 4px 0;
+  background: var(--kiyi-pill-running);
+  opacity: 0;
+  transform: translateY(-50%);
+  transition: height 160ms var(--kiyi-ease), opacity 160ms var(--kiyi-ease), background-color 160ms var(--kiyi-ease);
+}
+
+body[data-face="5"] .kiyi-apps-scroll .face-dock-app.running::before {
+  height: 8px;
+  opacity: 1;
+}
+
+body[data-face="5"] .kiyi-apps-scroll .face-dock-app.active::before {
+  height: 18px;
+  background: var(--kiyi-pill-active);
+  opacity: 1;
+}
+
+/* Kıyı dairesel ikon rozetleri */
+body[data-face="5"] .kiyi-apps-scroll .face-dock-app .dock-colloid-icon,
+body[data-face="5"] .kiyi-apps-scroll .face-dock-app .real-app-icon,
+body[data-face="5"] .kiyi-apps-scroll .face-dock-app > svg {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+}
+
+body[data-face="5"] .kiyi-apps-scroll .face-dock-app > svg {
+  padding: 4px;
+  background: var(--kiyi-icon-bg);
+  color: var(--text-primary);
+  stroke: currentColor;
+  stroke-width: 1.8;
+  fill: none;
+}
+
+body[data-face="5"] .kiyi-apps-scroll .face-dock-app .face-dock-letter {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--kiyi-capsule-bg);
+  color: var(--text-primary);
+  font: 600 13px/32px var(--font-sans);
+  text-align: center;
+}
+
+body[data-face="5"] .kiyi-apps-scroll .face-dock-sep {
+  width: 24px;
+  height: 1px;
+  margin: 4px 0;
+  background: var(--border-medium);
+  flex: none;
+}
+
+/* Alt sistem durum yığını (ChromeOS Status Area) */
+body[data-face="5"] .kiyi-status-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 40px;
+  flex: none;
+}
+
+body[data-face="5"] .kiyi-media-pill,
+body[data-face="5"] .kiyi-notif-pill,
+body[data-face="5"] .kiyi-cal-pill,
+body[data-face="5"] .kiyi-status-capsule {
+  width: 40px;
+  border: 1px solid transparent;
+  background: var(--kiyi-capsule-bg, #22252d);
+  color: var(--text-primary);
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 160ms var(--kiyi-ease), border-color 160ms var(--kiyi-ease);
+}
+
+body[data-face="5"] .kiyi-media-pill:hover,
+body[data-face="5"] .kiyi-notif-pill:hover,
+body[data-face="5"] .kiyi-cal-pill:hover,
+body[data-face="5"] .kiyi-status-capsule:hover {
+  background: var(--kiyi-capsule-hover, #2d313c);
+}
+
+/* 1. Medya kapsülü (daire) */
+body[data-face="5"] .kiyi-media-pill {
+  height: 40px;
+  border-radius: 50%;
+}
+
+body[data-face="5"] .kiyi-media-pill.is-playing {
+  border-color: var(--accent-active);
+}
+
+body[data-face="5"] .kiyi-media-pill svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* 2. Bildirim sayısı kapsülü */
+body[data-face="5"] .kiyi-notif-pill {
+  height: 36px;
+  border-radius: 16px 16px 6px 6px;
+}
+
+body[data-face="5"] .kiyi-notif-count {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--kiyi-badge-bg);
+  color: var(--kiyi-badge-fg);
+  font: 600 11px/22px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+body[data-face="5"] .kiyi-notif-count.is-zero {
+  background: transparent;
+  color: var(--text-secondary);
+  border: 1px solid var(--border-medium);
+  line-height: 20px;
+}
+
+/* 3. Canlı takvim günü kapsülü */
+body[data-face="5"] .kiyi-cal-pill {
+  height: 36px;
+  border-radius: 8px;
+}
+
+body[data-face="5"] .kiyi-cal-frame {
+  width: 22px;
+  height: 22px;
+  border: 1.8px solid currentColor;
+  border-top-width: 4px;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+body[data-face="5"] .kiyi-cal-day {
+  font: 600 10.5px/1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  color: currentColor;
+}
+
+/* 4. İki satırlı saat + Wi-Fi + Pil kapsülü */
+body[data-face="5"] .kiyi-status-capsule {
+  min-height: 92px;
+  padding: 8px 0 12px;
+  border-radius: 8px 8px 20px 20px;
+  flex-direction: column;
+  gap: 8px;
+}
+
+body[data-face="5"] .kiyi-clock-stacked {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font: 600 12.5px/1.12 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+
+body[data-face="5"] .kiyi-tray-icons {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+body[data-face="5"] .kiyi-tray-wifi,
+body[data-face="5"] .kiyi-tray-batt {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+body[data-face="5"] .kiyi-tray-batt-fill {
+  fill: currentColor;
+  stroke: none;
+}
+
+/* ----------------------------------------------------------------------------
+   5. ALT YATAY MOD (Windows / ChromeOS Yatay Çubuk)
+   ---------------------------------------------------------------------------- */
+body[data-face="5"].kiyi-horizontal #face-bottom-dock {
+  top: auto;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: auto;
+  max-width: none;
+  height: var(--kiyi-bar-height, 52px);
+  max-height: var(--kiyi-bar-height, 52px);
+  padding: 0 12px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  border-right: none;
+  border-top: 1px solid var(--border-subtle);
+}
+
+body[data-face="5"].kiyi-horizontal .kiyi-launcher-wrap {
+  width: auto;
+}
+
+body[data-face="5"].kiyi-horizontal .kiyi-apps-scroll {
+  flex-direction: row;
+  justify-content: center;
+  width: auto;
+  height: 100%;
+  padding: 0 12px;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+body[data-face="5"].kiyi-horizontal .kiyi-apps-scroll .face-dock-app {
+  width: 44px;
+  height: 44px;
+}
+
+body[data-face="5"].kiyi-horizontal .kiyi-apps-scroll .face-dock-app::before {
+  left: 50%;
+  top: auto;
+  bottom: 2px;
+  width: 0;
+  height: 3px;
+  border-radius: 4px;
+  transform: translateX(-50%);
+  transition: width 160ms var(--kiyi-ease), opacity 160ms var(--kiyi-ease), background-color 160ms var(--kiyi-ease);
+}
+
+body[data-face="5"].kiyi-horizontal .kiyi-apps-scroll .face-dock-app.running::before {
+  width: 8px;
+  height: 3px;
+}
+
+body[data-face="5"].kiyi-horizontal .kiyi-apps-scroll .face-dock-app.active::before {
+  width: 18px;
+  height: 3px;
+}
+
+body[data-face="5"].kiyi-horizontal .kiyi-apps-scroll .face-dock-sep {
+  width: 1px;
+  height: 22px;
+  margin: 0 4px;
+}
+
+body[data-face="5"].kiyi-horizontal .kiyi-status-stack {
+  flex-direction: row;
+  width: auto;
+  gap: 6px;
+}
+
+body[data-face="5"].kiyi-horizontal .kiyi-media-pill,
+body[data-face="5"].kiyi-horizontal .kiyi-notif-pill,
+body[data-face="5"].kiyi-horizontal .kiyi-cal-pill {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+}
+
+body[data-face="5"].kiyi-horizontal .kiyi-status-capsule {
+  width: auto;
+  min-height: 36px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  flex-direction: row;
+  gap: 10px;
+}
+
+body[data-face="5"].kiyi-horizontal .kiyi-clock-stacked {
+  flex-direction: row;
+  gap: 0;
+}
+
+body[data-face="5"].kiyi-horizontal .kiyi-clock-hh::after {
+  content: ":";
+}
+
+body[data-face="5"].kiyi-horizontal .kiyi-tray-icons {
+  flex-direction: row;
+  gap: 6px;
+}
+
+/* ----------------------------------------------------------------------------
+   6. PENCERE, MASAÜSTÜ İKONLARI VE AÇILIR MENÜ GEOMETRİSİ
+   ---------------------------------------------------------------------------- */
+body[data-face="5"] .window {
+  border-radius: 12px;
+  border: 1px solid var(--border-medium);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+}
+
+body[data-face="5"].is-light-theme .window {
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.12);
+}
+
+body[data-face="5"] .window.maximized {
+  top: var(--workarea-top, 0px) !important;
+  left: var(--workarea-left, 56px) !important;
+  right: var(--workarea-right, 0px) !important;
+  bottom: var(--workarea-bottom, 0px) !important;
+  width: calc(100vw - var(--workarea-left, 56px) - var(--workarea-right, 0px)) !important;
+  height: calc(100dvh - var(--workarea-top, 0px) - var(--workarea-bottom, 0px)) !important;
+  max-height: none !important;
+  border-radius: 0 !important;
+  border-left: none !important;
+  border-right: none !important;
+  box-shadow: none !important;
+}
+
+body[data-face="5"]:not(.kiyi-horizontal) #dynamic-desktop-icons {
+  left: calc(var(--workarea-left, 56px) + 16px);
+  top: 16px;
+}
+
+/* Başlat Menüsü: cam izin verilen ikinci sabit kabuk yüzeyi (blur <= 12px) */
+body[data-face="5"] #start-flyout {
+  background: var(--glass-flyout, rgba(22, 24, 32, 0.96));
+  border: 1px solid var(--border-medium);
+  border-radius: 16px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36);
+  -webkit-backdrop-filter: blur(12px) saturate(1.3);
+  backdrop-filter: blur(12px) saturate(1.3);
+}
+
+body[data-face="5"]:not(.kiyi-horizontal) #start-flyout {
+  top: 12px;
+  left: 68px;
+  right: auto;
+  bottom: auto;
+  transform: translateX(-8px);
+  max-height: calc(100dvh - 24px);
+}
+
+body[data-face="5"]:not(.kiyi-horizontal) #start-flyout.open {
+  transform: translateX(0);
+}
+
+body[data-face="5"]:not(.kiyi-horizontal) #quick-settings-popover,
+body[data-face="5"]:not(.kiyi-horizontal) #calendar-flyout,
+body[data-face="5"]:not(.kiyi-horizontal) #ai-mini-popover {
+  top: auto;
+  left: 68px;
+  right: auto;
+  bottom: 12px;
+}
+
+body[data-face="5"] #notification-center-drawer {
+  border-radius: 14px;
+  border: 1px solid var(--border-medium);
+  max-height: calc(100dvh - 24px);
+  height: min(560px, calc(100dvh - 24px));
+}
+
+body[data-face="5"] #notification-center-drawer:not(.open),
+body[data-face="5"] #notification-center-drawer[hidden] {
+  display: none !important;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+body[data-face="5"]:not(.kiyi-horizontal) #notification-center-drawer.open {
+  top: auto;
+  left: 68px;
+  right: auto;
+  bottom: 12px;
+}
+
+body[data-face="5"] #notification-center-drawer .notif-empty-state {
+  flex-direction: column;
+  text-align: center;
+  gap: 8px;
+}
+
+body[data-face="5"].kiyi-horizontal #start-flyout {
+  top: auto;
+  left: 50%;
+  right: auto;
+  bottom: 64px;
+  transform: translateX(-50%) translateY(8px);
+  max-height: calc(100dvh - 76px);
+}
+
+body[data-face="5"].kiyi-horizontal #start-flyout.open {
+  transform: translateX(-50%) translateY(0);
+}
+
+body[data-face="5"].kiyi-horizontal #quick-settings-popover,
+body[data-face="5"].kiyi-horizontal #calendar-flyout,
+body[data-face="5"].kiyi-horizontal #ai-mini-popover {
+  top: auto;
+  left: auto;
+  right: 12px;
+  bottom: 64px;
+}
+
+body[data-face="5"].kiyi-horizontal #notification-center-drawer.open {
+  top: auto;
+  left: auto;
+  right: 12px;
+  bottom: 64px;
+  max-height: calc(100dvh - 76px);
+}
+
+/* Kısa dizüstü ekranlarında (<= 760px yükseklik) dikey raf sıkılaştırması */
+@media (max-height: 760px) {
+  body[data-face="5"]:not(.kiyi-horizontal) #face-bottom-dock {
+    padding: 6px 0 8px;
+    gap: 4px;
+  }
+
+  body[data-face="5"]:not(.kiyi-horizontal) .kiyi-start-btn {
+    width: 36px;
+    height: 36px;
+  }
+
+  body[data-face="5"]:not(.kiyi-horizontal) .kiyi-apps-scroll {
+    justify-content: safe center;
+    gap: 4px;
+    padding: 4px 0;
+  }
+
+  body[data-face="5"]:not(.kiyi-horizontal) .kiyi-apps-scroll .face-dock-app {
+    width: 46px;
+    height: 34px;
+  }
+
+  body[data-face="5"]:not(.kiyi-horizontal) .kiyi-apps-scroll .face-dock-app .dock-colloid-icon,
+  body[data-face="5"]:not(.kiyi-horizontal) .kiyi-apps-scroll .face-dock-app .real-app-icon,
+  body[data-face="5"]:not(.kiyi-horizontal) .kiyi-apps-scroll .face-dock-app > svg {
+    width: 28px;
+    height: 28px;
+  }
+
+  body[data-face="5"]:not(.kiyi-horizontal) .kiyi-status-stack {
+    width: 36px;
+    gap: 4px;
+  }
+
+  body[data-face="5"]:not(.kiyi-horizontal) .kiyi-media-pill {
+    width: 34px;
+    height: 34px;
+  }
+
+  body[data-face="5"]:not(.kiyi-horizontal) .kiyi-notif-pill,
+  body[data-face="5"]:not(.kiyi-horizontal) .kiyi-cal-pill {
+    width: 36px;
+    height: 30px;
+  }
+
+  body[data-face="5"]:not(.kiyi-horizontal) .kiyi-status-capsule {
+    width: 36px;
+    min-height: 76px;
+    padding: 6px 0 8px;
+    gap: 4px;
+  }
+}
+
+/* Ayarlar > Görünüm kartı için Kıyı yüz önizlemesi */
+.face-preview-5 {
+  background: #141720;
+  position: relative;
+  overflow: hidden;
+}
+
+.fp-preview-rail-5 {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 12px;
+  background: #090a0d;
+  border-right: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.fp-preview-rail-5::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 2px;
+  height: 10px;
+  border-radius: 0 2px 2px 0;
+  background: #f5f6fa;
+  transform: translateY(-50%);
+}
+
+.fp-preview-desk-5 {
+  position: absolute;
+  top: 10px;
+  left: 20px;
+  right: 10px;
+  bottom: 10px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+/* ----------------------------------------------------------------------------
+   7. ÇOKLU MONİTÖR YERLEŞİM HARİTASI (DisplayManager)
+   ---------------------------------------------------------------------------- */
+.display-map-panel {
+  margin: 12px 0 16px;
+  padding: 16px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: var(--bg-surface);
+}
+
+.display-map-canvas {
+  position: relative;
+  width: 100%;
+  min-height: 136px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--bg-deep);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.display-map-canvas.is-spatial {
+  display: block;
+  height: 168px;
+}
+
+.display-map-tile {
+  min-width: 144px;
+  min-height: 84px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1.5px solid var(--border-medium);
+  background: var(--bg-panel);
+  color: var(--text-primary);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  text-align: center;
+  font: 500 12px/1.3 var(--font-sans);
+  transition: background-color 160ms var(--kiyi-ease), border-color 160ms var(--kiyi-ease);
+}
+
+.display-map-canvas.is-spatial .display-map-tile {
+  position: absolute;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.display-map-tile:hover {
+  background: var(--bg-surface-hover);
+}
+
+.display-map-tile.selected {
+  border-color: var(--accent-active, #2563eb);
+  background: color-mix(in srgb, var(--accent-active, #2563eb) 14%, var(--bg-panel));
+}
+
+.display-map-tile-name {
+  font-weight: 600;
+  font-size: 12.5px;
+}
+
+.display-map-tile-meta {
+  font: 400 11px/1.2 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+.display-map-tile-tag {
+  font: 600 10px/1 var(--font-sans);
+  color: var(--accent-active, #2563eb);
+}
+
+.display-map-empty {
+  font-size: 12px;
+  color: var(--text-secondary);
+  text-align: center;
+  padding: 12px;
+}
+
+.display-selected-bar {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.display-selected-title {
+  font: 500 12.5px/1.3 var(--font-sans);
+  color: var(--text-primary);
+}
+
+.display-chip-btn {
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border-medium);
+  background: var(--bg-panel);
+  color: var(--text-primary);
+  font: 500 11.5px/1.4 var(--font-sans);
+}
+
+.display-chip-btn.selected {
+  border-color: var(--accent-active, #2563eb);
+  color: var(--accent-active, #2563eb);
+}
+
+.display-chip-btn.is-off {
+  color: var(--text-muted);
+  border-color: var(--border-subtle);
+}
+
+/* ----------------------------------------------------------------------------
+   8. USB SÜRÜCÜ DEPOSU (DriveStore) DURUMLARI
+   ---------------------------------------------------------------------------- */
+.drive-store-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 4px 12px;
+  font: 500 11px/1.3 var(--font-sans);
+  color: var(--text-muted);
+}
+
+.drive-refresh-btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.drive-refresh-btn:hover {
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+}
+
+.drive-store-state {
+  padding: 8px 12px;
+  font: 400 11.5px/1.4 var(--font-sans);
+  color: var(--text-muted);
+}
+
+.drive-store-state.is-error {
+  color: var(--danger, #dc2626);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.drive-retry-btn {
+  align-self: flex-start;
+  padding: 4px 10px;
+  border: 1px solid var(--border-medium);
+  border-radius: 6px;
+  background: var(--bg-panel);
+  color: var(--text-primary);
+  font: 500 11px/1.3 var(--font-sans);
+}
+
+.usb-drive-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 4px;
+}
+
+.usb-drive-row .files-sidebar-item {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  border: none;
+  background: transparent;
+  text-align: left;
+  font-family: var(--font-sans);
+}
+
+.usb-drive-row .files-sidebar-item.is-removable {
+  color: var(--accent-active, #2563eb);
+  font-weight: 500;
+}
+
+.usb-drive-row .files-sidebar-item.is-busy {
+  opacity: 0.7;
+}
+
+.drive-eject-btn {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.drive-eject-btn:hover {
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+}
+
+/* ----------------------------------------------------------------------------
+   9. PENCERE DEĞİŞTİRİCİ (Alt+Tab / WindowSwitcher)
+   ---------------------------------------------------------------------------- */
+.ayaz-switcher-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100025;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(10, 12, 16, 0.56);
+}
+
+.ayaz-switcher-card {
+  max-width: min(760px, 100%);
+  min-width: 320px;
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid var(--border-medium);
+  background: var(--bg-panel);
+  color: var(--text-primary);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36);
+}
+
+.ayaz-switcher-title {
+  margin: 0 0 12px;
+  font: 600 13px/1.3 var(--font-sans);
+  color: var(--text-secondary);
+}
+
+.ayaz-switcher-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ayaz-switcher-item {
+  width: 132px;
+  min-height: 76px;
+  padding: 12px 8px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-align: center;
+  transition: background-color 140ms var(--kiyi-ease), border-color 140ms var(--kiyi-ease);
+}
+
+.ayaz-switcher-item.active,
+.ayaz-switcher-item:hover {
+  border-color: var(--accent-active, #2563eb);
+  background: var(--bg-surface-hover);
+}
+
+.ayaz-switcher-name {
+  max-width: 100%;
+  font: 500 12px/1.25 var(--font-sans);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ayaz-switcher-kind {
+  font: 400 10.5px/1.2 var(--font-mono);
+  color: var(--text-muted);
+}
+
+/* Odaklanma ve dar ekran uyumu */
+@media (max-width: 640px) {
+  body[data-face="5"] #start-flyout {
+    width: calc(100vw - 80px);
+    left: 64px;
+  }
+
+  body[data-face="5"].kiyi-horizontal #start-flyout {
+    width: calc(100vw - 16px);
+    left: 8px;
+    transform: translateY(8px);
+  }
+
+  body[data-face="5"].kiyi-horizontal #start-flyout.open {
+    transform: translateY(0);
+  }
+}

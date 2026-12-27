@@ -3,6 +3,30 @@
 (() => {
   'use strict';
 
+  function quoteShellArg(str) {
+    return `'${String(str === null || str === undefined ? '' : str).replace(/\0/g, '').replace(/'/g, "'\\''")}'`;
+  }
+
+  function setSafeMenuMarkup(container, rawHtml) {
+    if (!container) return;
+    container.replaceChildren();
+    if (!rawHtml || typeof rawHtml !== 'string') return;
+    try {
+      const doc = new DOMParser().parseFromString(rawHtml, 'text/html');
+      doc.body.querySelectorAll('script, iframe, object, embed, link, style').forEach((n) => n.remove());
+      doc.body.querySelectorAll('*').forEach((node) => {
+        Array.from(node.attributes).forEach((attr) => {
+          const name = attr.name.toLowerCase();
+          const val = String(attr.value || '').trim().toLowerCase();
+          if (name.startsWith('on') || ((name === 'href' || name === 'xlink:href' || name === 'src') && val.startsWith('javascript:'))) {
+            node.removeAttribute(attr.name);
+          }
+        });
+      });
+      while (doc.body.firstChild) container.appendChild(doc.body.firstChild);
+    } catch (_) {}
+  }
+
   const TERMINAL_COMMANDS = [
     'help', 'clear', 'sync',
     'uname', 'whoami', 'uptime', 'date', 'hostname', 'id', 'arch', 'w', 'who',
@@ -609,7 +633,7 @@
           <div class="ctx-item" data-act="about"><span>Ankora Linux Hakkında</span></div>
         `;
       }
-      menu.innerHTML = items;
+      setSafeMenuMarkup(menu, items);
       document.body.appendChild(menu);
       const w = menu.offsetWidth || 220;
       menu.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - w - 10))}px`;
@@ -823,7 +847,7 @@
         menu.className = 'desktop-context-menu file-context-menu';
         document.body.appendChild(menu);
       }
-      menu.innerHTML = `
+      setSafeMenuMarkup(menu, `
         <div class="ctx-item" data-act="new-folder"><svg class="glyph"><use href="#ico-folder"></use></svg><span>Klasör Oluştur</span></div>
         <div class="ctx-item" data-act="new-doc"><svg class="glyph"><use href="#ico-file-text"></use></svg><span>Belge Oluştur</span></div>
         <div class="ctx-item" data-act="new-file"><svg class="glyph"><use href="#ico-file"></use></svg><span>Dosya Oluştur</span></div>
@@ -860,7 +884,7 @@
         <div class="ctx-divider"></div>
         <div class="ctx-item" data-act="term"><svg class="glyph"><use href="#ico-terminal"></use></svg><span>Burada Terminal Aç</span></div>
         <div class="ctx-item" data-act="props-here"><svg class="glyph"><use href="#ico-settings"></use></svg><span>Özellikler</span></div>
-      `;
+      `);
       const x = Math.min(e.clientX, window.innerWidth - 250);
       const y = Math.min(e.clientY, Math.max(8, window.innerHeight - 310));
       menu.style.left = `${x}px`;
@@ -1329,11 +1353,16 @@
       btnWine.addEventListener('click', async () => {
         modal.classList.remove('open');
         try {
-          await TauriBridge.invoke('launch_application', { exec: `wine "${item.path}"` });
-          ReportManager?.showToast(`'${item.name}' Wine ile başlatılıyor...`);
-        } catch (err) {
-          ReportManager?.showToast('Wine/Bottles kurulu değil; Mağazada açılıyor.', 'info');
-          openInStore('flatpak-bottles', 'wine');
+          await TauriBridge.invoke('run_windows_executable', { filePath: item.path });
+          ReportManager?.showToast(`'${item.name}' başlatılıyor...`);
+        } catch (err1) {
+          try {
+            await TauriBridge.invoke('launch_application', { exec: `wine ${quoteShellArg(item.path)}` });
+            ReportManager?.showToast(`'${item.name}' Wine ile başlatılıyor...`);
+          } catch (err2) {
+            ReportManager?.showToast('Wine/Bottles kurulu değil; Mağazada açılıyor.', 'info');
+            openInStore('flatpak-bottles', 'wine');
+          }
         }
       });
 
@@ -1609,24 +1638,29 @@
 
     promptNetworkShare() {
       const uri = prompt(
-        'Ağ Paylaşımına Bağlan (SMB / SFTP / FTP / NFS):\nÖrnek:\n  smb://192.168.1.100/paylasim\n  sftp://kullanici@sunucu/var/www\n\nAdres:',
+        'Ağ Paylaşımına Bağlan (SMB / SFTP / FTP / NFS / DAV):\nÖrnek:\n  smb://192.168.1.100/paylasim\n  sftp://kullanici@sunucu/var/www\n\nAdres:',
         'smb://192.168.1.'
       );
       if (!uri || !uri.trim()) return;
       const cleanUri = uri.trim();
+      const validUriRe = /^(smb|sftp|ftp|nfs|dav|davs):\/\/[a-zA-Z0-9._:@/%+-]+$/i;
+      if (!validUriRe.test(cleanUri)) {
+        ReportManager?.showToast('Geçersiz ağ adresi biçimi. Örnek: smb://192.168.1.10/paylasim', 'error');
+        return;
+      }
       Terminal.log(`[AĞ BAĞLANTISI] ${cleanUri} bağlanılıyor...`, 'cmd');
       if (typeof ReportManager !== 'undefined' && ReportManager.showToast) {
-        ReportManager.showToast(`Ağ paylaşımına bağlanılıyor: ${cleanUri}`);
+        ReportManager.showToast(`Ağ bağlantısı başlatılıyor: ${cleanUri}`);
       }
-      TauriBridge.invoke('open_path', { path: cleanUri })
+      TauriBridge.invoke('launch_interactive_terminal', { command: `gio mount ${quoteShellArg(cleanUri)}` })
         .then(() => {
           if (typeof ReportManager !== 'undefined' && ReportManager.showToast) {
-            ReportManager.showToast('Ağ bağlantısı açıldı.');
+            ReportManager.showToast('Ağ bağlantısı için uçbirim açıldı.');
           }
         })
         .catch(err => {
           Terminal.log(`[AĞ HATASI] ${err}`, 'error');
-          alert('Ağ paylaşımına bağlanılamadı: ' + err);
+          ReportManager?.showToast(`Ağ paylaşımına bağlanılamadı: ${err.message || err}`, 'error');
         });
     },
 
@@ -1763,7 +1797,7 @@
         `;
       }
 
-      menu.innerHTML = menuHtml;
+      setSafeMenuMarkup(menu, menuHtml);
 
       const x = Math.min(e.clientX, window.innerWidth - 250);
       const y = Math.min(e.clientY, window.innerHeight - 400);
@@ -2218,7 +2252,7 @@
             }
             row.addEventListener('click', () => {
               closeModal();
-              const cmd = `${app.exec} "${item.path}"`;
+              const cmd = `${app.exec} ${quoteShellArg(item.path)}`;
               TauriBridge.invoke('launch_application', { exec: cmd })
                 .then(() => ReportManager?.showToast(`${app.name} ile açıldı.`))
                 .catch(err => ReportManager?.showToast(`Açılamadı: ${err.message || err}`, 'error'));
@@ -2235,7 +2269,8 @@
           const val = inputCustom.value.trim();
           if (!val) return;
           closeModal();
-          const cmd = val.includes('%f') ? val.replace('%f', `"${item.path}"`) : `${val} "${item.path}"`;
+          const quotedPath = quoteShellArg(item.path);
+          const cmd = val.includes('%f') ? val.replace('%f', quotedPath) : `${val} ${quotedPath}`;
           TauriBridge.invoke('launch_application', { exec: cmd })
             .then(() => ReportManager?.showToast('Özel komutla başlatıldı.'))
             .catch(err => ReportManager?.showToast(`Başlatılamadı: ${err.message || err}`, 'error'));

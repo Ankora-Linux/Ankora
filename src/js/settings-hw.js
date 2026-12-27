@@ -268,9 +268,9 @@
       else contentWrap.appendChild(pane);
     }
 
-    // 3. Güç Yönetimi > Dizüstü kontrolleri (Parlaklık, %80 Şarj, Gece Işığı)
+    // 3. Güç Yönetimi > Pil koruma ve Ekran ayarlarına tek kaynak bağlantısı
     const powerPane = document.getElementById('pane-set-power');
-    if (powerPane && !document.getElementById('ctrl-hw-brightness')) {
+    if (powerPane && !document.getElementById('ctrl-charge-limit')) {
       const mkToggleRow = (id, title, sub) => {
         const row = el('div', 'setting-row-item');
         const d = el('div', 'row-desc');
@@ -286,26 +286,19 @@
         return row;
       };
 
-      const bRow = el('div', 'setting-row-item');
-      const bd = el('div', 'row-desc');
-      bd.append(el('strong', null, 'Ekran Parlaklığı (Dizüstü)'), el('span', null, 'Donanım arka ışık seviyesini ayarlar'));
-      const bc = el('div', 'row-control');
-      bc.style.cssText = 'display:flex;align-items:center;gap:10px;';
-      const slider = document.createElement('input');
-      slider.type = 'range';
-      slider.id = 'ctrl-hw-brightness';
-      slider.min = '20';
-      slider.max = '100';
-      slider.value = '85';
-      const valSpan = el('span', 'select-mono', '%85');
-      valSpan.id = 'ctrl-hw-brightness-val';
-      bc.append(slider, valSpan);
-      bRow.append(bd, bc);
+      const dRow = el('div', 'setting-row-item');
+      const dd = el('div', 'row-desc');
+      dd.append(el('strong', null, 'Parlaklık ve Gece Işığı'), el('span', null, 'Tek kaynaktan yönetilmesi için Ekran ve Donanım sekmesinde yer alır'));
+      const dc = el('div', 'row-control');
+      const gotoBtn = el('button', 'btn-pkg btn-pkg-open', 'Ekran Ayarlarına Git');
+      gotoBtn.type = 'button';
+      gotoBtn.id = 'btn-power-goto-display';
+      dc.appendChild(gotoBtn);
+      dRow.append(dd, dc);
 
       powerPane.append(
-        bRow,
         mkToggleRow('ctrl-charge-limit', 'Pil Koruma (%80 Şarj Sınırı)', 'Destekleyen dizüstü bilgisayarlarda batarya ömrünü uzatır'),
-        mkToggleRow('ctrl-night-light', 'Gece Işığı (Mavi Işık Filtresi)', 'Akşam saatlerinde göz yorgunluğunu azaltmak için sıcak ton uygular')
+        dRow
       );
     }
   }
@@ -507,17 +500,11 @@
       });
     }
 
-    const brightSlider = document.getElementById('ctrl-hw-brightness');
-    const brightLabel = document.getElementById('ctrl-hw-brightness-val');
-    if (brightSlider) {
-      const savedB = Number((typeof SafeStorage !== 'undefined' ? SafeStorage.getItem('ankora_hw_brightness') : null) || 85);
-      brightSlider.value = String(savedB);
-      if (brightLabel) brightLabel.textContent = `%${savedB}`;
-      brightSlider.addEventListener('input', () => {
-        const val = Number(brightSlider.value);
-        if (brightLabel) brightLabel.textContent = `%${val}`;
-        if (typeof SafeStorage !== 'undefined') SafeStorage.setItem('ankora_hw_brightness', String(val));
-        TauriBridge.invoke('set_brightness', { value: val }).catch(() => {});
+    const btnGotoDisplay = document.getElementById('btn-power-goto-display');
+    if (btnGotoDisplay) {
+      btnGotoDisplay.addEventListener('click', () => {
+        const dispNav = document.querySelector('#win-settings .settings-nav-item[data-pane="pane-set-display"]');
+        if (dispNav) dispNav.click();
       });
     }
 
@@ -533,20 +520,6 @@
         if (typeof ReportManager !== 'undefined' && ReportManager.showToast) {
           ReportManager.showToast(enabled ? 'Pil koruma (%80 şarj sınırı) tercihi kaydedildi.' : 'Pil koruma sınırı kapatıldı.');
         }
-      });
-    }
-
-    const chkNight = document.getElementById('ctrl-night-light');
-    const applyNight = (on) => document.documentElement.classList.toggle('ankora-night-light', Boolean(on));
-    if (chkNight) {
-      const isOn = typeof SafeStorage !== 'undefined' && SafeStorage.getItem('ankora_night_light') === '1';
-      chkNight.checked = isOn;
-      applyNight(isOn);
-      chkNight.addEventListener('change', () => {
-        const on = chkNight.checked;
-        if (typeof SafeStorage !== 'undefined') SafeStorage.setItem('ankora_night_light', on ? '1' : '0');
-        applyNight(on);
-        TauriBridge.invoke('set_night_light', { enabled: on }).catch(() => {});
       });
     }
   }
