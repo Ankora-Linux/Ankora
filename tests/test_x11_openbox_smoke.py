@@ -7,8 +7,8 @@
      `ANKORA_STRICT_X11_GATES=1` verilirse) sıkı modda zorunlu tutar.
   2. Sistemde `Xvfb` ve `openbox` kuruluysa (ve `--xml-only` verilmemişse),
      gerçek bir sanal X11 ekranı (:99) üzerinde Openbox başlatır, pencere
-     yöneticisi EWMH atomlarını (`_NET_SUPPORTING_WM_CHECK`, `_NET_CLIENT_LIST`)
-     ve temel pencere açılışını doğrular.
+     yöneticisi EWMH atomlarını (`_NET_SUPPORTING_WM_CHECK`) ve yapılandırma
+     yeniden yüklemesini (`openbox --reconfigure`) doğrular.
 """
 import argparse
 import os
@@ -18,10 +18,16 @@ import sys
 import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from typing import Optional
 
 ROOT = Path(__file__).resolve().parent.parent
 OPENBOX_RC = ROOT / "scripts/openbox-rc.xml"
 NS = {"ob": "http://openbox.org/3.4/rc"}
+
+
+def _find_el(parent: ET.Element, tag: str) -> Optional[ET.Element]:
+    el = parent.find(f"ob:{tag}", NS)
+    return el if el is not None else parent.find(tag)
 
 
 def validate_openbox_xml(strict: bool) -> list[str]:
@@ -36,19 +42,19 @@ def validate_openbox_xml(strict: bool) -> list[str]:
         return [f"openbox-rc.xml ayrıştırma hatası: {exc}"]
 
     root = tree.getroot()
-    focus_el = root.find("ob:focus", NS) or root.find("focus")
+    focus_el = _find_el(root, "focus")
     if focus_el is None:
         failures.append("openbox-rc.xml içinde <focus> bölümü bulunamadı")
         return failures
 
     def _text(tag: str) -> str:
-        el = focus_el.find(f"ob:{tag}", NS) or focus_el.find(tag)
+        el = _find_el(focus_el, tag)
         return (el.text or "").strip().lower() if el is not None and el.text else ""
 
     if _text("focusNew") != "yes":
         failures.append("<focusNew> değeri 'yes' olmalıdır")
 
-    apps_el = root.find("ob:applications", NS) or root.find("applications")
+    apps_el = _find_el(root, "applications")
     if apps_el is None:
         failures.append("openbox-rc.xml içinde <applications> bölümü bulunamadı")
         return failures
