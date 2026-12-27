@@ -163,7 +163,7 @@
     <keybind key="A-F4">
       <action name="If">
         <query target="default">
-          <title>Ayaz · Ankora</title>
+          <title>Ayaz · Ankora*</title>
         </query>
         <then/>
         <else>
@@ -241,16 +241,16 @@
     <keybind key="W-3"><action name="GoToDesktop"><to>3</to></action></keybind>
     <keybind key="W-4"><action name="GoToDesktop"><to>4</to></action></keybind>
     <keybind key="W-S-1">
-      <action name="If"><query target="default"><title>Ayaz · Ankora</title></query><then/><else><action name="SendToDesktop"><to>1</to><follow>yes</follow></action></else></action>
+      <action name="If"><query target="default"><title>Ayaz · Ankora*</title></query><then/><else><action name="SendToDesktop"><to>1</to><follow>yes</follow></action></else></action>
     </keybind>
     <keybind key="W-S-2">
-      <action name="If"><query target="default"><title>Ayaz · Ankora</title></query><then/><else><action name="SendToDesktop"><to>2</to><follow>yes</follow></action></else></action>
+      <action name="If"><query target="default"><title>Ayaz · Ankora*</title></query><then/><else><action name="SendToDesktop"><to>2</to><follow>yes</follow></action></else></action>
     </keybind>
     <keybind key="W-S-3">
-      <action name="If"><query target="default"><title>Ayaz · Ankora</title></query><then/><else><action name="SendToDesktop"><to>3</to><follow>yes</follow></action></else></action>
+      <action name="If"><query target="default"><title>Ayaz · Ankora*</title></query><then/><else><action name="SendToDesktop"><to>3</to><follow>yes</follow></action></else></action>
     </keybind>
     <keybind key="W-S-4">
-      <action name="If"><query target="default"><title>Ayaz · Ankora</title></query><then/><else><action name="SendToDesktop"><to>4</to><follow>yes</follow></action></else></action>
+      <action name="If"><query target="default"><title>Ayaz · Ankora*</title></query><then/><else><action name="SendToDesktop"><to>4</to><follow>yes</follow></action></else></action>
     </keybind>
 
     <!-- ====================================================================== -->
@@ -262,7 +262,7 @@
     <keybind key="W-Left">
       <action name="If">
         <query target="default">
-          <title>Ayaz · Ankora</title>
+          <title>Ayaz · Ankora*</title>
         </query>
         <then/>
         <else>
@@ -281,7 +281,7 @@
     <keybind key="W-Right">
       <action name="If">
         <query target="default">
-          <title>Ayaz · Ankora</title>
+          <title>Ayaz · Ankora*</title>
         </query>
         <then/>
         <else>
@@ -298,25 +298,25 @@
 
     <!-- Super + Alt + Oklar: Çeyrek Ekran Döşeme (Sol Üst, Sağ Üst, Sol Alt, Sağ Alt) -->
     <keybind key="W-A-Left">
-      <action name="If"><query target="default"><title>Ayaz · Ankora</title></query><then/><else>
+      <action name="If"><query target="default"><title>Ayaz · Ankora*</title></query><then/><else>
         <action name="Unmaximize"/>
         <action name="MoveResizeTo"><x>0</x><y>0</y><width>50%</width><height>50%</height></action>
       </else></action>
     </keybind>
     <keybind key="W-A-Right">
-      <action name="If"><query target="default"><title>Ayaz · Ankora</title></query><then/><else>
+      <action name="If"><query target="default"><title>Ayaz · Ankora*</title></query><then/><else>
         <action name="Unmaximize"/>
         <action name="MoveResizeTo"><x>50%</x><y>0</y><width>50%</width><height>50%</height></action>
       </else></action>
     </keybind>
     <keybind key="W-A-Up">
-      <action name="If"><query target="default"><title>Ayaz · Ankora</title></query><then/><else>
+      <action name="If"><query target="default"><title>Ayaz · Ankora*</title></query><then/><else>
         <action name="Unmaximize"/>
         <action name="MoveResizeTo"><x>0</x><y>50%</y><width>50%</width><height>50%</height></action>
       </else></action>
     </keybind>
     <keybind key="W-A-Down">
-      <action name="If"><query target="default"><title>Ayaz · Ankora</title></query><then/><else>
+      <action name="If"><query target="default"><title>Ayaz · Ankora*</title></query><then/><else>
         <action name="Unmaximize"/>
         <action name="MoveResizeTo"><x>50%</x><y>50%</y><width>50%</width><height>50%</height></action>
       </else></action>
@@ -324,19 +324,19 @@
 
     <!-- Super + Alt + 1/2/3: Üçlü Sütun Snap Layouts (Sol / Orta / Sağ %33) -->
     <keybind key="W-A-1">
-      <action name="If"><query target="default"><title>Ayaz · Ankora</title></query><then/><else>
+      <action name="If"><query target="default"><title>Ayaz · Ankora*</title></query><then/><else>
         <action name="Unmaximize"/>
         <action name="MoveResizeTo"><x>0</x><y>0</y><width>33%</width><height>100%</height></action>
       </else></action>
     </keybind>
     <keybind key="W-A-2">
-      <action name="If"><query target="default"><title>Ayaz · Ankora</title></query><then/><else>
+      <action name="If"><query target="default"><title>Ayaz · Ankora*</title></query><then/><else>
         <action name="Unmaximize"/>
         <action name="MoveResizeTo"><x>33%</x><y>0</y><width>34%</width><height>100%</height></action>
       </else></action>
     </keybind>
     <keybind key="W-A-3">
-      <action name="If"><query target="default"><title>Ayaz · Ankora</title></query><then/><else>
+      <action name="If"><query target="default"><title>Ayaz · Ankora*</title></query><then/><else>
         <action name="Unmaximize"/>
         <action name="MoveResizeTo"><x>67%</x><y>0</y><width>33%</width><height>100%</height></action>
       </else></action>
@@ -346,7 +346,7 @@
     <keybind key="W-Up">
       <action name="If">
         <query target="default">
-          <title>Ayaz · Ankora</title>
+          <title>Ayaz · Ankora*</title>
         </query>
         <then/>
         <else>
@@ -359,7 +359,7 @@
     <keybind key="W-Down">
       <action name="If">
         <query target="default">
-          <title>Ayaz · Ankora</title>
+          <title>Ayaz · Ankora*</title>
         </query>
         <then/>
         <else>
@@ -423,7 +423,7 @@
       <mousebind button="A-Left" action="Drag">
         <action name="If">
           <query target="default">
-            <title>Ayaz · Ankora</title>
+            <title>Ayaz · Ankora*</title>
           </query>
           <then/>
           <else>
@@ -439,7 +439,7 @@
       <mousebind button="A-Right" action="Drag">
         <action name="If">
           <query target="default">
-            <title>Ayaz · Ankora</title>
+            <title>Ayaz · Ankora*</title>
           </query>
           <then/>
           <else>
@@ -453,7 +453,7 @@
       <mousebind button="Left" action="Drag">
         <action name="If">
           <query target="default">
-            <title>Ayaz · Ankora</title>
+            <title>Ayaz · Ankora*</title>
           </query>
           <then/>
           <else>
@@ -464,7 +464,7 @@
       <mousebind button="Left" action="DoubleClick">
         <action name="If">
           <query target="default">
-            <title>Ayaz · Ankora</title>
+            <title>Ayaz · Ankora*</title>
           </query>
           <then/>
           <else>
@@ -510,66 +510,66 @@
     <!-- AyazDE masaüstü kabuğunun kenar/köşe sürüklemeleriyle yeniden boyutlandırılmasını engelle -->
     <context name="Top">
       <mousebind button="Left" action="Press">
-        <action name="If"><query target="default"><title>Ayaz · Ankora</title></query><then/><else><action name="Focus"/><action name="Raise"/></else></action>
+        <action name="If"><query target="default"><title>Ayaz · Ankora*</title></query><then/><else><action name="Focus"/><action name="Raise"/></else></action>
       </mousebind>
       <mousebind button="Left" action="Drag">
-        <action name="If"><query target="default"><title>Ayaz · Ankora</title></query><then/><else><action name="Resize"/></else></action>
+        <action name="If"><query target="default"><title>Ayaz · Ankora*</title></query><then/><else><action name="Resize"/></else></action>
       </mousebind>
     </context>
     <context name="Bottom">
       <mousebind button="Left" action="Press">
-        <action name="If"><query target="default"><title>Ayaz · Ankora</title></query><then/><else><action name="Focus"/><action name="Raise"/></else></action>
+        <action name="If"><query target="default"><title>Ayaz · Ankora*</title></query><then/><else><action name="Focus"/><action name="Raise"/></else></action>
       </mousebind>
       <mousebind button="Left" action="Drag">
-        <action name="If"><query target="default"><title>Ayaz · Ankora</title></query><then/><else><action name="Resize"/></else></action>
+        <action name="If"><query target="default"><title>Ayaz · Ankora*</title></query><then/><else><action name="Resize"/></else></action>
       </mousebind>
     </context>
     <context name="Left">
       <mousebind button="Left" action="Press">
-        <action name="If"><query target="default"><title>Ayaz · Ankora</title></query><then/><else><action name="Focus"/><action name="Raise"/></else></action>
+        <action name="If"><query target="default"><title>Ayaz · Ankora*</title></query><then/><else><action name="Focus"/><action name="Raise"/></else></action>
       </mousebind>
       <mousebind button="Left" action="Drag">
-        <action name="If"><query target="default"><title>Ayaz · Ankora</title></query><then/><else><action name="Resize"/></else></action>
+        <action name="If"><query target="default"><title>Ayaz · Ankora*</title></query><then/><else><action name="Resize"/></else></action>
       </mousebind>
     </context>
     <context name="Right">
       <mousebind button="Left" action="Press">
-        <action name="If"><query target="default"><title>Ayaz · Ankora</title></query><then/><else><action name="Focus"/><action name="Raise"/></else></action>
+        <action name="If"><query target="default"><title>Ayaz · Ankora*</title></query><then/><else><action name="Focus"/><action name="Raise"/></else></action>
       </mousebind>
       <mousebind button="Left" action="Drag">
-        <action name="If"><query target="default"><title>Ayaz · Ankora</title></query><then/><else><action name="Resize"/></else></action>
+        <action name="If"><query target="default"><title>Ayaz · Ankora*</title></query><then/><else><action name="Resize"/></else></action>
       </mousebind>
     </context>
     <context name="TLCorner">
       <mousebind button="Left" action="Press">
-        <action name="If"><query target="default"><title>Ayaz · Ankora</title></query><then/><else><action name="Focus"/><action name="Raise"/></else></action>
+        <action name="If"><query target="default"><title>Ayaz · Ankora*</title></query><then/><else><action name="Focus"/><action name="Raise"/></else></action>
       </mousebind>
       <mousebind button="Left" action="Drag">
-        <action name="If"><query target="default"><title>Ayaz · Ankora</title></query><then/><else><action name="Resize"/></else></action>
+        <action name="If"><query target="default"><title>Ayaz · Ankora*</title></query><then/><else><action name="Resize"/></else></action>
       </mousebind>
     </context>
     <context name="TRCorner">
       <mousebind button="Left" action="Press">
-        <action name="If"><query target="default"><title>Ayaz · Ankora</title></query><then/><else><action name="Focus"/><action name="Raise"/></else></action>
+        <action name="If"><query target="default"><title>Ayaz · Ankora*</title></query><then/><else><action name="Focus"/><action name="Raise"/></else></action>
       </mousebind>
       <mousebind button="Left" action="Drag">
-        <action name="If"><query target="default"><title>Ayaz · Ankora</title></query><then/><else><action name="Resize"/></else></action>
+        <action name="If"><query target="default"><title>Ayaz · Ankora*</title></query><then/><else><action name="Resize"/></else></action>
       </mousebind>
     </context>
     <context name="BLCorner">
       <mousebind button="Left" action="Press">
-        <action name="If"><query target="default"><title>Ayaz · Ankora</title></query><then/><else><action name="Focus"/><action name="Raise"/></else></action>
+        <action name="If"><query target="default"><title>Ayaz · Ankora*</title></query><then/><else><action name="Focus"/><action name="Raise"/></else></action>
       </mousebind>
       <mousebind button="Left" action="Drag">
-        <action name="If"><query target="default"><title>Ayaz · Ankora</title></query><then/><else><action name="Resize"/></else></action>
+        <action name="If"><query target="default"><title>Ayaz · Ankora*</title></query><then/><else><action name="Resize"/></else></action>
       </mousebind>
     </context>
     <context name="BRCorner">
       <mousebind button="Left" action="Press">
-        <action name="If"><query target="default"><title>Ayaz · Ankora</title></query><then/><else><action name="Focus"/><action name="Raise"/></else></action>
+        <action name="If"><query target="default"><title>Ayaz · Ankora*</title></query><then/><else><action name="Focus"/><action name="Raise"/></else></action>
       </mousebind>
       <mousebind button="Left" action="Drag">
-        <action name="If"><query target="default"><title>Ayaz · Ankora</title></query><then/><else><action name="Resize"/></else></action>
+        <action name="If"><query target="default"><title>Ayaz · Ankora*</title></query><then/><else><action name="Resize"/></else></action>
       </mousebind>
     </context>
   </mouse>
@@ -586,7 +586,7 @@
          Geniş *ayaz* / *Ayaz* jokerleri kaldırıldı; böylece başlığında "Ayaz"
          geçen harici uygulamalar ve bağımsız uygulama pencereleri normal odak/katman
          kurallarıyla çalışır. -->
-    <application class="ayaz-de" title="Ayaz · Ankora" type="normal">
+    <application class="ayaz-de" title="Ayaz · Ankora*" type="normal">
       <decor>no</decor>
       <position>
         <x>0</x>
@@ -600,7 +600,7 @@
       <skip_taskbar>yes</skip_taskbar>
       <skip_pager>yes</skip_pager>
     </application>
-    <application name="ankora-desktop" title="Ayaz · Ankora" type="normal">
+    <application name="ankora-desktop" title="Ayaz · Ankora*" type="normal">
       <decor>no</decor>
       <position>
         <x>0</x>

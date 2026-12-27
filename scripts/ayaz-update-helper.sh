@@ -1,7 +1,7 @@
 #!/bin/bash
 # ==============================================================================
 # Ayaz DE Güncelleme Yardımcısı (Ayaz Desktop Update Helper)
-# Ankora Linux (Devuan 6 Excalibur SysVinit) Güvenli Kurulum Betiği
+# Ankora Linux (Debian 13 Trixie + systemd) Güvenli Kurulum Betiği
 # Depo: https://github.com/Ankora-Linux/Ankora
 # ==============================================================================
 # GÜVENLİK MİMARİSİ:

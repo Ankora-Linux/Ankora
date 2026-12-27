@@ -1,7 +1,7 @@
 #!/bin/bash
 # ==============================================================================
 # Ayaz Paket Yöneticisi Yardımcısı (Ayaz Package Helper)
-# Ankora Linux (Devuan 6 Excalibur SysVinit) Güvenli Paket İşlem Betiği
+# Ankora Linux (Debian 13 Trixie + systemd) Güvenli Paket İşlem Betiği
 # ==============================================================================
 set -euo pipefail
 
@@ -22,6 +22,17 @@ sync_clock_if_needed() {
     local min_epoch=1767225600   # 2026-01-01T00:00:00Z taban güvenlik eşiği
     local max_backstep=86400     # Geçerli saatte en fazla 24 saat geri düzeltme sınırı
 
+    if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
+        timeout 3 systemctl restart systemd-timesyncd.service >/dev/null 2>&1 || true
+        if command -v timedatectl >/dev/null 2>&1 && timeout 2 timedatectl status 2>/dev/null | grep -qiE 'System clock synchronized:[[:space:]]*yes'; then
+            local sd_epoch
+            sd_epoch=$(date -u +%s 2>/dev/null || echo 0)
+            if [[ "$sd_epoch" =~ ^[0-9]+$ ]] && (( sd_epoch >= min_epoch )); then
+                return 0
+            fi
+        fi
+    fi
+
     if command -v chronyc >/dev/null 2>&1; then
         timeout 3 chronyc -a makestep >/dev/null 2>&1 || true
         if timeout 2 chronyc tracking 2>/dev/null | grep -qiE 'Leap status[[:space:]]*:[[:space:]]*Normal'; then
@@ -36,8 +47,8 @@ sync_clock_if_needed() {
     if command -v curl >/dev/null 2>&1; then
         local url hdr="" srv_date srv_epoch loc_epoch delta
         for url in \
-            "https://pkgmaster.devuan.org/merged/dists/excalibur/InRelease" \
-            "https://deb.devuan.org/merged/dists/excalibur/InRelease"; do
+            "https://deb.debian.org/debian/dists/trixie/InRelease" \
+            "https://security.debian.org/debian-security/dists/trixie-security/InRelease"; do
             hdr=$(curl -4 -fsSI --proto '=https' --tlsv1.2 --connect-timeout 4 --max-time 6 "$url" 2>/dev/null \
                 || curl -fsSI --proto '=https' --tlsv1.2 --connect-timeout 4 --max-time 6 "$url" 2>/dev/null \
                 || true)
@@ -81,13 +92,15 @@ ensure_apt_dirs() {
     fi
 }
 
-ensure_devuan_components() {
-    local src="/etc/apt/sources.list.d/devuan.sources"
-    if [[ -f "$src" ]] && grep -q '^Components:' "$src" 2>/dev/null; then
-        if ! grep -q 'non-free-firmware' "$src" 2>/dev/null || ! grep -q 'contrib' "$src" 2>/dev/null; then
-            sed -i -E 's|^Components:.*|Components: main contrib non-free non-free-firmware|' "$src" 2>/dev/null || true
+ensure_debian_components() {
+    local src
+    for src in /etc/apt/sources.list.d/debian.sources /etc/apt/sources.list.d/devuan.sources; do
+        if [[ -f "$src" ]] && grep -q '^Components:' "$src" 2>/dev/null; then
+            if ! grep -q 'non-free-firmware' "$src" 2>/dev/null || ! grep -q 'contrib' "$src" 2>/dev/null; then
+                sed -i -E 's|^Components:.*|Components: main contrib non-free non-free-firmware|' "$src" 2>/dev/null || true
+            fi
         fi
-    fi
+    done
 }
 
 enable_i386_multiarch() {
@@ -122,7 +135,7 @@ ensure_dns_working() {
         fi
     fi
 
-    if getent ahostsv4 pkgmaster.devuan.org >/dev/null 2>&1 || getent ahosts deb.devuan.org >/dev/null 2>&1; then
+    if getent ahostsv4 deb.debian.org >/dev/null 2>&1 || getent ahosts security.debian.org >/dev/null 2>&1; then
         return 0
     fi
 
@@ -143,7 +156,7 @@ ensure_dns_working() {
 safe_apt_get() {
     ensure_dns_working
     ensure_apt_dirs
-    ensure_devuan_components
+    ensure_debian_components
     local -a opts=(
         -o "DPkg::Lock::Timeout=120"
         -o "Acquire::Retries=3"
@@ -177,7 +190,7 @@ safe_apt_get() {
 safe_apt_update() {
     ensure_dns_working
     ensure_apt_dirs
-    ensure_devuan_components
+    ensure_debian_components
     rm -rf /var/lib/apt/lists/partial/* 2>/dev/null || true
     mkdir -p /var/lib/apt/lists/partial 2>/dev/null || true
     ensure_apt_keyrings_readable
@@ -208,10 +221,16 @@ safe_apt_update() {
     if [[ $rc -ne 0 ]] && printf '%s' "$out" | grep -qiE 'could not connect|network is unreachable|cannot initiate the connection|temporary failure resolving|connection timed out|failed to fetch'; then
         out=$(LC_ALL=C LANG=C /usr/bin/apt-get "${opts[@]}" -o "Acquire::ForceIPv4=true" -o "Acquire::Check-Valid-Until=false" -o "Acquire::Check-Date=false" update 2>&1) && rc=0 || rc=$?
     fi
-    if [[ $rc -ne 0 && -f /etc/apt/sources.list.d/devuan.sources ]]; then
+    local primary_src=""
+    if [[ -f /etc/apt/sources.list.d/debian.sources ]]; then
+        primary_src="/etc/apt/sources.list.d/debian.sources"
+    elif [[ -f /etc/apt/sources.list.d/devuan.sources ]]; then
+        primary_src="/etc/apt/sources.list.d/devuan.sources"
+    fi
+    if [[ $rc -ne 0 && -n "$primary_src" ]]; then
         local tmp_src_dir dev_out dev_rc=0
         tmp_src_dir=$(mktemp -d /tmp/ankora-apt-src.XXXXXX)
-        cp -f /etc/apt/sources.list.d/devuan.sources "$tmp_src_dir/devuan.sources"
+        cp -f "$primary_src" "$tmp_src_dir/$(basename "$primary_src")"
         dev_out=$(LC_ALL=C LANG=C /usr/bin/apt-get "${opts[@]}" -o "Dir::Etc::sourcelist=/dev/null" -o "Dir::Etc::sourceparts=$tmp_src_dir" update 2>&1) || dev_rc=$?
         if [[ $dev_rc -ne 0 ]]; then
             dev_out=$(LC_ALL=C LANG=C /usr/bin/apt-get "${opts[@]}" -o "Dir::Etc::sourcelist=/dev/null" -o "Dir::Etc::sourceparts=$tmp_src_dir" -o "Acquire::ForceIPv4=true" -o "Acquire::Check-Valid-Until=false" -o "Acquire::Check-Date=false" update 2>&1) && dev_rc=0 || dev_rc=$?
@@ -387,7 +406,7 @@ AGYSRC
 # ---------------------------------------------------------------------
 # Resmî Pardus ETAP 25 (yirmibes) non-HID 2/4 kameralı Vestel optik dokunmatik
 # sürücü paketi (OpticalDrv + OtdDrv DKMS + sunucu servisleri), sabitlenmiş SHA-256
-# doğrulaması ve Ankora SysVinit/udev köprüsü ile kurulur.
+# doğrulaması ve Ankora systemd/udev (yedek SysVinit) köprüsü ile kurulur.
 ETA_TOUCHDRV_URL="http://depo.etap.org.tr/etap/pool/main/e/eta-touchdrv/eta-touchdrv_0.5.1_amd64.deb"
 ETA_TOUCHDRV_SHA256="5dd9ba76ff1236481bb5ac16c5419ac7727aaa41bfe5ee0b4de259022dae07c2"
 
@@ -502,9 +521,33 @@ ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="2621", ATTR{idProduct}=="2201|
 ACTION=="remove", SUBSYSTEM=="usb", ATTR{idVendor}=="2621", RUN+="/etc/init.d/eta-touchdrv stop-otd"
 ETAUDEV
     chmod 0644 /etc/udev/rules.d/99-ankora-eta-touchdrv.rules
+    if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
+        cat << 'ETASVC' > /etc/systemd/system/eta-touchdrv.service
+[Unit]
+Description=FATIH/ETAP non-HID optical touchscreen driver daemon
+After=local-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/etc/init.d/eta-touchdrv start
+ExecStop=/etc/init.d/eta-touchdrv stop
+
+[Install]
+WantedBy=multi-user.target
+ETASVC
+        chmod 0644 /etc/systemd/system/eta-touchdrv.service
+        systemctl daemon-reload >/dev/null 2>&1 || true
+        systemctl enable eta-touchdrv.service >/dev/null 2>&1 || true
+    fi
 }
 
 remove_eta_touchdrv_sysvinit() {
+    if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
+        systemctl disable --now eta-touchdrv.service >/dev/null 2>&1 || true
+        rm -f /etc/systemd/system/eta-touchdrv.service 2>/dev/null || true
+        systemctl daemon-reload >/dev/null 2>&1 || true
+    fi
     if [[ -x /etc/init.d/eta-touchdrv ]]; then
         /etc/init.d/eta-touchdrv stop >/dev/null 2>&1 || true
     fi
@@ -519,7 +562,7 @@ vendor_eta_touchdrv() {
     need_curl || return $?
     ensure_dns_working
     ensure_apt_dirs
-    ensure_devuan_components
+    ensure_debian_components
 
     local kver headers_pkg
     kver="$(uname -r 2>/dev/null || true)"
@@ -1067,6 +1110,9 @@ helper_set_timezone() {
         echo "[HATA] Saat dilimi sistemde bulunamadı: '/usr/share/zoneinfo/$tz'" >&2
         return 2
     fi
+    if [ -d /run/systemd/system ] && command -v timedatectl >/dev/null 2>&1; then
+        timedatectl set-timezone "$tz" >/dev/null 2>&1 || true
+    fi
     printf '%s\n' "$tz" > /etc/timezone
     ln -sf "/usr/share/zoneinfo/$tz" /etc/localtime
     DEBIAN_FRONTEND=noninteractive dpkg-reconfigure -f noninteractive tzdata >/dev/null 2>&1 || true
@@ -1095,8 +1141,15 @@ XKBVARIANT="$xkb_var"
 XKBOPTIONS=""
 BACKSPACE="guess"
 EOF
+    if [ -d /run/systemd/system ] && command -v localectl >/dev/null 2>&1; then
+        localectl set-x11-keymap "$xkb_lay" pc105 "$xkb_var" >/dev/null 2>&1 || true
+    fi
     command -v setupcon >/dev/null 2>&1 && setupcon -k --force >/dev/null 2>&1 || true
-    service console-setup restart >/dev/null 2>&1 || true
+    if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
+        systemctl restart console-setup.service >/dev/null 2>&1 || true
+    else
+        service console-setup restart >/dev/null 2>&1 || true
+    fi
     echo "Klavye: $lay (kalıcı)"
 }
 
@@ -1122,6 +1175,9 @@ EOF
     if [ -f /etc/environment ]; then
         sed -i -E '/^(LANG|LANGUAGE|LC_ALL)=/d' /etc/environment 2>/dev/null || true
         printf 'LANG=%s\nLANGUAGE=%s:%s\n' "$lang" "$short" "$prefix" >> /etc/environment
+    fi
+    if [ -d /run/systemd/system ] && command -v localectl >/dev/null 2>&1; then
+        localectl set-locale "LANG=$lang" "LANGUAGE=$short:$prefix" >/dev/null 2>&1 || true
     fi
     command -v update-locale >/dev/null 2>&1 && update-locale --no-checks "LANG=$lang" "LANGUAGE=$short:$prefix" >/dev/null 2>&1 || true
     command -v locale-gen >/dev/null 2>&1 && locale-gen "$lang" tr_TR.UTF-8 en_US.UTF-8 >/dev/null 2>&1 || true
@@ -1332,6 +1388,9 @@ helper_driver_install() {
 }
 
 helper_suspend() {
+    if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1 && systemctl suspend >/dev/null 2>&1; then
+        return 0
+    fi
     if command -v loginctl >/dev/null 2>&1 && loginctl suspend >/dev/null 2>&1; then
         return 0
     fi
@@ -1342,7 +1401,7 @@ helper_suspend() {
         printf 'mem' > /sys/power/state
         return $?
     fi
-    echo "[HATA] Askıya alma aracı (loginctl/pm-suspend) kullanılamıyor." >&2
+    echo "[HATA] Askıya alma aracı (systemctl/loginctl/pm-suspend) kullanılamıyor." >&2
     return 1
 }
 
@@ -1480,7 +1539,7 @@ helper_apt_full_upgrade() {
     safe_apt_get -f install -y --no-install-recommends >/dev/null 2>&1 || true
     local sim_out
     sim_out=$(LC_ALL=C LANG=C /usr/bin/apt-get -s dist-upgrade 2>/dev/null || true)
-    if printf '%s\n' "$sim_out" | grep -qE '^Remv (ayaz-de|openbox|lightdm|sysvinit-core|xserver-xorg-core)\b'; then
+    if printf '%s\n' "$sim_out" | grep -qE '^Remv (ayaz-de|openbox|lightdm|systemd|systemd-sysv|sysvinit-core|xserver-xorg-core)\b'; then
         echo "[UYARI] Tam yükseltme temel masaüstü bileşenini kaldıracağı için güvenli yükseltme (upgrade --with-new-pkgs) uygulanıyor." >&2
         safe_apt_get -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" upgrade -y --with-new-pkgs --no-install-recommends
     else
@@ -1622,7 +1681,7 @@ if [[ "$ACTION" != "install-deb-file" ]]; then
 fi
 
 if [[ "$ACTION" == "remove" ]]; then
-    CRITICAL_PKGS="libc6|linux-image.*|dpkg|apt|sysvinit-core|bash|coreutils|libgtk-3-0|libwebkit2gtk.*"
+    CRITICAL_PKGS="libc6|linux-image.*|dpkg|apt|systemd|systemd-sysv|sysvinit-core|bash|coreutils|libgtk-3-0|libwebkit2gtk.*"
     if [[ "$PKG" =~ ^($CRITICAL_PKGS)$ ]]; then
         echo "[HATA] Güvenlik: Kritik sistem bileşeni kaldırılamaz: '$PKG'" >&2
         exit 3
@@ -1681,7 +1740,7 @@ case "$ACTION" in
         export DEBIAN_FRONTEND=noninteractive
         ensure_dns_working
         ensure_apt_dirs
-        ensure_devuan_components
+        ensure_debian_components
         /usr/bin/dpkg --configure -a >/dev/null 2>&1 || true
         rm -rf /var/lib/apt/lists/partial/* 2>/dev/null || true
         if [[ "$PKG" == "fatih-kalem" && -x /usr/bin/fatih-kalem ]]; then

@@ -233,7 +233,7 @@ Presentation {
                 }
 
                 Text {
-                    text: "SysVinit açılış yapısı, ZRAM bellek yönetimi ve telemetrisiz kurulum sayesinde eski bilgisayarlarda bile hızlı açılır."
+                    text: "Debian 13 ve systemd tabanı, ZRAM bellek yönetimi ve telemetrisiz kurulum sayesinde eski bilgisayarlarda bile hızlı açılır."
                     color: "#e2e8f0"
                     font.pixelSize: 15
                     wrapMode: Text.WordWrap

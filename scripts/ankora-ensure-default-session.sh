@@ -22,6 +22,17 @@ if [ -x /usr/sbin/lightdm ]; then
         printf '/usr/sbin/lightdm\n' > /etc/X11/default-display-manager
         chmod 0644 /etc/X11/default-display-manager
     fi
+    if command -v systemctl >/dev/null 2>&1; then
+        systemctl disable sddm.service >/dev/null 2>&1 || true
+        systemctl enable lightdm.service >/dev/null 2>&1 || true
+    fi
+    for _lu in /usr/lib/systemd/system/lightdm.service /lib/systemd/system/lightdm.service; do
+        if [ -f "$_lu" ]; then
+            ln -sf "$_lu" /etc/systemd/system/display-manager.service
+            break
+        fi
+    done
+    unset _lu
 fi
 if [ -f /etc/init.d/sddm ] && command -v update-rc.d >/dev/null 2>&1; then
     update-rc.d -f sddm remove >/dev/null 2>&1 || true

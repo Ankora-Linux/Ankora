@@ -3,7 +3,7 @@
 # Ankora Linux — Ayaz DE Tam Paket Derleme Betiği (.deb)
 # Oturum başlatıcıyı (ayaz-de), /usr/bin/ayaz sembolik bağını, sistem yardımcılarını,
 # sudoers politikasını ve /usr/share/ayaz varlıklarını tek pakette toplar.
-# Target: Devuan 6 (Excalibur) / Debian 13 (Trixie) / Ubuntu 24.04+ x86_64
+# Target: Debian 13 (Trixie) / Ubuntu 24.04+ x86_64
 # ==============================================================================
 
 set -euo pipefail
@@ -37,14 +37,14 @@ done
 
 if [ ${#MISSING_PKGS[@]} -gt 0 ]; then
     echo "[HATA] Aşağıdaki gerekli araçlar eksik: ${MISSING_PKGS[*]}"
-    echo "Devuan 6 (Excalibur) / Debian 13 (Trixie) / Ubuntu 24.04+: sudo apt-get update && sudo apt-get install -y pkg-config build-essential cargo rustc nodejs npm libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf"
+    echo "Debian 13 (Trixie) / Ubuntu 24.04+: sudo apt-get update && sudo apt-get install -y pkg-config build-essential cargo rustc nodejs npm libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf"
     exit 1
 fi
 
 # 1b. WebKitGTK 4.1 geliştirme başlıkları (pkg-config ile doğrulanır — Tauri 2 + libsoup3)
 if ! pkg-config --exists 'webkit2gtk-4.1' 2>/dev/null; then
     echo "[HATA] WebKitGTK 4.1 geliştirme dosyaları bulunamadı (webkit2gtk-4.1)."
-    echo "Devuan 6 (Excalibur) / Debian 13 (Trixie) / Ubuntu 24.04+: sudo apt-get install -y libwebkit2gtk-4.1-dev"
+    echo "Debian 13 (Trixie) / Ubuntu 24.04+: sudo apt-get install -y libwebkit2gtk-4.1-dev"
     exit 1
 fi
 
@@ -417,7 +417,7 @@ Depends: libwebkit2gtk-4.1-0 | libwebkit2gtk-4.0-37, libgtk-3-0, libayatana-appi
 Recommends: pkexec, lxpolkit | policykit-1-gnome, scrot, xclip, libnotify-bin, flatpak, playerctl
 Provides: ayaz
 Description: Ayaz Minimalist Kiosk Desktop Environment for Ankora Linux
- Ankora Linux (Devuan 6 Excalibur, SysVinit) için Tauri 2 ve WebKitGTK 4.1
+ Ankora Linux (Debian 13 Trixie, systemd) için Tauri 2 ve WebKitGTK 4.1
  tabanlı masaüstü kabuğu, oturum yöneticisi ve sistem yardımcıları.
 EOF
 
@@ -462,7 +462,7 @@ if [ "${ANKORA_ISO_BUILD:-0}" != "1" ] && ! ischroot 2>/dev/null; then
     fi
 fi
 
-# KDE Plasma Wayland/X11 oturum girdilerini SysVinit+elogind sarmalayıcılarına bağla
+# KDE Plasma Wayland/X11 oturum girdilerini Ankora sarmalayıcılarına bağla
 if [ -x /usr/bin/kwin_wayland ] && [ -x /usr/bin/startplasma-wayland ] && [ -x /usr/local/bin/ankora-plasma-wayland ]; then
     for _kw in /usr/share/wayland-sessions/plasma*.desktop; do
         [ -f "$_kw" ] || continue

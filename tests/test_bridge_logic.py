@@ -107,7 +107,7 @@ def test_single_desktop_source():
     iso = read_iso_sources()
     assert "AYAZ_PY" not in iso, "Eski AYAZ_PY Python köprüsü build-iso.sh içinden tamamen kaldırılmış olmalı"
     assert "ln -sf /usr/bin/ayaz-de" in iso, "build-iso.sh /usr/bin/ayaz -> /usr/bin/ayaz-de sembolik bağını kurmalı"
-    assert "http://deb.devuan.org/merged" in iso, "build-iso.sh Devuan deposu kullanmalı"
+    assert "http://deb.debian.org/debian" in iso and "security.debian.org/debian-security" in iso, "build-iso.sh Debian 13 (Trixie) ve security depolarını kullanmalı"
 
     deb = read_text("scripts/package-deb.sh")
     for required in (

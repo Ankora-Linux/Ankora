@@ -14,6 +14,8 @@ pub(crate) const SHELL_ONLY_MEM_ENV_VARS: &[&str] = &[
     "JSC_useBBQJIT",
     "JSC_useOMGJIT",
     "JSC_gcMaxHeapSize",
+    "JSC_maxPerThreadStackUsage",
+    "WEBKIT_NICOSIA_PAINTING_THREADS",
     "GST_REGISTRY_UPDATE",
     "GTK_USE_PORTAL",
     "GIO_USE_VFS",
@@ -52,17 +54,29 @@ pub(crate) fn apply_child_memory_env_policy(cmd: &mut Command) {
     }
 }
 
-/// WebKitGTK ağ/içerik süreçleri için toplam RAM'e göre performans kayıpsız bellek sınırı (MB).
+/// WebKitGTK ağ/içerik süreçleri için toplam RAM'e göre düşük bellek sınırı (MB).
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub(crate) fn compute_webkit_memory_limit_mb(total_ram_mb: u64) -> u32 {
     if total_ram_mb <= 2048 {
-        160
+        140
     } else if total_ram_mb <= 4096 {
-        220
+        180
     } else if total_ram_mb <= 8192 {
-        300
+        210
     } else {
-        384
+        240
+    }
+}
+
+/// Bağımsız `--app=...` araç pencereleri için daha sıkı bellek sınırı (MB).
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) fn compute_standalone_webkit_memory_limit_mb(total_ram_mb: u64) -> u32 {
+    if total_ram_mb <= 2048 {
+        112
+    } else if total_ram_mb <= 4096 {
+        128
+    } else {
+        160
     }
 }
 
@@ -121,15 +135,20 @@ pub(crate) fn configure_webkit_memory_pressure() {
         fn webkit_website_data_manager_set_memory_pressure_settings(settings: *mut c_void);
     }
 
-    let limit_mb = compute_webkit_memory_limit_mb(read_total_ram_mb());
+    let total_ram_mb = read_total_ram_mb();
+    let limit_mb = if crate::wm::is_standalone_app() {
+        compute_standalone_webkit_memory_limit_mb(total_ram_mb)
+    } else {
+        compute_webkit_memory_limit_mb(total_ram_mb)
+    };
     unsafe {
         let settings = webkit_memory_pressure_settings_new();
         if !settings.is_null() {
             webkit_memory_pressure_settings_set_memory_limit(settings, limit_mb);
-            webkit_memory_pressure_settings_set_conservative_threshold(settings, 0.55);
-            webkit_memory_pressure_settings_set_strict_threshold(settings, 0.80);
+            webkit_memory_pressure_settings_set_conservative_threshold(settings, 0.50);
+            webkit_memory_pressure_settings_set_strict_threshold(settings, 0.75);
             webkit_memory_pressure_settings_set_kill_threshold(settings, 0.0);
-            webkit_memory_pressure_settings_set_poll_interval(settings, 20.0);
+            webkit_memory_pressure_settings_set_poll_interval(settings, 15.0);
             webkit_website_data_manager_set_memory_pressure_settings(settings);
             webkit_memory_pressure_settings_free(settings);
         }
@@ -212,20 +231,31 @@ pub(crate) fn apply_webkit_document_viewer_cache_model() {
     }
 }
 
+/// Parçalanmış glibc yığın sayfalarını çekirdeğe iade eder (Linux glibc dışında no-op).
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) fn trim_process_heap() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    unsafe {
+        extern "C" {
+            fn malloc_trim(pad: usize) -> i32;
+        }
+        malloc_trim(0);
+    }
+}
+
 /// Açılış tahsisleri (GTK tema, XDG tarama, ilk yerleşim) oturduktan sonra
-/// parçalanmış glibc yığın sayfalarını çekirdeğe iade edip sonlanan tek seferlik görev.
+/// ve düzenli aralıklarla parçalanmış glibc yığın sayfalarını çekirdeğe iade eder.
 #[cfg(target_os = "linux")]
 pub(crate) fn spawn_post_boot_heap_trimmer() {
     #[cfg(target_env = "gnu")]
     std::thread::spawn(|| {
-        extern "C" {
-            fn malloc_trim(pad: usize) -> i32;
-        }
-        for secs in [15u64, 30u64] {
+        for secs in [12u64, 45u64] {
             std::thread::sleep(std::time::Duration::from_secs(secs));
-            unsafe {
-                malloc_trim(0);
-            }
+            trim_process_heap();
+        }
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(300));
+            trim_process_heap();
         }
     });
 }
@@ -237,11 +267,15 @@ mod tests {
 
     #[test]
     fn test_webkit_memory_limit_tiers() {
-        assert_eq!(compute_webkit_memory_limit_mb(1024), 160);
-        assert_eq!(compute_webkit_memory_limit_mb(2048), 160);
-        assert_eq!(compute_webkit_memory_limit_mb(4096), 220);
-        assert_eq!(compute_webkit_memory_limit_mb(8192), 300);
-        assert_eq!(compute_webkit_memory_limit_mb(16384), 384);
+        assert_eq!(compute_webkit_memory_limit_mb(1024), 140);
+        assert_eq!(compute_webkit_memory_limit_mb(2048), 140);
+        assert_eq!(compute_webkit_memory_limit_mb(4096), 180);
+        assert_eq!(compute_webkit_memory_limit_mb(8192), 210);
+        assert_eq!(compute_webkit_memory_limit_mb(16384), 240);
+
+        assert_eq!(compute_standalone_webkit_memory_limit_mb(2048), 112);
+        assert_eq!(compute_standalone_webkit_memory_limit_mb(4096), 128);
+        assert_eq!(compute_standalone_webkit_memory_limit_mb(8192), 160);
     }
 
     #[test]
@@ -253,6 +287,8 @@ mod tests {
         assert!(browser_envs.contains(&(OsStr::new("GTK_USE_PORTAL"), None)));
         assert!(browser_envs.contains(&(OsStr::new("GIO_USE_VFS"), None)));
         assert!(browser_envs.contains(&(OsStr::new("MALLOC_ARENA_MAX"), None)));
+        assert!(browser_envs.contains(&(OsStr::new("JSC_maxPerThreadStackUsage"), None)));
+        assert!(browser_envs.contains(&(OsStr::new("WEBKIT_NICOSIA_PAINTING_THREADS"), None)));
 
         let mut ayaz = Command::new("/usr/bin/ayaz-de");
         apply_child_memory_env_policy(&mut ayaz);

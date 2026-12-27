@@ -143,7 +143,8 @@ cat > "$CHROOT_DIR/usr/share/ayaz/manifest.json" <<MANIFEST_JSON
   "build_date": "${BUILD_DATE}",
   "git_revision": "${GIT_REV}",
   "architecture": "amd64",
-  "init_system": "SysVinit",
+  "base_system": "Debian 13 (Trixie)",
+  "init_system": "systemd",
   "image_type": "hybrid live ISO"
 }
 MANIFEST_JSON
@@ -409,14 +410,13 @@ if [ -n "$SHIM_EFI" ] && [ -n "$GRUB_SIGNED_EFI" ]; then
     if [ -n "$MM_EFI" ]; then
         cp -f "$MM_EFI" "$IMAGE_DIR/EFI/BOOT/mmx64.efi"
     fi
-    mkdir -p "$IMAGE_DIR/EFI/debian" "$IMAGE_DIR/EFI/devuan"
+    mkdir -p "$IMAGE_DIR/EFI/debian"
     cat << 'SB_GRUB_CFG' > "$IMAGE_DIR/EFI/BOOT/grub.cfg"
 search --no-floppy --file --set=root /.disk/ankora-live
 set prefix=($root)/boot/grub
 configfile ($root)/boot/grub/grub.cfg
 SB_GRUB_CFG
     cp -f "$IMAGE_DIR/EFI/BOOT/grub.cfg" "$IMAGE_DIR/EFI/debian/grub.cfg"
-    cp -f "$IMAGE_DIR/EFI/BOOT/grub.cfg" "$IMAGE_DIR/EFI/devuan/grub.cfg"
     SECURE_BOOT_ACTIVE=1
 elif command -v grub-mkstandalone &>/dev/null; then
     echo "[EFI] grub-mkstandalone ile BOOTX64.EFI üretiliyor..."
@@ -462,9 +462,8 @@ if [ -f "$IMAGE_DIR/EFI/BOOT/BOOTX64.EFI" ]; then
             mcopy -i "$IMAGE_DIR/boot/grub/efi.img" "$IMAGE_DIR/EFI/BOOT/grubx64.efi" ::/EFI/BOOT/grubx64.efi || true
             [ -f "$IMAGE_DIR/EFI/BOOT/mmx64.efi" ] && mcopy -i "$IMAGE_DIR/boot/grub/efi.img" "$IMAGE_DIR/EFI/BOOT/mmx64.efi" ::/EFI/BOOT/mmx64.efi || true
             [ -f "$IMAGE_DIR/EFI/BOOT/grub.cfg" ] && mcopy -i "$IMAGE_DIR/boot/grub/efi.img" "$IMAGE_DIR/EFI/BOOT/grub.cfg" ::/EFI/BOOT/grub.cfg || true
-            mmd -i "$IMAGE_DIR/boot/grub/efi.img" ::/EFI/debian ::/EFI/devuan || true
+            mmd -i "$IMAGE_DIR/boot/grub/efi.img" ::/EFI/debian || true
             [ -f "$IMAGE_DIR/EFI/debian/grub.cfg" ] && mcopy -i "$IMAGE_DIR/boot/grub/efi.img" "$IMAGE_DIR/EFI/debian/grub.cfg" ::/EFI/debian/grub.cfg || true
-            [ -f "$IMAGE_DIR/EFI/devuan/grub.cfg" ] && mcopy -i "$IMAGE_DIR/boot/grub/efi.img" "$IMAGE_DIR/EFI/devuan/grub.cfg" ::/EFI/devuan/grub.cfg || true
             echo "[OK] efi.img UEFI Secure Boot (shim + grubx64.efi) ile paketlendi."
         fi
     else

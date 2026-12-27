@@ -51,7 +51,7 @@ FORCEIPV4
 
 # Ayna senkronu sırasında apt-get update sert hata verip derlemeyi
 # düşürüyordu (Packages.xz boyut uyuşmazlığı: "Mirror sync in progress?").
-# deb.devuan.org bir yönlendiricidir; her deneme başka bir aynaya düşebilir.
+# deb.debian.org bir CDN yönlendiricisidir; her deneme başka bir sunucuya düşebilir.
 apt_update_retry() {
     local _i
     for _i in 1 2 3 4 5; do
@@ -65,43 +65,35 @@ apt_update_retry() {
     return 1
 }
 
-# Güncel devuan-keyring (2026 Excalibur anahtarları) önce chroot içine kurulur;
-# aksi halde eski 2025 paketi güncel anahtarları ezebilir.
-if [ -f /tmp/devuan-keyring-latest.deb ]; then
-    dpkg -i /tmp/devuan-keyring-latest.deb 2>/dev/null || true
-    rm -f /tmp/devuan-keyring-latest.deb
-fi
-
-DEVUAN_ARCHIVE_KEY="/usr/share/keyrings/devuan-archive-keyring.pgp"
-[ -f "$DEVUAN_ARCHIVE_KEY" ] || DEVUAN_ARCHIVE_KEY="/usr/share/keyrings/devuan-archive-keyring.gpg"
-chmod 0644 /usr/share/keyrings/devuan-archive-keyring.* 2>/dev/null || true
+DEBIAN_ARCHIVE_KEY="/usr/share/keyrings/debian-archive-keyring.gpg"
+chmod 0644 /usr/share/keyrings/debian-archive-keyring.gpg 2>/dev/null || true
 
 # APT 3.0 modern deb822 depo tanımı (açık Signed-By ile global trusted.gpg.d riski yok)
-cat << SOURCES > /etc/apt/sources.list.d/devuan.sources
+cat << SOURCES > /etc/apt/sources.list.d/debian.sources
 Types: deb
-URIs: http://deb.devuan.org/merged
-Suites: excalibur excalibur-security excalibur-updates
+URIs: http://deb.debian.org/debian
+Suites: trixie trixie-updates
 Components: main contrib non-free non-free-firmware
-Signed-By: ${DEVUAN_ARCHIVE_KEY}
+Signed-By: ${DEBIAN_ARCHIVE_KEY}
+
+Types: deb
+URIs: http://security.debian.org/debian-security
+Suites: trixie-security
+Components: main contrib non-free non-free-firmware
+Signed-By: ${DEBIAN_ARCHIVE_KEY}
 SOURCES
 cat << 'LEGACY_COMMENT' > /etc/apt/sources.list
-# Ankora Linux (Devuan 6 Excalibur) resmî APT 3.0 kaynakları
-# /etc/apt/sources.list.d/devuan.sources dosyasında Signed-By ile tanımlıdır.
+# Ankora Linux (Debian 13 Trixie) resmi APT 3.0 kaynakları
+# /etc/apt/sources.list.d/debian.sources dosyasında Signed-By ile tanımlıdır.
 LEGACY_COMMENT
 
 # trusted=yes imza denetimini tamamen kapatıyordu. Anahtarlık Signed-By ile
 # doğrudan bağlandığından Release dosyaları GPG/sqv ile doğrulanır;
 # doğrulanamazsa `set -e` kurulumu burada durdurur.
 apt_update_retry
-if ! dpkg -s devuan-keyring >/dev/null 2>&1; then
-    apt-get install -y --no-install-recommends devuan-keyring || true
+if ! dpkg -s debian-archive-keyring >/dev/null 2>&1; then
+    apt-get install -y --no-install-recommends debian-archive-keyring || true
 fi
-# APT 3.0 / sqv: süresi dolmuş veya kaldırılmış anahtarların global trusted.gpg.d
-# altında bırakılması güvenlik uyarısı/hatası doğurur; temizlenir.
-rm -f /etc/apt/trusted.gpg.d/devuan-removed-keys.* \
-      /etc/apt/trusted.gpg.d/devuan-keyring.gpg \
-      /etc/apt/trusted.gpg.d/devuan-keyring.pgp \
-      /etc/apt/trusted.gpg.d/devuan-archive-keyring.* 2>/dev/null || true
 
 # -----------------------------------------------------------------------
 # FARZ 1: Linux Çekirdeği ve temel araçlar (alan kontrolü ile)
@@ -113,11 +105,16 @@ rm -f /etc/apt/trusted.gpg.d/devuan-removed-keys.* \
 # -----------------------------------------------------------------------
 apt-get install -y --no-install-recommends \
     linux-image-amd64 \
+    systemd \
+    systemd-sysv \
+    libpam-systemd \
+    systemd-timesyncd \
+    dbus \
+    dbus-user-session \
     live-boot \
     live-boot-initramfs-tools \
     live-config \
-    live-config-sysvinit \
-    startpar \
+    live-config-systemd \
     initramfs-tools \
     zstd \
     busybox \
@@ -126,7 +123,6 @@ apt-get install -y --no-install-recommends \
     kbd \
     fonts-dejavu-core \
     tzdata \
-    chrony \
     ca-certificates \
     curl \
     wget \
@@ -269,14 +265,11 @@ apt-get install -y --no-install-recommends \
     pulseaudio-utils \
     pavucontrol \
     network-manager \
-    orphan-sysvinit-scripts \
     bluez \
     upower \
     udisks2 \
     polkitd \
     pkexec \
-    elogind \
-    libpam-elogind \
     zstd \
     fonts-inter \
     fonts-noto-core \
@@ -350,7 +343,7 @@ apt-get install -y --no-install-recommends \
     simple-scan \
     calamares
 
-# Modern ses ve Bluetooth yığını: PipeWire + WirePlumber (SysVinit oturum uyumlu);
+# Modern ses ve Bluetooth yığını: PipeWire + WirePlumber (systemd kullanıcı oturumu);
 # depoda eksik kalırsa otomatik PulseAudio yedeği kurulur.
 _PW_OK=0
 if apt-cache show pipewire >/dev/null 2>&1 \
@@ -580,7 +573,7 @@ if [ "${ANKORA_DE:-ayaz}" = "xfce" ] || [ "${ANKORA_DE:-ayaz}" = "all" ]; then
 fi
 
 if [ "${ANKORA_DE:-ayaz}" = "kde" ] || [ "${ANKORA_DE:-ayaz}" = "all" ]; then
-    echo "[DE] KDE Plasma 6 (X11 / SysVinit) kuruluyor (SDDM hariç, yalnızca LightDM)..."
+    echo "[DE] KDE Plasma 6 (X11 / systemd) kuruluyor (SDDM hariç, yalnızca LightDM)..."
     apt_update_retry
     KDE_EXTRA_APPS=""
     if [ "${ANKORA_DE:-ayaz}" = "kde" ]; then
@@ -648,16 +641,13 @@ unset _dm_opt
 if dpkg -s sddm >/dev/null 2>&1 || dpkg-query -W -f='${Status}' 'sddm-theme-*' 2>/dev/null | grep -q 'install ok installed'; then
     apt-get purge -y --auto-remove sddm 'sddm-theme-*' 2>/dev/null || true
 fi
-if [ -f /etc/init.d/sddm ]; then
-    update-rc.d -f sddm remove 2>/dev/null || true
-    rm -f /etc/init.d/sddm
-fi
+systemctl disable sddm.service 2>/dev/null || true
 rm -rf /etc/sddm.conf /etc/sddm.conf.d 2>/dev/null || true
 mkdir -p /etc/X11
 echo "/usr/sbin/lightdm" > /etc/X11/default-display-manager
 chmod 0644 /etc/X11/default-display-manager
 
-# SysVinit + Plymouth DRM/KMS kilidini LightDM Xorg'u başlatmadan önce temiz bırak
+# Plymouth DRM/KMS kilidini LightDM Xorg'u başlatmadan önce temiz bırak
 cat << 'LDM_PRE' > /usr/local/bin/ankora-lightdm-pre
 #!/bin/sh
 if command -v plymouth >/dev/null 2>&1 && plymouth --ping >/dev/null 2>&1; then
@@ -667,12 +657,26 @@ exit 0
 LDM_PRE
 chmod 0755 /usr/local/bin/ankora-lightdm-pre
 
-if [ -f /etc/init.d/lightdm ]; then
-    if ! grep -q "ankora-lightdm-pre" /etc/init.d/lightdm 2>/dev/null; then
-        sed -i '/^[[:space:]]*start)/a \    /usr/local/bin/ankora-lightdm-pre 2>/dev/null || true' /etc/init.d/lightdm
+mkdir -p /etc/systemd/system/lightdm.service.d
+cat << 'LDM_DROPIN' > /etc/systemd/system/lightdm.service.d/10-ankora-plymouth.conf
+[Service]
+ExecStartPre=-/usr/local/bin/ankora-lightdm-pre
+LDM_DROPIN
+chmod 0644 /etc/systemd/system/lightdm.service.d/10-ankora-plymouth.conf
+
+LDM_UNIT=""
+for _lu in /usr/lib/systemd/system/lightdm.service /lib/systemd/system/lightdm.service; do
+    if [ -f "$_lu" ]; then
+        LDM_UNIT="$_lu"
+        break
     fi
-    update-rc.d lightdm defaults 2>/dev/null || true
+done
+unset _lu
+systemctl enable lightdm.service 2>/dev/null || true
+if [ -n "$LDM_UNIT" ]; then
+    ln -sf "$LDM_UNIT" /etc/systemd/system/display-manager.service
 fi
+unset LDM_UNIT
 
 # Gerçek .desktop oturum adını /usr/share/xsessions içinden doğrula
 DEFAULT_XSESS="ayaz"
@@ -748,23 +752,22 @@ if [ "$(cat /etc/X11/default-display-manager 2>/dev/null || true)" != "/usr/sbin
     echo "[HATA] /etc/X11/default-display-manager /usr/sbin/lightdm değil!" >&2
     exit 1
 fi
-if ! ls /etc/rc2.d/S*lightdm >/dev/null 2>&1; then
-    echo "[HATA] SysVinit rc2.d altında LightDM başlatma bağı yok!" >&2
+if [ ! -L /etc/systemd/system/display-manager.service ] || ! readlink -f /etc/systemd/system/display-manager.service 2>/dev/null | grep -q 'lightdm\.service'; then
+    echo "[HATA] systemd display-manager.service bağı lightdm.service hedefini göstermiyor!" >&2
     exit 1
 fi
 echo "[OK] LightDM doğrulandı: default-dm=$(cat /etc/X11/default-display-manager), session=${DEFAULT_XSESS}"
-ls -la /usr/bin/X /usr/bin/Xorg /usr/share/xsessions/ /etc/rc2.d/*lightdm* 2>/dev/null || true
+ls -la /usr/bin/X /usr/bin/Xorg /usr/share/xsessions/ /etc/systemd/system/display-manager.service 2>/dev/null || true
 
 apt-get clean
 rm -rf /var/lib/apt/lists/*
 apt_update_retry
 
 # -----------------------------------------------------------------------
-# GÜVENLİK: DSA sınıfı çekirdek/paket yamaları — debootstrap tabanı
-# excalibur-security'deki son sürümlere çekilir; ISO bayat çekirdekle
-# çıkmaz (ör. güncel Linux 6.12 LTS güvenlik yamaları).
+# GÜVENLİK: DSA sınıfı çekirdek/paket yamaları (debootstrap tabanı
+# trixie-security'deki son sürümlere çekilir; ISO bayat çekirdekle çıkmaz).
 # -----------------------------------------------------------------------
-echo "[GÜVENLİK] Güvenlik güncellemeleri uygulanıyor (excalibur-security)..."
+echo "[GÜVENLİK] Güvenlik güncellemeleri uygulanıyor (trixie-security)..."
 apt-get update -qq
 apt-get -y dist-upgrade
 echo "[GÜVENLİK] linux-image-amd64 = $(dpkg-query -W -f='${Version}' linux-image-amd64 2>/dev/null || echo ?)"
@@ -812,13 +815,11 @@ chmod 0644 /etc/default/locale
 cp -f /etc/default/locale /etc/locale.conf 2>/dev/null || true
 update-locale --no-checks LANG=tr_TR.UTF-8 LANGUAGE=tr_TR:tr 2>/dev/null || true
 
-# Saat dilimi: canlı sistem Europe/Istanbul ile açılır. SysVinit'te
-# systemd-timesyncd yoktur; chrony açılışta saati internetten düzeltir.
-# (Donanım saati UTC varsayılır; /etc/default/rcS içinde UTC=yes.)
+# Saat dilimi: canlı sistem Europe/Istanbul ile açılır; systemd-timesyncd NTP ile eşitler.
 echo "Europe/Istanbul" > /etc/timezone
 ln -sf /usr/share/zoneinfo/Europe/Istanbul /etc/localtime
 DEBIAN_FRONTEND=noninteractive dpkg-reconfigure -f noninteractive tzdata 2>/dev/null || true
-update-rc.d chrony defaults 2>/dev/null || update-rc.d chronyd defaults 2>/dev/null || true
+systemctl enable systemd-timesyncd.service 2>/dev/null || true
 
 # Konsol ve X11 Türkçe Q klavye + UTF-8 font (boot'taki bozuk karakterlerin
 # sistem tarafındaki karşılığı).
@@ -873,8 +874,7 @@ polkit.addRule(function(action, subject) {
         (action.id === "org.freedesktop.udisks2.filesystem-mount" ||
          action.id === "org.freedesktop.udisks2.eject-media" ||
          action.id === "org.freedesktop.udisks2.power-off-drive") &&
-        subject.local &&
-        subject.active
+        subject.local && subject.active
     ) {
         return polkit.Result.YES;
     }
@@ -921,275 +921,34 @@ wifi.scan-rand-mac-address=no
 NMCONF
 chmod 0644 /etc/NetworkManager/conf.d/10-ankora-autoconnect.conf
 
-# ----------------------------------------------------------------------
-# Ağ: Fiziksel arayüzler için DHCP istemcisi (SysVinit)
-# ----------------------------------------------------------------------
-mkdir -p /etc/init.d /run /var/lib/dhcp
-cat << 'AYAZNET' > /etc/init.d/ayaz-net
-#!/bin/sh
-### BEGIN INIT INFO
-# Provides:          ayaz-net
-# Required-Start:    $network $remote_fs
-# Required-Stop:     $network $remote_fs
-# Default-Start:     2 3 4 5
-# Default-Stop:      0 1 6
-# Short-Description: Fiziksel ethernet arayüzleri için DHCP
-# Description:       Fiziksel kablolu arayüzleri ayağa kaldırır ve her biri
-#                    için ayrı bir dhclient süreci başlatır.
-### END INIT INFO
-# chkconfig: 2345 90 10
-#
-# Canlı ISO'da arayüz adı eth0 olmak zorunda değildir (enp1s0, ens33...).
-
-PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin
-RUNDIR=/run
-LEASEDIR=/var/lib/dhcp
-
-# Kablosuz, konteyner ve türetilmiş arayüzler dışarıda bırakılır:
-# onların bağlantısını wpa_supplicant / docker / vpn kendi üstlenir.
-skip_iface() {
-    case "$1" in
-        lo|wlan*|wlx*|docker*|veth*|tun*|tap*|wg*|tailscale*) return 0 ;;
-    esac
-    return 1
-}
-
-start_iface() {
-    name="$1"
-    # Aynı arayüz için çalışan bir dhclient varsa ikincisi IP'yi paylaşamaz
-    if [ -f "$RUNDIR/dhclient.$name.pid" ] && \
-       kill -0 "$(cat "$RUNDIR/dhclient.$name.pid" 2>/dev/null)" 2>/dev/null; then
-        return 0
-    fi
-    ip link set "$name" up 2>/dev/null || ifconfig "$name" up 2>/dev/null || true
-    dhclient -nw -pf "$RUNDIR/dhclient.$name.pid" \
-             -lf "$LEASEDIR/dhclient.$name.lease" "$name" >/dev/null 2>&1 || true
-}
-
-ensure_dns_fallback() {
-    has_real=0
-    if [ -L /etc/resolv.conf ] && [ ! -e /etc/resolv.conf ]; then
-        rm -f /etc/resolv.conf 2>/dev/null || true
-    fi
-    if [ -r /etc/resolv.conf ]; then
-        if grep -vE '^[[:space:]]*(#|$)' /etc/resolv.conf 2>/dev/null \
-           | grep -E '^[[:space:]]*nameserver[[:space:]]+' \
-           | grep -qvE '127\.0\.0\.53|127\.0\.0\.1|::1'; then
-            has_real=1
-        fi
-    fi
-    if [ "$has_real" -eq 0 ]; then
-        rm -f /etc/resolv.conf 2>/dev/null || true
-        printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' > /etc/resolv.conf 2>/dev/null || true
-        chmod 0644 /etc/resolv.conf 2>/dev/null || true
-    fi
-}
-
-nm_and_dhcp_watchdog() {
-    sleep 4
-    if [ -x /etc/init.d/network-manager ] && ! pgrep -x NetworkManager >/dev/null 2>&1; then
-        /etc/init.d/network-manager start >/dev/null 2>&1 || true
-        sleep 2
-    fi
-    if ip -4 route show default 2>/dev/null | grep -q . || ip -6 route show default 2>/dev/null | grep -q .; then
-        ensure_dns_fallback
-        return 0
-    fi
-    for path in /sys/class/net/*; do
-        [ -e "$path" ] || continue
-        name="${path##*/}"
-        skip_iface "$name" && continue
-        [ -d "$path/device" ] || continue
-        ip link set "$name" up 2>/dev/null || true
-        if command -v nmcli >/dev/null 2>&1; then
-            nmcli device set "$name" managed yes >/dev/null 2>&1 || true
-            nmcli -w 6 device connect "$name" >/dev/null 2>&1 || true
-        fi
-        if ! ip -4 route show default 2>/dev/null | grep -q .; then
-            start_iface "$name"
-        fi
-    done
-    sleep 2
-    ensure_dns_fallback
-}
-
-do_start() {
-    mkdir -p "$RUNDIR" "$LEASEDIR"
-    nm_managed=0
-    if [ -x /usr/sbin/NetworkManager ] && ls /etc/rc2.d/S*network-manager >/dev/null 2>&1; then
-        nm_managed=1
-    fi
-    for path in /sys/class/net/*; do
-        [ -e "$path" ] || continue
-        name="${path##*/}"
-        skip_iface "$name" && continue
-        # Yalnız fiziksel arayüzlerin altında device kökü vardır
-        [ -d "$path/device" ] || continue
-        if [ "$nm_managed" -eq 1 ]; then
-            ip link set "$name" up 2>/dev/null || ifconfig "$name" up 2>/dev/null || true
-        else
-            start_iface "$name"
-        fi
-    done
-    ensure_dns_fallback
-    if [ "$nm_managed" -eq 1 ]; then
-        ( nm_and_dhcp_watchdog ) >/dev/null 2>&1 &
-    fi
-    return 0
-}
-
-do_stop() {
-    for pf in "$RUNDIR"/dhclient.*.pid; do
-        [ -f "$pf" ] || continue
-        pid="$(cat "$pf" 2>/dev/null)"
-        [ -n "$pid" ] && kill "$pid" 2>/dev/null
-        rm -f "$pf"
-    done
-    return 0
-}
-
-case "$1" in
-    start)
-        do_start
-        ;;
-    stop)
-        do_stop
-        ;;
-    restart|force-reload)
-        do_stop
-        do_start
-        ;;
-    status)
-        # LSB: 0 çalışır, 3 çalışmıyor
-        alive=3
-        for pf in "$RUNDIR"/dhclient.*.pid; do
-            [ -f "$pf" ] || continue
-            if kill -0 "$(cat "$pf" 2>/dev/null)" 2>/dev/null; then
-                alive=0
-            fi
-        done
-        exit "$alive"
-        ;;
-    *)
-        echo "Kullanım: $0 {start|stop|restart|status}" >&2
-        exit 1
-        ;;
-esac
-exit 0
-AYAZNET
-chmod +x /etc/init.d/ayaz-net
-
-# LSB başlığındaki Default-Start: 2 3 4 5 dizilimi rc2..rc5'te başlatma
-# bağlantılarını kurar. insserv $network tesisatını bulamazsa betiği
-# reddedebiliyor; böyle durumda bağlantılar elle kurulur.
-if ! update-rc.d ayaz-net defaults; then
-    for rl in 2 3 4 5; do
-        ln -sf ../init.d/ayaz-net "/etc/rc$rl.d/S01ayaz-net"
-    done
-    for rl in 0 1 6; do
-        ln -sf ../init.d/ayaz-net "/etc/rc$rl.d/K01ayaz-net"
-    done
-fi
-if [ -f /etc/init.d/networking ]; then
-    update-rc.d networking defaults 2>/dev/null || true
-fi
-
 # -----------------------------------------------------------------------
-# Ağ Yönetimi Servisleri (SysVinit Etkinleştirme)
+# Ağ ve Sistem Servisleri (systemd Etkinleştirme)
 # -----------------------------------------------------------------------
-if [ -f /etc/init.d/dbus ]; then
-    update-rc.d dbus defaults 2>/dev/null || true
-fi
-if [ -f /etc/init.d/elogind ]; then
-    update-rc.d elogind defaults 2>/dev/null || true
-fi
-if [ ! -x /etc/init.d/network-manager ] && [ -x /usr/sbin/NetworkManager ]; then
-    cat << 'NMINIT' > /etc/init.d/network-manager
-#!/bin/sh
-### BEGIN INIT INFO
-# Provides:          network-manager
-# Required-Start:    $remote_fs dbus udev
-# Required-Stop:     $remote_fs dbus udev
-# Should-Start:      $syslog
-# Should-Stop:       $syslog
-# Default-Start:     2 3 4 5
-# Default-Stop:      0 1 6
-# Short-Description: NetworkManager ag yonetimi servisi
-### END INIT INFO
-
-PATH=/sbin:/bin:/usr/sbin:/usr/bin
-DAEMON=/usr/sbin/NetworkManager
-PIDFILE=/run/NetworkManager/NetworkManager.pid
-
-[ -x "$DAEMON" ] || exit 0
-
-case "$1" in
-    start)
-        mkdir -p /run/NetworkManager
-        start-stop-daemon --start --quiet --oknodo --pidfile "$PIDFILE" --exec "$DAEMON" -- --pid-file="$PIDFILE"
-        ;;
-    stop)
-        start-stop-daemon --stop --quiet --oknodo --retry=TERM/10/KILL/5 --pidfile "$PIDFILE" --exec "$DAEMON"
-        ;;
-    restart|force-reload)
-        "$0" stop
-        sleep 1
-        "$0" start
-        ;;
-    status)
-        if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE" 2>/dev/null)" 2>/dev/null; then
-            echo "NetworkManager calisiyor"
-            exit 0
-        fi
-        if pgrep -x NetworkManager >/dev/null 2>&1; then
-            echo "NetworkManager calisiyor"
-            exit 0
-        fi
-        echo "NetworkManager durduruldu"
-        exit 3
-        ;;
-    *)
-        echo "Kullanim: $0 {start|stop|restart|force-reload|status}" >&2
-        exit 1
-        ;;
-esac
-exit 0
-NMINIT
-    chmod 0755 /etc/init.d/network-manager
-fi
-if [ -x /etc/init.d/network-manager ]; then
-    update-rc.d network-manager defaults 2>/dev/null || true
-fi
-if [ ! -x /etc/init.d/network-manager ] || ! ls /etc/rc2.d/S*network-manager >/dev/null 2>&1; then
-    echo "[HATA] /etc/init.d/network-manager veya rc2.d baslatma bagi eksik; canli ve kurulu sistemde ag yoneticisi baslamaz!" >&2
+systemctl enable dbus.service 2>/dev/null || true
+systemctl enable NetworkManager.service 2>/dev/null || true
+systemctl disable NetworkManager-wait-online.service 2>/dev/null || true
+systemctl mask NetworkManager-wait-online.service 2>/dev/null || true
+if ! systemctl is-enabled NetworkManager.service >/dev/null 2>&1 \
+   && [ ! -L /etc/systemd/system/multi-user.target.wants/NetworkManager.service ]; then
+    echo "[HATA] NetworkManager.service etkinleştirilemedi; canlı ve kurulu sistemde ağ yöneticisi başlamaz!" >&2
     exit 1
 fi
-echo "[OK] NetworkManager SysVinit servisi dogrulandi."
-if [ -f /etc/init.d/cups ]; then
-    update-rc.d cups defaults 2>/dev/null || true
-fi
-if [ -f /etc/init.d/cups-browsed ]; then
-    update-rc.d -f cups-browsed remove 2>/dev/null || true
-fi
-if [ -f /etc/init.d/bluetooth ]; then
-    update-rc.d bluetooth defaults 2>/dev/null || true
-fi
+echo "[OK] NetworkManager systemd servisi doğrulandı."
+
+# Yazıcı servisi soket aktivasyonuyla çalışır (boşta ~25-35 MB RAM tasarrufu)
+systemctl disable cups.service 2>/dev/null || true
+systemctl enable cups.socket 2>/dev/null || true
+systemctl disable cups-browsed.service 2>/dev/null || true
+systemctl mask cups-browsed.service 2>/dev/null || true
+systemctl enable bluetooth.service 2>/dev/null || true
 
 # -----------------------------------------------------------------------
-# ZRAM: Sıkıştırılmış RAM Takas Alanı (SysVinit Servisi & Optimizasyon)
+# ZRAM: Sıkıştırılmış RAM Takas Alanı (systemd Servisi & Optimizasyon)
 # -----------------------------------------------------------------------
-cat << 'ZRAMINIT' > /etc/init.d/zram-swap
+mkdir -p /usr/local/sbin /etc/systemd/system
+cat << 'ZRAMSETUP' > /usr/local/sbin/ankora-zram-setup
 #!/bin/sh
-### BEGIN INIT INFO
-# Provides:          zram-swap
-# Required-Start:    $local_fs
-# Required-Stop:     $local_fs
-# Default-Start:     2 3 4 5
-# Default-Stop:      0 1 6
-# Short-Description: ZRAM Sıkıştırılmış RAM Takas Alanı
-### END INIT INFO
-
-case "$1" in
+case "${1:-start}" in
   start)
     modprobe zram num_devices=1 2>/dev/null || true
     if [ -e /dev/zram0 ]; then
@@ -1198,7 +957,7 @@ case "$1" in
           echo "$alg" > /sys/block/zram0/comp_algorithm 2>/dev/null && break
         fi
       done
-      MEM_TOTAL_KB=$(grep MemTotal /proc/meminfo 2>/dev/null | awk '{print $2}')
+      MEM_TOTAL_KB=$(awk '/^MemTotal:/ {print $2; exit}' /proc/meminfo 2>/dev/null || echo 0)
       if [ -n "$MEM_TOTAL_KB" ] && [ "$MEM_TOTAL_KB" -gt 0 ] 2>/dev/null; then
         DISKSIZE=$(( MEM_TOTAL_KB * 1024 / 2 ))
       else
@@ -1207,39 +966,35 @@ case "$1" in
       echo "$DISKSIZE" > /sys/block/zram0/disksize 2>/dev/null || true
       mkswap /dev/zram0 >/dev/null 2>&1 || true
       swapon -p 100 /dev/zram0 2>/dev/null || true
-      echo "[ZRAM] Sıkıştırılmış bellek takas alanı aktif: $(( DISKSIZE / 1024 / 1024 )) MB"
     fi
     ;;
   stop)
     swapoff /dev/zram0 2>/dev/null || true
     echo 1 > /sys/block/zram0/reset 2>/dev/null || true
     ;;
-  restart|force-reload)
-    "$0" stop
-    "$0" start
-    ;;
-  status)
-    swapon -s 2>/dev/null | grep zram || echo "zram aktif değil"
-    ;;
-  *)
-    echo "Kullanım: $0 {start|stop|restart|status}" >&2
-    exit 1
-    ;;
 esac
 exit 0
-ZRAMINIT
-chmod +x /etc/init.d/zram-swap
-update-rc.d zram-swap defaults 05 95 2>/dev/null || true
+ZRAMSETUP
+chmod 0755 /usr/local/sbin/ankora-zram-setup
 
-# SysVinit Hızlı Paralel Açılış (Fast Parallel Boot)
-mkdir -p /etc/default
-cat << 'RCS_CONF' > /etc/default/rcS
-# Ankora Linux 5.0 (Bora) Hızlı Paralel Açılış
-CONCURRENCY=makefile
-UTC=yes
-VERBOSE=no
-FSCKFIX=no
-RCS_CONF
+cat << 'ZRAMUNIT' > /etc/systemd/system/ankora-zram.service
+[Unit]
+Description=Ankora ZRAM Compressed Swap
+DefaultDependencies=no
+After=local-fs.target
+Before=swap.target multi-user.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/ankora-zram-setup start
+ExecStop=/usr/local/sbin/ankora-zram-setup stop
+
+[Install]
+WantedBy=multi-user.target
+ZRAMUNIT
+chmod 0644 /etc/systemd/system/ankora-zram.service
+systemctl enable ankora-zram.service 2>/dev/null || true
 
 # Kernel ZRAM bellek optimizasyonları (Ultra-Low RAM hedefi)
 mkdir -p /etc/sysctl.d
@@ -1261,18 +1016,14 @@ chmod +x /home/ankora/.xinitrc
 cp /home/ankora/.xinitrc /etc/skel/.xinitrc
 
 if [ ! -x /usr/sbin/lightdm ]; then
-    # SysVinit Otomatik Giriş (Getty inittab — yalnızca LightDM yoksa tty1->startx)
-    mkdir -p /etc/inittab.d
-    if [ ! -f /etc/inittab ] && [ -f /usr/share/sysvinit/inittab ]; then
-        cp /usr/share/sysvinit/inittab /etc/inittab
-    fi
-    if [ -f /etc/inittab ]; then
-        if grep -q "tty1" /etc/inittab; then
-            sed -i -E 's|^[0-9a-zA-Z]+:([0-9]+):respawn:/sbin/getty.*tty1.*|1:\1:respawn:/sbin/getty --autologin ankora 38400 tty1 linux|' /etc/inittab
-        else
-            echo "1:2345:respawn:/sbin/getty --autologin ankora 38400 tty1 linux" >> /etc/inittab
-        fi
-    fi
+    # LightDM yoksa systemd getty@tty1 üzerinden otomatik giriş + startx yedeği
+    mkdir -p /etc/systemd/system/getty@tty1.service.d
+    cat << 'AUTOLOGIN' > /etc/systemd/system/getty@tty1.service.d/autologin.conf
+[Service]
+ExecStart=
+ExecStart=-/sbin/agetty --autologin ankora --noclear %I $TERM
+AUTOLOGIN
+    chmod 0644 /etc/systemd/system/getty@tty1.service.d/autologin.conf
 
     cat << 'PROFILE' >> /home/ankora/.profile
 if [ -z "$DISPLAY" ] && [ "$(tty 2>/dev/null)" = "/dev/tty1" ]; then
@@ -1323,26 +1074,27 @@ fi
 update-initramfs -u -k all
 
 # Canlı imaj için resmi APT 3.0 deb822 kaynak listesi ve ağ zaman aşımı/yeniden deneme ayarları
-DEVUAN_ARCHIVE_KEY="/usr/share/keyrings/devuan-archive-keyring.pgp"
-[ -f "$DEVUAN_ARCHIVE_KEY" ] || DEVUAN_ARCHIVE_KEY="/usr/share/keyrings/devuan-archive-keyring.gpg"
+DEBIAN_ARCHIVE_KEY="/usr/share/keyrings/debian-archive-keyring.gpg"
 chmod 0644 /usr/share/keyrings/*.gpg /usr/share/keyrings/*.pgp 2>/dev/null || true
-rm -f /etc/apt/trusted.gpg.d/devuan-removed-keys.* \
-      /etc/apt/trusted.gpg.d/devuan-keyring.gpg \
-      /etc/apt/trusted.gpg.d/devuan-keyring.pgp \
-      /etc/apt/trusted.gpg.d/devuan-archive-keyring.* \
-      /etc/apt/sources.list.d/brave-browser-release.list \
+rm -f /etc/apt/sources.list.d/brave-browser-release.list \
       /etc/apt/sources.list.d/brave-browser.sources 2>/dev/null || true
 
-cat << SOURCES > /etc/apt/sources.list.d/devuan.sources
+cat << SOURCES > /etc/apt/sources.list.d/debian.sources
 Types: deb
-URIs: http://deb.devuan.org/merged
-Suites: excalibur excalibur-security excalibur-updates
+URIs: http://deb.debian.org/debian
+Suites: trixie trixie-updates
 Components: main contrib non-free non-free-firmware
-Signed-By: ${DEVUAN_ARCHIVE_KEY}
+Signed-By: ${DEBIAN_ARCHIVE_KEY}
+
+Types: deb
+URIs: http://security.debian.org/debian-security
+Suites: trixie-security
+Components: main contrib non-free non-free-firmware
+Signed-By: ${DEBIAN_ARCHIVE_KEY}
 SOURCES
 cat << 'LEGACY_COMMENT' > /etc/apt/sources.list
-# Ankora Linux (Devuan 6 Excalibur) resmî APT 3.0 kaynakları
-# /etc/apt/sources.list.d/devuan.sources dosyasında Signed-By ile tanımlıdır.
+# Ankora Linux (Debian 13 Trixie) resmi APT 3.0 kaynakları
+# /etc/apt/sources.list.d/debian.sources dosyasında Signed-By ile tanımlıdır.
 LEGACY_COMMENT
 
 cat << 'APTNET' > /etc/apt/apt.conf.d/03-ankora-network
@@ -1382,7 +1134,7 @@ touch /var/lib/live/config/xinit \
       /var/lib/live/config/sudo
 rm -f /etc/profile.d/zz-live-config_xinit.sh 2>/dev/null || true
 
-# ZORUNLU APT 3.0 GÜVENLİK KAPISI: dist-upgrade sonrası (apt 3.0.4devuan1 + sqv)
+# ZORUNLU APT 3.0 GÜVENLİK KAPISI: dist-upgrade sonrası (Debian 13 apt + sqv)
 # tüm depoların GPG/OpenPGP imza doğrulaması hatasız ve uyarısız geçmelidir.
 echo "[DOĞRULAMA] Final APT 3.0 depo imza ve güvenlik denetimi..."
 APT_VERIFY_RC=1
@@ -1439,8 +1191,8 @@ lines = [
     f"Ankora Linux {ver} 'Spark' - Sistem Rehberi",
     "================================================",
     "",
-    f"Taban Sistem   : Ankora Linux {ver} (Spark)",
-    "Init Sistemi   : SysVinit (systemd-free)",
+    f"Taban Sistem   : Ankora Linux {ver} (Spark / Debian 13 Trixie)",
+    "Init Sistemi   : systemd",
     "Cekirdek       : Linux 6.12 LTS",
     "Masaustu       : Ayaz DE / KDE Plasma 6 / Xfce",
     "Paket Sistemi  : APT 3.0 (Signed-By) + Flathub",
@@ -1496,12 +1248,12 @@ cat << KIOSKTXT > "$BDIR/kiosk-ayarlari.txt"
 Ankora Linux ${AYAZ_VERSION} (Spark) - Kiosk Yapılandırma Raporu
 =============================================
 
-Sistem           : Ankora Linux ${AYAZ_VERSION} (Spark)
-Init sistemi     : SysVinit (systemd yok)
+Sistem           : Ankora Linux ${AYAZ_VERSION} (Spark / Debian 13 Trixie)
+Init sistemi     : systemd
 Çekirdek         : Linux 6.12 LTS
 Masaüstü         : Ayaz DE (Ayaz · Ankora Linux)
 Pencere motoru   : Tauri 2 + WebKitGTK 4.1
-Otomatik giriş   : tty1 getty --autologin ankora -> startx
+Otomatik giriş   : LightDM -> Ayaz DE
 Ekran düzeltmesi : Yalnızca çözünürlük çok düşükse xrandr -s 1280x800
 Paket yöneticisi : Yazılım Mağazası (apt tabanlı)
 
@@ -1511,10 +1263,10 @@ KIOSKTXT
 cat << KIOSKMD > "$BDIR/kiosk-ayarlari.md"
 # Ankora Linux ${AYAZ_VERSION} (Spark) - Kiosk Yapılandırma Raporu
 
-- Sistem: Ankora Linux ${AYAZ_VERSION} Spark (SysVinit, systemd-free)
+- Sistem: Ankora Linux ${AYAZ_VERSION} Spark (Debian 13 Trixie, systemd)
 - Çekirdek: Linux 6.12 LTS
 - Pencere motoru: Tauri 2 + WebKitGTK 4.1
-- Otomatik giriş: tty1 getty --autologin ankora -> startx
+- Otomatik giriş: LightDM -> Ayaz DE
 - Ekran: xrandr donanım kontrolü, yalnız düşük çözünürlükte düzeltme
 - Bellek: ZRAM + disk swap hiyerarşisi
 

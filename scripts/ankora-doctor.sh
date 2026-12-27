@@ -1,7 +1,7 @@
 #!/bin/bash
 # ==============================================================================
 # Ankora Linux Sistem Doktoru & Hızlı Onarım Aracı (Ankora Doctor)
-# Devuan GNU/Linux 6 (Excalibur) SysVinit
+# Debian 13 (Trixie) + systemd
 # ==============================================================================
 set -euo pipefail
 
@@ -27,20 +27,42 @@ echo "[2/7] Yetim paketler ve apt önbelleği temizleniyor..."
 apt-get autoremove -y 2>/dev/null || true
 apt-get clean 2>/dev/null || true
 
-# 3. ZRAM Takas, EarlyOOM ve Güç Yönetimi Denetimi
+# 3. Init, ZRAM Takas, EarlyOOM, Depo ve Güç Yönetimi Denetimi
 echo "[3/7] ZRAM takas alanı, erken bellek koruması (earlyoom) ve güç servisleri doğrulanıyor..."
-if [ -x /etc/init.d/zram-swap ]; then
-    /etc/init.d/zram-swap status 2>/dev/null || /etc/init.d/zram-swap start 2>/dev/null || true
-fi
-if [ -x /etc/init.d/earlyoom ]; then
-    /etc/init.d/earlyoom status 2>/dev/null || /etc/init.d/earlyoom start 2>/dev/null || true
-fi
-for _svc in tlp acpid; do
-    if [ -x "/etc/init.d/$_svc" ]; then
-        "/etc/init.d/$_svc" status >/dev/null 2>&1 || "/etc/init.d/$_svc" start >/dev/null 2>&1 || true
+if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
+    echo "  - Init sistemi: systemd (Debian 13 Trixie)"
+    for _svc in NetworkManager systemd-timesyncd ankora-zram earlyoom tlp acpid; do
+        if systemctl is-active --quiet "${_svc}.service" 2>/dev/null; then
+            echo "  - ${_svc}: aktif"
+        elif systemctl list-unit-files "${_svc}.service" >/dev/null 2>&1; then
+            systemctl start "${_svc}.service" 2>/dev/null || true
+            echo "  - ${_svc}: başlatma denendi"
+        fi
+    done
+    unset _svc
+else
+    echo "  - Init sistemi: SysVinit"
+    if [ -x /etc/init.d/zram-swap ]; then
+        /etc/init.d/zram-swap status 2>/dev/null || /etc/init.d/zram-swap start 2>/dev/null || true
     fi
-done
-unset _svc
+    if [ -x /etc/init.d/earlyoom ]; then
+        /etc/init.d/earlyoom status 2>/dev/null || /etc/init.d/earlyoom start 2>/dev/null || true
+    fi
+    for _svc in tlp acpid; do
+        if [ -x "/etc/init.d/$_svc" ]; then
+            "/etc/init.d/$_svc" status >/dev/null 2>&1 || "/etc/init.d/$_svc" start >/dev/null 2>&1 || true
+        fi
+    done
+    unset _svc
+fi
+if [ -f /etc/apt/sources.list.d/debian.sources ]; then
+    echo "  - APT kaynağı: debian.sources (Debian 13 Trixie)"
+elif [ -f /etc/apt/sources.list.d/devuan.sources ]; then
+    echo "  - APT kaynağı: devuan.sources (eski kurulum)"
+fi
+if [ -f /usr/share/keyrings/debian-archive-keyring.gpg ]; then
+    echo "  - Arşiv anahtarlığı: debian-archive-keyring.gpg"
+fi
 if id ollama >/dev/null 2>&1; then
     for _g in video render; do
         getent group "$_g" >/dev/null 2>&1 && usermod -aG "$_g" ollama 2>/dev/null || true

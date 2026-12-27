@@ -23,7 +23,7 @@ if [ ! -f /usr/share/xsessions/ayaz.desktop ]; then
 fi
 
 # Karşılığı olmayan ham openbox ve Wayland oturumlarını LightDM listesinden gizle;
-# KDE Plasma Wayland/X11 oturumlarını SysVinit+elogind sarmalayıcılarına bağla
+# KDE Plasma Wayland/X11 oturumlarını Ankora sarmalayıcılarına bağla
 rm -f /usr/share/xsessions/openbox.desktop \
       /usr/share/xsessions/openbox-kde.desktop 2>/dev/null || true
 if [ ! -x /usr/bin/kwin_wayland ] || [ ! -x /usr/bin/startplasma-wayland ]; then
@@ -207,7 +207,10 @@ fi
 if dpkg -s sddm >/dev/null 2>&1; then
     DEBIAN_FRONTEND=noninteractive apt-get purge -y --no-install-recommends --auto-remove sddm 'sddm-theme-*' 2>/dev/null || true
 fi
-if [ -f /etc/init.d/sddm ]; then
+if command -v systemctl >/dev/null 2>&1; then
+    systemctl disable sddm.service 2>/dev/null || true
+fi
+if [ -f /etc/init.d/sddm ] && command -v update-rc.d >/dev/null 2>&1; then
     update-rc.d -f sddm remove 2>/dev/null || true
     rm -f /etc/init.d/sddm
 fi
@@ -216,6 +219,16 @@ if [ -x /usr/sbin/lightdm ]; then
     mkdir -p /etc/X11
     echo "/usr/sbin/lightdm" > /etc/X11/default-display-manager
     chmod 0644 /etc/X11/default-display-manager
+    if command -v systemctl >/dev/null 2>&1; then
+        systemctl enable lightdm.service 2>/dev/null || true
+    fi
+    for _lu in /usr/lib/systemd/system/lightdm.service /lib/systemd/system/lightdm.service; do
+        if [ -f "$_lu" ]; then
+            ln -sf "$_lu" /etc/systemd/system/display-manager.service
+            break
+        fi
+    done
+    unset _lu
 fi
 
 # AyazDE'yi her koşulda varsayılan oturum (LightDM + x-session-manager) olarak kilitle
@@ -292,8 +305,8 @@ OSREL
 fi
 
 # 7. Canli sistem paketlerini temizle, Ankora GRUB/Plymouth temasi ve initramfs yenile
-dpkg --purge live-boot live-boot-initramfs-tools live-config live-config-sysvinit 2>/dev/null || true
-rm -f /etc/rcS.d/S*live-config* /etc/init.d/live-config* 2>/dev/null || true
+dpkg --purge live-boot live-boot-initramfs-tools live-config live-config-systemd live-config-sysvinit 2>/dev/null || true
+rm -f /etc/rcS.d/S*live-config* /etc/init.d/live-config* /etc/systemd/system/getty@tty1.service.d/autologin.conf 2>/dev/null || true
 
 if [ -f /usr/share/ayaz/grub-theme-ankora/theme.txt ]; then
     mkdir -p /boot/grub/themes/ankora
@@ -355,8 +368,12 @@ LOC_EN
 esac
 unset _INST_LANG
 
-# 9. Kurulu sistemde NetworkManager servisini ve /etc/resolv.conf sagligini garantiye al
-if [ -x /etc/init.d/network-manager ]; then
+# 9. Kurulu sistemde systemd servislerini ve /etc/resolv.conf sagligini garantiye al
+if command -v systemctl >/dev/null 2>&1; then
+    systemctl enable NetworkManager.service systemd-timesyncd.service ankora-zram.service ankora-mem-tune.service ankora-power.service earlyoom.service cups.socket 2>/dev/null || true
+    systemctl disable cups.service NetworkManager-wait-online.service 2>/dev/null || true
+fi
+if [ -x /etc/init.d/network-manager ] && command -v update-rc.d >/dev/null 2>&1; then
     update-rc.d network-manager defaults >/dev/null 2>&1 || true
 fi
 if [ -L /etc/resolv.conf ] && [ ! -e /etc/resolv.conf ]; then

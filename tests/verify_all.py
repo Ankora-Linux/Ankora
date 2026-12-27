@@ -352,9 +352,10 @@ def main():
         ollama_sh = (ROOT / "scripts/ankora-ollama-install.sh").read_text(encoding="utf-8")
         check("ollama: .tar.zst + zstd + HOME=/usr/share/ollama desteği",
               ".tar.zst" in ollama_sh and "HOME=/usr/share/ollama" in ollama_sh and "zstd" in iso)
-        check("apt/polkit: safe_apt_update + elogind + dbus-launch oturumu",
+        check("apt/polkit: safe_apt_update + systemd + dbus-launch oturumu",
               "safe_apt_update" in helper
-              and "elogind" in iso and "libpam-elogind" in iso
+              and "systemd-sysv" in iso and "libpam-systemd" in iso
+              and "dbus-user-session" in iso and "live-config-systemd" in iso
               and "dbus-launch" in xin and "dbus-launch" in ayaz_sess)
     except Exception as e:
         check("sürüm rozeti, CUPS/SANE ve ZRAM eşitlemesi", False, str(e)[:200])
@@ -362,12 +363,12 @@ def main():
     # 16. APT 3.0 güvenlik hijyeni ve 3 kademeli GPU/Yazılım yüksek FPS motoru
     try:
         faces_css = (ROOT / "src/faces.css").read_text(encoding="utf-8")
-        check("apt3: devuan.sources Signed-By + son doğrulama kapısı + trusted.gpg.d sızıntısı yok",
-              "devuan.sources" in iso
-              and 'DEVUAN_ARCHIVE_KEY="/usr/share/keyrings/devuan-archive-keyring.pgp"' in iso
-              and "Signed-By: ${DEVUAN_ARCHIVE_KEY}" in iso
-              and "devuan-keyring-latest.deb" in iso
-              and "cp -f /usr/share/keyrings/devuan*" not in iso
+        check("apt3: debian.sources Signed-By + son doğrulama kapısı + security deposu",
+              "debian.sources" in iso
+              and 'DEBIAN_ARCHIVE_KEY="/usr/share/keyrings/debian-archive-keyring.gpg"' in iso
+              and "Signed-By: ${DEBIAN_ARCHIVE_KEY}" in iso
+              and "security.debian.org/debian-security" in iso
+              and "trixie-security" in iso
               and "ZORUNLU APT 3.0" in iso)
         check("apt3 helper: LC_ALL=C + saat/anahtar kurtarma",
               "LC_ALL=C" in helper
@@ -559,6 +560,22 @@ def main():
               and "GDK_GL=disable" in ayaz_sess
               and "GTK_USE_PORTAL=0" in xinit_sh
               and "GDK_GL=disable" in xinit_sh)
+        machineid_conf = (ROOT / "scripts/calamares/modules/machineid.conf").read_text(encoding="utf-8")
+        check("debian13/systemd + 650MB RAM optimizasyon ve Openbox baslik korumasi",
+              "systemd: true" in machineid_conf
+              and "dbus-symlink: true" in machineid_conf
+              and "ankora-zram.service" in iso
+              and "ankora-mem-tune.service" in iso
+              and "99-ankora-lowmem.conf" in iso
+              and "RuntimeMaxUse=16M" in iso
+              and "NAutoVTs=2" in iso
+              and "cups.socket" in iso
+              and "apt-daily.timer.d" in iso
+              and "JSC_gcMaxHeapSize" in ayaz_sess
+              and "WEBKIT_NICOSIA_PAINTING_THREADS" in ayaz_sess
+              and "JSC_gcMaxHeapSize" in xinit_sh
+              and "WEBKIT_NICOSIA_PAINTING_THREADS" in xinit_sh
+              and 'title="Ayaz · Ankora*"' in ob_rc)
     except Exception as e:
         check("apt3 ve 60fps render denetimleri", False, str(e)[:200])
 

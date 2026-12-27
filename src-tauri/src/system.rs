@@ -10,6 +10,38 @@ use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+fn is_systemd_active() -> bool {
+    Path::new("/run/systemd/system").is_dir()
+}
+
+fn ayaz_runtime_file(filename: &str) -> PathBuf {
+    let base_dir = std::env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute() && p.is_dir())
+        .map(|p| p.join("ayaz"))
+        .unwrap_or_else(|| get_ankora_config_dir().join("runtime"));
+    if fs::symlink_metadata(&base_dir)
+        .map(|m| m.file_type().is_symlink())
+        .unwrap_or(false)
+    {
+        return get_ankora_config_dir().join("runtime").join(filename);
+    }
+    let _ = fs::create_dir_all(&base_dir);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&base_dir, fs::Permissions::from_mode(0o700));
+    }
+    base_dir.join(filename)
+}
+
+pub(crate) fn parse_systemctl_service_state(output: &str) -> (bool, bool) {
+    let mut lines = output.lines().map(|l| l.trim());
+    let load_state = lines.next().unwrap_or("");
+    let active_state = lines.next().unwrap_or("");
+    (load_state == "loaded", active_state == "active")
+}
+
 // /proc/stat ilk satırındaki kümülatif sayaçlar: (toplam, boşta).
 fn read_cpu_counters() -> Option<(u64, u64)> {
     let s = fs::read_to_string("/proc/stat").ok()?;
@@ -101,16 +133,16 @@ pub(crate) fn collect_system_telemetry() -> Result<SystemTelemetry, String> {
                     .collect::<Vec<_>>()
                     .join(" ")
             } else {
-                "Linux 6.1.0-22-amd64".to_string()
+                "Linux 6.12-amd64".to_string()
             };
             let init_comm = fs::read_to_string("/proc/1/comm")
                 .unwrap_or_default()
                 .trim()
                 .to_string();
-            let init_system = if init_comm == "systemd" {
-                "systemd".to_string()
+            let init_system = if is_systemd_active() || init_comm == "systemd" {
+                "systemd (Debian 13 Trixie)".to_string()
             } else {
-                "SysVinit (systemd-free)".to_string()
+                "SysVinit".to_string()
             };
             let cpu_cores = std::thread::available_parallelism()
                 .map(|p| p.get())
@@ -191,8 +223,8 @@ pub(crate) fn collect_system_telemetry() -> Result<SystemTelemetry, String> {
     {
         Ok(SystemTelemetry {
             os_name: "Ankora Linux (Simulated Host)".to_string(),
-            kernel: "Linux 6.1.0-22-amd64 (Dev Core)".to_string(),
-            init_system: "SysVinit (systemd-free)".to_string(),
+            kernel: "Linux 6.12-amd64 (Dev Core)".to_string(),
+            init_system: "systemd (Debian 13 Trixie)".to_string(),
             memory_used_mb: 1140,
             memory_total_mb: 8192,
             cpu_cores: std::thread::available_parallelism()
@@ -459,7 +491,16 @@ fn apply_keyboard_layout(clean: &str) -> Result<String, String> {
         );
         let ok = root_write("/etc/default/keyboard", &kb_conf).is_ok();
         if ok {
-            let _ = root_command("sh", &["-c", "command -v setupcon >/dev/null && setupcon -k --force 2>/dev/null; service console-setup restart 2>/dev/null; true"]);
+            let _ = root_command(
+                "sh",
+                &[
+                    "-c",
+                    &format!(
+                        "if [ -d /run/systemd/system ] && command -v localectl >/dev/null 2>&1; then localectl set-x11-keymap '{}' pc105 '{}' 2>/dev/null || true; fi; command -v setupcon >/dev/null && setupcon -k --force 2>/dev/null; if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then systemctl restart console-setup.service 2>/dev/null || true; else service console-setup restart 2>/dev/null || true; fi; true",
+                        xkb_layout, xkb_variant
+                    ),
+                ],
+            );
         }
         ok
     };
@@ -532,8 +573,14 @@ pub async fn set_timezone(timezone: String) -> Result<String, String> {
             }
         }
     }
-    // systemd yok (SysVinit): timedatectl çalışmaz. Klasik yöntem:
-    // /etc/localtime sembolik bağı + /etc/timezone + tzdata yeniden yapılandırma.
+    // systemd aktifse öncelikle timedatectl kullan; yedek olarak /etc/localtime + /etc/timezone güncelle.
+    if is_systemd_active() {
+        if let Ok(out) = root_command("timedatectl", &["set-timezone", &tz]) {
+            if out.status.success() {
+                return Ok(format!("Saat dilimi: {}", tz));
+            }
+        }
+    }
     root_write("/etc/timezone", &format!("{}\n", tz))
         .map_err(|e| format!("Saat dilimi yazılamadı (yönetici yetkisi gerekiyor): {}", e))?;
     let link_out = root_command(
@@ -554,10 +601,11 @@ pub async fn set_timezone(timezone: String) -> Result<String, String> {
 
 #[tauri::command]
 pub async fn sync_time_ntp() -> Result<String, String> {
-    // SysVinit'te systemd-timesyncd yoktur; chrony birincil, ntpdate yedek,
-    // donanım saati son çaredir. En az biri başarısız olsa da güncel saat döndürülür.
+    // Öncelikle systemd-timesyncd, yoksa chrony veya ntpdate ile saati eşitle.
     if Path::new(SNAP_HELPER).exists() {
         let _ = root_command(SNAP_HELPER, &["sync-ntp"]);
+    } else if is_systemd_active() {
+        let _ = root_command("systemctl", &["restart", "systemd-timesyncd.service"]);
     } else {
         let _ = root_command("sh", &["-c", "command -v chronyc >/dev/null && chronyc -a makestep 2>/dev/null; command -v ntpdate >/dev/null && ntpdate -u pool.ntp.org 2>/dev/null; true"]);
     }
@@ -643,6 +691,16 @@ pub async fn set_system_language(language: String) -> Result<String, String> {
     root_write("/etc/default/locale", &locale_conf)
         .map_err(|e| format!("Sistem dili yazılamadı (yönetici yetkisi gerekiyor): {}", e))?;
     let _ = root_write("/etc/locale.conf", &locale_conf);
+    if is_systemd_active() {
+        let _ = root_command(
+            "localectl",
+            &[
+                "set-locale",
+                &format!("LANG={}", lang),
+                &format!("LANGUAGE={}:{}", short, prefix),
+            ],
+        );
+    }
     let _ = root_command(
         "sh",
         &[
@@ -687,10 +745,16 @@ fn try_loginctl_power(action: &str) -> bool {
 pub fn system_poweroff() -> Result<String, String> {
     #[cfg(target_os = "linux")]
     {
-        // 1) NOPASSWD sudoers izniyle sudo (canlı + kurulu her ortamda ilk yol)
-        if !try_sudo_poweroff() {
-            // 2) Elogind polkit: oturulan canlı koltuk (active seat) kapatmaya
-            //    müsaade eder (lxpolkit ajanı xinitrc'de başlatılır).
+        let mut done = false;
+        if is_systemd_active() {
+            done = Command::new("systemctl")
+                .arg("poweroff")
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false)
+                || try_loginctl_power("poweroff");
+        }
+        if !done && !try_sudo_poweroff() {
             try_loginctl_power("poweroff");
         }
     }
@@ -701,6 +765,16 @@ pub fn system_poweroff() -> Result<String, String> {
 pub fn system_reboot() -> Result<String, String> {
     #[cfg(target_os = "linux")]
     {
+        if is_systemd_active() {
+            let sd_ok = Command::new("systemctl")
+                .arg("reboot")
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false);
+            if sd_ok || try_loginctl_power("reboot") {
+                return Ok("Sistem yeniden başlatılıyor.".to_string());
+            }
+        }
         if sudo_available() {
             let variants: Vec<Vec<&str>> = vec![
                 vec!["-n", "/sbin/reboot"],
@@ -716,7 +790,6 @@ pub fn system_reboot() -> Result<String, String> {
                 }
             }
         }
-        // sudo başarısız: elogind polkit yolu, sonra düz çekiçleme.
         if !try_loginctl_power("reboot") {
             let mut cmd = Command::new("shutdown");
             cmd.args(["-r", "now"]);
@@ -730,17 +803,31 @@ pub fn system_reboot() -> Result<String, String> {
 pub fn system_suspend() -> Result<String, String> {
     #[cfg(target_os = "linux")]
     {
+        let helper_ok = Path::new(SNAP_HELPER).exists()
+            && root_command(SNAP_HELPER, &["suspend"])
+                .map(|o| o.status.success())
+                .unwrap_or(false);
+        if helper_ok {
+            return Ok("Sistem askıya alınıyor.".to_string());
+        }
+        if is_systemd_active() {
+            let sd_ok = Command::new("systemctl")
+                .arg("suspend")
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false);
+            if sd_ok || try_loginctl_power("suspend") {
+                return Ok("Sistem askıya alınıyor.".to_string());
+            }
+        }
         let pm_ok = Command::new("pm-suspend")
             .status()
             .map(|s| s.success())
             .unwrap_or(false);
-        let sys_ok = if !pm_ok {
-            std::fs::write("/sys/power/state", "mem").is_ok()
-        } else {
-            true
-        };
-        if !sys_ok {
-            let _ = Command::new("loginctl").arg("suspend").status();
+        if !pm_ok {
+            if !try_loginctl_power("suspend") {
+                let _ = std::fs::write("/sys/power/state", "mem");
+            }
         }
     }
     Ok("Sistem askıya alınıyor.".to_string())
@@ -755,6 +842,7 @@ pub fn system_logout() -> Result<String, String> {
             let _ = fs::remove_file(PathBuf::from(home).join(".cache/ayaz-restart-requested"));
         }
         let user = std::env::var("USER").unwrap_or_else(|_| "ankora".to_string());
+        let _ = Command::new("openbox").arg("--exit").status();
         let _ = Command::new("pkill")
             .args(["-u", &user, "-x", "light-locker"])
             .status();
@@ -1912,9 +2000,9 @@ pub struct DesktopNotificationItem {
 #[tauri::command]
 pub fn get_system_notifications() -> Result<Vec<DesktopNotificationItem>, String> {
     let mut list = Vec::new();
-    let path = Path::new("/tmp/ayaz-notifications.jsonl");
-    if path.exists() {
-        if let Ok(content) = fs::read_to_string(path) {
+    let path = ayaz_runtime_file("notifications.jsonl");
+    if path.exists() && !fs::symlink_metadata(&path).map(|m| m.file_type().is_symlink()).unwrap_or(true) {
+        if let Ok(content) = fs::read_to_string(&path) {
             for line in content.lines().rev().take(30) {
                 if let Ok(item) = serde_json::from_str::<DesktopNotificationItem>(line) {
                     list.push(item);
@@ -1928,11 +2016,14 @@ pub fn get_system_notifications() -> Result<Vec<DesktopNotificationItem>, String
 /// Tüm bildirimleri okundu olarak işaretler ve kalıcı duruma getirir.
 #[tauri::command]
 pub fn mark_notifications_read() -> Result<bool, String> {
-    let path = Path::new("/tmp/ayaz-notifications.jsonl");
+    let path = ayaz_runtime_file("notifications.jsonl");
     if !path.exists() {
         return Ok(true);
     }
-    let content = match fs::read_to_string(path) {
+    if fs::symlink_metadata(&path).map(|m| m.file_type().is_symlink()).unwrap_or(true) {
+        return Err("Bildirim dosyası sembolik bağ olamaz.".into());
+    }
+    let content = match fs::read_to_string(&path) {
         Ok(c) => c,
         Err(_) => return Err("Bildirim dosyası okunamadı.".into()),
     };
@@ -1951,7 +2042,7 @@ pub fn mark_notifications_read() -> Result<bool, String> {
             Err(_) => continue,
         }
     }
-    let _ = fs::write(path, lines_out.join("\n"));
+    let _ = fs::write(&path, lines_out.join("\n"));
     Ok(true)
 }
 
@@ -1996,12 +2087,15 @@ pub fn send_desktop_notification(
         read: false,
     };
     if let Ok(json) = serde_json::to_string(&item) {
-        if let Ok(mut f) = fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open("/tmp/ayaz-notifications.jsonl")
-        {
-            let _ = writeln!(f, "{}", json);
+        let path = ayaz_runtime_file("notifications.jsonl");
+        if !fs::symlink_metadata(&path).map(|m| m.file_type().is_symlink()).unwrap_or(false) {
+            if let Ok(mut f) = fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&path)
+            {
+                let _ = writeln!(f, "{}", json);
+            }
         }
     }
     Ok(true)
@@ -2009,9 +2103,9 @@ pub fn send_desktop_notification(
 
 #[tauri::command]
 pub fn clear_system_notifications() -> Result<bool, String> {
-    let path = Path::new("/tmp/ayaz-notifications.jsonl");
-    if path.exists() {
-        let _ = fs::write(path, "");
+    let path = ayaz_runtime_file("notifications.jsonl");
+    if path.exists() && !fs::symlink_metadata(&path).map(|m| m.file_type().is_symlink()).unwrap_or(true) {
+        let _ = fs::write(&path, "");
     }
     #[cfg(target_os = "linux")]
     {
@@ -2602,9 +2696,9 @@ pub struct TrayItemInfo {
 #[tauri::command]
 pub fn get_tray_items() -> Result<Vec<TrayItemInfo>, String> {
     let mut items = Vec::new();
-    let tray_file = Path::new("/tmp/ayaz-tray-items.json");
-    if tray_file.exists() {
-        if let Ok(content) = fs::read_to_string(tray_file) {
+    let tray_file = ayaz_runtime_file("tray-items.json");
+    if tray_file.exists() && !fs::symlink_metadata(&tray_file).map(|m| m.file_type().is_symlink()).unwrap_or(true) {
+        if let Ok(content) = fs::read_to_string(&tray_file) {
             if let Ok(parsed) = serde_json::from_str::<Vec<TrayItemInfo>>(&content) {
                 items = parsed;
             }
@@ -2686,9 +2780,21 @@ pub(crate) fn configure_render_environment() {
     // DİKKAT: WebKitGTK 2.42+ sürümlerinde WEBKIT_DISABLE_COMPOSITING_MODE siyah ekrana yol açar.
     std::env::set_var("GDK_BACKEND", "x11");
     std::env::set_var("GTK_CSD", "0");
-    // JavaScriptCore ağır 4. kademe FTL JIT iş parçacığı havuzunu kapatarak ~80-120 MB RAM azaltır.
+    // JavaScriptCore ağır JIT iş parçacığı havuzlarını ve yığın tavanını kapatarak RAM azaltır.
     if std::env::var("JSC_useFTLJIT").is_err() {
         std::env::set_var("JSC_useFTLJIT", "0");
+    }
+    if std::env::var("JSC_useBBQJIT").is_err() {
+        std::env::set_var("JSC_useBBQJIT", "0");
+    }
+    if std::env::var("JSC_useOMGJIT").is_err() {
+        std::env::set_var("JSC_useOMGJIT", "0");
+    }
+    if std::env::var("JSC_maxPerThreadStackUsage").is_err() {
+        std::env::set_var("JSC_maxPerThreadStackUsage", "524288");
+    }
+    if std::env::var("WEBKIT_NICOSIA_PAINTING_THREADS").is_err() {
+        std::env::set_var("WEBKIT_NICOSIA_PAINTING_THREADS", "2");
     }
 
     let mode = match std::env::var("ANKORA_RENDER_MODE") {
@@ -3024,6 +3130,50 @@ pub async fn generate_ssh_ed25519_key(comment: String) -> Result<String, String>
 #[tauri::command]
 pub async fn list_sysv_services() -> Result<Vec<SysvServiceStatus>, String> {
     tauri::async_runtime::spawn_blocking(move || {
+        const SERVICE_ALLOWLIST: &[&str] = &[
+            "NetworkManager",
+            "systemd-timesyncd",
+            "ankora-zram",
+            "earlyoom",
+            "tlp",
+            "cups",
+            "bluetooth",
+            "ssh",
+            "docker",
+            "podman",
+            "ollama",
+            "postgresql",
+            "redis-server",
+            "mariadb",
+            "mysql",
+            "nginx",
+            "apache2",
+            "cron",
+        ];
+        let mut results = Vec::new();
+        if is_systemd_active() {
+            for svc in SERVICE_ALLOWLIST {
+                let unit = format!("{}.service", svc);
+                if let Ok(out) = Command::new("systemctl")
+                    .args(["show", "-p", "LoadState", "-p", "ActiveState", "--value", &unit])
+                    .output()
+                {
+                    if out.status.success() {
+                        let text = String::from_utf8_lossy(&out.stdout);
+                        let (installed, running) = parse_systemctl_service_state(&text);
+                        if installed {
+                            results.push(SysvServiceStatus {
+                                name: (*svc).to_string(),
+                                installed: true,
+                                running,
+                            });
+                        }
+                    }
+                }
+            }
+            return Ok(results);
+        }
+
         const SYSV_ALLOWLIST: &[&str] = &[
             "ssh",
             "postgresql",
@@ -3040,7 +3190,6 @@ pub async fn list_sysv_services() -> Result<Vec<SysvServiceStatus>, String> {
             "cron",
             "network-manager",
         ];
-        let mut results = Vec::new();
         for svc in SYSV_ALLOWLIST {
             let init_script = Path::new("/etc/init.d").join(svc);
             if init_script.is_file() {
@@ -3061,7 +3210,7 @@ pub async fn list_sysv_services() -> Result<Vec<SysvServiceStatus>, String> {
         Ok(results)
     })
     .await
-    .map_err(|e| format!("SysVinit servisleri okunamadı: {}", e))?
+    .map_err(|e| format!("Sistem servisleri okunamadı: {}", e))?
 }
 
 #[tauri::command]

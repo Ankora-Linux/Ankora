@@ -808,9 +808,14 @@ fn execute_system_installation_blocking(
                     "/target/usr/share/polkit-1/rules.d/49-ankora-admin.rules",
                 ],
             );
-            if inittab_yazildi {
-                let _ = chroot_cmd(&["usermod", "-L", "ankora"]);
-            }
+            let _ = root_command(
+                "rm",
+                &[
+                    "-f",
+                    "/target/etc/systemd/system/getty@tty1.service.d/autologin.conf",
+                ],
+            );
+            let _ = chroot_cmd(&["usermod", "-L", "ankora"]);
         }
 
         // 10b. Bölge / dil / saat kurulu sisteme taşınır
@@ -870,26 +875,13 @@ fn execute_system_installation_blocking(
             ),
         ]);
 
-        // ZRAM Takas Servisi
-        let _ = root_write(
-            "/target/etc/default/rcS",
-            "# Ankora Linux Hızlı Paralel Açılış\nCONCURRENCY=makefile\nUTC=yes\nVERBOSE=no\nFSCKFIX=no\n",
-        );
+        // ZRAM Takas Servisi (systemd)
         let _ = root_write(
             "/target/etc/sysctl.d/99-zram.conf",
-            "vm.swappiness = 100\nvm.vfs_cache_pressure = 50\nvm.watermark_boost_factor = 0\nvm.dirty_background_ratio = 5\nvm.dirty_ratio = 10\n",
+            "vm.swappiness = 130\nvm.page-cluster = 0\nvm.vfs_cache_pressure = 100\nvm.watermark_boost_factor = 0\nvm.watermark_scale_factor = 125\nvm.dirty_background_bytes = 16777216\nvm.dirty_bytes = 67108864\nkernel.sched_autogroup_enabled = 1\n",
         );
-        let zram_script = r#"#!/bin/sh
-### BEGIN INIT INFO
-# Provides:          zram-swap
-# Required-Start:    $local_fs
-# Required-Stop:     $local_fs
-# Default-Start:     2 3 4 5
-# Default-Stop:      0 1 6
-# Short-Description: ZRAM Sıkıştırılmış RAM Takas Alanı
-### END INIT INFO
-
-case "$1" in
+        let zram_setup = r#"#!/bin/sh
+case "${1:-start}" in
   start)
     modprobe zram num_devices=1 2>/dev/null || true
     if [ -e /dev/zram0 ]; then
@@ -898,7 +890,7 @@ case "$1" in
           echo "$alg" > /sys/block/zram0/comp_algorithm 2>/dev/null && break
         fi
       done
-      MEM_TOTAL_KB=$(grep MemTotal /proc/meminfo 2>/dev/null | awk '{print $2}')
+      MEM_TOTAL_KB=$(awk '/^MemTotal:/ {print $2; exit}' /proc/meminfo 2>/dev/null || echo 0)
       if [ -n "$MEM_TOTAL_KB" ] && [ "$MEM_TOTAL_KB" -gt 0 ] 2>/dev/null; then
         DISKSIZE=$(( MEM_TOTAL_KB * 1024 / 2 ))
       else
@@ -913,23 +905,39 @@ case "$1" in
     swapoff /dev/zram0 2>/dev/null || true
     echo 1 > /sys/block/zram0/reset 2>/dev/null || true
     ;;
-  restart|force-reload)
-    "$0" stop
-    "$0" start
-    ;;
-  status)
-    swapon -s 2>/dev/null | grep zram || echo "zram aktif değil"
-    ;;
-  *)
-    echo "Kullanım: $0 {start|stop|restart|status}" >&2
-    exit 1
-    ;;
 esac
 exit 0
 "#;
-        let _ = root_write("/target/etc/init.d/zram-swap", zram_script);
-        let _ = root_command("chmod", &["0755", "/target/etc/init.d/zram-swap"]);
-        let _ = chroot_cmd(&["update-rc.d", "zram-swap", "defaults", "05", "95"]);
+        let zram_unit = r#"[Unit]
+Description=Ankora ZRAM Compressed Swap
+DefaultDependencies=no
+After=local-fs.target
+Before=swap.target multi-user.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/ankora-zram-setup start
+ExecStop=/usr/local/sbin/ankora-zram-setup stop
+
+[Install]
+WantedBy=multi-user.target
+"#;
+        let _ = root_command("mkdir", &["-p", "/target/usr/local/sbin", "/target/etc/systemd/system"]);
+        let _ = root_write("/target/usr/local/sbin/ankora-zram-setup", zram_setup);
+        let _ = root_command("chmod", &["0755", "/target/usr/local/sbin/ankora-zram-setup"]);
+        let _ = root_write("/target/etc/systemd/system/ankora-zram.service", zram_unit);
+        let _ = root_command("chmod", &["0644", "/target/etc/systemd/system/ankora-zram.service"]);
+        let _ = chroot_cmd(&[
+            "systemctl",
+            "enable",
+            "NetworkManager.service",
+            "lightdm.service",
+            "systemd-timesyncd.service",
+            "ankora-zram.service",
+            "ankora-mem-tune.service",
+            "earlyoom.service",
+        ]);
 
         // 11. Canlı oturum paketlerini ve kurulum kısayollarını ÖNCE temizle, sonra GRUB & initramfs kur
         emit_install_progress(
@@ -944,8 +952,8 @@ exit 0
         let _ = chroot_cmd(&[
             "sh",
             "-c",
-            "dpkg --purge live-config live-config-sysvinit live-boot live-boot-initramfs-tools live-tools calamares calamares-settings-debian 2>/dev/null || true; \
-             rm -f /etc/rcS.d/S*live-config* /etc/init.d/live-config* \
+            "dpkg --purge live-config live-config-systemd live-config-sysvinit live-boot live-boot-initramfs-tools live-tools calamares calamares-settings-debian 2>/dev/null || true; \
+             rm -f /etc/rcS.d/S*live-config* /etc/init.d/live-config* /etc/systemd/system/getty@tty1.service.d/autologin.conf \
                    /etc/skel/Masaüstü/ankora-install.desktop /etc/skel/Desktop/ankora-install.desktop \
                    /home/*/Masaüstü/ankora-install.desktop /home/*/Desktop/ankora-install.desktop \
                    /home/*/.local/share/applications/ankora-install.desktop /home/*/.local/share/applications/ankora-installer.desktop \
@@ -1080,7 +1088,7 @@ exit 0
             return Err(format!("grub.cfg oluşturulamadı (update-grub): {}", err));
         }
 
-        // Machine ID, SSH ve log temizliği
+        // Machine ID (systemd-machine-id-setup + dbus symlink), SSH ve log temizliği
         let _ = root_command(
             "rm",
             &[
@@ -1089,11 +1097,11 @@ exit 0
                 "/target/var/lib/dbus/machine-id",
             ],
         );
-        let _ = chroot_cmd(&["dbus-uuidgen", "--ensure=/var/lib/dbus/machine-id"]);
-        let _ = root_command(
-            "cp",
-            &["/target/var/lib/dbus/machine-id", "/target/etc/machine-id"],
-        );
+        let _ = chroot_cmd(&[
+            "sh",
+            "-c",
+            "if command -v systemd-machine-id-setup >/dev/null 2>&1; then systemd-machine-id-setup; else dbus-uuidgen --ensure=/etc/machine-id; fi; mkdir -p /var/lib/dbus; ln -sf /etc/machine-id /var/lib/dbus/machine-id",
+        ]);
         let _ = root_command("sh", &["-c", "rm -f /target/etc/ssh/ssh_host_* /target/var/lib/dhcp/* /target/root/.bash_history"]);
         let _ = root_command("sh", &["-c", "find /target/var/log -type f -delete 2>/dev/null; rm -rf /target/var/tmp/* 2>/dev/null; true"]);
         let _ = chroot_cmd(&[

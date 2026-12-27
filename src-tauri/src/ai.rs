@@ -489,8 +489,8 @@ fn build_local_ai_diagnostic_response(prompt: &str, mode: &str) -> AiResponse {
     let base_info = read_ankora_base_files();
     let tele = collect_system_telemetry().unwrap_or(SystemTelemetry {
         os_name: base_info.pretty_name.clone(),
-        kernel: "Linux 6.12 (Devuan Excalibur)".to_string(),
-        init_system: "SysVinit (systemd-free)".to_string(),
+        kernel: "Linux 6.12 (Debian 13 Trixie)".to_string(),
+        init_system: "systemd".to_string(),
         memory_used_mb: 512,
         memory_total_mb: 8192,
         cpu_cores: 4,
@@ -583,7 +583,7 @@ fn build_local_ai_diagnostic_response(prompt: &str, mode: &str) -> AiResponse {
         let token = generate_agent_action_token(&cmd);
         return AiResponse {
             reply: format!(
-                "Bellek ve ZRAM Telemetrisi:\n• Kullanılan RAM: {} MB / {} MB (%{})\n• Mimari: SysVinit ZRAM Sıkıştırmalı Takas Havuzu\n\nFiziksel RAM ve ZRAM takas alanı ayrıntılarını görmek için aşağıdaki komutu çalıştırabilirsiniz.",
+                "Bellek ve ZRAM Telemetrisi:\n• Kullanılan RAM: {} MB / {} MB (%{})\n• Mimari: systemd + ZRAM Sıkıştırmalı Takas Havuzu\n\nFiziksel RAM ve ZRAM takas alanı ayrıntılarını görmek için aşağıdaki komutu çalıştırabilirsiniz.",
                 tele.memory_used_mb, tele.memory_total_mb, ram_pct
             ),
             has_action: true,
@@ -779,21 +779,21 @@ pub async fn query_local_ai(
     } else {
         let base_info = read_ankora_base_files();
         format!(
-            "[Sistem Özeti: {} | Masaüstü: {} | SysVinit]",
+            "[Sistem Özeti: {} | Masaüstü: {} | systemd]",
             base_info.pretty_name, desktop_session
         )
     };
 
     let base_sys_prompt = match mode.as_str() {
         "doctor" => {
-            "Sen Ankora Linux (Devuan Excalibur, SysVinit; Ayaz DE, Xfce ve KDE Plasma 6 oturumları) Sistem Doktoru ve arıza giderme asistanısın. \
+            "Sen Ankora Linux (Debian 13 Trixie, systemd; Ayaz DE, Xfce ve KDE Plasma 6 oturumları) Sistem Doktoru ve arıza giderme asistanısın. \
             Bozuk paketler, ZRAM takas alanı, disk doluluğu, X11/LightDM/Openbox/Xfce/KDE/WebKitGTK oturumu ve ağ sorunlarını sade, doğal Türkçeyle teşhis et; uzun çizgi ve süslü dolgu ifadeler kullanma. \
             Bir komut yürütülmesi gerekiyorsa yanıtının sonuna tam olarak şu biçimde bir eylem etiketi ekle: \
             <<<ACTION:{\"command\":\"izin_verilen_komut\",\"desc\":\"Eylemin açıklaması\"}>>> \
             İzin verilen komutlar: /usr/local/bin/ankora-doctor, apt-get clean && rm -rf /tmp/*, df -h / && free -m, df -h /, free -h, swapon --show, ip -br addr, lscpu, lsblk, ps aux, top -b -n 1, uptime, uname -a, sync."
         }
         "developer" => {
-            "Sen Ankora Linux (Devuan Excalibur; Ayaz DE, Xfce ve KDE Plasma 6) geliştirici ve terminal asistanısın. \
+            "Sen Ankora Linux (Debian 13 Trixie; Ayaz DE, Xfce ve KDE Plasma 6) geliştirici ve terminal asistanısın. \
             Bash betikleri, paket derleme, Rust/C geliştirme, ankora-export-xfce / ankora-export-kde araçları ve paket yönetimi konularında net, doğal Türkçeyle yardımcı ol. \
             Bir komut yürütülmesi gerekiyorsa yanıtının sonuna tam olarak şu biçimde bir eylem etiketi ekle: \
             <<<ACTION:{\"command\":\"izin_verilen_komut\",\"desc\":\"Eylemin açıklaması\"}>>> \
@@ -807,7 +807,7 @@ pub async fn query_local_ai(
             (İzin verilen: /usr/local/bin/ankora-doctor, df -h / && free -m, df -h /, free -h, swapon --show, ip -br addr, lscpu, lsblk, ps aux, top -b -n 1, uptime, uname -a, apt-get clean && rm -rf /tmp/*, sync)."
         }
         _ => {
-            "Sen Ankora Linux (Devuan Excalibur; Ayaz DE, Xfce ve KDE Plasma 6) yerel sistem bakım asistanısın. \
+            "Sen Ankora Linux (Debian 13 Trixie; Ayaz DE, Xfce ve KDE Plasma 6) yerel sistem bakım asistanısın. \
             Kullanıcıya kısa, net ve doğal Türkçeyle yanıt ver; aktif oturumu (Ayaz DE, Xfce veya KDE Plasma 6) dikkate al. \
             Kullanıcının isteği sistem bakımı, telemetri sorgusu veya temizlik gerektiriyorsa \
             yanıtının sonuna tam olarak şu biçimde bir eylem etiketi ekle: \
