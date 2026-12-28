@@ -187,6 +187,16 @@ def test_tauri_and_frontend_hardening():
 
     html = read_text("src/index.html")
     assert csp in html, "index.html CSP değeri tauri.conf.json ile birebir eşleşmeli"
+    assert "pkginfo.devuan.org" not in csp and "pkginfo.devuan.org" not in html, (
+        "CSP içinde eski pkginfo.devuan.org kalıntısı bulunmamalı"
+    )
+
+    em_dash_files = []
+    for f in sorted((ROOT / "src").rglob("*")):
+        if f.is_file() and f.suffix in {".html", ".css", ".js", ".svg", ".json"}:
+            if "\u2014" in f.read_text(encoding="utf-8", errors="replace"):
+                em_dash_files.append(str(f.relative_to(ROOT)))
+    assert not em_dash_files, f"src/ altında uzun çizgi (em-dash) olmamalı: {em_dash_files}"
 
     app_js_parts = [read_text("src/app.js")]
     js_dir = ROOT / "src" / "js"
@@ -204,11 +214,19 @@ def test_tauri_and_frontend_hardening():
         "fn protocol_4_endpoint",
         "fn sudo_binary_exists",
         "fn validate_non_system_path",
+        "fn get_lock_context",
+        "fn get_default_browser_info",
+        "fn verify_lock_credentials",
+        "unix_chkpwd",
+        "LOCK_ATTEMPTS",
         "--fetch-and-install",
         "/tmp/ayaz-restart-requested",
         "bwrap",
     ):
         assert expected in rust_src, f"src-tauri/src içinde beklenen sembol/güvenlik denetimi eksik: {expected}"
+    main_rs = read_text("src-tauri/src/main.rs")
+    for cmd_name in ("get_lock_context", "get_default_browser_info"):
+        assert cmd_name in main_rs, f"src-tauri/src/main.rs generate_handler içinde {cmd_name} kayıtlı olmalı"
     assert '"--stage"' not in rust_src, "Rust kaynakları --stage argümanını kullanmamalı"
     assert 'args(["-x", "ayaz-de"])' not in rust_src, "restart_desktop_process pkill -x ayaz-de kullanmamalı"
 
@@ -236,10 +254,54 @@ def test_protocol_contracts():
     assert wins[0]["title"].startswith("Ankora Linux")
 
 
+def test_lockscreen_lightdm_and_mime_gates():
+    browser_sh = read_text("scripts/calamares/ankora-calamares-browser.sh")
+    m_mime = re.search(r"update_mimeapps_file\(\)\s*\{(.*?)\n\}", browser_sh, re.S)
+    assert m_mime, "ankora-calamares-browser.sh içinde update_mimeapps_file fonksiyonu bulunmalı"
+    mime_body = m_mime.group(1)
+    for mime_key in (
+        "x-scheme-handler/http",
+        "x-scheme-handler/https",
+        "text/html",
+        "application/xhtml+xml",
+        "ankora-deb-installer.desktop",
+        "ankora-exe-advisor.desktop",
+    ):
+        assert mime_key in mime_body, f"update_mimeapps_file içinde {mime_key} koruması/güncellemesi eksik"
+
+    gtk_css = read_text("scripts/ankora-lightdm/gtk.css")
+    lightdm_conf = read_text("scripts/ankora-lightdm/50-ankora.conf")
+    assert "linear-gradient" not in gtk_css, "LightDM gtk.css içinde linear-gradient bulunmamalı"
+    m_login = re.search(r"#login_window\s*\{([^}]*)\}", gtk_css, re.S)
+    assert m_login and "background-color: transparent" in m_login.group(1), (
+        "LightDM #login_window arka planı şeffaf (transparent) olmalı"
+    )
+    m_avatar = re.search(r"#user_image\s*\{([^}]*)\}", gtk_css, re.S)
+    assert m_avatar and "#38bdf8" in m_avatar.group(1), (
+        "LightDM #user_image #38bdf8 mavi halkaya sahip olmalı"
+    )
+    assert "round-user-image=true" in lightdm_conf, "50-ankora.conf round-user-image=true içermeli"
+
+    ayaz_ctl = read_text("scripts/ayaz-ctl")
+    m_lock = re.search(r"lock\)(.*?);;", ayaz_ctl, re.S)
+    assert m_lock, "scripts/ayaz-ctl içinde lock) dalı bulunmalı"
+    lock_body = m_lock.group(1)
+    idx_ayaz = lock_body.find("get_ayaz_win_id")
+    idx_key = lock_body.find('focus_and_send_key "ctrl+alt+l" "lock_screen"')
+    idx_dm = lock_body.find("dm-tool")
+    assert idx_ayaz != -1 and idx_key != -1 and idx_dm != -1, (
+        "ayaz-ctl lock) dalı get_ayaz_win_id, ctrl+alt+l lock_screen ve dm-tool yedeğini içermeli"
+    )
+    assert idx_ayaz < idx_key < idx_dm, (
+        "ayaz-ctl lock) dalında AyazDE pencere önceliği (ctrl+alt+l) LightDM yedeğinden önce gelmeli"
+    )
+
+
 def main() -> int:
     test_single_desktop_source()
     test_security_and_sudoers()
     test_tauri_and_frontend_hardening()
+    test_lockscreen_lightdm_and_mime_gates()
     test_protocol_contracts()
     print("KÖPRÜ VE GÜVENLİK SÖZLEŞME TESTLERİ: tümü geçti.")
     return 0

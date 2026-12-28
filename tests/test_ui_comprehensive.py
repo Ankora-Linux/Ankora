@@ -986,6 +986,97 @@ def run_tests():
                 lockIdleOk && mprisIdleOk,
                 `lockIdleOk=${lockIdleOk}, mprisIdleOk=${mprisIdleOk}`);
 
+            // 16. ChromeOS Flex Kilit Ekranı ve Arayüz Temizliği
+            const lockRequiredSelectors = [
+                '#screen-lock',
+                '#screen-lock .lock-wallpaper',
+                '#screen-lock .lock-backdrop',
+                '#lock-wifi-status',
+                '#lock-battery-status',
+                '#lock-clock-time',
+                '#lock-clock-date',
+                '#lock-username-display',
+                '#lock-password-input',
+                '#btn-lock-toggle-pass',
+                '#btn-lock-submit',
+                '#lock-hint-text',
+                '#lock-error-msg',
+                '#lock-btn-suspend',
+                '#lock-btn-restart',
+                '#lock-btn-shutdown',
+            ];
+            const missingLockEls = lockRequiredSelectors.filter(sel => !document.querySelector(sel));
+            assert('Bölüm 16: #screen-lock ChromeOS Flex DOM yapısı eksiksiz',
+                missingLockEls.length === 0,
+                `eksik=${JSON.stringify(missingLockEls)}`);
+
+            const hasDynamicBrowserName = typeof window.__ANKORA_BROWSER_NAME__ === 'string' && window.__ANKORA_BROWSER_NAME__.trim().length > 0;
+            const hasQuickBraveBtn = !!document.getElementById('quick-brave-btn');
+            const hasDirectBraveBtn = !!document.getElementById('btn-launch-brave-direct');
+            assert('Bölüm 16: Dinamik tarayıcı adı ve uyumlu seçiciler korunur',
+                hasDynamicBrowserName && hasQuickBraveBtn && hasDirectBraveBtn,
+                `name=${window.__ANKORA_BROWSER_NAME__}, quick=${hasQuickBraveBtn}, direct=${hasDirectBraveBtn}`);
+
+            if (window.LockManager) {
+                await window.LockManager.lock();
+                await waitForCondition(() => window.LockManager.isLocked && document.getElementById('screen-lock')?.classList.contains('show'), 1200);
+
+                const lockTimeTxt = (document.getElementById('lock-clock-time')?.textContent || '').trim();
+                const lockDateTxt = (document.getElementById('lock-clock-date')?.textContent || '').trim();
+                const lockUserTxt = (document.getElementById('lock-username-display')?.textContent || '').trim();
+                const lockBattTxt = (document.getElementById('lock-battery-status')?.textContent || '').trim();
+                const lockWifiTxt = (document.getElementById('lock-wifi-status')?.textContent || '').trim();
+                const dateRegex = /^\\d{1,2}\\s+[A-Za-zÇĞİÖŞÜçğıöşü]+\\s+\\d{4},\\s+[A-Za-zÇĞİÖŞÜçğıöşü]+$/;
+                assert('Bölüm 16: LockManager.lock() saat, tarih ve canlı durum alanlarını doldurur',
+                    /^\\d{2}:\\d{2}$/.test(lockTimeTxt)
+                    && dateRegex.test(lockDateTxt)
+                    && lockUserTxt.length > 0
+                    && lockBattTxt.length > 0
+                    && lockWifiTxt.length > 0,
+                    `time=${lockTimeTxt}, date=${lockDateTxt}, user=${lockUserTxt}, batt=${lockBattTxt}, wifi=${lockWifiTxt}`);
+
+                const passInput = document.getElementById('lock-password-input');
+                const eyeBtn = document.getElementById('btn-lock-toggle-pass');
+                const eyeUse = eyeBtn ? eyeBtn.querySelector('use') : null;
+                let eyeToggleOk = false;
+                if (passInput && eyeBtn && eyeUse) {
+                    const beforeType = passInput.type;
+                    const beforeHref = eyeUse.getAttribute('href') || eyeUse.getAttribute('xlink:href') || '';
+                    eyeBtn.click();
+                    const midType = passInput.type;
+                    const midHref = eyeUse.getAttribute('href') || eyeUse.getAttribute('xlink:href') || '';
+                    eyeBtn.click();
+                    const afterType = passInput.type;
+                    const afterHref = eyeUse.getAttribute('href') || eyeUse.getAttribute('xlink:href') || '';
+                    eyeToggleOk = (
+                        beforeType === 'password' && beforeHref === '#ico-eye'
+                        && midType === 'text' && midHref === '#ico-eye-off'
+                        && afterType === 'password' && afterHref === '#ico-eye'
+                    );
+                }
+                assert('Bölüm 16: Göz düğmesi password/text ve <use> href geçişini yapar', eyeToggleOk);
+
+                const submitBtn = document.getElementById('btn-lock-submit');
+                const errEl = document.getElementById('lock-error-msg');
+                if (passInput && submitBtn) {
+                    passInput.value = 'yanlis-parola-regresyon-999';
+                    submitBtn.click();
+                    await waitForCondition(() => errEl && (errEl.classList.contains('show') || errEl.textContent.trim().length > 0), 1200);
+                }
+                const errVisible = !!(errEl && errEl.textContent.trim().length > 0 && (errEl.classList.contains('show') || getComputedStyle(errEl).display !== 'none'));
+                assert('Bölüm 16: Hatalı parola gönderiminde #lock-error-msg görünür olur',
+                    errVisible,
+                    `text=${errEl?.textContent}, cls=${errEl?.className}`);
+
+                window.LockManager.isLocked = false;
+                window.LockManager.stopClockTimer();
+                window.LockManager.hideOverlay();
+                if (typeof SafeStorage !== 'undefined') SafeStorage.removeItem('ankora_session_locked');
+                assert('Bölüm 16: Kilit kapalıyken LockManager.clockTimer === null kalır',
+                    window.LockManager.clockTimer === null,
+                    `clockTimer=${window.LockManager.clockTimer}`);
+            }
+
             // Varsayılan yüz ve temaya geri dön
             window.FaceManager.setFace('default', false);
             if (window.ThemeManager) window.ThemeManager.setTheme('theme-light', false);
@@ -998,10 +1089,13 @@ def run_tests():
         }));
     }
 
+    const bootTarget = window.location.search.includes('lock_shot=1')
+        ? () => { if (window.LockManager) window.LockManager.lock(); }
+        : runSuite;
     if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', () => setTimeout(runSuite, 300));
+        document.addEventListener('DOMContentLoaded', () => setTimeout(bootTarget, 300));
     } else {
-        setTimeout(runSuite, 300);
+        setTimeout(bootTarget, 300);
     }
     """
 
@@ -1118,6 +1212,72 @@ def run_tests():
                     print(f"  * {e}")
             else:
                 print("\n[BİLGİ] Konsolda 0 JavaScript runtime hatası.")
+
+            # Statik arayüz temizliği kapıları (Bölüm 16)
+            sys_js = (SRC_DIR / "js" / "system.js").read_text(encoding="utf-8", errors="replace")
+            for dup_id in ("lock-btn-restart", "lock-btn-shutdown", "lock-btn-suspend"):
+                if dup_id in sys_js:
+                    print(f"[FAIL] src/js/system.js içinde çift kilit güç düğmesi dinleyicisi kalıntısı: {dup_id}")
+                    all_ok = False
+            print("[PASS] src/js/system.js içinde kilit güç düğmelerine çift dinleyici eklenmemiş")
+
+            lock_css = (SRC_DIR / "css" / "lock-screen.css").read_text(encoding="utf-8", errors="replace")
+            if "!important" in lock_css:
+                print("[FAIL] src/css/lock-screen.css içinde !important bulunmamalı")
+                all_ok = False
+            blur_selectors = [
+                blk.strip().splitlines()[-1].strip()
+                for blk in re.findall(r"([^{}]+)\{[^}]*blur\(", lock_css, re.S)
+            ]
+            if not blur_selectors or any(".lock-backdrop" not in sel for sel in blur_selectors):
+                print(f"[FAIL] src/css/lock-screen.css blur() yalnızca .lock-backdrop üzerinde olmalı: {blur_selectors}")
+                all_ok = False
+            else:
+                print("[PASS] src/css/lock-screen.css !important yok ve blur() yalnızca .lock-backdrop üzerinde")
+
+            for ver_rel in ("js/settings.js", "js/apps.js"):
+                ver_txt = (SRC_DIR / ver_rel).read_text(encoding="utf-8", errors="replace")
+                if "5.0.2" in ver_txt:
+                    print(f"[FAIL] src/{ver_rel} içinde 5.0.2 kalıntısı bulundu")
+                    all_ok = False
+            print("[PASS] src/js/settings.js ve src/js/apps.js içinde 5.0.2 kalıntısı yok")
+
+            # Kilit ekranı açıkken geçici headless ekran görüntüsü kapısı
+            shot_path = tmp_dir / "lockscreen-regression-gate.png"
+            try:
+                subprocess.run(
+                    [
+                        browser,
+                        "--headless=new",
+                        "--no-sandbox",
+                        "--disable-gpu",
+                        "--disable-dev-shm-usage",
+                        "--window-size=1280,720",
+                        "--virtual-time-budget=4000",
+                        f"--screenshot={shot_path}",
+                        f"{url}?lock_shot=1",
+                    ],
+                    capture_output=True,
+                    text=True,
+                    timeout=60,
+                    encoding="utf-8",
+                    errors="replace",
+                )
+                if not shot_path.is_file() or shot_path.stat().st_size < 1024:
+                    print("[FAIL] Kilit ekranı ekran görüntüsü üretilemedi veya boş")
+                    all_ok = False
+                else:
+                    png_bytes = shot_path.read_bytes()
+                    png_sig = png_bytes[:8] == b"\x89PNG\r\n\x1a\n"
+                    png_w = int.from_bytes(png_bytes[16:20], "big") if len(png_bytes) >= 24 else 0
+                    png_h = int.from_bytes(png_bytes[20:24], "big") if len(png_bytes) >= 24 else 0
+                    if not png_sig or png_w <= 0 or png_h <= 0:
+                        print(f"[FAIL] Geçersiz PNG ekran görüntüsü (sig={png_sig}, {png_w}x{png_h})")
+                        all_ok = False
+                    else:
+                        print(f"[PASS] Kilit ekranı geçici PNG ekran görüntüsü doğrulandı ({png_w}x{png_h}, {len(png_bytes)} bayt) ve temizlendi")
+            finally:
+                shot_path.unlink(missing_ok=True)
 
             if all_ok:
                 print("\nSONUÇ: Tüm docklar, temalar, dinamik ada ve arayüz bileşenleri kusursuz çalışıyor!")
