@@ -5,7 +5,7 @@
    eco-ram-mode kurallarını !important yığını olmadan uygular.)
    ============================================================================ */
 
-/* 1. Yazılım render, düşük donanım (low-spec) ve eco-ram-mode: sıfır bulanıklık, hafif gölge */
+/* 1. Yazılım render, düşük donanım (low-spec), eco-ram-mode ve RAM baskısı: sıfır bulanıklık, hafif gölge */
 body.render-software *,
 body.render-software *::before,
 body.render-software *::after,
@@ -15,6 +15,12 @@ body.low-spec *::after,
 body.eco-ram-mode *,
 body.eco-ram-mode *::before,
 body.eco-ram-mode *::after,
+body[data-ram-pressure="elevated"] *,
+body[data-ram-pressure="elevated"] *::before,
+body[data-ram-pressure="elevated"] *::after,
+body[data-ram-pressure="high"] *,
+body[data-ram-pressure="high"] *::before,
+body[data-ram-pressure="high"] *::after,
 body[data-face].render-software #face-top-panel,
 body[data-face].render-software #face-bottom-dock,
 body[data-face].render-software #start-flyout,
@@ -27,16 +33,27 @@ body[data-face].eco-ram-mode #face-top-panel,
 body[data-face].eco-ram-mode #face-bottom-dock,
 body[data-face].eco-ram-mode #start-flyout,
 body[data-face].eco-ram-mode #taskbar,
+body[data-face][data-ram-pressure="elevated"] #face-top-panel,
+body[data-face][data-ram-pressure="elevated"] #face-bottom-dock,
+body[data-face][data-ram-pressure="elevated"] #start-flyout,
+body[data-face][data-ram-pressure="elevated"] #taskbar,
+body[data-face][data-ram-pressure="high"] #face-top-panel,
+body[data-face][data-ram-pressure="high"] #face-bottom-dock,
+body[data-face][data-ram-pressure="high"] #start-flyout,
+body[data-face][data-ram-pressure="high"] #taskbar,
 body[data-face].shell-surface-overlay.render-software[data-overlay-kind="launcher"] #start-flyout,
 body[data-face].shell-surface-overlay.low-spec[data-overlay-kind="launcher"] #start-flyout,
-body[data-face].shell-surface-overlay.eco-ram-mode[data-overlay-kind="launcher"] #start-flyout {
+body[data-face].shell-surface-overlay.eco-ram-mode[data-overlay-kind="launcher"] #start-flyout,
+body[data-face].shell-surface-overlay[data-ram-pressure="elevated"][data-overlay-kind="launcher"] #start-flyout,
+body[data-face].shell-surface-overlay[data-ram-pressure="high"][data-overlay-kind="launcher"] #start-flyout {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
 
 body.render-software .window,
 body.low-spec .window,
-body.eco-ram-mode .window {
+body.eco-ram-mode .window,
+body[data-ram-pressure="high"] .window {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.24);
   transition: none;
 }

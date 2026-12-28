@@ -898,13 +898,13 @@ def run_tests():
             }
 
             // 15. Debian 13 + systemd, RamOptimizer, CSS blur/cam dozu, KiyiShelf ve bos zamanlayicilar
-            assert('RamOptimizer tanımlı ve 650 MB bütçe hedefiyle başlar',
-                !!(window.RamOptimizer && window.RamOptimizer.BUDGET_TARGET_MB === 650));
+            assert('RamOptimizer tanımlı ve 600 MB altı bütçe hedefiyle başlar',
+                !!(window.RamOptimizer && window.RamOptimizer.BUDGET_TARGET_MB > 0 && window.RamOptimizer.BUDGET_TARGET_MB <= 600));
             if (window.RamOptimizer) {
                 const rec = await window.RamOptimizer.reclaim({ reason: 'test', skipIpc: true });
                 const stats = window.RamOptimizer.getStats();
                 assert('RamOptimizer.reclaim çalışır ve sayacı artırır',
-                    !!(rec && stats && stats.reclaimCount >= 1 && stats.budgetTargetMb === 650),
+                    !!(rec && stats && stats.reclaimCount >= 1 && stats.budgetTargetMb === window.RamOptimizer.BUDGET_TARGET_MB),
                     JSON.stringify({ rec, stats }));
             }
             if (window.IconResolver && typeof window.IconResolver.trimCache === 'function') {

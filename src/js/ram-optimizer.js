@@ -1,18 +1,18 @@
 // Ayaz DE Modulu: ram-optimizer.js
-// Toplam 650 MB RAM butcesi icin moduler DOM, onbellek ve bellek geri kazanim yoneticisi.
+// Toplam 600 MB alti RAM butcesi icin moduler DOM, onbellek ve bellek geri kazanim yoneticisi.
 // Sifir innerHTML, sifir sizdiran setInterval.
 (() => {
   'use strict';
 
   const RamOptimizer = {
-    BUDGET_TARGET_MB: 650,
-    ELEVATED_THRESHOLD_MB: 520,
+    BUDGET_TARGET_MB: 580,
+    ELEVATED_THRESHOLD_MB: 460,
     LOW_SPEC_THRESHOLD_MB: 4096,
-    ICON_CACHE_MAX: 120,
-    TERMINAL_MAX_LINES: 50,
-    AI_MAX_MESSAGES: 15,
+    ICON_CACHE_MAX: 80,
+    TERMINAL_MAX_LINES: 40,
+    AI_MAX_MESSAGES: 12,
     IPC_COOLDOWN_MS: 15000,
-    CLOSE_DEBOUNCE_MS: 4000,
+    CLOSE_DEBOUNCE_MS: 2500,
 
     _inited: false,
     _reclaimTimer: null,
@@ -35,6 +35,10 @@
           this.scheduleReclaim('hidden', 1200);
         }
       });
+
+      if (typeof window.__TAURI_INTERNALS__ !== 'undefined' && !window.__TEST_LOG__) {
+        this.scheduleReclaim('startup-settle', 8000);
+      }
     },
 
     onTelemetry(tele) {
@@ -60,12 +64,7 @@
       const savedEco = typeof SafeStorage !== 'undefined'
         ? SafeStorage.getItem('ankora_eco_ram_mode')
         : null;
-      if (
-        total > 0 &&
-        total <= this.LOW_SPEC_THRESHOLD_MB &&
-        savedEco !== 'false' &&
-        nextState === 'high'
-      ) {
+      if (savedEco !== 'false' && nextState === 'high') {
         if (typeof MemoryManager !== 'undefined' && typeof MemoryManager.setEcoMode === 'function' && !MemoryManager.isEcoMode) {
           MemoryManager.setEcoMode(true, false);
         }
