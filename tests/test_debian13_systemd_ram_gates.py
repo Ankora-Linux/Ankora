@@ -27,6 +27,7 @@ def main() -> int:
     stage1 = _read("scripts/iso-stages/01-debootstrap.sh")
     stage2 = _read("scripts/iso-stages/02-chroot-setup.sh")
     tuning = _read("scripts/iso-stages/02b-core-tuning.sh")
+    postinstall = _read("scripts/calamares/ankora-calamares-postinstall.sh")
     machineid = _read("scripts/calamares/modules/machineid.conf")
     memory_rs = _read("src-tauri/src/memory.rs")
     surfaces_rs = _read("src-tauri/src/shell_surfaces.rs")
@@ -55,12 +56,34 @@ def main() -> int:
         if re.search(rf"(?<![#\w-]){re.escape(legacy)}(?![\w-])", legacy_block):
             failures.append(f"ISO aşamalarında eski SysVinit/Devuan paketi kalmış: {legacy}")
 
-    # 2. Calamares systemd machine-id sözleşmesi
+    # 1b. 02-chroot-setup.sh paket temizliği, feh ve UFW etkinleştirme kapısı
+    stage2_active = "\n".join(
+        line for line in stage2.splitlines() if not line.lstrip().startswith("#")
+    )
+    for removed_pkg in ("zram-tools", "isc-dhcp-client"):
+        if re.search(rf"(?<![\w-]){re.escape(removed_pkg)}(?![\w-])", stage2_active):
+            failures.append(f"02-chroot-setup.sh içinde kaldırılmış paket kalmış: {removed_pkg}")
+    if not re.search(r"(?<![\w-])feh(?![\w-])", stage2_active):
+        failures.append("02-chroot-setup.sh içinde feh paketi eksik")
+    if "ENABLED=yes" not in stage2 or "ufw.service" not in stage2:
+        failures.append("02-chroot-setup.sh içinde ufw ENABLED=yes / ufw.service etkinleştirmesi eksik")
+
+    # 2. Calamares systemd machine-id ve postinstall UFW sözleşmesi
     if "systemd: true" not in machineid or "dbus-symlink: true" not in machineid:
         failures.append("scripts/calamares/modules/machineid.conf içinde systemd: true / dbus-symlink: true eksik")
+    if "ENABLED=yes" not in postinstall or "ufw.service" not in postinstall:
+        failures.append("scripts/calamares/ankora-calamares-postinstall.sh içinde ufw ENABLED=yes / ufw.service eksik")
 
-    # 3. <= 650 MB RAM sistem optimizasyonları
-    for token in ("RuntimeMaxUse=", "Storage=none", "earlyoom", "ankora-zram", "NAutoVTs=2"):
+    # 3. <= 650 MB RAM sistem optimizasyonları ve tek kaynak ZRAM
+    for token in (
+        "RuntimeMaxUse=",
+        "Storage=none",
+        "earlyoom",
+        "ankora-zram-setup",
+        "ankora-zram.service",
+        "systemctl mask zramswap.service",
+        "NAutoVTs=2",
+    ):
         if token not in tuning:
             failures.append(f"02b-core-tuning.sh içinde düşük RAM/systemd ayarı eksik: {token}")
 
