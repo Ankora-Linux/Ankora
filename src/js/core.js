@@ -538,6 +538,24 @@
         case 'is_lock_configured':
           return false;
 
+        case 'get_lock_context':
+          return {
+            username: 'ankora',
+            full_name: 'Ankora Kullanıcısı',
+            hostname: 'ankora-linux',
+            pin_configured: false,
+            system_password_supported: false,
+            is_live: true
+          };
+
+        case 'get_default_browser_info':
+          return {
+            id: 'brave',
+            name: 'Brave Web Tarayıcı',
+            exec: 'brave-browser',
+            desktop_id: 'brave-browser.desktop'
+          };
+
         case 'is_session_locked':
           return SafeStorage.getItem('ankora_session_locked') === '1';
 

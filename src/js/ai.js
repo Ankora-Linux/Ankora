@@ -1093,7 +1093,7 @@
 
     async exportReport() {
       const lines = [
-        `# Ankora AI Sistem Asistanı — Oturum ve Teşhis Raporu`,
+        `# Ankora AI Sistem Asistanı: Oturum ve Teşhis Raporu`,
         `- Tarih: ${new Date().toISOString()}`,
         `- Sağlayıcı: ${this.provider} (${this.model})`,
         `- Ajan Modu: ${this.mode}`,

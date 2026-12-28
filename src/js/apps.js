@@ -538,7 +538,7 @@
         }
       } catch (err) {
         this.loadError = err.message || String(err);
-        if (this.valProc) this.valProc.textContent = '—';
+        if (this.valProc) this.valProc.textContent = '-';
       }
       const search = document.getElementById('taskmgr-search');
       this.render(search ? search.value : '');
@@ -548,7 +548,7 @@
       if (!tele) return;
 
       const cpu = typeof tele.cpu_percent === 'number' ? Math.round(tele.cpu_percent) : null;
-      if (this.valCpu) this.valCpu.textContent = cpu === null ? '—' : `${cpu}%`;
+      if (this.valCpu) this.valCpu.textContent = cpu === null ? '-' : `${cpu}%`;
       if (this.barCpu) this.barCpu.style.width = `${cpu || 0}%`;
 
       const usedMb = tele.memory_used_mb || 0;
@@ -563,7 +563,7 @@
         if (this.barDisk) this.barDisk.style.width = `${tele.disk_percent}%`;
         if (this.subDisk) this.subDisk.textContent = `${tele.disk_used_gb} GB / ${tele.disk_total_gb} GB`;
       } else {
-        if (this.valDisk) this.valDisk.textContent = '—';
+        if (this.valDisk) this.valDisk.textContent = '-';
         if (this.barDisk) this.barDisk.style.width = '0%';
         if (this.subDisk) this.subDisk.textContent = 'Bilgi yok';
       }
@@ -1333,6 +1333,16 @@
             batGroup.style.display = 'none';
           }
         }
+        const lockBatt = document.getElementById('lock-battery-status');
+        if (lockBatt) {
+          if (typeof pctBatt === 'number') {
+            lockBatt.textContent = tele.battery_status === 'Charging'
+              ? `Pil %${pctBatt} · Şarj`
+              : `Pil %${pctBatt}`;
+          } else {
+            lockBatt.textContent = 'AC';
+          }
+        }
         const qsBattBox = document.getElementById('qs-battery-status');
         const qsBattText = document.getElementById('qs-battery-text');
         if (qsBattBox) {
@@ -1659,11 +1669,14 @@
         case 'show_desktop':
           WindowManager.toggleShowDesktop();
           break;
-        case 'browser':
-          TauriBridge.invoke('launch_application', { exec: 'brave-browser' })
-            .then(() => ReportManager?.showToast('Brave Browser başlatıldı.'))
+        case 'browser': {
+          const browserName = window.__ANKORA_BROWSER_NAME__ || 'Brave Web Tarayıcı';
+          const browserExec = window.__ANKORA_BROWSER_EXEC__ || 'brave-browser';
+          TauriBridge.invoke('launch_application', { exec: browserExec })
+            .then(() => ReportManager?.showToast(`${browserName} başlatıldı.`))
             .catch(() => WindowManager.open('win-browser'));
           break;
+        }
         case 'taskmgr':
           WindowManager.open('win-taskmgr');
           break;
@@ -1806,6 +1819,8 @@
     errorMsg: null,
     isLocked: false,
     _locking: false,
+    _powerBusy: false,
+    _lockContext: null,
     clockTimer: null,
     autoLockTimer: null,
     autoLockMinutes: 0,
@@ -1830,6 +1845,9 @@
           welcomeStatus.style.color = configured ? '#10b981' : '#f59e0b';
         }
       } catch (e) {}
+
+      // Canlı kullanıcı, pil, ağ, ipucu ve duvar kâğıdı bilgisini doldur
+      this.refreshContext().catch(() => {});
 
       // Yeniden yükleme / yeniden başlatma sonrasında kilit durumu sürdürülür
       try {
@@ -1862,7 +1880,7 @@
         this.setupAutoLock();
       }
 
-      // Kilit Saati ve Tarihi: yalnız kilit ekranı açıkken çalışır (boştayken 0 uyanma).
+      // Kilit Saati ve Tarihi: yalnız kilit ekranı açıkken zamanlayıcı çalışır (boştayken clockTimer = null).
       this.updateClock();
 
       // Kilit açıkken klavye yalnız kilit formuna gider ve yenileme/kapatma tuşları
@@ -1900,42 +1918,45 @@
         });
       }
 
-      // Parolayı Göster / Gizle Butonu
+      // Parolayı Göster / Gizle Butonu (innerHTML yerine <use> href güncellemesi)
       const btnEye = document.getElementById('btn-lock-toggle-pass');
       if (btnEye && this.input) {
         btnEye.addEventListener('click', () => {
           const isPass = this.input.type === 'password';
           this.input.type = isPass ? 'text' : 'password';
-          btnEye.innerHTML = isPass
-            ? '<svg class="glyph" aria-hidden="true"><use href="#ico-eye-off"></use></svg>'
-            : '<svg class="glyph" aria-hidden="true"><use href="#ico-eye"></use></svg>';
-        });
-      }
-
-      // Kilit Ekranı Güç Butonları (Gerçek Linux Kapatma & Yeniden Başlatma)
-      const btnRestart = document.getElementById('lock-btn-restart');
-      if (btnRestart) {
-        btnRestart.addEventListener('click', async () => {
-          try {
-            await TauriBridge.invoke('system_reboot');
-          } catch (err) {
-            // Yedek komut izin listesinden geçmez; kilit ekranında görünür hatadır.
-            this.showError(`Yeniden başlatılamadı: ${err.message || err}`);
+          btnEye.setAttribute('aria-pressed', isPass ? 'true' : 'false');
+          const useEl = btnEye.querySelector('use');
+          if (useEl) {
+            useEl.setAttribute('href', isPass ? '#ico-eye-off' : '#ico-eye');
           }
         });
       }
 
-      const btnShutdown = document.getElementById('lock-btn-shutdown');
-      if (btnShutdown) {
-        btnShutdown.addEventListener('click', async () => {
+      // Kilit Ekranı Güç Düğmeleri: tek dinleyici, çift tıklama korumalı (_powerBusy)
+      const bindPowerBtn = (id, cmd, errLabel) => {
+        const btn = document.getElementById(id);
+        if (!btn) return;
+        btn.addEventListener('click', async () => {
+          if (this._powerBusy) return;
+          this._powerBusy = true;
+          const allPowerBtns = this.overlay
+            ? Array.from(this.overlay.querySelectorAll('.lock-power-btn'))
+            : [btn];
+          allPowerBtns.forEach(b => { b.disabled = true; });
           try {
-            await TauriBridge.invoke('system_poweroff');
+            await TauriBridge.invoke(cmd);
           } catch (err) {
-            // Yedek komut izin listesinden geçmez; kilit ekranında görünür hatadır.
-            this.showError(`Kapatılamadı: ${err.message || err}`);
+            this.showError(`${errLabel}: ${err.message || err}`);
+          } finally {
+            this._powerBusy = false;
+            allPowerBtns.forEach(b => { b.disabled = false; });
           }
         });
-      }
+      };
+
+      bindPowerBtn('lock-btn-suspend', 'system_suspend', 'Askıya alınamadı');
+      bindPowerBtn('lock-btn-restart', 'system_reboot', 'Yeniden başlatılamadı');
+      bindPowerBtn('lock-btn-shutdown', 'system_poweroff', 'Kapatılamadı');
 
       // Klavye Kısayolu: Super+L veya Ctrl+Alt+L ile doğrudan kilitleme
       document.addEventListener('keydown', (e) => {
@@ -1951,6 +1972,97 @@
       });
     },
 
+    syncWallpaper() {
+      const wpLayer = document.getElementById('lock-wallpaper');
+      if (!wpLayer) return;
+      const deskWp = document.getElementById('desktop-wallpaper');
+      const inlineBg = deskWp && deskWp.style && deskWp.style.backgroundImage ? deskWp.style.backgroundImage.trim() : '';
+      if (inlineBg && inlineBg !== 'none') {
+        wpLayer.style.backgroundImage = inlineBg;
+        return;
+      }
+      const saved = SafeStorage.getItem('ankora_wallpaper') || 'wallpaper-arduvaz.jpg';
+      const clean = /^[a-zA-Z0-9._-]+$/.test(saved) ? saved : 'wallpaper-arduvaz.jpg';
+      wpLayer.style.backgroundImage = `url("${clean}")`;
+    },
+
+    applyPowerStatus(power) {
+      const battEl = document.getElementById('lock-battery-status');
+      if (!battEl) return;
+      if (power && power.has_battery && typeof power.battery_percent === 'number') {
+        const charging = power.battery_status === 'Charging' || power.ac_online === true;
+        battEl.textContent = charging
+          ? `Pil %${power.battery_percent} · Şarj`
+          : `Pil %${power.battery_percent}`;
+      } else if (power && typeof power.battery_percent === 'number') {
+        const charging = power.battery_status === 'Charging' || power.ac_online === true;
+        battEl.textContent = charging
+          ? `Pil %${power.battery_percent} · Şarj`
+          : `Pil %${power.battery_percent}`;
+      } else {
+        battEl.textContent = 'AC';
+      }
+    },
+
+    async refreshContext() {
+      this.syncWallpaper();
+
+      let ctx = null;
+      try {
+        ctx = await TauriBridge.invoke('get_lock_context');
+      } catch (e) {
+        try {
+          const me = await TauriBridge.invoke('system_user_info', {});
+          if (me && (me.username || me.full_name)) {
+            ctx = {
+              username: me.username || 'ankora',
+              full_name: me.full_name || '',
+              pin_configured: false,
+              system_password_supported: false,
+              is_live: true
+            };
+          }
+        } catch (_) {}
+      }
+      if (ctx) {
+        this._lockContext = ctx;
+        const userEl = document.getElementById('lock-username-display');
+        if (userEl) {
+          userEl.textContent = ctx.username || ctx.full_name || 'ankora';
+        }
+        const hintEl = document.getElementById('lock-hint-text');
+        if (hintEl) {
+          if (ctx.pin_configured) {
+            hintEl.textContent = 'Oturumu açmak için kilit PIN kodunuzu girin';
+          } else if (ctx.system_password_supported) {
+            hintEl.textContent = 'Oturumu açmak için sistem parolanızı girin';
+          } else {
+            hintEl.textContent = 'Kilidi açmak için Enter tuşuna basın';
+          }
+        }
+      }
+
+      try {
+        const power = await TauriBridge.invoke('get_power_status');
+        this.applyPowerStatus(power);
+      } catch (e) {}
+
+      try {
+        const [radio, net] = await Promise.all([
+          TauriBridge.invoke('get_radio_state').catch(() => null),
+          TauriBridge.invoke('get_network_status').catch(() => null)
+        ]);
+        const wifiEl = document.getElementById('lock-wifi-status');
+        if (wifiEl) {
+          const isConnected = Boolean(
+            (net && (net.connected === true || net.status === 'connected' || net.state === 'connected')) ||
+            (radio && radio.available && radio.wifi_enabled && net && net.ip)
+          );
+          wifiEl.textContent = isConnected ? 'Bağlı' : 'Çevrimdışı';
+        }
+      } catch (e) {}
+    },
+
     updateClock() {
       const timeEl = document.getElementById('lock-clock-time');
       const dateEl = document.getElementById('lock-clock-date');
@@ -1962,7 +2074,7 @@
 
       const days = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
       const months = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
-      const dateStr = `${days[now.getDay()]}, ${now.getDate()} ${months[now.getMonth()]} ${now.getFullYear()}`;
+      const dateStr = `${now.getDate()} ${months[now.getMonth()]} ${now.getFullYear()}, ${days[now.getDay()]}`;
       if (dateEl.textContent !== dateStr) dateEl.textContent = dateStr;
     },
 
@@ -2006,14 +2118,26 @@
     },
 
     async lock(skipConfigCheck = false) {
-      // Super+L iki ayrı keydown dinleyicisinden geçebiliyor (masaüstü
-      // kısayolu + kilit yöneticisi); ikinci çağrı ikinci kilidi
-      // doğuruyordu. is_lock_configured çağrısı asenkron olduğu için beklerken
-      // de ikinci bir lock() başlayabilir, o yüzden ayrı bir kilit bayrağı var.
+      // Super+L iki ayrı keydown dinleyicisinden geçebiliyor; eşzamanlı
+      // çağrıları tekilleştirmek için _locking bayrağı kullanılır.
       if (!this.overlay || this.isLocked || this._locking) return;
       this._locking = true;
       try {
-        if (typeof TauriBridge !== 'undefined' && TauriBridge.isAvailable) {
+        await this.refreshContext().catch(() => {});
+
+        // Seçenek A: Doğrudan AyazDE ChromeOS Flex kilit ekranını aç ve
+        // engage_session_lock çağır. Kurulu sistemde engage_session_lock
+        // false dönerse yedek olarak lock_with_lightdm denenir.
+        let engaged = true;
+        try {
+          const res = await TauriBridge.invoke('engage_session_lock');
+          if (res === false) engaged = false;
+        } catch (e) {
+          engaged = false;
+        }
+
+        const isInstalled = this._lockContext && this._lockContext.is_live === false;
+        if (!engaged && isInstalled && typeof TauriBridge !== 'undefined' && TauriBridge.isAvailable) {
           const lockedViaLightDm = await TauriBridge.invoke('lock_with_lightdm').catch(() => false);
           if (lockedViaLightDm === true) {
             try {
@@ -2022,24 +2146,6 @@
               document.getElementById('calendar-flyout')?.classList.remove('open');
               document.getElementById('ai-mini-popover')?.classList.remove('open');
             } catch (e) {}
-            return;
-          }
-        }
-        if (!skipConfigCheck) {
-          // Eğer henüz PIN ayarlanmamışsa kullanıcıyı uyar
-          let configured = false;
-          try {
-            configured = await TauriBridge.invoke('is_lock_configured');
-          } catch (e) {
-            Terminal.log(`[KİLİT] Kilit yapılandırması sorulamadı: ${e}`, 'error');
-          }
-          if (!configured) {
-            if (typeof ReportManager !== 'undefined' && ReportManager.showToast) {
-              ReportManager.showToast("Önce Ayarlar veya Hoş Geldiniz ekranından bir kilit PIN'i belirleyin.");
-            }
-            if (typeof WindowManager !== 'undefined') {
-              WindowManager.open('win-welcome');
-            }
             return;
           }
         }
@@ -2060,7 +2166,6 @@
         const watchWave = document.getElementById('ai-watch-wave');
         if (watchWave) watchWave.hidden = true;
         try {
-          await TauriBridge.invoke('engage_session_lock').catch(() => {});
           TauriBridge.invoke('set_desktop_layer', { above: true }).catch(() => {});
         } catch (e) {}
         if (this.errorMsg) {
@@ -2071,7 +2176,7 @@
           this.input.value = '';
           setTimeout(() => { if (this.input) this.input.focus(); }, 150);
         }
-        Terminal.log('[GÜVENLİK] Oturum kilitlendi (kiosk kilidi).', 'cmd');
+        Terminal.log('[GÜVENLİK] Oturum kilitlendi (AyazDE kilit ekranı).', 'cmd');
       } finally {
         this._locking = false;
       }
@@ -2676,7 +2781,10 @@
         md += `#### Sistem Tanılama Verileri\n`;
         md += `\`\`\`yaml\n`;
         md += `İşletim Sistemi : ${this.telemetry.os_name}\n`;
-        md += `Masaüstü Ortamı : Ayaz DE v5.0.2 (Ankora Kiosk / X11)\n`;
+        const deVersion = (typeof UpdaterManager !== 'undefined' && UpdaterManager.currentVersion)
+          ? UpdaterManager.currentVersion
+          : '5.2.0';
+        md += `Masaüstü Ortamı : Ayaz DE v${deVersion} (Ankora Kiosk / X11)\n`;
         md += `Çekirdek (Kernel): ${this.telemetry.kernel}\n`;
         md += `İnit Sistemi     : ${this.telemetry.init_system}\n`;
         md += `CPU Çekirdek     : ${this.telemetry.cpu_cores} İş parçacığı\n`;

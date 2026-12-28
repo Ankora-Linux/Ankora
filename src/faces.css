@@ -241,7 +241,7 @@ summary:focus-visible {
 }
 
 /* ==========================================================================
-   YÜZ 1 · ARDUVAZ (default) — İkili Yüzen Kapsül Görev Çubuğu (Açık / Koyu Tema)
+   YÜZ 1 · ARDUVAZ (default): İkili Yüzen Kapsül Görev Çubuğu (Açık / Koyu Tema)
    ========================================================================== */
 [data-face="default"] {
   --workarea-top: 0px;
@@ -2153,7 +2153,7 @@ body.theme-arctic .face-ws-btn.active {
   outline-offset: 2px;
 }
 
-/* Yüz 3 · Bostan — Açık krem konuşma balonu, zeytin mürekkep & orman yeşili */
+/* Yüz 3 · Bostan: Açık krem konuşma balonu, zeytin mürekkep & orman yeşili */
 [data-face="3"] #face-ai-bubble {
   bottom: 76px;
   right: 18px;
@@ -2171,7 +2171,7 @@ body.theme-arctic .face-ws-btn.active {
   color: #23301c;
 }
 
-/* Yüz 2 · Bakır — Sıcak grafit konuşma balonu, bakır vurgu */
+/* Yüz 2 · Bakır: Sıcak grafit konuşma balonu, bakır vurgu */
 [data-face="2"] #face-ai-bubble {
   bottom: 76px;
   right: 18px;
@@ -2189,7 +2189,7 @@ body.theme-arctic .face-ws-btn.active {
   color: #f4efe6;
 }
 
-/* Yüz 8 · Cıvata — Teknik çizim kağıdı konuşma etiketi, sert mürekkep gölge */
+/* Yüz 8 · Cıvata: Teknik çizim kağıdı konuşma etiketi, sert mürekkep gölge */
 [data-face="8"] #face-ai-bubble {
   bottom: 54px;
   right: 18px;
@@ -2213,7 +2213,7 @@ body.theme-arctic .face-ws-btn.active {
   box-shadow: 3px 3px 0 #1d4ed8;
 }
 
-/* Yüz 1 · Arduvaz — Mat konuşma balonu, görev çubuğu üstünde */
+/* Yüz 1 · Arduvaz: Mat konuşma balonu, görev çubuğu üstünde */
 [data-face="default"] #face-ai-bubble {
   bottom: calc(var(--taskbar-height, 38px) + 14px);
   right: 16px;
@@ -3462,7 +3462,7 @@ body.is-light-theme .status-pill {
 }
 
 /* ============================================================================
-   1. BOSTAN (YÜZ 3) — macOS / ELEMENTARY OS MİMARİSİ
+   1. BOSTAN (YÜZ 3): macOS / ELEMENTARY OS MİMARİSİ
    ============================================================================ */
 [data-face="3"] {
   --workarea-top: 28px;
@@ -3574,7 +3574,7 @@ body.is-light-theme .status-pill {
   background: rgba(0, 0, 0, 0.08);
 }
 
-/* Bostan Yüzen Buzlu Cam Dock (macOS / Elementary — kullanıcı panel yüksekliğine duyarlı) */
+/* Bostan Yüzen Buzlu Cam Dock (macOS / Elementary, kullanıcı panel yüksekliğine duyarlı) */
 [data-face="3"] #face-bottom-dock {
   height: var(--dock-height, 60px);
   bottom: 10px;
@@ -3680,7 +3680,7 @@ body.is-light-theme .status-pill {
 }
 
 /* ============================================================================
-   2. BAKIR (YÜZ 2) — İKİLİ YÜZEN KAPSÜL MİMARİSİ (ÜST PANEL YOK)
+   2. BAKIR (YÜZ 2): İKİLİ YÜZEN KAPSÜL MİMARİSİ (ÜST PANEL YOK)
    ============================================================================ */
 [data-face="2"] {
   --workarea-top: 0px;
@@ -3802,7 +3802,7 @@ body.is-light-theme .status-pill {
 }
 
 /* ============================================================================
-   3. ARDUVAZ (DEFAULT) — WINDOWS TARZI ANKORA LINUX ALT PANELI
+   3. ARDUVAZ (DEFAULT): WINDOWS TARZI ANKORA LINUX ALT PANELI
    (Görev çubuğu boyutu ve Sol/Orta yerleşim ayarına tamamen duyarlı)
    ============================================================================ */
 [data-face="default"] #taskbar {
@@ -3948,7 +3948,7 @@ body[data-face="default"].taskbar-align-left .taskbar-center-cluster {
 }
 
 /* ============================================================================
-   4. CIVATA (YÜZ 8) — HYPRLAND / WAYBAR MİNİMALİST ARCH RİCE MİMARİSİ
+   4. CIVATA (YÜZ 8): HYPRLAND / WAYBAR MİNİMALİST ARCH RİCE MİMARİSİ
    (Alt dock YOK! Üstte 3 ayrık yüzen Waybar modülü + 2px aktif çerçeveli pencereler)
    ============================================================================ */
 [data-face="8"] {
@@ -4368,7 +4368,7 @@ body[data-face="8"] .welcome-preview-window .ctrl-btn.close:hover {
   padding-right: 16px;
 }
 
-/* 6. MASAÜSTÜ SİMGELERİ — FERAH TEK SÜTUN VE TUTARLI BOYUT */
+/* 6. MASAÜSTÜ SİMGELERİ: FERAH TEK SÜTUN VE TUTARLI BOYUT */
 .desktop-grid .desktop-item .item-icon img,
 #dynamic-desktop-icons .desktop-item .item-icon img {
   width: 44px;
@@ -4805,90 +4805,7 @@ body[data-face="8"] .welcome-preview-window .ctrl-btn.close:hover {
   color: #14171f;
 }
 
-/* Kilit Ekranı: web giriş kartı yerine sade, tam duvar kağıdı bütünleşik OS kilit ekranı */
-#screen-lock .lock-backdrop {
-  background: rgba(10, 14, 18, 0.52);
-  -webkit-backdrop-filter: blur(14px) saturate(1.2);
-  backdrop-filter: blur(14px) saturate(1.2);
-}
-
-#screen-lock .lock-auth-card {
-  background: transparent;
-  border: none;
-  box-shadow: none;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-  padding: 12px 0;
-}
-
-#screen-lock .lock-big-time {
-  font-size: 76px;
-  font-weight: 300;
-  letter-spacing: -0.04em;
-  font-variant-numeric: tabular-nums;
-  text-shadow: 0 4px 24px rgba(0, 0, 0, 0.36);
-}
-
-#screen-lock .lock-big-date {
-  font-size: 16px;
-  font-weight: 500;
-  opacity: 0.88;
-  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.32);
-}
-
-#screen-lock .lock-input-group {
-  background: rgba(20, 24, 34, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  border-radius: 999px;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-
-#screen-lock .lock-input {
-  color: #ffffff;
-}
-
-#screen-lock .lock-input::placeholder {
-  color: rgba(255, 255, 255, 0.72);
-}
-
-#screen-lock .btn-unlock {
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.22);
-  border: 1px solid rgba(255, 255, 255, 0.30);
-}
-
-#screen-lock .btn-unlock:hover {
-  background: rgba(255, 255, 255, 0.34);
-}
-
-#screen-lock .lock-bottom-bar {
-  justify-content: center;
-  gap: 12px;
-}
-
-#screen-lock .lock-power-btn {
-  background: rgba(255, 255, 255, 0.12);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 999px;
-  padding: 0 15px;
-  height: 34px;
-  width: auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  white-space: nowrap;
-  font-size: 12.5px;
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
-}
-
-#screen-lock .lock-power-btn svg {
-  width: 15px;
-  height: 15px;
-  flex-shrink: 0;
-}
+/* Kilit ekranı stilleri src/css/lock-screen.css (@layer surfaces) dosyasında yönetilir. */
 
 /* ==========================================================================
    8. YÜZLER ARASI BİRLEŞİK PENCERE TASARIMI VE TEPSİ KATMANI

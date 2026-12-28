@@ -1,0 +1,399 @@
+@layer surfaces {
+/* ============================================================================
+   AYAZ DE: CHROMEOS FLEX KİLİT EKRANI KATMANI
+   (@layer surfaces içinde katman sırasıyla tanımlanır; perf-overrides.css
+   düşük donanım / yazılım render / eco modda .lock-backdrop bulanıklığını
+   otomatik sıfırlar.)
+   ============================================================================ */
+
+#screen-lock.screen-lock-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.2s ease, visibility 0.2s ease;
+}
+
+#screen-lock.screen-lock-overlay.show {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+#screen-lock .lock-wallpaper {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background-color: #0b0e14;
+  background-image: url('../wallpaper-arduvaz.jpg');
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+/* R-10 cam dozu sınırı: blur(10px) yalnızca tam ekran koyu perdede kullanılır. */
+#screen-lock .lock-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: rgba(8, 12, 18, 0.58);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+#screen-lock .lock-container {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 24px 32px;
+  box-sizing: border-box;
+  color: #f8fafc;
+  font-family: 'Instrument Sans', 'IBM Plex Sans', 'Figtree', system-ui, -apple-system, sans-serif;
+}
+
+#screen-lock .lock-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+#screen-lock .lock-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: #f1f5f9;
+}
+
+#screen-lock .lock-brand-icon {
+  width: 20px;
+  height: 20px;
+  display: block;
+  flex-shrink: 0;
+}
+
+#screen-lock .lock-indicators {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#screen-lock .lock-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: rgba(24, 30, 38, 0.80);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #f1f5f9;
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+#screen-lock .lock-center-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+  margin: auto 0;
+  width: 100%;
+  max-width: 420px;
+  align-self: center;
+}
+
+#screen-lock .lock-clock-box {
+  text-align: center;
+}
+
+#screen-lock .lock-big-time {
+  font-size: clamp(56px, 8vw, 80px);
+  font-weight: 400;
+  line-height: 1.04;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: #ffffff;
+  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.36);
+}
+
+#screen-lock .lock-big-date {
+  margin-top: 10px;
+  font-size: 16px;
+  font-weight: 400;
+  color: #e2e8f0;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.32);
+}
+
+#screen-lock .lock-auth-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+#screen-lock .lock-avatar-wrap {
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  padding: 10px;
+  box-sizing: border-box;
+  background: rgba(12, 18, 28, 0.86);
+  border: 2px solid #38bdf8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.36);
+}
+
+#screen-lock .lock-avatar {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: contain;
+  display: block;
+  background: transparent;
+}
+
+#screen-lock .lock-username {
+  font-size: 15px;
+  font-weight: 500;
+  color: #f8fafc;
+  letter-spacing: 0.01em;
+}
+
+#screen-lock .lock-form {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 364px;
+  margin-top: 8px;
+}
+
+#screen-lock .lock-input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 999px;
+  background: rgba(30, 36, 45, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+  font-size: 14px;
+  font-family: inherit;
+  box-sizing: border-box;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+#screen-lock .lock-input::placeholder {
+  color: #cbd5e1;
+  opacity: 1;
+}
+
+#screen-lock .lock-input:hover {
+  border-color: rgba(255, 255, 255, 0.36);
+}
+
+#screen-lock .lock-input:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+  border-color: #38bdf8;
+  background: rgba(30, 36, 45, 0.94);
+}
+
+#screen-lock .lock-input.error-shake {
+  animation: lockShake 0.4s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+  border-color: #f87171;
+}
+
+#screen-lock .lock-icon-btn {
+  position: static;
+  transform: none;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  padding: 0;
+  background: rgba(34, 41, 51, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #f8fafc;
+  opacity: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+
+#screen-lock .lock-icon-btn.btn-unlock {
+  background: rgba(56, 65, 78, 0.90);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+#screen-lock .lock-icon-btn svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+
+#screen-lock .lock-icon-btn:hover:not(:disabled) {
+  background: rgba(71, 85, 105, 0.94);
+  border-color: rgba(255, 255, 255, 0.42);
+}
+
+#screen-lock .lock-icon-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+#screen-lock .lock-icon-btn:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+}
+
+#screen-lock .lock-icon-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+#screen-lock .lock-hint-text {
+  font-size: 12.5px;
+  color: #cbd5e1;
+  text-align: center;
+  min-height: 18px;
+  margin-top: 2px;
+}
+
+#screen-lock .lock-error-msg {
+  font-size: 12.5px;
+  color: #fca5a5;
+  min-height: 18px;
+  text-align: center;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+#screen-lock .lock-error-msg.show {
+  opacity: 1;
+}
+
+#screen-lock .lock-error-msg.success {
+  color: #86efac;
+}
+
+#screen-lock .lock-bottom-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+#screen-lock .lock-power-btn {
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 999px;
+  background: rgba(24, 30, 38, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #f8fafc;
+  font-size: 13px;
+  font-weight: 500;
+  font-family: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+
+#screen-lock .lock-power-btn svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+#screen-lock .lock-power-btn:hover:not(:disabled) {
+  background: rgba(51, 61, 76, 0.92);
+  border-color: rgba(255, 255, 255, 0.34);
+}
+
+#screen-lock .lock-power-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+#screen-lock .lock-power-btn.danger:hover:not(:disabled) {
+  background: rgba(185, 28, 28, 0.78);
+  border-color: rgba(248, 113, 113, 0.80);
+}
+
+#screen-lock .lock-power-btn:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+}
+
+#screen-lock .lock-power-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+@media (max-width: 600px) {
+  #screen-lock .lock-container {
+    padding: 16px;
+  }
+
+  #screen-lock .lock-center-content {
+    gap: 20px;
+  }
+
+  #screen-lock .lock-big-time {
+    font-size: 52px;
+  }
+
+  #screen-lock .lock-big-date {
+    font-size: 14px;
+  }
+
+  #screen-lock .lock-form {
+    max-width: 100%;
+    gap: 8px;
+  }
+
+  #screen-lock .lock-bottom-bar {
+    gap: 8px;
+  }
+
+  #screen-lock .lock-power-btn {
+    padding: 0 14px;
+    font-size: 12.5px;
+  }
+}
+}

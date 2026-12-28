@@ -77,7 +77,7 @@ body.is-light-theme .store-batch-bar {
 .guide-trouble-steps { margin: 0 0 12px; padding-left: 18px; font-size: 13px; line-height: 1.5; }
 
 /* ============================================================================
-   ARDUVAZ (DEFAULT) — İKİLİ YÜZEN KAPSÜL ALT PANEL (faces.css ile uyumlu)
+   ARDUVAZ (DEFAULT): İKİLİ YÜZEN KAPSÜL ALT PANEL (faces.css ile uyumlu)
    Not: Eski tam genişlikli #taskbar ve #face-bottom-dock gizleme kuralı
    kaldırıldı; ortadaki kapsül (Başlat/uygulamalar) artık görünür.
    ============================================================================ */

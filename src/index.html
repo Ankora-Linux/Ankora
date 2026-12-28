@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: data:; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' asset: https://asset.localhost file: data: blob: https://*.tile.openstreetmap.org https://tile.openstreetmap.org https://raw.githubusercontent.com https://avatars.githubusercontent.com https://github.com; media-src 'self' asset: https://asset.localhost blob: data:; font-src 'self' file: data:; connect-src 'self' ipc: http://ipc.localhost file: http://127.0.0.1:49152 http://127.0.0.1:11434 http://localhost:11434 https://generativelanguage.googleapis.com https://api.groq.com https://api.openai.com https://openrouter.ai https://api.anthropic.com https://api.github.com https://github.com https://objects.githubusercontent.com https://raw.githubusercontent.com https://api.open-meteo.com https://geocoding-api.open-meteo.com https://wttr.in https://nominatim.openstreetmap.org https://overpass-api.de; frame-src 'self' file: data: blob: http://127.0.0.1:49152 https://duckduckgo.com https://*.duckduckgo.com https://ankalab.flarum.cloud https://ankora-linux.github.io https://pkginfo.devuan.org https://*.wikipedia.org https://github.com https://news.ycombinator.com https://kernel.org https://www.openstreetmap.org; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: data:; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' asset: https://asset.localhost file: data: blob: https://*.tile.openstreetmap.org https://tile.openstreetmap.org https://raw.githubusercontent.com https://avatars.githubusercontent.com https://github.com; media-src 'self' asset: https://asset.localhost blob: data:; font-src 'self' file: data:; connect-src 'self' ipc: http://ipc.localhost file: http://127.0.0.1:49152 http://127.0.0.1:11434 http://localhost:11434 https://generativelanguage.googleapis.com https://api.groq.com https://api.openai.com https://openrouter.ai https://api.anthropic.com https://api.github.com https://github.com https://objects.githubusercontent.com https://raw.githubusercontent.com https://api.open-meteo.com https://geocoding-api.open-meteo.com https://wttr.in https://nominatim.openstreetmap.org https://overpass-api.de; frame-src 'self' file: data: blob: http://127.0.0.1:49152 https://duckduckgo.com https://*.duckduckgo.com https://ankalab.flarum.cloud https://ankora-linux.github.io https://*.wikipedia.org https://github.com https://news.ycombinator.com https://kernel.org https://www.openstreetmap.org; object-src 'none'; base-uri 'self'; form-action 'self'">
   <title>Ayaz · Ankora Linux</title>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="fonts/fonts.css">
@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="css/spark-shell.css?v=5.2.0">
   <link rel="stylesheet" href="css/kiyi-shelf.css?v=5.2.0">
   <link rel="stylesheet" href="css/shell-surfaces.css?v=5.2.0">
+  <link rel="stylesheet" href="css/lock-screen.css?v=5.2.0">
   <link rel="stylesheet" href="css/perf-overrides.css?v=5.2.0">
 </head>
 <body class="desktop-body theme-light is-light-theme" data-face="default">
@@ -63,64 +64,66 @@
   <div id="screen-night" class="screen-night"></div>
 
   <!-- AYAZ DE GÜVENLİ KİLİT EKRANI (LOCK SCREEN OVERLAY) -->
-  <div id="screen-lock" class="screen-lock-overlay">
-    <div class="lock-backdrop"></div>
+  <div id="screen-lock" class="screen-lock-overlay" role="dialog" aria-modal="true" aria-label="Ankora Linux Kilit Ekranı">
+    <div class="lock-wallpaper" id="lock-wallpaper" aria-hidden="true"></div>
+    <div class="lock-backdrop" aria-hidden="true"></div>
     <div class="lock-container">
-      <!-- Üst Durum ve Saat -->
+      <!-- Üst Marka ve Canlı Durum Hapları -->
       <div class="lock-top-bar">
         <div class="lock-brand">
-          <img src="logo.svg" alt="Ankora" class="lock-brand-icon" width="20" height="20">
+          <img src="logo.svg" alt="Ankora Linux" class="lock-brand-icon" width="20" height="20">
           <span>Ankora Linux</span>
         </div>
         <div class="lock-indicators">
-          <span class="lock-pill" id="lock-wifi-status">Bağlı</span>
-          <span class="lock-pill" id="lock-battery-status">Pil: %100</span>
+          <span class="lock-pill" id="lock-wifi-status">Çevrimdışı</span>
+          <span class="lock-pill" id="lock-battery-status">AC</span>
         </div>
       </div>
 
+      <!-- Orta Kutusuz Saat, Avatar ve Parola Satırı -->
       <div class="lock-center-content">
         <div class="lock-clock-box">
-          <div class="lock-big-time" id="lock-clock-time">16:48</div>
-          <div class="lock-big-date" id="lock-clock-date">Cuma, 25 Eylül 2026</div>
+          <div class="lock-big-time" id="lock-clock-time">17:53</div>
+          <div class="lock-big-date" id="lock-clock-date">28 Aralık 2026, Pazartesi</div>
         </div>
 
         <div class="lock-auth-card">
           <div class="lock-avatar-wrap">
-            <img src="logo.svg" alt="ankora" class="lock-avatar" width="64" height="64">
-            <span class="lock-avatar-status"></span>
+            <img src="logo.svg" alt="Ankora Linux kullanıcı avatarı" class="lock-avatar" width="76" height="76">
           </div>
           <div class="lock-username" id="lock-username-display">ankora</div>
 
-          <!-- PIN / Şifre Giriş Formu (CSP Uyumlu) -->
-          <form class="lock-form" id="lock-auth-form">
-            <div class="lock-input-group">
-              <input type="password" id="lock-password-input" class="lock-input" placeholder="Parola veya Enter..." autocomplete="current-password">
-              <button type="button" class="btn-toggle-eye" id="btn-lock-toggle-pass" title="Göster/Gizle"><svg class="glyph" aria-hidden="true"><use href="#ico-eye"></use></svg></button>
-            </div>
-            <button type="submit" class="btn-unlock" id="btn-lock-submit" title="Giriş Yap">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <!-- PIN / Parola Giriş Formu (CSP Uyumlu) -->
+          <form class="lock-form" id="lock-auth-form" autocomplete="off">
+            <input type="password" id="lock-password-input" class="lock-input" placeholder="PIN veya Enter..." aria-label="PIN veya parola" autocomplete="current-password">
+            <button type="button" class="lock-icon-btn btn-toggle-eye" id="btn-lock-toggle-pass" title="Parolayı göster veya gizle" aria-label="Parolayı göster veya gizle">
+              <svg class="glyph" aria-hidden="true"><use href="#ico-eye"></use></svg>
+            </button>
+            <button type="submit" class="lock-icon-btn btn-unlock" id="btn-lock-submit" title="Kilidi aç" aria-label="Kilidi aç">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                 <line x1="5" y1="12" x2="19" y2="12"></line>
                 <polyline points="12 5 19 12 12 19"></polyline>
               </svg>
             </button>
           </form>
 
-          <div class="lock-error-msg" id="lock-error-msg"></div>
+          <div class="lock-hint-text" id="lock-hint-text">Kilidi açmak için Enter tuşuna basın</div>
+          <div class="lock-error-msg" id="lock-error-msg" role="alert" aria-live="assertive"></div>
         </div>
       </div>
 
       <!-- Alt Güç Aksiyonları -->
       <div class="lock-bottom-bar">
-        <button class="lock-power-btn" id="lock-btn-suspend" title="Sistemi Askıya Al">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+        <button type="button" class="lock-power-btn" id="lock-btn-suspend" title="Sistemi Askıya Al">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
           Askıya Al
         </button>
-        <button class="lock-power-btn" id="lock-btn-restart" title="Sistemi Yeniden Başlat">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+        <button type="button" class="lock-power-btn" id="lock-btn-restart" title="Sistemi Yeniden Başlat">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
           Yeniden Başlat
         </button>
-        <button class="lock-power-btn danger" id="lock-btn-shutdown" title="Sistemi Kapat">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"></path><line x1="12" y1="2" x2="12" y2="12"></line></svg>
+        <button type="button" class="lock-power-btn danger" id="lock-btn-shutdown" title="Sistemi Kapat">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"></path><line x1="12" y1="2" x2="12" y2="12"></line></svg>
           Kapat
         </button>
       </div>
@@ -3457,7 +3460,7 @@
           <span id="phone-connect-title">Telefon Bağlantısı (KDE Connect)</span>
         </div>
         <div class="window-controls">
-          <button class="ctrl-btn min" title="Simge Durumuna Küçült" aria-label="Küçült">—</button>
+          <button class="ctrl-btn min" title="Simge Durumuna Küçült" aria-label="Küçült">&#8722;</button>
           <button class="ctrl-btn max" title="Tam Ekran Yap" aria-label="Ekranı Kapla">□</button>
           <button class="ctrl-btn close" title="Kapat (Esc)" aria-label="Kapat">✕</button>
         </div>
@@ -3504,7 +3507,7 @@
           <span id="webapp-store-title">Ankora Web Mağazası (WebApp)</span>
         </div>
         <div class="window-controls">
-          <button class="ctrl-btn min" title="Simge Durumuna Küçült" aria-label="Küçült">—</button>
+          <button class="ctrl-btn min" title="Simge Durumuna Küçült" aria-label="Küçült">&#8722;</button>
           <button class="ctrl-btn max" title="Tam Ekran Yap" aria-label="Ekranı Kapla">□</button>
           <button class="ctrl-btn close" title="Kapat (Esc)" aria-label="Kapat">✕</button>
         </div>
@@ -3578,7 +3581,7 @@
           <span id="gaming-hub-title">Oyun &amp; Windows Uyumluluk Merkezi</span>
         </div>
         <div class="window-controls">
-          <button class="ctrl-btn min" title="Simge Durumuna Küçült" aria-label="Küçült">—</button>
+          <button class="ctrl-btn min" title="Simge Durumuna Küçült" aria-label="Küçült">&#8722;</button>
           <button class="ctrl-btn max" title="Tam Ekran Yap" aria-label="Ekranı Kapla">□</button>
           <button class="ctrl-btn close" title="Kapat (Esc)" aria-label="Kapat">✕</button>
         </div>
