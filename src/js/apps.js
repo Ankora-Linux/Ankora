@@ -1847,17 +1847,20 @@
       } catch (e) {}
 
       // Canlı kullanıcı, pil, ağ, ipucu ve duvar kâğıdı bilgisini doldur
-      this.refreshContext().catch(() => {});
+      await this.refreshContext().catch(() => {});
 
       // Yeniden yükleme / yeniden başlatma sonrasında kilit durumu sürdürülür
+      const authRequired = Boolean(
+        configured || (this._lockContext && this._lockContext.system_password_supported)
+      );
       try {
-        const backendLocked = configured
+        const backendLocked = authRequired
           ? await TauriBridge.invoke('is_session_locked').catch(() => false)
           : false;
         const storageLocked = SafeStorage.getItem('ankora_session_locked') === '1';
-        if (configured && (backendLocked || storageLocked)) {
+        if (authRequired && (backendLocked || storageLocked)) {
           await this.lock(true);
-        } else if (!configured && storageLocked) {
+        } else if (!authRequired && storageLocked) {
           SafeStorage.removeItem('ankora_session_locked');
         }
       } catch (e) {}
@@ -1982,13 +1985,17 @@
         return;
       }
       const saved = SafeStorage.getItem('ankora_wallpaper') || 'wallpaper-arduvaz.jpg';
-      const clean = /^[a-zA-Z0-9._-]+$/.test(saved) ? saved : 'wallpaper-arduvaz.jpg';
+      const clean = (/^[a-zA-Z0-9._\/-]+$/.test(saved) && !saved.includes('..')) ? saved : 'wallpaper-arduvaz.jpg';
       wpLayer.style.backgroundImage = `url("${clean}")`;
     },
 
     applyPowerStatus(power) {
       const battEl = document.getElementById('lock-battery-status');
       if (!battEl) return;
+      if (power && power.has_battery === false) {
+        battEl.textContent = 'AC';
+        return;
+      }
       if (power && power.has_battery && typeof power.battery_percent === 'number') {
         const charging = power.battery_status === 'Charging' || power.ac_online === true;
         battEl.textContent = charging
@@ -2050,7 +2057,7 @@
       try {
         const [radio, net] = await Promise.all([
           TauriBridge.invoke('get_radio_state').catch(() => null),
-          TauriBridge.invoke('get_network_status').catch(() => null)
+          TauriBridge.invoke('get_network_info').catch(() => null)
         ]);
         const wifiEl = document.getElementById('lock-wifi-status');
         if (wifiEl) {
@@ -2184,7 +2191,7 @@
 
     async unlock() {
       if (!this.input) return;
-      const entered = this.input.value.trim();
+      const entered = this.input.value;
 
       const btnSubmit = document.getElementById('btn-lock-submit');
       if (btnSubmit) btnSubmit.disabled = true;
