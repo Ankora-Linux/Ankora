@@ -1803,6 +1803,8 @@ const NON_REMOVABLE_CORE_PACKAGES: &[&str] = &[
     "libc6",
     "dpkg",
     "apt",
+    "systemd",
+    "systemd-sysv",
     "sysvinit-core",
     "bash",
     "coreutils",

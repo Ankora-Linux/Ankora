@@ -1,8 +1,8 @@
 #!/bin/sh
 # ==============================================================================
-# Ankora Linux — KDE Plasma 6 Wayland Oturum Sarmalayıcı (SysVinit + elogind)
-# Systemd olmayan ortamda XDG_RUNTIME_DIR, D-Bus oturum veriyolu, sanal makine
-# DRM/imleç uyumluluğu ve oturum çıkışında temiz kapanış (LightDM'e dönüş) sağlar.
+# Ankora Linux — KDE Plasma 6 Wayland Oturum Sarmalayıcı (Debian 13 + systemd)
+# XDG_RUNTIME_DIR, D-Bus oturum veriyolu, sanal makine DRM/imleç uyumluluğu
+# ve oturum çıkışında temiz kapanış (LightDM'e dönüş) sağlar.
 # ==============================================================================
 
 # Plymouth DRM/KMS kilidini serbest bırak
@@ -63,7 +63,7 @@ if [ "$_is_vm" = "1" ]; then
 fi
 unset _is_vm
 
-# Oturum kapanışında SysVinit + elogind altında askıda kalan alt süreçleri temizle
+# Oturum kapanışında askıda kalan alt süreçleri temizle
 # (Plasma Wayland oturumundan çıkıldığında LightDM giriş ekranına anında dönülür)
 _cleanup_wayland_session() {
     _pid_self=$$
@@ -79,7 +79,7 @@ if [ ! -x /usr/bin/startplasma-wayland ]; then
     exit 1
 fi
 
-if command -v dbus-run-session >/dev/null 2>&1; then
+if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && command -v dbus-run-session >/dev/null 2>&1; then
     dbus-run-session -- /bin/sh -c '[ -x /usr/local/bin/ankora-audio-start ] && /usr/local/bin/ankora-audio-start >/dev/null 2>&1 & exec /usr/bin/startplasma-wayland'
     _rc=$?
 else

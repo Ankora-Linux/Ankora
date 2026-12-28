@@ -1,6 +1,6 @@
 #!/bin/sh
 # ==============================================================================
-# Ankora Linux — KDE Plasma 6 X11 Oturum Sarmalayıcı (SysVinit + elogind)
+# Ankora Linux — KDE Plasma 6 X11 Oturum Sarmalayıcı (Debian 13 + systemd)
 # Çakışan Openbox/GTK değişkenlerini temizler, D-Bus oturumunu garantiye alır ve
 # oturum kapanışında geride süreç bırakmadan LightDM'e temiz dönüş sağlar.
 # ==============================================================================

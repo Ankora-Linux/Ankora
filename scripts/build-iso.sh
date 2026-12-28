@@ -1,13 +1,13 @@
 #!/bin/bash
 # ==============================================================================
 # Ankora Linux 5.2 (Spark) - Canlı (Live) ISO Derleme Betiği (Modüler Giriş)
-# Masaüstü Ortamı: Ayaz DE / KDE Plasma 6 / Xfce (SysVinit Core)
+# Masaüstü Ortamı: Ayaz DE / KDE Plasma 6 / Xfce (Debian 13 Trixie + systemd)
 # Mimari: x86_64 (UEFI + BIOS Hibrit Boot)
 #
 # Aşamalar (scripts/iso-stages/):
-#   01-debootstrap.sh    - Host araçları, Devuan anahtarlığı, debootstrap & mount
+#   01-debootstrap.sh    - Host araçları, Debian anahtarlığı, debootstrap & mount
 #   02-chroot-setup.sh   - Chroot paket kurulumu, DE/LightDM, ZRAM, initramfs, XDG
-#   02b-core-tuning.sh   - earlyoom, microcode, FAZ-1 modülleri ve dizüstü güç
+#   02b-core-tuning.sh   - earlyoom, microcode, systemd düşük RAM ve dizüstü güç
 #   03-desktop-assets.sh - Ayaz DE, temalar, ikonlar, Calamares, Xfce/KDE profilleri
 #   04-squashfs-iso.sh   - SquashFS (zstd), GRUB BIOS/UEFI, hibrit ISO & SHA-256
 # ==============================================================================
@@ -20,8 +20,10 @@ STAGES_DIR="$ROOT_DIR/scripts/iso-stages"
 WORK_DIR="/var/tmp/ankora-iso-build"
 CHROOT_DIR="$WORK_DIR/chroot"
 IMAGE_DIR="$WORK_DIR/image"
-DEVUAN_MIRROR="${DEVUAN_SNAPSHOT_URL:-${DEVUAN_MIRROR:-http://deb.devuan.org/merged}}"
-DEVUAN_SUITE="excalibur"
+DEBIAN_MIRROR="${DEBIAN_SNAPSHOT_URL:-${DEBIAN_MIRROR:-http://deb.debian.org/debian}}"
+DEBIAN_SECURITY_MIRROR="${DEBIAN_SECURITY_MIRROR:-http://security.debian.org/debian-security}"
+DEBIAN_SUITE="trixie"
+export DEBIAN_MIRROR DEBIAN_SECURITY_MIRROR DEBIAN_SUITE
 ANKORA_DE="${ANKORA_DE:-ayaz}"
 ANKORA_WORKSHOP="${ANKORA_WORKSHOP:-0}"
 
@@ -55,7 +57,7 @@ echo
 echo "======================================================================"
 echo "   ANKORA LINUX $AYAZ_VERSION (AYAZ DE) CANLI ISO DERLEME SİSTEMİ      "
 echo "======================================================================"
-echo "Sürüm: $AYAZ_VERSION (Spark / SysVinit Core)"
+echo "Sürüm: $AYAZ_VERSION (Spark / Debian 13 Trixie + systemd)"
 echo "Masaüstü Profili: $ANKORA_DE (Workshop=$ANKORA_WORKSHOP)"
 echo "Çıktı Hedefi: $ROOT_DIR/dist/$ISO_NAME"
 echo "======================================================================"

@@ -213,7 +213,11 @@ fi
 MEM_KB=$(grep -m1 MemTotal /proc/meminfo 2>/dev/null | awk '{print $2}')
 if [ -n "$MEM_KB" ] && [ "$MEM_KB" -lt 8388608 ]; then
     if ! swapon -s 2>/dev/null | grep -q zram; then
-        if [ -x /etc/init.d/zram-swap ]; then
+        if [ -x /usr/local/sbin/ankora-zram-setup ]; then
+            /usr/local/sbin/ankora-zram-setup start 2>/dev/null || true
+        elif [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
+            systemctl start ankora-zram.service 2>/dev/null || true
+        elif [ -x /etc/init.d/zram-swap ]; then
             /etc/init.d/zram-swap start 2>/dev/null || true
         elif command -v modprobe >/dev/null 2>&1; then
             modprobe zram num_devices=1 2>/dev/null || true
@@ -460,9 +464,15 @@ else
                 GIO_USE_VOLUME_MONITOR=unix \
                 JSC_useFTLJIT=0 \
                 JSC_useBBQJIT=0 \
-                JSC_useOMGJIT=0
+                JSC_useOMGJIT=0 \
+                JSC_maxPerThreadStackUsage=524288 \
+                WEBKIT_NICOSIA_PAINTING_THREADS=2
             [ "$_AYAZ_A11Y" != "1" ] && set -- "$@" NO_AT_BRIDGE=1
-            [ "$_AYAZ_LOW_RAM" = "1" ] && set -- "$@" JSC_useDFGJIT=0 JSC_gcMaxHeapSize=167772160
+            if [ "$_AYAZ_LOW_RAM" = "1" ]; then
+                set -- "$@" JSC_useDFGJIT=0 JSC_gcMaxHeapSize=134217728
+            else
+                set -- "$@" JSC_gcMaxHeapSize=167772160
+            fi
             env "$@" "$AYAZ_BIN" >>"$AYAZ_LOG" 2>&1
         else
             "$AYAZ_BIN" >>"$AYAZ_LOG" 2>&1
@@ -484,7 +494,8 @@ else
             pkill -u "$(id -u)" -x picom 2>/dev/null || true
             unset JSC_useFTLJIT JSC_useDFGJIT JSC_useBBQJIT JSC_useOMGJIT \
                   JSC_useConcurrentGC JSC_useGenerationalGC JSC_gcMaxHeapSize \
-                  JSC_maxPerThreadStackUsage MALLOC_ARENA_MAX MALLOC_TRIM_THRESHOLD_ \
+                  JSC_maxPerThreadStackUsage WEBKIT_NICOSIA_PAINTING_THREADS \
+                  MALLOC_ARENA_MAX MALLOC_TRIM_THRESHOLD_ \
                   MALLOC_MMAP_THRESHOLD_ G_SLICE GTK_USE_PORTAL GIO_USE_VFS \
                   GIO_USE_VOLUME_MONITOR NO_AT_BRIDGE MESA_SHADER_CACHE_MAX_SIZE
             export ANKORA_SAFE_MODE=1

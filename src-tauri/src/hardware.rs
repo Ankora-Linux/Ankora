@@ -359,7 +359,7 @@ fn scan_hardware_drivers_blocking() -> Result<HardwareReport, String> {
                 title: "FATİH / ETAP Optik Dokunmatik Sürücüsü (eta-touchdrv)".to_string(),
                 category: "touch".to_string(),
                 description:
-                    "Faz-1 ve Faz-2 Vestel 2/4 kameralı optik dokunmatik paneller için resmî Pardus ETAP DKMS sürücüsü (OpticalDrv/OtdDrv) ve SysVinit köprüsünü kurar."
+                    "Faz-1 ve Faz-2 Vestel 2/4 kameralı optik dokunmatik paneller için resmî Pardus ETAP DKMS sürücüsü (OpticalDrv/OtdDrv) ve systemd/udev servisini kurar."
                         .to_string(),
                 installed: eta_installed,
                 recommended: has_vestel_optical && !eta_installed,

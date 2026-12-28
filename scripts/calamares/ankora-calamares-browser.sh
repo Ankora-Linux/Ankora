@@ -40,7 +40,7 @@ check_connectivity() {
     local url
     if command -v curl >/dev/null 2>&1; then
         if curl -fsSI --proto '=http' --connect-timeout 5 --max-time 8 \
-            "http://deb.devuan.org/merged/dists/excalibur/InRelease" >/dev/null 2>&1; then
+            "http://deb.debian.org/debian/dists/trixie/InRelease" >/dev/null 2>&1; then
             return 0
         fi
         for url in \

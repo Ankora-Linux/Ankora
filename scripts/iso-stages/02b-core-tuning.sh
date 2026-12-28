@@ -55,45 +55,49 @@ SYSCTL_ZRAM
 
 # Tek seferlik Linux 6.12 bellek ayarlayıcısı (THP madvise + MGLRU + RAM'e göre min_free_kbytes)
 # Arka planda süreç bırakmaz; açılışta çekirdek düğümlerini ayarlayıp çıkar.
-cat << 'MEMTUNE_INIT' > /etc/init.d/ankora-mem-tune
+mkdir -p /usr/local/sbin /etc/systemd/system
+cat << 'MEMTUNE_BIN' > /usr/local/sbin/ankora-mem-tune
 #!/bin/sh
-### BEGIN INIT INFO
-# Provides:          ankora-mem-tune
-# Required-Start:    $local_fs
-# Required-Stop:
-# Default-Start:     2 3 4 5
-# Default-Stop:
-# Short-Description: Ankora Linux 6.12 THP madvise, MGLRU ve uyarlanabilir min_free_kbytes
-### END INIT INFO
-case "$1" in
-  start|restart|force-reload)
-    [ -w /sys/kernel/mm/transparent_hugepage/enabled ] && \
-      printf 'madvise' > /sys/kernel/mm/transparent_hugepage/enabled 2>/dev/null || true
-    [ -w /sys/kernel/mm/transparent_hugepage/defrag ] && \
-      printf 'defer+madvise' > /sys/kernel/mm/transparent_hugepage/defrag 2>/dev/null || true
-    if [ -w /sys/kernel/mm/lru_gen/enabled ]; then
-      printf '7' > /sys/kernel/mm/lru_gen/enabled 2>/dev/null \
-        || printf 'y' > /sys/kernel/mm/lru_gen/enabled 2>/dev/null || true
-    fi
-    if [ -w /sys/kernel/mm/lru_gen/min_ttl_ms ]; then
-      printf '1000' > /sys/kernel/mm/lru_gen/min_ttl_ms 2>/dev/null || true
-    fi
-    MEM_KB=$(awk '/^MemTotal:/ {print $2; exit}' /proc/meminfo 2>/dev/null || echo 0)
-    if [ -w /proc/sys/vm/min_free_kbytes ] && [ -n "$MEM_KB" ] && [ "$MEM_KB" -gt 0 ] 2>/dev/null; then
-      if [ "$MEM_KB" -le 2200000 ]; then
-        printf '16384' > /proc/sys/vm/min_free_kbytes 2>/dev/null || true
-      elif [ "$MEM_KB" -le 4400000 ]; then
-        printf '24576' > /proc/sys/vm/min_free_kbytes 2>/dev/null || true
-      else
-        printf '32768' > /proc/sys/vm/min_free_kbytes 2>/dev/null || true
-      fi
-    fi
-    ;;
-esac
+[ -w /sys/kernel/mm/transparent_hugepage/enabled ] && \
+  printf 'madvise' > /sys/kernel/mm/transparent_hugepage/enabled 2>/dev/null || true
+[ -w /sys/kernel/mm/transparent_hugepage/defrag ] && \
+  printf 'defer+madvise' > /sys/kernel/mm/transparent_hugepage/defrag 2>/dev/null || true
+if [ -w /sys/kernel/mm/lru_gen/enabled ]; then
+  printf '7' > /sys/kernel/mm/lru_gen/enabled 2>/dev/null \
+    || printf 'y' > /sys/kernel/mm/lru_gen/enabled 2>/dev/null || true
+fi
+if [ -w /sys/kernel/mm/lru_gen/min_ttl_ms ]; then
+  printf '1000' > /sys/kernel/mm/lru_gen/min_ttl_ms 2>/dev/null || true
+fi
+MEM_KB=$(awk '/^MemTotal:/ {print $2; exit}' /proc/meminfo 2>/dev/null || echo 0)
+if [ -w /proc/sys/vm/min_free_kbytes ] && [ -n "$MEM_KB" ] && [ "$MEM_KB" -gt 0 ] 2>/dev/null; then
+  if [ "$MEM_KB" -le 2200000 ]; then
+    printf '16384' > /proc/sys/vm/min_free_kbytes 2>/dev/null || true
+  elif [ "$MEM_KB" -le 4400000 ]; then
+    printf '24576' > /proc/sys/vm/min_free_kbytes 2>/dev/null || true
+  else
+    printf '32768' > /proc/sys/vm/min_free_kbytes 2>/dev/null || true
+  fi
+fi
 exit 0
-MEMTUNE_INIT
-chmod 0755 /etc/init.d/ankora-mem-tune
-update-rc.d ankora-mem-tune defaults 06 94 2>/dev/null || true
+MEMTUNE_BIN
+chmod 0755 /usr/local/sbin/ankora-mem-tune
+
+cat << 'MEMTUNE_UNIT' > /etc/systemd/system/ankora-mem-tune.service
+[Unit]
+Description=Ankora Linux 6.12 Memory Tuning (THP madvise and MGLRU)
+After=local-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/ankora-mem-tune
+
+[Install]
+WantedBy=multi-user.target
+MEMTUNE_UNIT
+chmod 0644 /etc/systemd/system/ankora-mem-tune.service
+systemctl enable ankora-mem-tune.service 2>/dev/null || true
 
 # FAZ-1/2/3 dokunmatik çekirdek modüllerini açılışta garantiye al
 mkdir -p /etc/modules-load.d
@@ -106,61 +110,14 @@ for _tm in hid_multitouch usbtouchscreen; do
 done
 unset _tm
 
-# EarlyOOM: Düşük bellekli PC'lerde masaüstü kilitlenmeden önce erken OOM koruması (SysVinit)
+# EarlyOOM: Düşük bellekli PC'lerde masaüstü kilitlenmeden önce erken OOM koruması (systemd)
 mkdir -p /etc/default
 cat << 'EARLYOOM_DEF' > /etc/default/earlyoom
-EARLYOOM_ARGS="-m 5 -s 10 -r 60 --avoid '(^|/)(ayaz-de|openbox|Xorg|lightdm|dbus-daemon|init)$' --prefer '(^|/)(WebKitWebProcess|brave|chrome|chromium|firefox|zen-bin|ollama)$'"
+EARLYOOM_ARGS="-m 5 -s 10 -r 60 --avoid '(^|/)(systemd|systemd-journald|systemd-logind|ayaz-de|openbox|Xorg|lightdm|dbus-daemon)$' --prefer '(^|/)(WebKitWebProcess|brave|chrome|chromium|firefox|zen-bin|ollama)$'"
 EARLYOOM_DEF
 if command -v earlyoom >/dev/null 2>&1; then
-    echo "[OK] earlyoom kurulu ve SysVinit servisi yapılandırılıyor."
-    cat << 'EARLYOOM_INIT' > /etc/init.d/earlyoom
-#!/bin/sh
-### BEGIN INIT INFO
-# Provides:          earlyoom
-# Required-Start:    $local_fs
-# Required-Stop:     $local_fs
-# Default-Start:     2 3 4 5
-# Default-Stop:      0 1 6
-# Short-Description: Erken bellek koruyucu (earlyoom)
-### END INIT INFO
-DAEMON=/usr/bin/earlyoom
-PIDFILE=/var/run/earlyoom.pid
-[ -x "$DAEMON" ] || exit 0
-[ -r /etc/default/earlyoom ] && . /etc/default/earlyoom
-case "$1" in
-  start)
-    if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
-      exit 0
-    fi
-    # shellcheck disable=SC2086
-    start-stop-daemon --start --background --quiet --make-pidfile --pidfile "$PIDFILE" \
-      --exec "$DAEMON" -- ${EARLYOOM_ARGS:--m 5 -s 10 -r 60}
-    ;;
-  stop)
-    start-stop-daemon --stop --quiet --retry 5 --pidfile "$PIDFILE" 2>/dev/null || true
-    rm -f "$PIDFILE"
-    ;;
-  restart|force-reload)
-    "$0" stop
-    "$0" start
-    ;;
-  status)
-    if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
-      echo "earlyoom çalışıyor"
-    else
-      echo "earlyoom durduruldu"
-      exit 3
-    fi
-    ;;
-  *)
-    echo "Kullanım: $0 {start|stop|restart|status}" >&2
-    exit 1
-    ;;
-esac
-exit 0
-EARLYOOM_INIT
-    chmod 0755 /etc/init.d/earlyoom
-    update-rc.d earlyoom defaults 10 90 2>/dev/null || true
+    echo "[OK] earlyoom kurulu ve systemd servisi etkinleştiriliyor."
+    systemctl enable earlyoom.service 2>/dev/null || true
 fi
 
 # PulseAudio düşük bellek yapılandırması (boştayken hızlı uyku + küçük SHM)
@@ -172,8 +129,8 @@ resample-method = speex-float-1
 exit-idle-time = 20
 PA_LOWMEM
 
-# Dizüstü güç yönetimi: TLP + acpid + thermald + elogind kapak uykusu + pil şarj eşiği servisi
-mkdir -p /etc/tlp.d /etc/elogind/logind.conf.d /etc/ankora
+# Dizüstü güç yönetimi: TLP + acpid + thermald + systemd-logind kapak uykusu + pil şarj eşiği servisi
+mkdir -p /etc/tlp.d /etc/systemd/logind.conf.d /etc/systemd/journald.conf.d /etc/systemd/system.conf.d /etc/systemd/coredump.conf.d /etc/ankora
 cat << 'TLP_CONF' > /etc/tlp.d/99-ankora.conf
 TLP_ENABLE=1
 CPU_SCALING_GOVERNOR_ON_AC=schedutil
@@ -190,74 +147,122 @@ RUNTIME_PM_ON_BAT=auto
 USB_AUTOSUSPEND=1
 TLP_CONF
 
-cat << 'ELOGIND_PWR' > /etc/elogind/logind.conf.d/99-ankora-power.conf
+cat << 'LOGIND_PWR' > /etc/systemd/logind.conf.d/99-ankora-power.conf
 [Login]
 HandlePowerKey=poweroff
 HandleLidSwitch=suspend
 HandleLidSwitchExternalPower=suspend
 HandleLidSwitchDocked=ignore
-ELOGIND_PWR
+NAutoVTs=2
+ReserveVT=2
+LOGIND_PWR
+chmod 0644 /etc/systemd/logind.conf.d/99-ankora-power.conf
 
-for _psvc in tlp acpid thermald; do
-    if [ -f "/etc/init.d/$_psvc" ]; then
-        update-rc.d "$_psvc" defaults 2>/dev/null || true
-    fi
+cat << 'JOURNAL_LOWMEM' > /etc/systemd/journald.conf.d/99-ankora-lowmem.conf
+[Journal]
+Storage=auto
+Compress=yes
+RuntimeMaxUse=16M
+RuntimeMaxFileSize=4M
+SystemMaxUse=48M
+MaxRetentionSec=7day
+JOURNAL_LOWMEM
+chmod 0644 /etc/systemd/journald.conf.d/99-ankora-lowmem.conf
+
+cat << 'SYSD_FASTBOOT' > /etc/systemd/system.conf.d/99-ankora-fastboot.conf
+[Manager]
+DefaultTimeoutStartSec=15s
+DefaultTimeoutStopSec=10s
+DefaultLimitNOFILE=1024:524288
+SYSD_FASTBOOT
+chmod 0644 /etc/systemd/system.conf.d/99-ankora-fastboot.conf
+
+cat << 'COREDUMP_OFF' > /etc/systemd/coredump.conf.d/99-ankora.conf
+[Coredump]
+Storage=none
+ProcessSizeMax=0
+COREDUMP_OFF
+chmod 0644 /etc/systemd/coredump.conf.d/99-ankora.conf
+
+# Canlı oturumda ve açılışın ilk 15 dakikasında APT zamanlayıcı RAM sıçramasını önle
+for _apt_timer in apt-daily.timer apt-daily-upgrade.timer; do
+    mkdir -p "/etc/systemd/system/${_apt_timer}.d"
+    cat << 'APT_GUARD' > "/etc/systemd/system/${_apt_timer}.d/99-ankora-live-guard.conf"
+[Unit]
+ConditionPathExists=/etc/ankora/installed
+[Timer]
+OnBootSec=15min
+APT_GUARD
+    chmod 0644 "/etc/systemd/system/${_apt_timer}.d/99-ankora-live-guard.conf"
+done
+unset _apt_timer
+
+for _psvc in tlp.service acpid.service thermald.service; do
+    systemctl enable "$_psvc" 2>/dev/null || true
 done
 unset _psvc
 
-cat << 'ANKORA_PWR_INIT' > /etc/init.d/ankora-power
+cat << 'ANKORA_PWR_BIN' > /usr/local/sbin/ankora-power-apply
 #!/bin/sh
-### BEGIN INIT INFO
-# Provides:          ankora-power
-# Required-Start:    $local_fs
-# Required-Stop:
-# Default-Start:     2 3 4 5
-# Default-Stop:
-# Short-Description: Ankora pil şarj sınırı ve güç politikası yükleyici
-### END INIT INFO
 CONF="/etc/ankora/battery-limit.conf"
-case "$1" in
-  start|restart|force-reload)
-    if [ -r "$CONF" ]; then
-      LIMIT="$(sed -n 's/^CHARGE_LIMIT=//p' "$CONF" | head -n 1 | tr -cd '0-9')"
-      if [ -n "$LIMIT" ] && [ "$LIMIT" -ge 60 ] 2>/dev/null && [ "$LIMIT" -le 100 ] 2>/dev/null; then
-        for bat in /sys/class/power_supply/BAT*; do
-          [ -d "$bat" ] || continue
-          if [ -w "$bat/charge_control_end_threshold" ]; then
-            printf '%s' "$LIMIT" > "$bat/charge_control_end_threshold" 2>/dev/null || true
-          elif [ -w "$bat/charge_stop_threshold" ]; then
-            printf '%s' "$LIMIT" > "$bat/charge_stop_threshold" 2>/dev/null || true
-          fi
-        done
-        for cm in /sys/bus/platform/drivers/ideapad_acpi/VPC*/conservation_mode; do
-          [ -w "$cm" ] || continue
-          if [ "$LIMIT" -lt 95 ]; then
-            printf '1' > "$cm" 2>/dev/null || true
-          else
-            printf '0' > "$cm" 2>/dev/null || true
-          fi
-        done
+if [ -r "$CONF" ]; then
+  LIMIT="$(sed -n 's/^CHARGE_LIMIT=//p' "$CONF" | head -n 1 | tr -cd '0-9')"
+  if [ -n "$LIMIT" ] && [ "$LIMIT" -ge 60 ] 2>/dev/null && [ "$LIMIT" -le 100 ] 2>/dev/null; then
+    for bat in /sys/class/power_supply/BAT*; do
+      [ -d "$bat" ] || continue
+      if [ -w "$bat/charge_control_end_threshold" ]; then
+        printf '%s' "$LIMIT" > "$bat/charge_control_end_threshold" 2>/dev/null || true
+      elif [ -w "$bat/charge_stop_threshold" ]; then
+        printf '%s' "$LIMIT" > "$bat/charge_stop_threshold" 2>/dev/null || true
       fi
-    fi
-    ;;
-esac
-exit 0
-ANKORA_PWR_INIT
-chmod 0755 /etc/init.d/ankora-power
-update-rc.d ankora-power defaults 20 80 2>/dev/null || true
-
-# Kullanılmayan ek sanal konsolları (tty3..tty6) devre dışı bırak: ~10-16 MB RAM tasarrufu
-# (tty1 masaüstü ve tty2 acil kurtarma kabuğu korunur)
-if [ -f /etc/inittab ]; then
-    sed -i -E 's/^([3-6]:[0-9]+:respawn:.*getty.*tty[3-6])/#\1/' /etc/inittab 2>/dev/null || true
+    done
+    for cm in /sys/bus/platform/drivers/ideapad_acpi/VPC*/conservation_mode; do
+      [ -w "$cm" ] || continue
+      if [ "$LIMIT" -lt 95 ]; then
+        printf '1' > "$cm" 2>/dev/null || true
+      else
+        printf '0' > "$cm" 2>/dev/null || true
+      fi
+    done
+  fi
 fi
+exit 0
+ANKORA_PWR_BIN
+chmod 0755 /usr/local/sbin/ankora-power-apply
 
-# Boşta gereksiz bellek tüketen isteğe bağlı SysVinit arka plan servislerini açılıştan kaldır
-# (Yerel tarama simple-scan ve ağ/yazıcı temel akışı etkilenmez; gerekirse elle başlatılabilir)
-for _idle_svc in cups-browsed saned avahi-daemon exim4 rsync rpcbind ModemManager speech-dispatcher; do
-    if [ -f "/etc/init.d/$_idle_svc" ]; then
-        update-rc.d -f "$_idle_svc" remove 2>/dev/null || true
-    fi
+cat << 'ANKORA_PWR_UNIT' > /etc/systemd/system/ankora-power.service
+[Unit]
+Description=Ankora Battery Charge Limit and Power Policy
+After=local-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/ankora-power-apply
+
+[Install]
+WantedBy=multi-user.target
+ANKORA_PWR_UNIT
+chmod 0644 /etc/systemd/system/ankora-power.service
+systemctl enable ankora-power.service 2>/dev/null || true
+
+# Yazıcıyı soket aktivasyonuyla aç (~25-35 MB boşta RAM tasarrufu) ve gereksiz servisleri kapat
+systemctl disable cups.service 2>/dev/null || true
+systemctl enable cups.socket 2>/dev/null || true
+for _idle_svc in \
+    cups-browsed.service \
+    saned.socket \
+    avahi-daemon.service \
+    avahi-daemon.socket \
+    exim4.service \
+    rsync.service \
+    rpcbind.service \
+    ModemManager.service \
+    speech-dispatcher.service \
+    NetworkManager-wait-online.service \
+    systemd-networkd-wait-online.service; do
+    systemctl disable "$_idle_svc" 2>/dev/null || true
+    systemctl mask "$_idle_svc" 2>/dev/null || true
 done
 unset _idle_svc
 CORETUNING

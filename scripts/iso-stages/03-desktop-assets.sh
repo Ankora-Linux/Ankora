@@ -677,7 +677,7 @@ window.xfce4-panel {
 XFCE_GTKCSS
 done
 
-# LightDM oturum seçicisini temizle ve KDE Wayland/X11 oturumlarını SysVinit+elogind sarmalayıcılarına bağla
+# LightDM oturum seçicisini temizle ve KDE Wayland/X11 oturumlarını Ankora sarmalayıcılarına bağla
 rm -f "$CHROOT_DIR/usr/share/xsessions/openbox.desktop" \
       "$CHROOT_DIR/usr/share/xsessions/openbox-kde.desktop" 2>/dev/null || true
 if [ ! -x "$CHROOT_DIR/usr/bin/kwin_wayland" ] || [ ! -x "$CHROOT_DIR/usr/bin/startplasma-wayland" ]; then
@@ -841,7 +841,13 @@ for f in \
     "$CHROOT_DIR/usr/share/polkit-1/rules.d/49-ankora-admin.rules" \
     "$CHROOT_DIR/usr/share/polkit-1/actions/org.ankora.ayaz.pkg-helper.policy" \
     "$CHROOT_DIR/etc/NetworkManager/conf.d/10-ankora-autoconnect.conf" \
-    "$CHROOT_DIR/etc/inittab" \
+    "$CHROOT_DIR/etc/systemd/journald.conf.d/99-ankora-lowmem.conf" \
+    "$CHROOT_DIR/etc/systemd/logind.conf.d/99-ankora-power.conf" \
+    "$CHROOT_DIR/etc/systemd/system.conf.d/99-ankora-fastboot.conf" \
+    "$CHROOT_DIR/etc/systemd/coredump.conf.d/99-ankora.conf" \
+    "$CHROOT_DIR/usr/local/sbin/ankora-zram-setup" \
+    "$CHROOT_DIR/usr/local/sbin/ankora-mem-tune" \
+    "$CHROOT_DIR/usr/local/sbin/ankora-power-apply" \
     "$CHROOT_DIR/etc/X11/Xwrapper.config" \
     "$CHROOT_DIR/usr/local/bin/ayaz-update-helper" \
     "$CHROOT_DIR/usr/local/bin/ayaz-pkg-helper" \

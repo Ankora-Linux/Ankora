@@ -548,6 +548,8 @@ fn ensure_surface_window(
         rect.x, rect.y,
     )));
     let _ = win.show();
+    #[cfg(target_os = "linux")]
+    crate::memory::apply_webkit_document_viewer_cache_model();
     if focused {
         let _ = win.set_focus();
     }
@@ -702,12 +704,12 @@ pub fn open_shell_overlay(
     };
     let thickness = shelf_thickness.unwrap_or(48);
 
-    // Aynı anda yalnızca tek geçici katman açık tutulur (ChromiumOS Ash popover disiplini)
+    // Aynı anda yalnızca tek geçici katman açık tutulur; kapalı WebKit süreçleri RAM tutmasın diye kapatılır.
     for other in OverlayKind::ALL {
         if other != overlay_kind {
             let other_label = other.window_label();
             if let Some(win) = app.get_webview_window(other_label) {
-                let _ = win.hide();
+                let _ = win.close();
             }
             remove_surface_state(other_label);
         }
@@ -755,19 +757,21 @@ pub fn close_shell_overlay(app: tauri::AppHandle, kind: Option<String>) -> Resul
         let overlay_kind = OverlayKind::from_str_checked(&raw_kind)?;
         let label = overlay_kind.window_label();
         if let Some(win) = app.get_webview_window(label) {
-            let _ = win.hide();
+            let _ = win.close();
         }
         remove_surface_state(label);
+        crate::memory::trim_process_heap();
         return Ok(true);
     }
 
     for item in OverlayKind::ALL {
         let label = item.window_label();
         if let Some(win) = app.get_webview_window(label) {
-            let _ = win.hide();
+            let _ = win.close();
         }
         remove_surface_state(label);
     }
+    crate::memory::trim_process_heap();
     Ok(true)
 }
 
@@ -790,9 +794,10 @@ pub async fn configure_shelf_surface(
 
     if !enabled {
         if let Some(win) = app.get_webview_window(label) {
-            let _ = win.hide();
+            let _ = win.close();
         }
         remove_surface_state(label);
+        crate::memory::trim_process_heap();
         return Ok(None);
     }
 

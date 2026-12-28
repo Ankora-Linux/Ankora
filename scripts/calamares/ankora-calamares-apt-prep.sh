@@ -53,7 +53,7 @@ sync_target_resolv() {
 check_connectivity() {
     if command -v curl >/dev/null 2>&1; then
         if curl -fsSI --proto '=http' --connect-timeout 5 --max-time 8 \
-            "http://deb.devuan.org/merged/dists/excalibur/InRelease" >/dev/null 2>&1; then
+            "http://deb.debian.org/debian/dists/trixie/InRelease" >/dev/null 2>&1; then
             return 0
         fi
         if curl -fsSI --proto '=http' --connect-timeout 5 --max-time 8 \
@@ -65,7 +65,7 @@ check_connectivity() {
             return 0
         fi
     elif command -v wget >/dev/null 2>&1; then
-        if wget --spider -q --timeout=6 "http://deb.devuan.org/merged/dists/excalibur/InRelease" 2>/dev/null; then
+        if wget --spider -q --timeout=6 "http://deb.debian.org/debian/dists/trixie/InRelease" 2>/dev/null; then
             return 0
         fi
     fi
@@ -92,7 +92,7 @@ chmod 0644 \
     "${TARGET_ROOT%/}/usr/share/keyrings/"*.pgp \
     "${TARGET_ROOT%/}/usr/share/keyrings/"*.asc 2>/dev/null || true
 
-# 3. Tum depolarla dayanikli apt-get update (Devuan ayna senkronu icin 3 deneme)
+# 3. Tum depolarla dayanikli apt-get update (Debian ayna senkronu icin 3 deneme)
 UPDATE_OK=0
 for _try in 1 2 3; do
     if chroot "$TARGET_ROOT" env DEBIAN_FRONTEND=noninteractive LC_ALL=C apt-get \
@@ -108,12 +108,12 @@ for _try in 1 2 3; do
 done
 
 # 4. Ucuncu parti HTTPS deposu (or. MEB filtresi veya saat sapmasi) takilirsa
-# yalnizca ana Devuan deposuyla indeks guncelle (istege bagli paketler calissin)
-if [ "$UPDATE_OK" -ne 1 ] && [ -f "${TARGET_ROOT%/}/etc/apt/sources.list.d/devuan.sources" ]; then
-    TMP_PARTS="$(mktemp -d "${TARGET_ROOT%/}/tmp/ankora-devuan-src.XXXXXX" 2>/dev/null || true)"
+# yalnizca ana Debian deposuyla indeks guncelle (istege bagli paketler calissin)
+if [ "$UPDATE_OK" -ne 1 ] && [ -f "${TARGET_ROOT%/}/etc/apt/sources.list.d/debian.sources" ]; then
+    TMP_PARTS="$(mktemp -d "${TARGET_ROOT%/}/tmp/ankora-debian-src.XXXXXX" 2>/dev/null || true)"
     if [ -n "$TMP_PARTS" ] && [ -d "$TMP_PARTS" ]; then
         trap 'rm -rf "$TMP_PARTS"' EXIT
-        cp -f "${TARGET_ROOT%/}/etc/apt/sources.list.d/devuan.sources" "$TMP_PARTS/devuan.sources" 2>/dev/null || true
+        cp -f "${TARGET_ROOT%/}/etc/apt/sources.list.d/debian.sources" "$TMP_PARTS/debian.sources" 2>/dev/null || true
         TMP_PARTS_IN_CHROOT="/tmp/$(basename "$TMP_PARTS")"
         for _try in 1 2; do
             if chroot "$TARGET_ROOT" env DEBIAN_FRONTEND=noninteractive LC_ALL=C apt-get \

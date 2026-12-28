@@ -1003,6 +1003,8 @@ fn test_updater_candidate_selection_and_store_search_guards() {
     assert!(!is_valid_apt_search_query("-rf"));
     assert!(!is_valid_apt_search_query("vlc;rm -rf /"));
     assert!(is_non_removable_system_package("ayaz-de"));
+    assert!(is_non_removable_system_package("systemd"));
+    assert!(is_non_removable_system_package("systemd-sysv"));
     assert!(is_non_removable_system_package("linux-image-6.12-amd64"));
     assert!(!is_non_removable_system_package("vlc"));
 
@@ -1225,4 +1227,18 @@ fn test_spark_52_trash_codec_math_snap_and_capsules() {
     assert!(!crate::files::is_safe_network_share_uri("smb://-evil/share"));
     assert!(!crate::files::is_safe_network_share_uri("smb://host/share;id"));
     assert!(!crate::files::is_safe_network_share_uri("smb://host/share\n--flag"));
+
+    // 8. systemd servis durumu ayrıştırması
+    assert_eq!(
+        crate::system::parse_systemctl_service_state("loaded\nactive\n"),
+        (true, true)
+    );
+    assert_eq!(
+        crate::system::parse_systemctl_service_state("loaded\ninactive\n"),
+        (true, false)
+    );
+    assert_eq!(
+        crate::system::parse_systemctl_service_state("not-found\ninactive\n"),
+        (false, false)
+    );
 }

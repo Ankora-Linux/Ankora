@@ -1,6 +1,6 @@
 #!/bin/bash
 # ==============================================================================
-# ISO Stage 01: Host Araçları, Devuan GPG Anahtarlığı, Debootstrap ve Mount
+# ISO Stage 01: Host Araçları, Debian GPG Anahtarlığı, Debootstrap ve Mount
 # (scripts/build-iso.sh tarafından source edilir)
 # ==============================================================================
 
@@ -11,7 +11,7 @@ if [ "${GITHUB_ACTIONS:-}" = "true" ] && { [ "$ANKORA_DE" = "all" ] || [ "$ANKOR
 fi
 
 # 2. Gerekli Host Paketlerinin Denetimi
-REQUIRED_HOST_PKGS=(debootstrap squashfs-tools xorriso isolinux syslinux-common syslinux-efi grub-pc-bin grub-efi-amd64-bin mtools dosfstools wget gpgv)
+REQUIRED_HOST_PKGS=(debootstrap debian-archive-keyring squashfs-tools xorriso isolinux syslinux-common syslinux-efi grub-pc-bin grub-efi-amd64-bin mtools dosfstools wget gpgv)
 MISSING_HOST_PKGS=()
 for pkg in "${REQUIRED_HOST_PKGS[@]}"; do
     if ! dpkg -s "$pkg" &>/dev/null; then
@@ -25,75 +25,24 @@ if [ ${#MISSING_HOST_PKGS[@]} -gt 0 ]; then
     apt-get install -y --no-install-recommends "${MISSING_HOST_PKGS[@]}"
 fi
 
-# Devuan suite betiğini debootstrap için tanımla (Debian host üzerinde eksikse ekle)
-if [ ! -f "/usr/share/debootstrap/scripts/$DEVUAN_SUITE" ]; then
-    echo "[BİLGİ] Debootstrap için $DEVUAN_SUITE profili oluşturuluyor..."
-    if [ -f "/usr/share/debootstrap/scripts/trixie" ]; then
-        ln -sf trixie "/usr/share/debootstrap/scripts/$DEVUAN_SUITE"
-    elif [ -f "/usr/share/debootstrap/scripts/bookworm" ]; then
-        ln -sf bookworm "/usr/share/debootstrap/scripts/$DEVUAN_SUITE"
+# Debian 13 (trixie) debootstrap profilini kontrol et (eski Ubuntu/Debian host'larda yedek bağ kur)
+if [ ! -f "/usr/share/debootstrap/scripts/$DEBIAN_SUITE" ]; then
+    echo "[BİLGİ] Debootstrap için $DEBIAN_SUITE profili oluşturuluyor..."
+    if [ -f "/usr/share/debootstrap/scripts/bookworm" ]; then
+        ln -sf bookworm "/usr/share/debootstrap/scripts/$DEBIAN_SUITE"
     else
-        ln -sf sid "/usr/share/debootstrap/scripts/$DEVUAN_SUITE"
+        ln -sf sid "/usr/share/debootstrap/scripts/$DEBIAN_SUITE"
     fi
 fi
 
-# Devuan GPG resmi anahtarlık denetimi (Excalibur anahtarları için güncel paket öncelikli)
-LOCAL_KEYRING="$ROOT_DIR/third_party/devuan-keyring/gpg/devuan-archive-keyring.gpg"
-LOCAL_DEB="$ROOT_DIR/third_party/devuan-keyring/devuan-keyring_2022.09.04_all.deb"
-STAGED_DEVUAN_KEYRING_DEB=""
-
-TMP_KEYRING_DEB=$(mktemp /tmp/devuan-keyring.XXXXXX.deb)
-rm -f "$TMP_KEYRING_DEB"
-echo "[BİLGİ] Devuan resmi GPG anahtarlığı (devuan-keyring Excalibur) denetleniyor..."
-wget -qO "$TMP_KEYRING_DEB" https://pkgmaster.devuan.org/devuan/pool/main/d/devuan-keyring/devuan-keyring_2026.01.13_all.deb 2>/dev/null \
-    || wget -qO "$TMP_KEYRING_DEB" https://pkgmaster.devuan.org/devuan/pool/main/d/devuan-keyring/devuan-keyring_2025.08.09_all.deb 2>/dev/null \
-    || true
-if [ -s "$TMP_KEYRING_DEB" ] && dpkg-deb -I "$TMP_KEYRING_DEB" >/dev/null 2>&1; then
-    TMP_KEY_DIR=$(mktemp -d /tmp/devuan-key-verify.XXXXXX)
-    dpkg-deb -x "$TMP_KEYRING_DEB" "$TMP_KEY_DIR" 2>/dev/null || true
-    KEY_CAND="$TMP_KEY_DIR/usr/share/keyrings/devuan-archive-keyring.pgp"
-    [ -f "$KEY_CAND" ] || KEY_CAND="$TMP_KEY_DIR/usr/share/keyrings/devuan-archive-keyring.gpg"
-    # Devuan archive signing fingerprints (2022/2025/2026 release keys)
-    if [ -f "$KEY_CAND" ] && command -v gpg >/dev/null 2>&1 \
-       && gpg --batch --with-colons --show-keys "$KEY_CAND" 2>/dev/null | grep -qiE "9F8D6C74DE661075FD171BE3B3982868D104092C|94532124541922FB|BB23C00C61FC752C|72E3CB773315DFA2|Devuan"; then
-        STAGED_DEVUAN_KEYRING_DEB="$TMP_KEYRING_DEB"
-        if [ ! -f /usr/share/keyrings/devuan-archive-keyring.pgp ] && [ ! -f /usr/share/keyrings/devuan-archive-keyring.gpg ]; then
-            dpkg -i "$TMP_KEYRING_DEB" 2>/dev/null || apt-get install -f -y 2>/dev/null || true
-        fi
-    else
-        rm -f "$TMP_KEYRING_DEB"
-        if [ ! -f /usr/share/keyrings/devuan-archive-keyring.gpg ] && [ ! -f /etc/apt/trusted.gpg.d/devuan-archive-keyring.gpg ] && [ -f "$LOCAL_DEB" ]; then
-            echo "[UYARI] İndirilen Devuan anahtarlık parmak izi doğrulanamadı; depo içi anahtarlık kuruluyor." >&2
-            dpkg -i "$LOCAL_DEB" 2>/dev/null || true
-        fi
-    fi
-    rm -rf "$TMP_KEY_DIR"
-else
-    rm -f "$TMP_KEYRING_DEB"
-    if [ ! -f /usr/share/keyrings/devuan-archive-keyring.gpg ] && [ ! -f /etc/apt/trusted.gpg.d/devuan-archive-keyring.gpg ] && [ -f "$LOCAL_DEB" ]; then
-        echo "[BİLGİ] Yerel Devuan anahtarlık paketi kuruluyor ($LOCAL_DEB)..."
-        dpkg -i "$LOCAL_DEB" 2>/dev/null || true
-    fi
-fi
-
-KEYRING_ARGS=()
-if [ -f /usr/share/keyrings/devuan-archive-keyring.pgp ]; then
-    KEYRING_ARGS=("--keyring=/usr/share/keyrings/devuan-archive-keyring.pgp")
-elif [ -f /usr/share/keyrings/devuan-archive-keyring.gpg ]; then
-    KEYRING_ARGS=("--keyring=/usr/share/keyrings/devuan-archive-keyring.gpg")
-elif [ -f /etc/apt/trusted.gpg.d/devuan-archive-keyring.gpg ]; then
-    KEYRING_ARGS=("--keyring=/etc/apt/trusted.gpg.d/devuan-archive-keyring.gpg")
-elif [ -f "$LOCAL_KEYRING" ]; then
-    KEYRING_ARGS=("--keyring=$LOCAL_KEYRING")
-else
-    # Anahtarlıksız kurulum imzasız taban sistem demektir; sessizce geçilmez.
-    echo "[HATA] Devuan GPG anahtarlığı bulunamadı:" >&2
-    echo "       $LOCAL_KEYRING" >&2
-    echo "       /usr/share/keyrings/devuan-archive-keyring.pgp" >&2
-    echo "       /usr/share/keyrings/devuan-archive-keyring.gpg" >&2
-    echo "[HATA] Kurulum imzasız olacağı için durduruldu." >&2
+# Resmi Debian arşiv GPG anahtarlığı (imzasız taban kurulumuna izin verilmez)
+DEBIAN_KEYRING="/usr/share/keyrings/debian-archive-keyring.gpg"
+if [ ! -f "$DEBIAN_KEYRING" ]; then
+    echo "[HATA] Resmi Debian GPG anahtarlığı bulunamadı: $DEBIAN_KEYRING" >&2
+    echo "[HATA] Kurulum imzasız olacağı için durduruldu (debian-archive-keyring kurulu olmalı)." >&2
     exit 1
 fi
+KEYRING_ARGS=("--keyring=$DEBIAN_KEYRING")
 
 # 3. Temiz Çalışma Alanı Hazırlığı
 echo "[1/8] Çalışma dizinleri hazırlanıyor..."
@@ -118,32 +67,18 @@ mkdir -p "$WORK_DIR"
 find "$WORK_DIR" -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null || true
 mkdir -p "$CHROOT_DIR" "$IMAGE_DIR/live" "$IMAGE_DIR/boot/grub" "$ROOT_DIR/dist"
 
-# 4. Debootstrap ile Temel Devuan Excalibur Sisteminin İndirilmesi
-echo "[2/8] Devuan Excalibur SysVinit temel tabanı kuruluyor (debootstrap)..."
+# 4. Debootstrap ile Temel Debian 13 (Trixie) + systemd Sisteminin İndirilmesi
+echo "[2/8] Debian 13 (Trixie) systemd temel tabanı kuruluyor (debootstrap)..."
 debootstrap --arch=amd64 \
     --variant=minbase \
     "${KEYRING_ARGS[@]}" \
-    --include=sysvinit-core,sysvinit-utils,insserv,startpar,initramfs-tools,live-boot,live-config,live-config-sysvinit,ca-certificates \
-    "$DEVUAN_SUITE" "$CHROOT_DIR" "$DEVUAN_MIRROR"
+    --include=systemd,systemd-sysv,libpam-systemd,dbus,dbus-user-session,initramfs-tools,live-boot,live-config,live-config-systemd,ca-certificates \
+    "$DEBIAN_SUITE" "$CHROOT_DIR" "$DEBIAN_MIRROR"
 
-# 5. Sanal Dosya Sistemlerinin Bağlanması (Mount) ve Yalnızca Resmî Arşiv Anahtarlığı Transferi
-# KRİTİK (APT 3.0 / sqv): /usr/share/keyrings/devuan* toplu kopyalanmaz; aksi halde
-# devuan-removed-keys.gpg (süresi dolmuş/SHA-1 anahtarlar) /etc/apt/trusted.gpg.d içine
-# sızar ve APT 3.0 güvenlik uyarısı/hatası üretir. Yalnızca arşiv anahtarlığı aktarılır.
+# 5. Sanal Dosya Sistemlerinin Bağlanması (Mount) ve Resmi Arşiv Anahtarlığı Transferi
 mkdir -p "$CHROOT_DIR/usr/share/keyrings" "$CHROOT_DIR/etc/apt/sources.list.d"
-if [ -n "$STAGED_DEVUAN_KEYRING_DEB" ] && [ -f "$STAGED_DEVUAN_KEYRING_DEB" ]; then
-    cp -f "$STAGED_DEVUAN_KEYRING_DEB" "$CHROOT_DIR/tmp/devuan-keyring-latest.deb"
-    rm -f "$STAGED_DEVUAN_KEYRING_DEB"
-fi
-if [ -f /usr/share/keyrings/devuan-archive-keyring.pgp ]; then
-    cp -Lf /usr/share/keyrings/devuan-archive-keyring.pgp "$CHROOT_DIR/usr/share/keyrings/devuan-archive-keyring.pgp"
-    ln -sf devuan-archive-keyring.pgp "$CHROOT_DIR/usr/share/keyrings/devuan-archive-keyring.gpg"
-elif [ -f /usr/share/keyrings/devuan-archive-keyring.gpg ]; then
-    cp -Lf /usr/share/keyrings/devuan-archive-keyring.gpg "$CHROOT_DIR/usr/share/keyrings/devuan-archive-keyring.gpg"
-elif [ -f "$LOCAL_KEYRING" ]; then
-    cp -Lf "$LOCAL_KEYRING" "$CHROOT_DIR/usr/share/keyrings/devuan-archive-keyring.gpg"
-fi
-chmod 0644 "$CHROOT_DIR/usr/share/keyrings/"devuan-archive-keyring.* 2>/dev/null || true
+cp -Lf "$DEBIAN_KEYRING" "$CHROOT_DIR/usr/share/keyrings/debian-archive-keyring.gpg"
+chmod 0644 "$CHROOT_DIR/usr/share/keyrings/debian-archive-keyring.gpg"
 
 mount --bind /dev "$CHROOT_DIR/dev"
 mount --bind /dev/pts "$CHROOT_DIR/dev/pts"

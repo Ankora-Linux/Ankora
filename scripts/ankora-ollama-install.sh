@@ -2,7 +2,7 @@
 # ==============================================================================
 # Ankora Linux · Ollama yerel model motoru kurulum yardımcısı
 #   - Resmî sürüm arşivini (.tar.zst / .tgz) indirir, sha256 özetiyle doğrular
-#   - /usr/local içine kurar, video/render GPU erişimi ve SysVinit servisini kurar
+#   - /usr/local içine kurar, video/render GPU erişimi ve systemd servisini kurar
 #   Kullanım: ankora-ollama-install            (root ya da sudo -n ile)
 # ==============================================================================
 set -euo pipefail
@@ -48,7 +48,9 @@ ensure_ollama_gpu_groups() {
 if [ -x "$OLLAMA_BIN" ] && "$OLLAMA_BIN" --version >/dev/null 2>&1; then
     log "[OLLAMA] Ollama zaten kurulu: $("$OLLAMA_BIN" --version 2>&1 | head -n1)"
     ensure_ollama_gpu_groups
-    if [ -x "$SERVICE" ]; then
+    if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1 && [ -f /etc/systemd/system/ollama.service ]; then
+        systemctl start ollama.service >/dev/null 2>&1 || true
+    elif [ -x "$SERVICE" ]; then
         "$SERVICE" start >/dev/null 2>&1 || true
     fi
     for _ in $(seq 1 15); do
@@ -153,7 +155,36 @@ ensure_ollama_gpu_groups
 mkdir -p "${OLLAMA_HOME}/.ollama/models"
 chown -R "$OLLAMA_USER":"$OLLAMA_USER" "$OLLAMA_HOME" 2>/dev/null || true
 
-cat > "$SERVICE" <<'OLLAMASERVICE'
+if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
+    cat > /etc/systemd/system/ollama.service <<'OLLAMAUNIT'
+[Unit]
+Description=Ollama Local LLM Service
+After=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/ollama serve
+User=ollama
+Group=ollama
+Restart=on-failure
+RestartSec=3
+Environment="HOME=/usr/share/ollama"
+Environment="OLLAMA_HOST=127.0.0.1:11434"
+Environment="OLLAMA_ORIGINS=http://localhost,http://127.0.0.1,tauri://localhost,http://tauri.localhost"
+Environment="OLLAMA_MAX_LOADED_MODELS=1"
+Environment="OLLAMA_NUM_PARALLEL=1"
+Environment="OLLAMA_KEEP_ALIVE=3m"
+Environment="OLLAMA_MODELS=/usr/share/ollama/.ollama/models"
+
+[Install]
+WantedBy=multi-user.target
+OLLAMAUNIT
+    chmod 0644 /etc/systemd/system/ollama.service
+    systemctl daemon-reload >/dev/null 2>&1 || true
+    systemctl enable ollama.service >/dev/null 2>&1 || true
+    log "[OLLAMA] Servis başlatılıyor (systemd)..."
+    systemctl restart ollama.service >/dev/null 2>&1 || systemctl start ollama.service >/dev/null 2>&1 || true
+else
+    cat > "$SERVICE" <<'OLLAMASERVICE'
 #!/bin/sh
 ### BEGIN INIT INFO
 # Provides:          ollama
@@ -206,11 +237,12 @@ case "$1" in
 esac
 exit 0
 OLLAMASERVICE
-chmod 0755 "$SERVICE"
-update-rc.d ollama defaults 80 20 >/dev/null 2>&1 || true
+    chmod 0755 "$SERVICE"
+    update-rc.d ollama defaults 80 20 >/dev/null 2>&1 || true
 
-log "[OLLAMA] Servis başlatılıyor..."
-"$SERVICE" restart >/dev/null 2>&1 || "$SERVICE" start >/dev/null 2>&1 || true
+    log "[OLLAMA] Servis başlatılıyor..."
+    "$SERVICE" restart >/dev/null 2>&1 || "$SERVICE" start >/dev/null 2>&1 || true
+fi
 
 for _ in $(seq 1 30); do
     if curl -fsS --max-time 2 "http://${OLLAMA_HOST}/api/tags" >/dev/null 2>&1; then

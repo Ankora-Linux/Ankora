@@ -1,8 +1,8 @@
 #!/bin/bash
 # ==============================================================================
-# Ankora Linux — SysVinit + elogind Kullanıcı Ses Oturumu Başlatıcı
+# Ankora Linux — systemd Kullanıcı Ses Oturumu Başlatıcı
 # PipeWire + WirePlumber + pipewire-pulse yığınını temiz sırayla başlatır;
-# kurulu değilse otomatik olarak PulseAudio yedeğine düşer.
+# systemd --user yoksa doğrudan başlatmaya, PipeWire yoksa PulseAudio'ya düşer.
 # ==============================================================================
 set -u
 
@@ -28,6 +28,11 @@ if command -v pipewire >/dev/null 2>&1 \
     if pgrep -u "$_uid" -x pulseaudio >/dev/null 2>&1; then
         pulseaudio --kill >/dev/null 2>&1 || pkill -u "$_uid" -x pulseaudio 2>/dev/null || true
         sleep 0.2
+    fi
+
+    if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1 \
+       && systemctl --user status >/dev/null 2>&1; then
+        systemctl --user start pipewire.socket pipewire-pulse.socket wireplumber.service >/dev/null 2>&1 && exit 0
     fi
 
     if ! pgrep -u "$_uid" -x pipewire >/dev/null 2>&1; then
