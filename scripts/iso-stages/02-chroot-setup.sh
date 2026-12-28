@@ -275,7 +275,6 @@ apt-get install -y --no-install-recommends \
     fonts-noto-core \
     fonts-noto-color-emoji \
     xtrlock \
-    isc-dhcp-client \
     iproute2 \
     net-tools \
     wpasupplicant \
@@ -296,6 +295,7 @@ apt-get install -y --no-install-recommends \
     xdg-utils \
     file \
     scrot \
+    feh \
     xclip \
     xterm \
     xinput \
@@ -324,7 +324,6 @@ apt-get install -y --no-install-recommends \
     libvulkan1 \
     mesa-vulkan-drivers \
     mesa-utils \
-    zram-tools \
     lxpolkit \
     xsettingsd \
     playerctl \
@@ -942,71 +941,19 @@ systemctl disable cups-browsed.service 2>/dev/null || true
 systemctl mask cups-browsed.service 2>/dev/null || true
 systemctl enable bluetooth.service 2>/dev/null || true
 
-# -----------------------------------------------------------------------
-# ZRAM: Sıkıştırılmış RAM Takas Alanı (systemd Servisi & Optimizasyon)
-# -----------------------------------------------------------------------
-mkdir -p /usr/local/sbin /etc/systemd/system
-cat << 'ZRAMSETUP' > /usr/local/sbin/ankora-zram-setup
-#!/bin/sh
-case "${1:-start}" in
-  start)
-    modprobe zram num_devices=1 2>/dev/null || true
-    if [ -e /dev/zram0 ]; then
-      for alg in zstd lz4 lzo; do
-        if grep -q "$alg" /sys/block/zram0/comp_algorithm 2>/dev/null; then
-          echo "$alg" > /sys/block/zram0/comp_algorithm 2>/dev/null && break
-        fi
-      done
-      MEM_TOTAL_KB=$(awk '/^MemTotal:/ {print $2; exit}' /proc/meminfo 2>/dev/null || echo 0)
-      if [ -n "$MEM_TOTAL_KB" ] && [ "$MEM_TOTAL_KB" -gt 0 ] 2>/dev/null; then
-        DISKSIZE=$(( MEM_TOTAL_KB * 1024 / 2 ))
-      else
-        DISKSIZE=1073741824
-      fi
-      echo "$DISKSIZE" > /sys/block/zram0/disksize 2>/dev/null || true
-      mkswap /dev/zram0 >/dev/null 2>&1 || true
-      swapon -p 100 /dev/zram0 2>/dev/null || true
+# Güvenlik duvarı (UFW): chroot içinde güvenli varsayılan kurallar ve servis etkinleştirme
+if [ -f /etc/ufw/ufw.conf ]; then
+    if grep -q '^ENABLED=' /etc/ufw/ufw.conf 2>/dev/null; then
+        sed -i 's/^ENABLED=.*/ENABLED=yes/' /etc/ufw/ufw.conf 2>/dev/null || true
+    else
+        printf 'ENABLED=yes\n' >> /etc/ufw/ufw.conf 2>/dev/null || true
     fi
-    ;;
-  stop)
-    swapoff /dev/zram0 2>/dev/null || true
-    echo 1 > /sys/block/zram0/reset 2>/dev/null || true
-    ;;
-esac
-exit 0
-ZRAMSETUP
-chmod 0755 /usr/local/sbin/ankora-zram-setup
-
-cat << 'ZRAMUNIT' > /etc/systemd/system/ankora-zram.service
-[Unit]
-Description=Ankora ZRAM Compressed Swap
-DefaultDependencies=no
-After=local-fs.target
-Before=swap.target multi-user.target
-
-[Service]
-Type=oneshot
-RemainAfterExit=yes
-ExecStart=/usr/local/sbin/ankora-zram-setup start
-ExecStop=/usr/local/sbin/ankora-zram-setup stop
-
-[Install]
-WantedBy=multi-user.target
-ZRAMUNIT
-chmod 0644 /etc/systemd/system/ankora-zram.service
-systemctl enable ankora-zram.service 2>/dev/null || true
-
-# Kernel ZRAM bellek optimizasyonları (Ultra-Low RAM hedefi)
-mkdir -p /etc/sysctl.d
-cat << 'SYSCTL_ZRAM' > /etc/sysctl.d/99-zram.conf
-vm.swappiness = 100
-vm.page-cluster = 0
-vm.vfs_cache_pressure = 150
-vm.watermark_boost_factor = 0
-vm.dirty_background_ratio = 5
-vm.dirty_ratio = 10
-vm.min_free_kbytes = 32768
-SYSCTL_ZRAM
+fi
+if command -v ufw >/dev/null 2>&1; then
+    ufw default deny incoming >/dev/null 2>&1 || true
+    ufw default allow outgoing >/dev/null 2>&1 || true
+fi
+systemctl enable ufw.service 2>/dev/null || true
 
 # -----------------------------------------------------------------------
 # X11 Otomatik Kiosk Başlatıcı (yalnız Ayaz-only modunda tty1->startx; LightDM varsa LightDM açar)
