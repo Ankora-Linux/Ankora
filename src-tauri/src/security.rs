@@ -1,9 +1,12 @@
 use base64::Engine;
+use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+#[cfg(target_os = "linux")]
+use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -395,8 +398,198 @@ fn get_lock_active_path() -> PathBuf {
     get_ankora_config_dir().join("lock.active")
 }
 
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct LockContextInfo {
+    pub username: String,
+    pub full_name: String,
+    pub hostname: String,
+    pub pin_configured: bool,
+    pub system_password_supported: bool,
+    pub is_live: bool,
+}
+
+fn is_installed_system() -> bool {
+    Path::new("/etc/ankora/installed").is_file()
+}
+
+fn find_unix_chkpwd() -> Option<&'static Path> {
+    for candidate in ["/sbin/unix_chkpwd", "/usr/sbin/unix_chkpwd"] {
+        let p = Path::new(candidate);
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+    None
+}
+
+fn is_valid_posix_username(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 64
+        && !name.starts_with('-')
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
+}
+
+fn parse_real_uid_from_proc_status(status_text: &str) -> Option<u32> {
+    for line in status_text.lines() {
+        if let Some(rest) = line.strip_prefix("Uid:") {
+            if let Some(first) = rest.split_whitespace().next() {
+                if let Ok(uid) = first.parse::<u32>() {
+                    return Some(uid);
+                }
+            }
+        }
+    }
+    None
+}
+
+fn parse_passwd_entry_for_uid(passwd_text: &str, uid: u32) -> Option<(String, String)> {
+    for line in passwd_text.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let fields: Vec<&str> = trimmed.split(':').collect();
+        if fields.len() < 5 {
+            continue;
+        }
+        if fields[2].parse::<u32>().ok() == Some(uid) {
+            let username = fields[0].trim().to_string();
+            let gecos_name = fields[4].split(',').next().unwrap_or("").trim();
+            let full_name = if gecos_name.is_empty() {
+                username.clone()
+            } else {
+                gecos_name.to_string()
+            };
+            return Some((username, full_name));
+        }
+    }
+    None
+}
+
+fn parse_passwd_entry_for_name(passwd_text: &str, target_user: &str) -> Option<String> {
+    for line in passwd_text.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let fields: Vec<&str> = trimmed.split(':').collect();
+        if fields.len() < 5 {
+            continue;
+        }
+        if fields[0].trim() == target_user {
+            let gecos_name = fields[4].split(',').next().unwrap_or("").trim();
+            if !gecos_name.is_empty() {
+                return Some(gecos_name.to_string());
+            }
+        }
+    }
+    None
+}
+
+fn resolve_current_user_identity() -> (String, String) {
+    if let (Ok(status_text), Ok(passwd_text)) = (
+        fs::read_to_string("/proc/self/status"),
+        fs::read_to_string("/etc/passwd"),
+    ) {
+        if let Some(uid) = parse_real_uid_from_proc_status(&status_text) {
+            if let Some(identity) = parse_passwd_entry_for_uid(&passwd_text, uid) {
+                return identity;
+            }
+        }
+    }
+
+    let username = std::env::var("USER")
+        .or_else(|_| std::env::var("USERNAME"))
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "ankora".to_string());
+
+    let full_name = fs::read_to_string("/etc/passwd")
+        .ok()
+        .and_then(|txt| parse_passwd_entry_for_name(&txt, &username))
+        .unwrap_or_else(|| username.clone());
+
+    (username, full_name)
+}
+
+fn resolve_system_hostname() -> String {
+    if let Ok(raw) = fs::read_to_string("/etc/hostname") {
+        let trimmed = raw.trim();
+        if !trimmed.is_empty() {
+            return trimmed.to_string();
+        }
+    }
+    std::env::var("HOSTNAME")
+        .or_else(|_| std::env::var("COMPUTERNAME"))
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "ankora".to_string())
+}
+
+fn verify_linux_system_password(username: &str, password: &str) -> Result<bool, String> {
+    if password.is_empty() || password.contains('\0') || !is_valid_posix_username(username) {
+        return Ok(false);
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let chkpwd = match find_unix_chkpwd() {
+            Some(p) => p,
+            None => return Ok(false),
+        };
+        let mut child = Command::new(chkpwd)
+            .args([username, "nonull"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| format!("Sistem parola doğrulayıcısı başlatılamadı: {}", e))?;
+
+        if let Some(mut stdin) = child.stdin.take() {
+            let mut payload = Vec::with_capacity(password.len() + 1);
+            payload.extend_from_slice(password.as_bytes());
+            payload.push(0u8);
+            let _ = stdin.write_all(&payload);
+            let _ = stdin.flush();
+            payload.fill(0);
+        }
+
+        let status = child
+            .wait()
+            .map_err(|e| format!("Sistem parola doğrulama sonucu okunamadı: {}", e))?;
+        Ok(status.success())
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (username, password);
+        Ok(false)
+    }
+}
+
 pub(crate) fn is_session_locked_internal() -> bool {
-    get_lock_hash_path().exists() && get_lock_active_path().exists()
+    get_lock_active_path().exists()
+}
+
+#[tauri::command]
+pub fn get_lock_context() -> Result<LockContextInfo, String> {
+    let (username, full_name) = resolve_current_user_identity();
+    let hostname = resolve_system_hostname();
+    let pin_configured = is_lock_configured().unwrap_or(false);
+    let is_live = !is_installed_system();
+    let system_password_supported =
+        cfg!(target_os = "linux") && !is_live && find_unix_chkpwd().is_some();
+
+    Ok(LockContextInfo {
+        username,
+        full_name,
+        hostname,
+        pin_configured,
+        system_password_supported,
+        is_live,
+    })
 }
 
 pub(crate) fn compute_salted_pin_hash(salt: &[u8], pin: &str) -> [u8; 32] {
@@ -439,6 +632,9 @@ pub fn set_lock_credentials(current_pin: Option<String>, new_pin: String) -> Res
     let clean_new = new_pin.trim();
     if clean_new.len() < 4 {
         return Err("Yeni PIN veya parola en az 4 karakter olmalıdır.".to_string());
+    }
+    if is_session_locked_internal() {
+        return Err("Oturum kilitliyken kilit parolası değiştirilemez.".to_string());
     }
 
     let is_configured = is_lock_configured()?;
@@ -497,26 +693,29 @@ pub fn verify_lock_credentials(pin: String) -> Result<bool, String> {
     }
 
     let path = get_lock_hash_path();
-    if fs::symlink_metadata(&path).is_err() {
-        return Ok(false);
-    }
-    validate_lock_file_integrity(&path)?;
+    let is_valid = if fs::symlink_metadata(&path).is_ok() {
+        validate_lock_file_integrity(&path)?;
 
-    let data = fs::read(&path).map_err(|e| e.to_string())?;
-    if data.len() < 48 {
-        return Err("Güvenlik Hatası: Kilit verisi bozulmuş veya eksik.".to_string());
-    }
+        let data = fs::read(&path).map_err(|e| e.to_string())?;
+        if data.len() < 48 {
+            return Err("Güvenlik Hatası: Kilit verisi bozulmuş veya eksik.".to_string());
+        }
 
-    let salt = &data[..16];
-    let expected_hash = &data[16..48];
-    let computed_hash = compute_salted_pin_hash(salt, pin.trim());
+        let salt = &data[..16];
+        let expected_hash = &data[16..48];
+        let computed_hash = compute_salted_pin_hash(salt, pin.trim());
 
-    let mut diff = 0u8;
-    for (a, b) in computed_hash.iter().zip(expected_hash.iter()) {
-        diff |= a ^ b;
-    }
-
-    let is_valid = diff == 0;
+        let mut diff = 0u8;
+        for (a, b) in computed_hash.iter().zip(expected_hash.iter()) {
+            diff |= a ^ b;
+        }
+        diff == 0
+    } else if cfg!(target_os = "linux") && is_installed_system() && find_unix_chkpwd().is_some() {
+        let (real_user, _) = resolve_current_user_identity();
+        verify_linux_system_password(&real_user, &pin)?
+    } else {
+        !is_installed_system()
+    };
 
     if let Ok(mut lock) = LOCK_ATTEMPTS.lock() {
         if is_valid {
@@ -542,7 +741,11 @@ pub fn is_session_locked() -> Result<bool, String> {
 
 #[tauri::command]
 pub fn engage_session_lock() -> Result<bool, String> {
-    if !is_lock_configured()? {
+    let pin_configured = is_lock_configured()?;
+    let is_live = !is_installed_system();
+    let system_password_supported =
+        cfg!(target_os = "linux") && !is_live && find_unix_chkpwd().is_some();
+    if !(pin_configured || system_password_supported || is_live) {
         return Ok(false);
     }
     if let Ok(mut auth) = SESSION_UNLOCK_PERMITTED_UNTIL.lock() {
@@ -657,7 +860,9 @@ pub fn lock_x11_session() -> Result<String, String> {
 /// PIN doğrulamasından sonraki 30 saniye içinde yapılabilir (tek kullanımlık yetki).
 #[tauri::command]
 pub fn unlock_x11_session() -> Result<String, String> {
-    if get_lock_hash_path().exists() {
+    let requires_auth = get_lock_hash_path().exists()
+        || (cfg!(target_os = "linux") && is_installed_system() && find_unix_chkpwd().is_some());
+    if requires_auth {
         let is_auth = SESSION_UNLOCK_PERMITTED_UNTIL
             .lock()
             .ok()
@@ -673,7 +878,7 @@ pub fn unlock_x11_session() -> Result<String, String> {
             .unwrap_or(false);
 
         if !is_auth {
-            return Err("Güvenlik İlkesi İhlali: Kilit açma yetkisi yok veya süresi doldu. Lütfen önce PIN doğrulayın.".to_string());
+            return Err("Güvenlik İlkesi İhlali: Kilit açma yetkisi yok veya süresi doldu. Lütfen önce kimlik doğrulayın.".to_string());
         }
     }
     let _ = fs::remove_file(get_lock_active_path());
@@ -691,5 +896,49 @@ pub fn unlock_x11_session() -> Result<String, String> {
     #[cfg(not(target_os = "linux"))]
     {
         Ok("Geliştirme ortamında kilit ekranı arayüz modu aktif.".to_string())
+    }
+}
+
+#[cfg(test)]
+mod lock_context_tests {
+    use super::*;
+
+    #[test]
+    fn parse_uid_and_passwd_extracts_real_user_and_gecos() {
+        let status = "Name:\tayaz-de\nUid:\t1000\t1000\t1000\t1000\nGid:\t1000\t1000\t1000\t1000\n";
+        assert_eq!(parse_real_uid_from_proc_status(status), Some(1000));
+
+        let passwd = "root:x:0:0:root:/root:/bin/bash\n\
+                      pars:x:1000:1000:Pars Ozkan,101,,:/home/pars:/bin/bash\n\
+                      live:x:1001:1001::/home/live:/bin/bash\n";
+        assert_eq!(
+            parse_passwd_entry_for_uid(passwd, 1000),
+            Some(("pars".to_string(), "Pars Ozkan".to_string()))
+        );
+        assert_eq!(
+            parse_passwd_entry_for_uid(passwd, 1001),
+            Some(("live".to_string(), "live".to_string()))
+        );
+        assert_eq!(parse_passwd_entry_for_uid(passwd, 9999), None);
+    }
+
+    #[test]
+    fn verify_linux_password_rejects_empty_nul_and_bad_username() {
+        assert!(!verify_linux_system_password("pars", "").unwrap());
+        assert!(!verify_linux_system_password("pars", "abc\0def").unwrap());
+        assert!(!verify_linux_system_password("-bad", "secret").unwrap());
+        assert!(!verify_linux_system_password("bad;user", "secret").unwrap());
+        assert!(!verify_linux_system_password("", "secret").unwrap());
+    }
+
+    #[test]
+    fn get_lock_context_populates_identity_fields() {
+        let ctx = get_lock_context().expect("get_lock_context should succeed");
+        assert!(!ctx.username.is_empty());
+        assert!(!ctx.full_name.is_empty());
+        assert!(!ctx.hostname.is_empty());
+        if ctx.is_live {
+            assert!(!ctx.system_password_supported);
+        }
     }
 }

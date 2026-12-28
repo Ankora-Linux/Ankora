@@ -368,9 +368,16 @@ LOC_EN
 esac
 unset _INST_LANG
 
-# 9. Kurulu sistemde systemd servislerini ve /etc/resolv.conf sagligini garantiye al
+# 9. Kurulu sistemde systemd servislerini, UFW duvarini ve /etc/resolv.conf sagligini garantiye al
+if [ -f /etc/ufw/ufw.conf ]; then
+    if grep -q '^ENABLED=' /etc/ufw/ufw.conf 2>/dev/null; then
+        sed -i 's/^ENABLED=.*/ENABLED=yes/' /etc/ufw/ufw.conf 2>/dev/null || true
+    else
+        printf 'ENABLED=yes\n' >> /etc/ufw/ufw.conf 2>/dev/null || true
+    fi
+fi
 if command -v systemctl >/dev/null 2>&1; then
-    systemctl enable NetworkManager.service systemd-timesyncd.service ankora-zram.service ankora-mem-tune.service ankora-power.service earlyoom.service cups.socket 2>/dev/null || true
+    systemctl enable NetworkManager.service systemd-timesyncd.service ankora-zram.service ankora-mem-tune.service ankora-power.service earlyoom.service cups.socket ufw.service 2>/dev/null || true
     systemctl disable cups.service NetworkManager-wait-online.service 2>/dev/null || true
 fi
 if [ -x /etc/init.d/network-manager ] && command -v update-rc.d >/dev/null 2>&1; then
