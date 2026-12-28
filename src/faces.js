@@ -388,7 +388,7 @@
     },
 
     // ------------------------------------------------------------------------
-    // YÜZ 1: ARDUVAZ — İkili Yüzen Kapsül Alt Panel (Açık / Koyu Tema Uyumlu)
+    // YÜZ 1: ARDUVAZ - İkili Yüzen Kapsül Alt Panel (Açık / Koyu Tema Uyumlu)
     // (Sol/orta kapsülde Ankora logosu + Arama + Çalışma Alanları + Uygulamalar;
     //  sağ kapsülde Hızlı Izgara + Wi-Fi + Ses + Pil + Saat)
     // ------------------------------------------------------------------------
@@ -499,7 +499,7 @@
     },
 
     // ------------------------------------------------------------------------
-    // YÜZ 2: BAKIR — GNOME 47 / POP!_OS COSMIC MİMARİSİ
+    // YÜZ 2: BAKIR - GNOME 47 / POP!_OS COSMIC MİMARİSİ
     // (32px üst çubuk: sol çalışma alanı hapı, ortalanmış tarih/saat, sağ Hızlı Ayarlar; alt COSMIC dock)
     // ------------------------------------------------------------------------
     renderBakir(topPanel, dock, meta) {
@@ -616,7 +616,7 @@
     },
 
     // ------------------------------------------------------------------------
-    // YÜZ 3: BOSTAN — macOS / ELEMENTARY OS MİMARİSİ
+    // YÜZ 3: BOSTAN - macOS / ELEMENTARY OS MİMARİSİ
     // (28px buzlu cam menü çubuğu + ortalanmış tarih/saat + yüzen Colloid dock)
     // ------------------------------------------------------------------------
     renderBostan(topPanel, dock, hero) {
@@ -757,7 +757,7 @@
     },
 
     // ------------------------------------------------------------------------
-    // YÜZ 8: CIVATA — HYPRLAND / WAYBAR MİNİMALİST ARCH RİCE MİMARİSİ
+    // YÜZ 8: CIVATA - HYPRLAND / WAYBAR MİNİMALİST ARCH RİCE MİMARİSİ
     // (Alt dock YOK! Üstte 3 ayrık yüzen Waybar modülü + keskin 2px çerçeveli pencereler)
     // ------------------------------------------------------------------------
     renderCivata(topPanel, dock, hero) {
@@ -1098,7 +1098,7 @@
         // 2) Statik ve sabit dock'ta yer almayan açık iç pencereler (Notlar, Ankora AI, Hesap Makinesi vb.)
         extraInternalWins.filter(w => !matchedWinIds.has(w.id)).forEach(win => {
           const titleSpan = win.querySelector('.window-meta span');
-          const title = titleSpan ? titleSpan.textContent.split(/ [—–-] /)[0].trim() : (win.id || 'Pencere');
+          const title = titleSpan ? titleSpan.textContent.split(/ [\u2014\u2013-] /)[0].trim() : (win.id || 'Pencere');
           const headerImg = win.querySelector('.window-meta img.win-header-icon');
           const svg = win.querySelector('.window-meta svg');
           const isActive = win.classList.contains('active') && !win.classList.contains('minimized');
@@ -1165,7 +1165,7 @@
         // 3) Sabit dock dışı açık harici X11 pencereleri (Brave, VLC, LibreOffice, GIMP vb.)
         nativeWins.filter(nw => !matchedNativeIds.has(nw.id)).forEach(nw => {
           const rawTitle = nw.title || nw.app_name || 'Uygulama';
-          const shortTitle = rawTitle.split(/ [—–-] /).pop().trim().substring(0, 28) || nw.app_name || 'Uygulama';
+          const shortTitle = rawTitle.split(/ [\u2014\u2013-] /).pop().trim().substring(0, 28) || nw.app_name || 'Uygulama';
           const appKey = String(nw.app_name || nw.wm_class || shortTitle).toLowerCase();
           const letter = String(nw.app_name || shortTitle || '?').charAt(0).toLocaleUpperCase('tr');
 
@@ -1261,10 +1261,10 @@
       let activeTitle = '';
       if (activeNative) {
         const rawT = activeNative.title || activeNative.app_name || '';
-        activeTitle = rawT.split(/ [—–-] /).pop().trim().substring(0, 32);
+        activeTitle = rawT.split(/ [\u2014\u2013-] /).pop().trim().substring(0, 32);
       } else if (activeInternal) {
         const spanT = activeInternal.querySelector('.window-meta span');
-        activeTitle = spanT ? spanT.textContent.split(/ [—–-] /)[0].trim().substring(0, 32) : '';
+        activeTitle = spanT ? spanT.textContent.split(/ [\u2014\u2013-] /)[0].trim().substring(0, 32) : '';
       }
       const bostanTitle = document.getElementById('bostan-active-title');
       if (bostanTitle) bostanTitle.textContent = activeTitle || 'Masaüstü';
@@ -1282,7 +1282,7 @@
         civataTabs.replaceChildren();
         openWins.forEach(win => {
           const titleSpan = win.querySelector('.window-meta span');
-          const title = titleSpan ? titleSpan.textContent.split(/ [—–-] /)[0].trim() : 'Pencere';
+          const title = titleSpan ? titleSpan.textContent.split(/ [\u2014\u2013-] /)[0].trim() : 'Pencere';
           const isActive = win.classList.contains('active') && !win.classList.contains('minimized');
           const pill = document.createElement('button');
           pill.type = 'button';
@@ -1295,7 +1295,7 @@
 
         nativeWins.forEach(nw => {
           const rawTitle = nw.title || nw.app_name || 'Uygulama';
-          const shortTitle = rawTitle.split(/ [—–-] /).pop().trim().substring(0, 22) || nw.app_name || 'Uygulama';
+          const shortTitle = rawTitle.split(/ [\u2014\u2013-] /).pop().trim().substring(0, 22) || nw.app_name || 'Uygulama';
           const pill = document.createElement('button');
           pill.type = 'button';
           pill.className = `civata-tab-pill native-task-tab${nw.is_active ? ' active' : ''}`;
@@ -1345,33 +1345,33 @@
       if (this._lastClockText === compactDateTime) return;
       this._lastClockText = compactDateTime;
 
-      // Yüz 5 (Kıyı — iki satırlı saat ve canlı takvim günü)
+      // Yüz 5 (Kıyı: iki satırlı saat ve canlı takvim günü)
       if (window.KiyiShelf && typeof window.KiyiShelf.updateClock === 'function') {
         window.KiyiShelf.updateClock(now);
       }
 
-      // Yüz 1 (Arduvaz — sağ alt durum kapsülü saati)
+      // Yüz 1 (Arduvaz: sağ alt durum kapsülü saati)
       const arduvazTrayTime = document.querySelector('.arduvaz-tray-time');
       if (arduvazTrayTime) {
         arduvazTrayTime.textContent = timeStr;
         arduvazTrayTime.title = `${dayNum} ${monthName} ${dayName} · Takvim ve Bildirimler`;
       }
 
-      // Yüz 2 (Bakır — sağ alt durum kapsülü saati)
+      // Yüz 2 (Bakır: sağ alt durum kapsülü saati)
       const bakirTrayTime = document.querySelector('.bakir-tray-time');
       if (bakirTrayTime) {
         bakirTrayTime.textContent = timeStr;
         bakirTrayTime.title = `${dayNum} ${monthName} ${dayName} · Takvim ve Bildirimler`;
       }
 
-      // Yüz 3 (macOS / Elementary — ortalanmış tarih ve saat)
+      // Yüz 3 (macOS / Elementary: ortalanmış tarih ve saat)
       const bostanDate = document.querySelector('.bostan-top-date');
       if (bostanDate) {
         bostanDate.textContent = compactDateTime;
         bostanDate.title = `${dayNum} ${monthName} ${dayName} · Takvim ve Bildirimler`;
       }
 
-      // Yüz 8 (Hyprland / Waybar — ortalanmış tarih ve saat)
+      // Yüz 8 (Hyprland / Waybar: ortalanmış tarih ve saat)
       const civataTop = document.querySelector('.civata-top-datetime');
       if (civataTop) {
         civataTop.textContent = `${dayNum} ${monthName} · ${timeStr}`;

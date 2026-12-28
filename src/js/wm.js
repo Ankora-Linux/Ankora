@@ -1172,7 +1172,7 @@
         // oralara dönüş noktalarla yapılır.
         if (!win.classList.contains('open') || win.classList.contains('ws-hide')) return;
         const titleSpan = win.querySelector('.window-meta span');
-        const title = titleSpan ? titleSpan.textContent.split('—')[0].trim() : 'Pencere';
+        const title = titleSpan ? titleSpan.textContent.split('\u2014')[0].trim() : 'Pencere';
         const svg = win.querySelector('.window-meta svg');
         const isActive = win.classList.contains('active') && !win.classList.contains('minimized');
         const tab = makeTab(title, isActive, svg ? svg.outerHTML : '');
@@ -1204,7 +1204,7 @@
 
       // Gerçek X11 Yerel Uygulama Pencereleri Görev Çubuğunda Listelenir
       (this.nativeWindows || []).forEach(nw => {
-        const shortTitle = (nw.title || nw.app_name || 'Uygulama').split(/ [—–-] /).pop().trim().substring(0, 28) || nw.app_name;
+        const shortTitle = (nw.title || nw.app_name || 'Uygulama').split(/ [\u2014\u2013-] /).pop().trim().substring(0, 28) || nw.app_name;
         const appKey = String(nw.app_name || nw.wm_class || shortTitle).toLowerCase();
         const letter = escapeHtml((nw.app_name || '?').charAt(0).toUpperCase());
         const wmClassKey = String(nw.wm_class || '').toLowerCase();
@@ -1413,7 +1413,7 @@
 
       wins.forEach(win => {
         const titleSpan = win.querySelector('.window-meta span');
-        const title = titleSpan ? titleSpan.textContent.split('—')[0].trim() : 'Pencere';
+        const title = titleSpan ? titleSpan.textContent.split('\u2014')[0].trim() : 'Pencere';
         const card = document.createElement('button');
         card.type = 'button';
         card.className = 'overview-card';
@@ -1436,7 +1436,7 @@
         const card = document.createElement('button');
         card.type = 'button';
         card.className = `overview-card ${nw.is_active ? 'active' : ''}`;
-        const title = (nw.title || nw.app_name || 'Uygulama').split('—')[0].trim();
+        const title = (nw.title || nw.app_name || 'Uygulama').split('\u2014')[0].trim();
         const glyph = document.createElement('span');
         glyph.className = 'overview-glyph';
         glyph.style.cssText = 'background:var(--accent-primary);color:#fff;';

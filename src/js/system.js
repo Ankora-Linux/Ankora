@@ -228,11 +228,11 @@
 
         const rows = document.createElement('div');
         rows.className = 'dw-rows';
-        rows.appendChild(this.make('span', null, 'dw-sys-ram', '—'));
-        rows.appendChild(this.make('span', null, 'dw-sys-cores', '—'));
+        rows.appendChild(this.make('span', null, 'dw-sys-ram', '-'));
+        rows.appendChild(this.make('span', null, 'dw-sys-cores', '-'));
         wrap.appendChild(rows);
 
-        wrap.appendChild(this.make('div', 'dw-sub', 'dw-sys-uptime', '—'));
+        wrap.appendChild(this.make('div', 'dw-sub', 'dw-sys-uptime', '-'));
         return wrap;
       }
 
@@ -270,7 +270,7 @@
           const line = document.createElement('div');
           line.className = 'dw-meta-line';
           line.appendChild(this.make('span', 'dw-meta-key', null, pair[0]));
-          line.appendChild(this.make('span', 'dw-meta-val', pair[1], '—'));
+          line.appendChild(this.make('span', 'dw-meta-val', pair[1], '-'));
           meta.appendChild(line);
         });
       wrap.appendChild(meta);
@@ -509,7 +509,7 @@
 
       const place = document.getElementById('dw-weather-place');
       if (place) {
-        place.textContent = city.name || '—';
+        place.textContent = city.name || '-';
         place.title = [city.name, city.admin1, city.country].filter(Boolean).join(', ');
       }
 
@@ -562,7 +562,7 @@
           const temps = document.createElement('span');
           temps.className = 'day-temp';
           temps.append(
-            document.createTextNode((Number.isFinite(Number(maxD)) ? Math.round(Number(maxD)) + '°' : '—') + ' ')
+            document.createTextNode((Number.isFinite(Number(maxD)) ? Math.round(Number(maxD)) + '°' : '-') + ' ')
           );
           const minSmall = document.createElement('small');
           minSmall.textContent = Number.isFinite(Number(minD)) ? Math.round(Number(minD)) + '°' : '';
@@ -650,8 +650,8 @@
       fill.style.width = '0%';
       meter.appendChild(fill);
       wrap.appendChild(meter);
-      wrap.appendChild(this.make('div', 'dw-rows', 'dw-disk-info', '—'));
-      wrap.appendChild(this.make('div', 'dw-sub', 'dw-disk-zram', 'zram: —'));
+      wrap.appendChild(this.make('div', 'dw-rows', 'dw-disk-info', '-'));
+      wrap.appendChild(this.make('div', 'dw-sub', 'dw-disk-zram', 'zram: -'));
     },
 
     buildNetwork(wrap) {
@@ -663,7 +663,7 @@
           const line = document.createElement('div');
           line.className = 'dw-meta-line';
           line.appendChild(this.make('span', 'dw-meta-key', null, pair[0]));
-          line.appendChild(this.make('span', 'dw-meta-val', pair[1], '—'));
+          line.appendChild(this.make('span', 'dw-meta-val', pair[1], '-'));
           meta.appendChild(line);
         });
       wrap.appendChild(meta);
@@ -856,7 +856,7 @@
         const info = document.getElementById('dw-disk-info');
         if (info) {
           const toGB = b => (b / 1073741824).toFixed(1);
-          info.textContent = `${toGB(st.disk_used)} / ${toGB(st.disk_total)} GB — %${pct}`;
+          info.textContent = `${toGB(st.disk_used)} / ${toGB(st.disk_total)} GB (%${pct})`;
         }
         const zramEl = document.getElementById('dw-disk-zram');
         if (zramEl && st.zram_total) {
@@ -873,9 +873,9 @@
         const ok = !!(inf && inf.connected);
         stateEl.textContent = ok ? 'Bağlı' : 'Bağlı değil';
         const iface = document.getElementById('dw-net-iface');
-        if (iface) iface.textContent = inf && inf.interface ? inf.interface : '—';
+        if (iface) iface.textContent = inf && inf.interface ? inf.interface : '-';
         const ip = document.getElementById('dw-net-ip');
-        if (ip) ip.textContent = inf && inf.ip ? inf.ip : '—';
+        if (ip) ip.textContent = inf && inf.ip ? inf.ip : '-';
       }).catch(() => {});
     },
 
@@ -970,25 +970,25 @@
         const total = tele.memory_total_mb || 0;
         ram.textContent = total
           ? (used / 1024).toFixed(1) + ' / ' + (total / 1024).toFixed(1) + ' GB'
-          : '—';
+          : '-';
       }
 
       const cores = document.getElementById('dw-sys-cores');
-      if (cores) cores.textContent = tele.cpu_cores ? tele.cpu_cores + ' çekirdek' : '—';
+      if (cores) cores.textContent = tele.cpu_cores ? tele.cpu_cores + ' çekirdek' : '-';
 
       const up = document.getElementById('dw-sys-uptime');
       if (up) up.textContent = 'Açık: ' + this.formatUptime(tele.uptime_seconds);
 
       const os = document.getElementById('dw-distro-os');
-      if (os) os.textContent = tele.os_name || '—';
+      if (os) os.textContent = tele.os_name || '-';
       const kernel = document.getElementById('dw-distro-kernel');
-      if (kernel) kernel.textContent = tele.kernel || '—';
+      if (kernel) kernel.textContent = tele.kernel || '-';
       const init = document.getElementById('dw-distro-init');
       if (init) init.textContent = tele.init_system || '-';
     },
 
     formatUptime(seconds) {
-      if (!seconds || seconds < 1) return '—';
+      if (!seconds || seconds < 1) return '-';
       const total = Math.floor(seconds);
       const d = Math.floor(total / 86400);
       const h = Math.floor((total % 86400) / 3600);
@@ -1113,7 +1113,7 @@
           this._netState = key;
           if (connected && !wasConnected) {
             const kind = /^(eth|enp|ens|eno|em\d)/.test(iface) ? 'Ethernet' : 'Ağ';
-            ReportManager.showToast(`${kind} bağlantısı kuruldu: ${iface} — ${ip}`);
+            ReportManager.showToast(`${kind} bağlantısı kuruldu: ${iface} (${ip})`);
             Terminal.log(`[AĞ] ${iface} arayüzüne ${ip} adresi atandı.`, 'success');
           } else if (!connected && wasConnected) {
             ReportManager.showToast('Ağ bağlantısı kesildi.', 'error');
@@ -1121,7 +1121,7 @@
           }
         }
 
-        // Kullanıcı şikayeti — kablolu (Ethernet) bağlanınca da panelde
+        // Kullanıcı şikayeti: kablolu (Ethernet) bağlanınca da panelde
         // Wi-Fi simgesi gösteriliyordu. Arayüz adından fiziksel tür çözülür:
         // eth*/enp*/ens*/eno*/em* kablolu; wlan*/wl*/ra* vb. kablosuz sayılır.
         const tray = document.getElementById('tray-wifi-btn');
@@ -1135,11 +1135,30 @@
           tray.title = wifiOff && !isWired
             ? 'Kablosuz Ağ (Wi-Fi): Kapalı'
             : (connected
-              ? (isWired ? `Kablolu Ağ (Ethernet): ${iface} — ${ip}` : `Kablosuz Ağ (Wi-Fi): ${iface} — ${ip}`)
+              ? (isWired ? `Kablolu Ağ (Ethernet): ${iface} (${ip})` : `Kablosuz Ağ (Wi-Fi): ${iface} (${ip})`)
               : 'Ağa bağlı değil');
         }
         const lockPill = document.getElementById('lock-wifi-status');
-        if (lockPill) lockPill.textContent = connected ? 'Ağa bağlı' : 'Çevrimdışı';
+        if (lockPill) lockPill.textContent = connected ? 'Bağlı' : 'Çevrimdışı';
+        TauriBridge.invoke('get_power_status')
+          .then((power) => {
+            if (window.LockManager && typeof window.LockManager.applyPowerStatus === 'function') {
+              window.LockManager.applyPowerStatus(power);
+            } else {
+              const lockBatt = document.getElementById('lock-battery-status');
+              if (lockBatt) {
+                if (power && typeof power.battery_percent === 'number') {
+                  const charging = power.battery_status === 'Charging' || power.ac_online === true;
+                  lockBatt.textContent = charging
+                    ? `Pil %${power.battery_percent} · Şarj`
+                    : `Pil %${power.battery_percent}`;
+                } else {
+                  lockBatt.textContent = 'AC';
+                }
+              }
+            }
+          })
+          .catch(() => {});
         if (typeof window.syncTrayWifiUi === 'function') {
           window.syncTrayWifiUi(this._lastRadioState);
         }
@@ -1262,28 +1281,28 @@
       try {
         const info = await TauriBridge.invoke('get_network_info');
         const maskOf = (p) => {
-          if (!p || p < 1 || p > 32) return '—';
+          if (!p || p < 1 || p > 32) return '-';
           const v = (0xFFFFFFFF << (32 - p)) >>> 0;
           return [24, 16, 8, 0].map(s => (v >>> s) & 255).join('.');
         };
         if (info && info.connected) {
-          if (name) name.textContent = `${info.interface} — ${info.ip}/${info.prefix}`;
+          if (name) name.textContent = `${info.interface} · ${info.ip}/${info.prefix}`;
           if (detail) detail.textContent = info.gateway
             ? `Ağ geçidi ${info.gateway} • ${info.dns.length} DNS sunucusu`
             : 'Ağ geçidi bulunamadı';
           if (tag) tag.style.display = '';
-          set('net-cell-ip', info.ip || '—');
-          set('net-cell-gw', info.gateway || '—');
+          set('net-cell-ip', info.ip || '-');
+          set('net-cell-gw', info.gateway || '-');
           set('net-cell-mask', `/${info.prefix} (${maskOf(info.prefix)})`);
-          set('net-cell-dns', (info.dns && info.dns.length) ? info.dns.join(', ') : '—');
+          set('net-cell-dns', (info.dns && info.dns.length) ? info.dns.join(', ') : '-');
         } else {
           if (name) name.textContent = 'Bağlı arayüz yok';
           if (detail) detail.textContent = 'IPv4 adresi atanmış bir arayüz algılanmadı.';
           if (tag) tag.style.display = 'none';
-          set('net-cell-ip', '—');
-          set('net-cell-gw', '—');
-          set('net-cell-mask', '—');
-          set('net-cell-dns', '—');
+          set('net-cell-ip', '-');
+          set('net-cell-gw', '-');
+          set('net-cell-mask', '-');
+          set('net-cell-dns', '-');
         }
       } catch (err) {
         if (name) name.textContent = 'Ağ bilgisi okunamadı';
@@ -1873,20 +1892,7 @@
         btnLogout.addEventListener('click', () => this.confirmPower('logout'));
       }
 
-      const lockRestart = document.getElementById('lock-btn-restart');
-      if (lockRestart) {
-        lockRestart.addEventListener('click', () => this.executeAction('reboot'));
-      }
-
-      const lockShutdown = document.getElementById('lock-btn-shutdown');
-      if (lockShutdown) {
-        lockShutdown.addEventListener('click', () => this.executeAction('shutdown'));
-      }
-
-      const lockSuspend = document.getElementById('lock-btn-suspend');
-      if (lockSuspend) {
-        lockSuspend.addEventListener('click', () => this.executeAction('suspend'));
-      }
+      // Kilit ekranı güç düğmeleri tek dinleyici olarak LockManager içinde yönetilir.
 
       const modal = document.getElementById('modal-power-dialog');
       if (modal) {
@@ -2189,7 +2195,7 @@
       // Doğru hedef: "Sürücüler & Ağ" başlığının içindeki statik öğelerin
       // altındaki dinamik kapsayıcı. (Eskiden '.files-sidebar-section'
       // aranmıştı; bu sınıf hiçbir yerde yoktu ve disk listesi asla
-      // çizilemiyordu — kullanıcı şikayeti.)
+      // çizilemiyordu (kullanıcı şikayeti).)
       const sidebar = document.getElementById('side-nav-usb-drives')
         || document.getElementById('side-nav-drives')
         || document.querySelector('.files-sidebar');
@@ -2231,8 +2237,8 @@
         item.title = hasMount
           ? (isRemovable
             ? `${d.label} (${d.size})${fsTag}\nBağlantı: ${d.mountpoint}\n• Tıkla: Aç\n• Sağ tık: Güvenle Çıkar`
-            : `${d.label} (${d.size}) — Dahili disk${fsTag}\nBağlantı: ${d.mountpoint}\n• Tıkla: Aç`)
-          : `${d.label} (${d.size})${fsTag}\nHenüz bağlı değil — Tıkla ve bağla`;
+            : `${d.label} (${d.size}), Dahili disk${fsTag}\nBağlantı: ${d.mountpoint}\n• Tıkla: Aç`)
+          : `${d.label} (${d.size})${fsTag}\nHenüz bağlı değil. Tıkla ve bağla`;
         item.addEventListener('click', async () => {
           document.querySelectorAll('.files-sidebar-item').forEach(i => i.classList.remove('active'));
           item.classList.add('active');
@@ -3098,7 +3104,7 @@
       if (mathVal !== null) {
         items.push({
           title: `= ${mathVal}`,
-          subtitle: `Hesaplama sonucu — Enter'a basarak panoya kopyalayın`,
+          subtitle: `Hesaplama sonucu. Enter'a basarak panoya kopyalayın`,
           badge: 'HESAPLAMA',
           iconSvg: '<line x1="4" y1="9" x2="20" y2="9"></line><line x1="4" y1="15" x2="20" y2="15"></line><line x1="10" y1="3" x2="10" y2="21"></line><line x1="14" y1="3" x2="14" y2="21"></line>',
           onSelect: () => {
@@ -3800,7 +3806,7 @@
         targets.forEach(t => {
           const opt = document.createElement('option');
           opt.value = t.path || t.name;
-          const label = `${t.path || t.name} — ${t.vendor || ''} ${t.model || ''} (${t.size_human || ''})`.replace(/\s+/g, ' ').trim();
+          const label = `${t.path || t.name} · ${t.vendor || ''} ${t.model || ''} (${t.size_human || ''})`.replace(/\s+/g, ' ').trim();
           opt.textContent = label;
           select.appendChild(opt);
         });
@@ -3827,7 +3833,7 @@
         targets.forEach(t => {
           const opt = document.createElement('option');
           opt.value = t.path || t.name;
-          const label = `${t.path || t.name} — ${t.vendor || ''} ${t.model || ''} (${t.size_human || ''})`.replace(/\s+/g, ' ').trim();
+          const label = `${t.path || t.name} · ${t.vendor || ''} ${t.model || ''} (${t.size_human || ''})`.replace(/\s+/g, ' ').trim();
           opt.textContent = label;
           select.appendChild(opt);
         });

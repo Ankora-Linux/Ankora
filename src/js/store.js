@@ -149,7 +149,7 @@
       { id: 'midnight-commander', name: 'Midnight Commander (MC)', deb: 'mc', desc: 'Klasik Norton Commander tarzı çift panelli konsol dosya yöneticisi', cat: 'util', size: '10 MB', installed: false },
       { id: 'ranger', name: 'Ranger Konsol Dosya Yöneticisi', deb: 'ranger', desc: 'Vim tuş takımı ve önizleme panellerine sahip terminal dosya tarayıcısı', cat: 'util', size: '6 MB', installed: false },
 
-      // 8. KATEGORİ GENİŞLETMESİ — mağaza kapsamı genişletildi (oyun, ses, disk, güvenlik, iletişim)
+      // 8. KATEGORİ GENİŞLETMESİ: mağaza kapsamı genişletildi (oyun, ses, disk, güvenlik, iletişim)
       // 8a. OYUNLAR
       { id: 'supertuxkart', name: 'SuperTuxKart Yarış Oyunu', deb: 'supertuxkart', desc: 'Serbest ve açık kaynak, aile dostu karting yarış oyunu', cat: 'util', size: '600 MB', installed: false },
       { id: 'supertux', name: 'SuperTux 2D Platform Oyunu', deb: 'supertux', desc: 'Tux kahramanlı, klasik yan kaydırmalı platform macerası', cat: 'util', size: '120 MB', installed: false },
@@ -180,7 +180,7 @@
       // 8f. GELİŞTİRME & GRAFİK
       { id: 'flatpak-freecad', name: 'FreeCAD 3D CAD', flatpak: 'org.freecad.FreeCAD', desc: 'Makine tasarımı ve teknik çizim için açık kaynak 3B CAD', cat: 'dev', size: '450 MB', installed: false },
 
-      // 9. KAPSAM GENİŞLETMESİ II — toplam 40 yeni uygulama (mağaza derinliği)
+      // 9. KAPSAM GENİŞLETMESİ II: toplam 40 yeni uygulama (mağaza derinliği)
       // 9a. MEDYA & SES (8)
       { id: 'openshot', name: 'OpenShot Video Düzenleyici', deb: 'openshot-qt', desc: 'Sürükle-bırak zaman çizgeli, yeni başlayan dostu video kurgu yazılımı', cat: 'media', size: '95 MB', installed: false },
       { id: 'celluloid', name: 'Celluloid Hafif Video Oynatıcı', deb: 'celluloid', desc: 'mpv motorlu, temiz GTK arayüzlü modern film oynatıcı', cat: 'media', size: '9 MB', installed: false },

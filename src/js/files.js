@@ -41,7 +41,7 @@
     'Sistem   uname -a, uptime, whoami, hostname, id, date, arch, w, who, lscpu',
     'Bellek   free -h, ps aux, top -b -n 1, sync',
     'Disk     df -h, ls, ls -la, lsblk',
-    'Dosya    cat/head/tail/grep/wc — mutlak yol yalnız izinli telemetri dosyaları, pwd',
+    'Dosya    cat/head/tail/grep/wc: mutlak yol yalnız izinli telemetri dosyaları, pwd',
     'Paket    apt-get update, apt-get clean, apt-cache search <ad>',
     'Kabuk    echo, clear, help',
     '',
@@ -924,7 +924,7 @@
       });
     },
 
-    // Kopyalama/taşıma canlı ilerleme: "0.4 MB / 12.0 MB — 3 sn" (hata listesi #5).
+    // Kopyalama/taşıma canlı ilerleme: "0.4 MB / 12.0 MB · 3 sn" (hata listesi #5).
     initProgressListener() {
       // Tauri olay dinleyicisi (fs-progress)
       TauriBridge.listen('fs-progress', (event) => {
@@ -937,7 +937,7 @@
         const elapsed = Math.round((now - this._progStart) / 1000);
         const msg = p.op === 'print'
           ? p.current
-          : `${this.formatBytes(p.bytes_done)} / ${this.formatBytes(p.total_bytes)} — ${p.files_done}/${p.total_files} öge — ${elapsed} sn`;
+          : `${this.formatBytes(p.bytes_done)} / ${this.formatBytes(p.total_bytes)} · ${p.files_done}/${p.total_files} öge · ${elapsed} sn`;
         const el = document.getElementById('files-status-count');
         if (el) el.textContent = msg;
       });
@@ -1198,7 +1198,7 @@
         }
       }
 
-      // 3. Görsel Dosyalar — Office çerçevesinde data URI olarak gösterilir
+      // 3. Görsel Dosyalar: Office çerçevesinde data URI olarak gösterilir
       if (['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg'].includes(item.ext)) {
         try {
           const doc = await TauriBridge.invoke('read_document_file', { filePath: item.path });
@@ -1219,7 +1219,7 @@
         return;
       }
 
-      // 4. PDF Dosyaları — yola bağlı harici açıcı yerine Office çerçevesinde
+      // 4. PDF Dosyaları: yola bağlı harici açıcı yerine Office çerçevesinde
       //    gömülü olarak render edilir (dış açıcı ISO'da kurulu değil).
       if (item.ext === 'pdf') {
         try {
@@ -1908,7 +1908,7 @@
       overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.55);display:flex;align-items:center;justify-content:center;z-index:99990;';
       overlay.innerHTML = safeHtml`
         <div style="background:var(--bg-panel,#16181d);border:1px solid rgba(255,255,255,0.12);border-radius:12px;min-width:440px;max-width:560px;max-height:70vh;display:flex;flex-direction:column;overflow:hidden;">
-          <div style="padding:14px 16px 8px;font-weight:700;font-size:14px;">Şuraya Kopyala — ${item.name}</div>
+          <div style="padding:14px 16px 8px;font-weight:700;font-size:14px;">Şuraya Kopyala: ${item.name}</div>
           <div id="copyto-quick" style="display:flex;flex-wrap:wrap;gap:6px;padding:0 16px 8px;"></div>
           <div id="copyto-crumb" style="padding:0 16px 8px;font-size:12px;color:var(--text-secondary,#9aa3b2);"></div>
           <div id="copyto-list" style="flex:1;overflow-y:auto;padding:4px 8px;"></div>
@@ -2128,7 +2128,7 @@
           TauriBridge.invoke('path_fs_usage', { path: item.path })
             .then(u => {
               const el = document.getElementById('props-fs');
-              if (el) el.innerHTML = safeHtml`Kapasite: <b>${this.formatBytes(u.total)}</b> — Kullanım: <b>${this.formatBytes(u.used)} dolu</b>, <b>${this.formatBytes(u.free)} boş</b>`;
+              if (el) el.innerHTML = safeHtml`Kapasite: <b>${this.formatBytes(u.total)}</b> · Kullanım: <b>${this.formatBytes(u.used)} dolu</b>, <b>${this.formatBytes(u.free)} boş</b>`;
             })
             .catch(() => {});
         }
@@ -2209,7 +2209,7 @@
 
       if (!modal || !listEl) return;
 
-      if (titleEl) titleEl.textContent = `Birlikte Aç — ${item.name}`;
+      if (titleEl) titleEl.textContent = `Birlikte Aç: ${item.name}`;
       if (subEl) subEl.textContent = `'${item.name}' dosyasını açmak için bir uygulama seçin:`;
       if (inputCustom) inputCustom.value = '';
 

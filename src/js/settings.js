@@ -262,7 +262,7 @@
           card.className = `disk-card ${isActive ? 'active' : ''}`;
           card.innerHTML = safeHtml`
             <div class="disk-meta">
-              <strong>${d.path} — ${d.model}</strong>
+              <strong>${d.path} · ${d.model}</strong>
               <span>Aygıt: ${d.name} | Boyut: ${d.size_gb} GB</span>
             </div>
             <div class="disk-capacity">${d.size_gb} GB</div>
@@ -1374,7 +1374,7 @@
         info = null;
       }
 
-      // Önerilen (native) çözünürlüğe dönüş — kurulu sistemde bulanık görünen
+      // Önerilen (native) çözünürlüğe dönüş: kurulu sistemde bulanık görünen
       // ekranı bu düğme kurtarır. Dinamik mod listesi yoksa da bağlanır.
       const btnPreferred = document.getElementById('btn-preferred-mode');
       if (btnPreferred) {
@@ -1474,7 +1474,7 @@
       let left = sec;
       const tick = () => {
         if (label) {
-          label.textContent = `Ekran modu uygulandı — ${left} saniye içinde onaylanmazsa eski haline dönecek.`;
+          label.textContent = `Ekran modu uygulandı. ${left} saniye içinde onaylanmazsa eski haline dönecek.`;
         }
       };
       tick();
@@ -1594,7 +1594,7 @@
         document.querySelectorAll('#tele-mem').forEach(el => {
           el.textContent = `${(tele.memory_used_mb / 1024).toFixed(1)} / ${(tele.memory_total_mb / 1024).toFixed(1)} GB`;
         });
-        const currentVer = (typeof UpdaterManager !== 'undefined' && UpdaterManager.currentVersion) ? UpdaterManager.currentVersion : '5.0.2';
+        const currentVer = (typeof UpdaterManager !== 'undefined' && UpdaterManager.currentVersion) ? UpdaterManager.currentVersion : '5.2.0';
         document.querySelectorAll('#tele-de').forEach(el => el.textContent = `Ayaz DE ${currentVer}`);
         document.querySelectorAll('#tele-iso').forEach(el => el.textContent = `ankora-linux-${currentVer}-ayaz-amd64.iso`);
       } catch (e) {}
@@ -1663,7 +1663,7 @@
         if (hint) hint.textContent = '';
       } catch (e) {
         slider.disabled = true;
-        if (label) label.textContent = '—';
+        if (label) label.textContent = '-';
         if (hint) hint.textContent = 'Ses sistemi bulunamadı';
       }
     },
@@ -1991,7 +1991,7 @@
         });
       }
 
-      // 4b. Güç Politikası — DPMS zaman aşımı ve CPU frekans profili
+      // 4b. Güç Politikası: DPMS zaman aşımı ve CPU frekans profili
       const selTimeout = document.getElementById('ctrl-screen-timeout');
       if (selTimeout) {
         const savedDpms = SafeStorage.getItem('ankora_dpms_secs');
@@ -2127,7 +2127,7 @@
         });
       }
 
-      // 8. Telemetri — kilit/PIN bağlamalarını bekletmemek için arkadan gelir
+      // 8. Telemetri: kilit/PIN bağlamalarını bekletmemek için arkadan gelir
       this.fillTelemetry();
       // Ses düzeyi açılışta okunur; tepsi etiketi ve hızlı ayar kaydırıcısı
       // gerçek değerle başlar (HTML'deki %84 yer tutucuydu).

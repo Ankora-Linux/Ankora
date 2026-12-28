@@ -430,6 +430,26 @@
       this.renderToStartMenu();
       AppPinManager.init();
 
+      // Varsayılan web tarayıcı adını dinamik olarak çöz (seçici id='brave-browser' korunur)
+      try {
+        const bInfo = await TauriBridge.invoke('get_default_browser_info').catch(() => null);
+        const resolved = (bInfo && bInfo.name)
+          ? bInfo
+          : { id: 'brave', name: 'Brave Web Tarayıcı', exec: 'brave-browser' };
+        window.__ANKORA_BROWSER_NAME__ = resolved.name;
+        window.__ANKORA_BROWSER_EXEC__ = resolved.exec || 'brave-browser';
+        const braveApp = this.installedApps.find(a => a && a.id === 'brave-browser');
+        if (braveApp) {
+          braveApp.name = resolved.name;
+          if (resolved.exec) braveApp.exec = resolved.exec;
+          this.renderToDesktop();
+          this.renderToStartMenu();
+        }
+      } catch (_) {
+        window.__ANKORA_BROWSER_NAME__ = window.__ANKORA_BROWSER_NAME__ || 'Brave Web Tarayıcı';
+        window.__ANKORA_BROWSER_EXEC__ = window.__ANKORA_BROWSER_EXEC__ || 'brave-browser';
+      }
+
       // Kurulu sistemde "Sistemi Kur" simgesini hem masaüstünden hem menüden gizle.
       try {
         const env = await TauriBridge.invoke('get_desktop_environment');
@@ -1715,13 +1735,15 @@
     async launchApp(app) {
       if (!app) return;
       if (app.id === 'brave-browser' || app.exec === 'brave-browser') {
-        Terminal.log('[AYAZ BAŞLATICI] Brave Browser başlatılıyor...', 'cmd');
+        const browserName = window.__ANKORA_BROWSER_NAME__ || app.name || 'Brave Web Tarayıcı';
+        const browserExec = window.__ANKORA_BROWSER_EXEC__ || app.exec || 'brave-browser';
+        Terminal.log(`[AYAZ BAŞLATICI] ${browserName} başlatılıyor...`, 'cmd');
         try {
           WindowManager.ensureDesktopLayer(false);
-          await TauriBridge.invoke('launch_application', { exec: 'brave-browser' });
+          await TauriBridge.invoke('launch_application', { exec: browserExec });
           setTimeout(() => WindowManager.refreshNativeWindows(true), 600);
           setTimeout(() => WindowManager.refreshNativeWindows(true), 1800);
-          ReportManager.showToast('Brave Web Tarayıcı başlatıldı.');
+          ReportManager.showToast(`${browserName} başlatıldı.`);
           return;
         } catch (e) {
           // Canlı ortamda kurulu değilse pencereye yönlendir
@@ -2019,7 +2041,7 @@
   // 2b. MASAÜSTÜ DOSYALARI (~/Desktop içindeki gerçek dosyalar simge olarak
   // dizilir; indirilen dosya Masaüstüne düştüğünde burada görünür).
   // ============================================================================
-  // 2b. PANEL TERCİHLERİ — alt panel kişiselleştirme (yükseklik, saat, içerik).
+  // 2b. PANEL TERCİHLERİ: alt panel kişiselleştirme (yükseklik, saat, içerik).
   // localStorage'da kalıcıdır; uygulama yerel CSS değişkeni + gövde sınıfları
   // ile yapılır, Rust tarafında değişiklik gerekmez.
   // ============================================================================
@@ -2127,7 +2149,7 @@
       const container = document.getElementById('dynamic-desktop-icons');
       if (!container) return;
       container.querySelectorAll('.desktop-item.file-item').forEach(el => el.remove());
-      // Kullanıcı şikayeti — çöp kutusu masaüstünde hiç görünmüyordu.
+      // Kullanıcı şikayeti: çöp kutusu masaüstünde hiç görünmüyordu.
       this.ensureTrashIcon(container);
       try {
         if (!this.dir) {

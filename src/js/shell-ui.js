@@ -960,8 +960,15 @@
       if (el) {
         el.addEventListener('click', () => {
           if (item.launch) {
-            TauriBridge.invoke('launch_application', { exec: item.launch })
-              .then(() => ReportManager.showToast('Brave Browser başlatıldı.'))
+            const isDefaultBrowser = item.id === 'quick-brave-btn';
+            const launchExec = isDefaultBrowser
+              ? (window.__ANKORA_BROWSER_EXEC__ || item.launch)
+              : item.launch;
+            const launchName = isDefaultBrowser
+              ? (window.__ANKORA_BROWSER_NAME__ || 'Brave Web Tarayıcı')
+              : item.launch;
+            TauriBridge.invoke('launch_application', { exec: launchExec })
+              .then(() => ReportManager.showToast(`${launchName} başlatıldı.`))
               .catch((err) => ReportManager.showToast(`Başlatılamadı: ${err.message || err}`));
             return;
           }
@@ -988,15 +995,40 @@
       }
     });
 
+    const applyDefaultBrowserUi = (info) => {
+      const resolved = (info && info.name)
+        ? info
+        : { id: 'brave', name: 'Brave Web Tarayıcı', exec: 'brave-browser' };
+      window.__ANKORA_BROWSER_NAME__ = resolved.name;
+      window.__ANKORA_BROWSER_EXEC__ = resolved.exec || 'brave-browser';
+
+      const quickBtn = document.getElementById('quick-brave-btn');
+      if (quickBtn) {
+        quickBtn.title = `${resolved.name} (Yerel)`;
+        quickBtn.setAttribute('aria-label', resolved.name);
+      }
+      const directBtn = document.getElementById('btn-launch-brave-direct');
+      if (directBtn) {
+        directBtn.textContent = resolved.id === 'brave' ? "Brave'i Başlat" : `${resolved.name} Başlat`;
+        directBtn.title = `${resolved.name} Başlat`;
+      }
+    };
+
+    TauriBridge.invoke('get_default_browser_info')
+      .then(applyDefaultBrowserUi)
+      .catch(() => applyDefaultBrowserUi(null));
+
     const btnLaunchBrave = document.getElementById('btn-launch-brave-direct');
     if (btnLaunchBrave) {
       btnLaunchBrave.addEventListener('click', async () => {
-        Terminal.log('[AYAZ] Brave Browser başlatılıyor...', 'cmd');
+        const browserName = window.__ANKORA_BROWSER_NAME__ || 'Brave Web Tarayıcı';
+        const browserExec = window.__ANKORA_BROWSER_EXEC__ || 'brave-browser';
+        Terminal.log(`[AYAZ] ${browserName} başlatılıyor...`, 'cmd');
         try {
-          await TauriBridge.invoke('launch_application', { exec: 'brave-browser' });
-          ReportManager.showToast('Brave Web Tarayıcı başlatıldı.');
+          await TauriBridge.invoke('launch_application', { exec: browserExec });
+          ReportManager.showToast(`${browserName} başlatıldı.`);
         } catch (e) {
-          ReportManager.showToast(`Brave başlatılamadı: ${e.message || e}`);
+          ReportManager.showToast(`${browserName} başlatılamadı: ${e.message || e}`);
         }
       });
     }
@@ -1146,7 +1178,7 @@
           if (winToggle) winToggle.checked = AIAgent.watchScreen;
           window.syncAiMiniWatch();
           ReportManager?.showToast(AIAgent.watchScreen
-            ? 'Ekran izleme: açık — her soruda ekran karesi ajana gider.'
+            ? 'Ekran izleme açık: her soruda ekran karesi ajana gider.'
             : 'Ekran izleme: kapalı.');
         });
       }
@@ -1584,7 +1616,7 @@
     });
 
     // 6. Güç ve Kilit Aksiyonları (Gerçek Linux Kapatma & Yeniden Başlatma)
-    // 6. Güç ve Kilit Aksiyonları — PowerDialog üzerinden onaylı yürütülür
+    // 6. Güç ve Kilit Aksiyonları: PowerDialog üzerinden onaylı yürütülür
 
     const lockBtns = [document.getElementById('btn-lock')].filter(Boolean);
     lockBtns.forEach(btn => {
@@ -2036,7 +2068,7 @@
         emp.style.cssText = 'padding: 18px; text-align: center; color: var(--text-muted, #64748b); font-size: 12px;';
         emp.textContent = 'Uygulama bulunamadı.';
         listEl.appendChild(emp);
-        if (statusEl) statusEl.textContent = '—';
+        if (statusEl) statusEl.textContent = '-';
         return;
       }
 
@@ -2154,7 +2186,7 @@
         const me = await TauriBridge.invoke('system_user_info', {});
         this.currentUserId = me ? me.username : null;
         if (labelCurrent) {
-          labelCurrent.textContent = `${me.username} (UID ${me.uid})${me.full_name ? ' — ' + me.full_name : ''}; ${me.in_sudo_group ? 'Yönetici grubunda (sudo)' : 'Standart kullanıcı'}`;
+          labelCurrent.textContent = `${me.username} (UID ${me.uid})${me.full_name ? ' · ' + me.full_name : ''}; ${me.in_sudo_group ? 'Yönetici grubunda (sudo)' : 'Standart kullanıcı'}`;
         }
       } catch (e) {
         if (labelCurrent) labelCurrent.textContent = 'Bilgi alınamadı: ' + (e.message || e);
