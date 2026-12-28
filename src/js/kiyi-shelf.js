@@ -272,7 +272,7 @@
             { label: 'Masaüstünü Göster (Super+D)', run: () => window.FocusGuard && window.FocusGuard.toggleShowDesktop() },
             { label: 'Görev Yöneticisi', run: () => window.WindowManager.open('win-taskmgr') },
             { label: 'Ekran ve Monitör Ayarları', run: () => this.openSettingsPane('pane-set-display') },
-            { label: 'Görünüm ve Tema Ayarları', run: () => this.openSettingsPane('pane-set-appearance') }
+            { label: 'Görünüm ve Tema Ayarları', run: () => this.openSettingsPane('pane-set-theme') }
           ]);
         });
       }

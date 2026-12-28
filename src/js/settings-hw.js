@@ -190,8 +190,8 @@
       pane.id = 'pane-set-dev';
       const head = el('div', 'pane-header');
       head.append(
-        el('h3', null, 'Geliştirici & SysVinit Servisleri'),
-        el('p', null, 'Kurulu geliştirme araçları, Git kimliği, Ed25519 SSH anahtarı ve Devuan SysVinit servisleri.')
+        el('h3', null, 'Geliştirici & Sistem Servisleri'),
+        el('p', null, 'Kurulu geliştirme araçları, Git kimliği, Ed25519 SSH anahtarı ve Debian 13 systemd servisleri.')
       );
 
       const grid = el('div', 'dev-panel-grid');
@@ -253,7 +253,7 @@
       const svcTop = el('div');
       svcTop.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:10px;';
       const svcDesc = el('div', 'row-desc');
-      svcDesc.append(el('strong', null, 'SysVinit Servis Durumu'), el('span', null, 'Devuan systemd’siz ortamında kurulu servisler (service <ad> status)'));
+      svcDesc.append(el('strong', null, 'Sistem Servis Durumu'), el('span', null, 'Debian 13 systemd servisleri (systemctl status <ad>)'));
       const btnSvcRefresh = el('button', 'btn-pkg btn-pkg-open', 'Yenile');
       btnSvcRefresh.type = 'button';
       btnSvcRefresh.id = 'btn-dev-svc-refresh';
@@ -342,18 +342,26 @@
       try {
         const list = await TauriBridge.invoke('list_sysv_services', {});
         if (!Array.isArray(list) || list.length === 0) {
-          svcList.appendChild(el('span', 'dev-service-state', 'Kayıtlı SysVinit servisi bulunamadı.'));
+          svcList.appendChild(el('span', 'dev-service-state', 'Kayıtlı sistem servisi bulunamadı.'));
           return;
         }
+        const safeUnitRe = /^[A-Za-z0-9@._:-]+$/;
         list.forEach((s) => {
           const row = el('div', 'dev-service-row');
           const left = el('div');
-          left.append(el('strong', null, s.name), el('div', 'dev-service-state', s.running ? 'çalışıyor' : 'durmuş'));
+          const unitName = String(s && s.name ? s.name : '').trim();
+          left.append(el('strong', null, unitName), el('div', 'dev-service-state', s.running ? 'çalışıyor' : 'durmuş'));
           const copyBtn = el('button', 'btn-pkg btn-pkg-open', 'Komut');
           copyBtn.type = 'button';
-          copyBtn.title = `sudo service ${s.name} ${s.running ? 'restart' : 'start'} kopyala`;
+          const isValidUnit = safeUnitRe.test(unitName);
+          const actionVerb = s.running ? 'restart' : 'start';
+          copyBtn.title = isValidUnit
+            ? `sudo systemctl ${actionVerb} ${unitName} kopyala`
+            : 'Geçersiz servis adı';
+          copyBtn.disabled = !isValidUnit;
           copyBtn.addEventListener('click', () => {
-            const cmd = `sudo service ${s.name} ${s.running ? 'restart' : 'start'}`;
+            if (!isValidUnit) return;
+            const cmd = `sudo systemctl ${actionVerb} ${unitName}`;
             navigator.clipboard?.writeText(cmd).catch(() => {});
             if (typeof ReportManager !== 'undefined' && ReportManager.showToast) {
               ReportManager.showToast(`Kopyalandı: ${cmd}`);

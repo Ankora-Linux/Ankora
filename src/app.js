@@ -192,6 +192,7 @@
     if (!isStandalone) {
       safeInit('WidgetManager', () => WidgetManager.init());
       safeInit('MemoryManager', () => MemoryManager.init());
+      safeInit('RamOptimizer', () => typeof RamOptimizer !== 'undefined' && RamOptimizer.init());
       safeInit('Radio', () => RadioManager.init());
     }
     safeInit('ReportManager', () => ReportManager.init());
@@ -307,6 +308,7 @@
       WindowSwitcher: (typeof WindowSwitcher !== 'undefined') ? WindowSwitcher : null,
       ShellSurfaces: (typeof ShellSurfaces !== 'undefined') ? ShellSurfaces : null,
       SurfaceRoles: (typeof SurfaceRoles !== 'undefined') ? SurfaceRoles : null,
+      RamOptimizer: (typeof RamOptimizer !== 'undefined') ? RamOptimizer : null,
       MprisManager,
       SystrayManager,
       FlasherManager,
@@ -336,6 +338,7 @@
     window.WindowSwitcher = (typeof WindowSwitcher !== 'undefined') ? WindowSwitcher : null;
     window.ShellSurfaces = (typeof ShellSurfaces !== 'undefined') ? ShellSurfaces : null;
     window.SurfaceRoles = (typeof SurfaceRoles !== 'undefined') ? SurfaceRoles : null;
+    window.RamOptimizer = (typeof RamOptimizer !== 'undefined') ? RamOptimizer : null;
     window.MprisManager = MprisManager;
     window.SystrayManager = SystrayManager;
     window.FlasherManager = FlasherManager;

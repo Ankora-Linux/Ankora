@@ -712,7 +712,7 @@
               <div><span>Kullanıcı Hesabı:</span> <strong id="sum-user">-</strong></div>
               <div><span>Bilgisayar Adı:</span> <strong id="sum-host">ankora-pc</strong></div>
               <div><span>Bölge / Dil / Saat:</span> <strong id="sum-region">Türkçe Q • Türkçe • İstanbul</strong></div>
-              <div><span>Taban Çekirdek:</span> <strong>Ankora Linux 5.2 (SysVinit)</strong></div>
+              <div><span>Taban Çekirdek:</span> <strong>Ankora Linux 5.2 (Debian 13 · systemd)</strong></div>
               <div><span>Önyükleyici:</span> <strong>GRUB Hibrit (UEFI + BIOS)</strong></div>
             </div>
 
@@ -863,7 +863,7 @@
                   <div class="store-detail-chips">
                     <span class="store-detail-chip" id="store-detail-cat">Kategori</span>
                     <span class="store-detail-chip" id="store-detail-size">Boyut</span>
-                    <span class="store-detail-chip">SysVinit Uyumlu</span>
+                    <span class="store-detail-chip">Debian 13 / systemd Uyumlu</span>
                   </div>
                 </div>
                 <div class="store-detail-action" id="store-detail-action-wrap">
@@ -2339,7 +2339,7 @@
                 <div class="storage-action-row highlight-action-row">
                   <div class="storage-action-desc">
                     <strong>RAM'i Boşalt & Çekirdek Önbelleklerini Temizle</strong>
-                    <span>SysVinit/Kernel tamponlarını boşaltır, GLIBC heap'ini daraltır ve gereksiz DOM önbelleğini siler.</span>
+                    <span>systemd ve çekirdek tamponlarını boşaltır, GLIBC yığınını daraltır ve kapalı pencere DOM önbelleğini temizler.</span>
                   </div>
                   <button class="btn-pkg action-accent-btn" id="btn-clean-ram"><svg class="glyph" aria-hidden="true"><use href="#ico-zap"></use></svg> RAM'i Boşalt</button>
                 </div>
@@ -2383,7 +2383,7 @@
                 <img src="logo.svg" alt="Ankora Logo" class="about-hero-logo">
                 <div class="about-hero-text">
                   <h2>ANKORA LINUX 5.2</h2>
-                  <span class="hero-edition">Spark · SysVinit Masaüstü Platformu</span>
+                  <span class="hero-edition">Spark · Debian 13 + systemd Masaüstü Platformu</span>
                   <p>Hafif WebKitGTK ve Rust Tauri çekirdeği ile güçlendirilmiş, Ayaz DE, KDE Plasma ve Xfce destekli Ankora Linux dağıtımı.</p>
                 </div>
               </div>
@@ -2391,7 +2391,7 @@
               <div class="telemetry-grid">
                 <div class="telemetry-cell"><span>İşletim Sistemi:</span><strong id="tele-os">Ankora Linux 5.2</strong></div>
                 <div class="telemetry-cell"><span>Masaüstü Ortamı:</span><strong id="tele-de">Ayaz DE 5.2</strong></div>
-                <div class="telemetry-cell"><span>İnit Sistemi:</span><strong id="tele-init">SysVinit 3.06 (PID 1)</strong></div>
+                <div class="telemetry-cell"><span>İnit Sistemi:</span><strong id="tele-init">systemd (PID 1)</strong></div>
                 <div class="telemetry-cell"><span>Linux Çekirdeği:</span><strong id="tele-kernel">Linux 6.12 LTS amd64</strong></div>
                 <div class="telemetry-cell"><span>Bellek (RAM):</span><strong id="tele-mem">1.2 / 8.0 GB (Aktif)</strong></div>
                 <div class="telemetry-cell"><span>ISO İmaj Kimliği:</span><strong id="tele-iso">ankora-linux-5.2.0-ayaz-amd64.iso</strong></div>
@@ -2881,7 +2881,7 @@
               <div class="taskmgr-bar-track">
                 <div class="taskmgr-bar-fill" style="width: 35%; background: #10b981;"></div>
               </div>
-              <span class="taskmgr-stat-sub">SysVinit Core • Ankora 5.2</span>
+              <span class="taskmgr-stat-sub">Debian 13 systemd · Ankora 5.2</span>
             </div>
           </div>
 
@@ -4473,6 +4473,7 @@
   <script src="js/window-switcher.js?v=5.2.0"></script>
   <script src="js/shell-surfaces.js?v=5.2.0"></script>
   <script src="js/surface-roles.js?v=5.2.0"></script>
+  <script src="js/ram-optimizer.js?v=5.2.0"></script>
   <script src="app.js?v=5.2.0"></script>
   <script src="faces.js?v=5.2.0"></script>
   <script src="js/i18n.js?v=5.2.0"></script>

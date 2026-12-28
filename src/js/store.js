@@ -471,7 +471,7 @@
       { id: 'flatpak-freetube', name: 'FreeTube Reklamsız YouTube İstemcisi', flatpak: 'io.freetubeapp.FreeTube', desc: 'Hesap açmadan abonelikleri yerel tutan, gizlilik odaklı masaüstü video oynatıcısı', cat: 'media', size: '95 MB', installed: false },
       { id: 'flatpak-anydesk', name: 'AnyDesk Uzak Masaüstü Bağlantısı', flatpak: 'com.anydesk.Anydesk', desc: 'Düşük gecikmeli uzaktan destek ve bilgisayar kontrolü için hızlı uzak masaüstü aracı', cat: 'net', size: '45 MB', installed: false },
 
-      // --- v4.7 Devuan Excalibur Doğrulanmış Ek APT Paketleri (162 Adet) ---
+      // --- Debian 13 (Trixie) Doğrulanmış Ek APT Paketleri (162 Adet) ---
       // Oyun & Yardımcılar / Eğitim
       { id: 'luanti', name: 'Luanti (Minetest) Açık Kaynak Voxel Oyunu', deb: 'luanti', desc: 'Modlanabilir açık kaynak blok dünyası ve çok oyunculu hayatta kalma oyunu', cat: 'util', featured: true, size: '65 MB', installed: false },
       { id: 'wesnoth', name: 'Battle for Wesnoth Strateji Oyunu', deb: 'wesnoth', desc: 'Zengin senaryo ve çevrimiçi savaşlara sahip sıra tabanlı fantastik strateji oyunu', cat: 'util', size: '420 MB', installed: false },
@@ -647,7 +647,7 @@
       { id: 'gnome-boxes', name: 'GNOME Boxes Tek Tık Sanal Makine', deb: 'gnome-boxes', desc: 'ISO dosyalarından zahmetsizce Linux veya Windows sanal makinesi kuran sade araç', cat: 'sys', size: '48 MB', installed: false },
       { id: 'hplip-gui', name: 'HP Aygıt Yöneticisi (HPLIP Toolbox)', deb: 'hplip-gui', desc: 'HP yazıcı ve tarayıcı kurulumu, mürekkep seviyesi takibi ve bakım aracı', cat: 'sys', size: '42 MB', installed: false },
       { id: 'skanpage', name: 'Skanpage Çok Sayfalı Belge Tarayıcı', deb: 'skanpage', desc: 'Masaüstü ve ağ tarayıcılarından PDF/PNG olarak çok sayfalı belge tarama uygulaması', cat: 'sys', size: '16 MB', installed: false },
-      { id: 'podman', name: 'Podman Kök Yetkisiz Konteyner', deb: 'podman', desc: 'Daemon gerektirmeyen, SysVinit ile tam uyumlu OCI/Docker konteyner motoru', cat: 'dev', size: '68 MB', installed: false },
+      { id: 'podman', name: 'Podman Kök Yetkisiz Konteyner', deb: 'podman', desc: 'Daemon gerektirmeyen, systemd ile tam uyumlu OCI/Docker konteyner motoru', cat: 'dev', size: '68 MB', installed: false },
       { id: 'distrobox', name: 'Distrobox İzole Linux Ortamları', deb: 'distrobox', desc: 'Podman üzerinde Ubuntu, Fedora veya Arch geliştirme kabukları oluşturur', cat: 'dev', size: '3 MB', installed: false },
       { id: 'build-essential', name: 'Build Essential (GCC / Make)', deb: 'build-essential', desc: 'C/C++ derleyicileri (gcc, g++), make ve temel geliştirme başlık dosyaları', cat: 'dev', size: '54 MB', installed: false },
       { id: 'python3-venv', name: 'Python 3 Sanal Ortam (venv)', deb: 'python3-venv', desc: 'İzole Python geliştirme ortamları (python3 -m venv) oluşturma aracı', cat: 'dev', size: '4 MB', installed: false },
@@ -1088,7 +1088,7 @@
 
       const isFlatpak = Boolean(pkg.flatpak);
       const pkgSub = pkg.flatpak || pkg.deb || (pkg.action === 'meb-cert' ? 'mebcert' : '');
-      const sourceLabel = isFlatpak ? 'Flathub Sandboxed' : (pkg.action === 'meb-cert' ? 'Sistem Aracı' : (pkg.vendor ? 'Resmî Depo' : 'Devuan APT'));
+      const sourceLabel = isFlatpak ? 'Flathub Sandboxed' : (pkg.action === 'meb-cert' ? 'Sistem Aracı' : (pkg.vendor ? 'Resmî Depo' : 'Debian APT'));
 
       if (iconWrap) {
         iconWrap.innerHTML = safeHtml`<span class="store-detail-app-icon">${trustedHtml(XdgDesktopEngine.getAppSvgIcon({ id: pkg.id, exec: pkgSub, cat: pkg.cat }))}</span>`;

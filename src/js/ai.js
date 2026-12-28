@@ -1207,7 +1207,7 @@
         reply = `**Canlı Sistem Durumu & Telemetri:**\n\n` +
           `• **İşletim Sistemi:** Ankora Linux 5.2.0 "Spark" (amd64)\n` +
           `• **Masaüstü Ortamı:** Ayaz DE (Rust + WebKitGTK)\n` +
-          `• **İnit & Hizmet Sistemi:** SysVinit (Düşük kaynak tüketimli)\n` +
+          `• **İnit & Hizmet Sistemi:** systemd (Debian 13 Trixie)\n` +
           `• **Çekirdek:** Linux LTS x86_64\n` +
           `• **Güvenlik & İzolasyon:** Bubblewrap (bwrap) + Kısıtlı IPC, yerel anahtar kasası\n\n` +
           `Disk ve bellek doluluk oranlarını canlı sorgulamak için aşağıdaki komutu onaylayabilirsiniz.`;
@@ -1374,8 +1374,8 @@
         const sysPromptBase = this.mode === 'developer'
           ? 'Sen Ankora Linux 5.2.0 ortamında çalışan kıdemli bir Rust, Linux ve Tauri geliştiricisisin.'
           : (this.mode === 'doctor'
-            ? 'Sen Ankora Sistem Doktorusun. Ankora Linux 5.2.0 (SysVinit) üzerinde bellek, disk, ZRAM, süreç ve güvenlik sorunlarını teşhis edip çözüm sunarsın.'
-            : 'Sen Ankora Linux 5.2.0 (SysVinit) sistem yöneticisi ve yapay zeka asistanısın. Kullanıcıya Türkçe, net ve teknik olarak doğru yanıtlar ver.');
+            ? 'Sen Ankora Sistem Doktorusun. Ankora Linux 5.2.0 (Debian 13 Trixie, systemd) üzerinde bellek, disk, ZRAM, süreç ve güvenlik sorunlarını teşhis edip çözüm sunarsın.'
+            : 'Sen Ankora Linux 5.2.0 (Debian 13 Trixie, systemd) sistem yöneticisi ve yapay zeka asistanısın. Kullanıcıya Türkçe, net ve teknik olarak doğru yanıtlar ver.');
         const fullSysPrompt = `${sysPromptBase}\n${teleContext}\n${shotB64 ? '[Kullanıcı güncel bir ekran karesi paylaştı; soruyu görüntüyle birlikte değerlendir.]' : ''}\n${linkContext}\nEğer güvenli bir tanı komutu önermek istersen yanıtın sonuna <<<ACTION:komut|açıklama>>> ekle (Yalnızca: df -h /, df -h / && free -m, free -h, uname -a, uptime, swapon --show, ip -br addr, lscpu, lsblk, ps aux, top -b -n 1, apt-get clean && rm -rf /tmp/*, /usr/local/bin/ankora-doctor, sync).`;
 
         try {

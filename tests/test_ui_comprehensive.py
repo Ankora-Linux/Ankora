@@ -897,6 +897,95 @@ def run_tests():
                 assert('Ayarlar: Kabuk Pencere Mimarisi kontrolleri DOM içinde mevcut', false, 'eksik kontrol');
             }
 
+            // 15. Debian 13 + systemd, RamOptimizer, CSS blur/cam dozu, KiyiShelf ve bos zamanlayicilar
+            assert('RamOptimizer tanımlı ve 650 MB bütçe hedefiyle başlar',
+                !!(window.RamOptimizer && window.RamOptimizer.BUDGET_TARGET_MB === 650));
+            if (window.RamOptimizer) {
+                const rec = await window.RamOptimizer.reclaim({ reason: 'test', skipIpc: true });
+                const stats = window.RamOptimizer.getStats();
+                assert('RamOptimizer.reclaim çalışır ve sayacı artırır',
+                    !!(rec && stats && stats.reclaimCount >= 1 && stats.budgetTargetMb === 650),
+                    JSON.stringify({ rec, stats }));
+            }
+            if (window.IconResolver && typeof window.IconResolver.trimCache === 'function') {
+                const savedEntries = Array.from(window.IconResolver._cache.entries());
+                for (let i = 0; i < 8; i++) {
+                    window.IconResolver._cache.set(`__ram_test_${i}`, `data:image/svg+xml,${i}`);
+                }
+                const trimmed = window.IconResolver.trimCache(5);
+                const afterSize = window.IconResolver._cache.size;
+                window.IconResolver._cache.clear();
+                savedEntries.forEach(([k, v]) => window.IconResolver._cache.set(k, v));
+                assert('IconResolver.trimCache(5) fazla önbellek kayıtlarını temizler',
+                    trimmed >= 3 && afterSize === 5,
+                    `trimmed=${trimmed}, afterSize=${afterSize}`);
+            } else {
+                assert('IconResolver.trimCache tanımlı', false, 'eksik metot');
+            }
+
+            if (window.MemoryManager && typeof window.MemoryManager.setEcoMode === 'function') {
+                window.MemoryManager.setEcoMode(true, false);
+                window.FaceManager.setFace('3', false);
+                await waitFrame(40);
+                const ecoF3 = getComputedStyle(document.getElementById('face-top-panel')).backdropFilter;
+                window.FaceManager.setFace('5', false);
+                await waitFrame(40);
+                const ecoF5 = getComputedStyle(document.getElementById('face-bottom-dock')).backdropFilter;
+                window.MemoryManager.setEcoMode(false, false);
+                assert('eco-ram-mode açıkken Yüz 3 ve Yüz 5 blur kapatılır',
+                    ecoF3 === 'none' && ecoF5 === 'none',
+                    `ecoF3=${ecoF3}, ecoF5=${ecoF5}`);
+            }
+
+            const parseBlurPx = (val) => {
+                if (!val || val === 'none') return 0;
+                const m = String(val).match(/blur\(([0-9.]+)px\)/);
+                return m ? parseFloat(m[1]) : 0;
+            };
+            const blurChecks = [];
+            for (const faceId of ['3', '2', '5', '8', 'default']) {
+                window.FaceManager.setFace(faceId, false);
+                await waitFrame(30);
+                ['face-top-panel', 'face-bottom-dock', 'start-flyout', 'taskbar'].forEach((id) => {
+                    const el = document.getElementById(id);
+                    if (!el) return;
+                    const px = parseBlurPx(getComputedStyle(el).backdropFilter);
+                    if (px > 14) blurChecks.push(`${faceId}:#${id}=${px}px`);
+                });
+            }
+            window.FaceManager.setFace('3', false);
+            await waitFrame(30);
+            const qsBlur = getComputedStyle(document.getElementById('quick-settings-popover')).backdropFilter;
+            const calBlur = getComputedStyle(document.getElementById('calendar-flyout')).backdropFilter;
+            assert('CSS blur üst sınırı (<=14px) ve mat ikincil açılır paneller korunur',
+                blurChecks.length === 0 && qsBlur === 'none' && calBlur === 'none',
+                `over14=${JSON.stringify(blurChecks)}, qs=${qsBlur}, cal=${calBlur}`);
+
+            const teleInitTxt = (document.getElementById('tele-init')?.textContent || '').toLowerCase();
+            const aboutTxt = (document.getElementById('pane-set-about')?.textContent || '').toLowerCase();
+            const taskmgrTxt = (document.getElementById('win-taskmgr')?.textContent || '').toLowerCase();
+            const devHeadingTxt = document.querySelector('#pane-set-dev h3')?.textContent || '';
+            assert('Debian 13 ve systemd arayüz metinleri güncel',
+                teleInitTxt.includes('systemd')
+                && !aboutTxt.includes('sysvinit') && !aboutTxt.includes('devuan')
+                && !taskmgrTxt.includes('sysvinit') && !taskmgrTxt.includes('devuan')
+                && devHeadingTxt.includes('Sistem Servisleri'),
+                `init=${teleInitTxt}, devHeading=${devHeadingTxt}`);
+
+            if (window.KiyiShelf && typeof window.KiyiShelf.openSettingsPane === 'function') {
+                window.KiyiShelf.openSettingsPane('pane-set-theme');
+                await waitFrame(100);
+                const themePaneActive = !!document.getElementById('pane-set-theme')?.classList.contains('active');
+                assert('KiyiShelf.openSettingsPane(pane-set-theme) ilgili sekmeyi açar', themePaneActive);
+                window.WindowManager?.close('win-settings');
+            }
+
+            const lockIdleOk = !window.LockManager || window.LockManager.isLocked || !window.LockManager.clockTimer;
+            const mprisIdleOk = !window.MprisManager || (typeof window.MprisManager.isPlaying === 'function' && window.MprisManager.isPlaying()) || !window.MprisManager.tickTimer;
+            assert('LockManager ve MprisManager boştayken saniyelik zamanlayıcı çalıştırmaz',
+                lockIdleOk && mprisIdleOk,
+                `lockIdleOk=${lockIdleOk}, mprisIdleOk=${mprisIdleOk}`);
+
             // Varsayılan yüz ve temaya geri dön
             window.FaceManager.setFace('default', false);
             if (window.ThemeManager) window.ThemeManager.setTheme('theme-light', false);

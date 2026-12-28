@@ -53,7 +53,7 @@
         { id: 'tmux', name: 'Tmux', desc: 'Bölünmüş terminal ve kalıcı oturum yöneticisi', deb: 'tmux' },
         { id: 'python3-venv', name: 'Python 3 Geliştirme', desc: 'Python sanal ortam ve paket araçları', deb: 'python3-venv' },
         { id: 'build-essential', name: 'Build Essential (GCC/Make)', desc: 'C/C++ derleme araç takımı', deb: 'build-essential' },
-        { id: 'podman', name: 'Podman Konteyner', desc: 'SysVinit uyumlu köksüz OCI konteyner motoru', deb: 'podman' }
+        { id: 'podman', name: 'Podman Konteyner', desc: 'Debian 13 ve systemd uyumlu köksüz OCI konteyner motoru', deb: 'podman' }
       ],
       windows: [
         { id: 'brave', name: 'Brave Tarayıcı', desc: 'Hızlı ve gizlilik odaklı web tarayıcısı', vendor: 'brave', deb: 'brave-browser' },

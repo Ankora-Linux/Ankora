@@ -1362,6 +1362,14 @@
         }
 
         // Masaüstü widget katmanı ve Dinamik Ada da bu sorguyu kullanır; ayrı bir sayaç açılmaz.
+        if (tele.init_system) {
+          document.querySelectorAll('#tele-init').forEach(el => {
+            el.textContent = tele.init_system;
+          });
+        }
+        if (window.RamOptimizer && typeof window.RamOptimizer.onTelemetry === 'function') {
+          window.RamOptimizer.onTelemetry(tele);
+        }
         WidgetManager.onTelemetry(tele, pct);
         if (typeof DynamicIsland !== 'undefined' && typeof DynamicIsland.applyTelemetry === 'function') {
           DynamicIsland.applyTelemetry(tele);
@@ -1378,29 +1386,28 @@
         btnCleanRam.textContent = 'Boşaltılıyor...';
       }
 
-      // DOM ve Bellek Temizliği
-      // 1. Terminal çıktı satırlarını 50 satıra indir
-      if (typeof Terminal !== 'undefined' && Terminal && Terminal.logs) {
-        while (Terminal.logs.children.length > 50) {
-          Terminal.logs.removeChild(Terminal.logs.firstChild);
+      // DOM ve Bellek Temizliği (tek merkez: RamOptimizer)
+      if (window.RamOptimizer && typeof window.RamOptimizer.reclaim === 'function') {
+        await window.RamOptimizer.reclaim({ reason: 'manual', dropCaches: false, skipIpc: true });
+      } else {
+        if (typeof Terminal !== 'undefined' && Terminal && Terminal.logs) {
+          while (Terminal.logs.children.length > 50) {
+            Terminal.logs.removeChild(Terminal.logs.firstChild);
+          }
         }
-      }
-
-      // 2. Ofis penceresi kapalıysa iframe'i boşalt
-      const winOffice = document.getElementById('win-office');
-      if (winOffice && !winOffice.classList.contains('open') && typeof OfficeManager !== 'undefined') {
-        OfficeManager.clearFrame();
-      }
-
-      // 3. AI mesaj listesini hafiflet
-      if (typeof AIAgent !== 'undefined' && AIAgent && AIAgent.feed) {
-        while (AIAgent.feed.children.length > 15) {
-          AIAgent.feed.removeChild(AIAgent.feed.firstChild);
+        const winOffice = document.getElementById('win-office');
+        if (winOffice && !winOffice.classList.contains('open') && typeof OfficeManager !== 'undefined') {
+          OfficeManager.clearFrame();
         }
-      }
-      if (typeof AIAgent !== 'undefined' && AIAgent && AIAgent.miniFeed) {
-        while (AIAgent.miniFeed.children.length > 15) {
-          AIAgent.miniFeed.removeChild(AIAgent.miniFeed.firstChild);
+        if (typeof AIAgent !== 'undefined' && AIAgent && AIAgent.feed) {
+          while (AIAgent.feed.children.length > 15) {
+            AIAgent.feed.removeChild(AIAgent.feed.firstChild);
+          }
+        }
+        if (typeof AIAgent !== 'undefined' && AIAgent && AIAgent.miniFeed) {
+          while (AIAgent.miniFeed.children.length > 15) {
+            AIAgent.miniFeed.removeChild(AIAgent.miniFeed.firstChild);
+          }
         }
       }
 
@@ -1431,36 +1438,9 @@
     },
 
     async autoReapMemory() {
-      // 1. Terminal çıktı satırlarını sınırla
-      if (Terminal && Terminal.logs && Terminal.logs.children.length > 50) {
-        while (Terminal.logs.children.length > 50) {
-          Terminal.logs.removeChild(Terminal.logs.firstChild);
-        }
+      if (window.RamOptimizer && typeof window.RamOptimizer.reclaim === 'function') {
+        return window.RamOptimizer.reclaim({ reason: 'auto', dropCaches: false });
       }
-
-      // 2. Kapalıysa ofis ve tarayıcı önbelleklerini boşalt
-      const winOffice = document.getElementById('win-office');
-      if (winOffice && !winOffice.classList.contains('open') && typeof OfficeManager !== 'undefined') {
-        OfficeManager.clearFrame();
-      }
-      const winSettings = document.getElementById('win-settings');
-      if ((!winSettings || !winSettings.classList.contains('open')) && typeof ThemeManager !== 'undefined' && typeof ThemeManager.releaseWallpaperThumbs === 'function') {
-        ThemeManager.releaseWallpaperThumbs();
-      }
-
-      // 3. AI mesaj listesini hafiflet
-      if (AIAgent && AIAgent.feed && AIAgent.feed.children.length > 15) {
-        while (AIAgent.feed.children.length > 15) {
-          AIAgent.feed.removeChild(AIAgent.feed.firstChild);
-        }
-      }
-      if (AIAgent && AIAgent.miniFeed && AIAgent.miniFeed.children.length > 15) {
-        while (AIAgent.miniFeed.children.length > 15) {
-          AIAgent.miniFeed.removeChild(AIAgent.miniFeed.firstChild);
-        }
-      }
-
-      // 4. Rust tarafındaki hafif malloc_trim çağrısı (disk önbelleği silinmez)
       try {
         await TauriBridge.invoke('optimize_system_memory', { dropCaches: false });
       } catch (e) {}
@@ -1826,6 +1806,7 @@
     errorMsg: null,
     isLocked: false,
     _locking: false,
+    clockTimer: null,
     autoLockTimer: null,
     autoLockMinutes: 0,
     lastActivityTime: Date.now(),
@@ -1881,12 +1862,8 @@
         this.setupAutoLock();
       }
 
-      // Kilit Saati ve Tarihi Güncelleme. Kilit ekranı kapalıyken saniyelik
-      // DOM yazımı gereksiz iş üretir; saat yalnız ekrandayken tazelenir.
+      // Kilit Saati ve Tarihi: yalnız kilit ekranı açıkken çalışır (boştayken 0 uyanma).
       this.updateClock();
-      setInterval(() => {
-        if (this.overlay && this.overlay.classList.contains('show')) this.updateClock();
-      }, 1000);
 
       // Kilit açıkken klavye yalnız kilit formuna gider ve yenileme/kapatma tuşları
       // form odaktayken bile engellenir (F5, Ctrl+R, Alt+F4).
@@ -1989,6 +1966,25 @@
       if (dateEl.textContent !== dateStr) dateEl.textContent = dateStr;
     },
 
+    startClockTimer() {
+      this.stopClockTimer();
+      this.updateClock();
+      this.clockTimer = setInterval(() => {
+        if (this.overlay && this.overlay.classList.contains('show')) {
+          this.updateClock();
+        } else {
+          this.stopClockTimer();
+        }
+      }, 1000);
+    },
+
+    stopClockTimer() {
+      if (this.clockTimer) {
+        clearInterval(this.clockTimer);
+        this.clockTimer = null;
+      }
+    },
+
     // Görünürlük stil sayfasına bırakılmaz: kilit ekranı `.show` sınıfına ve
     // sayfadaki CSS'e mahkûm olmasın. Açılışta geçiş de kapatılır; WebKitGTK
     // katmanı opacity'yi 0'da dondurursa ekran hiç gelmez.
@@ -2060,6 +2056,7 @@
         SafeStorage.setItem('ankora_session_locked', '1');
         this.updateClock();
         this.showOverlay();
+        this.startClockTimer();
         const watchWave = document.getElementById('ai-watch-wave');
         if (watchWave) watchWave.hidden = true;
         try {
@@ -2091,6 +2088,7 @@
         const ok = await TauriBridge.invoke('verify_lock_credentials', { pin: entered });
         if (ok) {
           this.isLocked = false;
+          this.stopClockTimer();
           SafeStorage.removeItem('ankora_session_locked');
           this.hideOverlay();
           if (typeof window.syncAiMiniWatch === 'function') window.syncAiMiniWatch();
@@ -2644,7 +2642,7 @@
       this.telemetry = {
         os_name: 'Ankora Linux 5.2 (Spark)',
         kernel: 'Linux 6.12.0-amd64',
-        init_system: 'SysVinit (systemd-free)',
+        init_system: 'systemd (Debian 13 Trixie)',
         memory_used_mb: 1140,
         memory_total_mb: 8192,
         cpu_cores: (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 4,
