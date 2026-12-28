@@ -149,9 +149,9 @@ if [ "$_AYAZ_A11Y" != "1" ]; then
     _AYAZ_SHELL_ENV+=("NO_AT_BRIDGE=1")
 fi
 if [ -n "${_AYAZ_MEM_KB:-}" ] && [ "$_AYAZ_MEM_KB" -le 4194304 ] 2>/dev/null; then
-    _AYAZ_SHELL_ENV+=("JSC_useDFGJIT=0" "JSC_gcMaxHeapSize=134217728")
+    _AYAZ_SHELL_ENV+=("JSC_useDFGJIT=0" "JSC_gcMaxHeapSize=117440512")
 else
-    _AYAZ_SHELL_ENV+=("JSC_gcMaxHeapSize=167772160")
+    _AYAZ_SHELL_ENV+=("JSC_gcMaxHeapSize=134217728")
 fi
 unset _AYAZ_MEM_KB _AYAZ_A11Y
 
@@ -457,11 +457,12 @@ if [ -r "$HOME/.config/ankora/night-light.conf" ] && command -v xrandr >/dev/nul
     unset _NL_GAMMA
 fi
 
-# Akıllı hafif VSync kompozitör (yalnız fiziksel GPU + >4 GB RAM; eski PC ve VM'de kapalı)
-_COMP_ENABLED=1
+# Akıllı hafif VSync kompozitör (600 MB altı RAM hedefi için varsayılan kapalı;
+# kullanıcı Ayarlar'dan compositor.conf ENABLED=1 ile açabilir)
+_COMP_ENABLED=0
 if [ -r "$HOME/.config/ankora/compositor.conf" ]; then
     _COMP_CFG=$(sed -n 's/^ENABLED=//p' "$HOME/.config/ankora/compositor.conf" | head -n 1 | tr -cd '01')
-    [ "$_COMP_CFG" = "0" ] && _COMP_ENABLED=0
+    [ "$_COMP_CFG" = "1" ] && _COMP_ENABLED=1
     unset _COMP_CFG
 fi
 if [ "$_COMP_ENABLED" = "1" ] \

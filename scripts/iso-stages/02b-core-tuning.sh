@@ -19,8 +19,6 @@ for _sys_opt in \
     earlyoom \
     pciutils \
     tlp \
-    acpid \
-    acpi-support-base \
     thermald \
     intel-microcode \
     amd64-microcode \
@@ -174,7 +172,7 @@ if command -v earlyoom >/dev/null 2>&1; then
     systemctl enable earlyoom.service 2>/dev/null || true
 fi
 
-# PulseAudio düşük bellek yapılandırması (boştayken hızlı uyku + küçük SHM)
+# PulseAudio düşük bellek yapılandırması (yedek modda boştayken hızlı uyku + küçük SHM)
 mkdir -p /etc/pulse/daemon.conf.d
 cat << 'PA_LOWMEM' > /etc/pulse/daemon.conf.d/99-ankora-lowmem.conf
 enable-shm = no
@@ -182,6 +180,40 @@ shm-size-mb = 4
 resample-method = speex-float-1
 exit-idle-time = 20
 PA_LOWMEM
+
+# PipeWire ve WirePlumber düşük bellek yapılandırması (Debian 13 varsayılan ses yığını)
+mkdir -p /etc/pipewire/pipewire.conf.d /etc/wireplumber/wireplumber.conf.d
+cat << 'PW_LOWMEM' > /etc/pipewire/pipewire.conf.d/99-ankora-lowmem.conf
+context.properties = {
+    default.clock.min-quantum = 512
+    default.clock.quantum = 1024
+    link.max-buffers = 16
+}
+PW_LOWMEM
+chmod 0644 /etc/pipewire/pipewire.conf.d/99-ankora-lowmem.conf
+
+cat << 'WP_LOWMEM' > /etc/wireplumber/wireplumber.conf.d/99-ankora-lowmem.conf
+wireplumber.profiles = {
+    main = {
+        monitor.v4l2 = disabled
+        monitor.libcamera = disabled
+    }
+}
+monitor.alsa.rules = [
+    {
+        matches = [
+            { node.name = "~alsa_input.*" }
+            { node.name = "~alsa_output.*" }
+        ]
+        actions = {
+            update-props = {
+                session.suspend-timeout-seconds = 5
+            }
+        }
+    }
+]
+WP_LOWMEM
+chmod 0644 /etc/wireplumber/wireplumber.conf.d/99-ankora-lowmem.conf
 
 # Dizüstü güç yönetimi: TLP + acpid + thermald + systemd-logind kapak uykusu + pil şarj eşiği servisi
 mkdir -p /etc/tlp.d /etc/systemd/logind.conf.d /etc/systemd/journald.conf.d /etc/systemd/system.conf.d /etc/systemd/coredump.conf.d /etc/ankora
@@ -251,7 +283,24 @@ APT_GUARD
 done
 unset _apt_timer
 
-for _psvc in tlp.service acpid.service thermald.service; do
+# thermald yalnızca Intel işlemcilerde, bluetoothd yalnızca Bluetooth donanımı varken açılır
+mkdir -p /etc/systemd/system/thermald.service.d /etc/systemd/system/bluetooth.service.d
+cat << 'THERMALD_INTEL' > /etc/systemd/system/thermald.service.d/99-ankora-intel-only.conf
+[Unit]
+ConditionPathExists=/sys/devices/system/cpu/cpu0/cpufreq
+
+[Service]
+ExecCondition=/bin/sh -c 'grep -q GenuineIntel /proc/cpuinfo'
+THERMALD_INTEL
+chmod 0644 /etc/systemd/system/thermald.service.d/99-ankora-intel-only.conf
+
+cat << 'BT_HWONLY' > /etc/systemd/system/bluetooth.service.d/99-ankora-hw-only.conf
+[Unit]
+ConditionPathIsDirectory=/sys/class/bluetooth
+BT_HWONLY
+chmod 0644 /etc/systemd/system/bluetooth.service.d/99-ankora-hw-only.conf
+
+for _psvc in tlp.service thermald.service; do
     systemctl enable "$_psvc" 2>/dev/null || true
 done
 unset _psvc
@@ -304,6 +353,8 @@ systemctl enable ankora-power.service 2>/dev/null || true
 systemctl disable cups.service 2>/dev/null || true
 systemctl enable cups.socket 2>/dev/null || true
 for _idle_svc in \
+    acpid.service \
+    acpid.socket \
     cups-browsed.service \
     saned.socket \
     avahi-daemon.service \
