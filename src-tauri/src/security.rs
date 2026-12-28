@@ -554,6 +554,7 @@ fn verify_linux_system_password(username: &str, password: &str) -> Result<bool, 
             payload.push(0u8);
             let _ = stdin.write_all(&payload);
             let _ = stdin.flush();
+            payload.fill(0);
         }
 
         let status = child
@@ -631,6 +632,9 @@ pub fn set_lock_credentials(current_pin: Option<String>, new_pin: String) -> Res
     let clean_new = new_pin.trim();
     if clean_new.len() < 4 {
         return Err("Yeni PIN veya parola en az 4 karakter olmalıdır.".to_string());
+    }
+    if is_session_locked_internal() {
+        return Err("Oturum kilitliyken kilit parolası değiştirilemez.".to_string());
     }
 
     let is_configured = is_lock_configured()?;
