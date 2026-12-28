@@ -62,7 +62,7 @@ jobs:
             libayatana-appindicator3-dev \
             librsvg2-dev \
             debootstrap \
-            debian-archive-keyring \\
+            debian-archive-keyring \
             squashfs-tools \
             xorriso \
             isolinux \
@@ -475,9 +475,9 @@ jobs:
             release-assets/ayaz-de-latest-amd64.deb.sha256
             release-assets/SHA256SUMS
           generate_release_notes: true
-          name: Ankora Linux ${{ needs.build-iso.outputs.ankora_version }} (${{ github.ref_name }})
+          name: ${{ contains(github.ref_name, '-debian') && 'Ankora Linux 5.2 (Debian)' || format('Ankora Linux {0} ({1})', needs.build-iso.outputs.ankora_version, github.ref_name) }}
           draft: false
-          prerelease: false
+          prerelease: ${{ contains(github.ref_name, '-') }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
