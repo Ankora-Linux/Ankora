@@ -150,10 +150,106 @@ CHROMESRC
     return 0
 }
 
+update_mimeapps_file() {
+    local target_file="$1"
+    local desktop_id="$2"
+    local target_dir tmp_out
+
+    [ -n "$target_file" ] && [ -n "$desktop_id" ] || return 0
+    if [ -L "$target_file" ]; then
+        return 0
+    fi
+    target_dir=$(dirname "$target_file")
+    mkdir -p "$target_dir" 2>/dev/null || return 0
+    tmp_out=$(mktemp "${target_dir}/.mimeapps.XXXXXX" 2>/dev/null || mktemp /tmp/ankora-mimeapps.XXXXXX) || return 0
+
+    if [ -f "$target_file" ]; then
+        awk -v desk="$desktop_id" '
+            function emit_missing_defaults() {
+                if (!seen["x-scheme-handler/http"]) print "x-scheme-handler/http=" desk
+                if (!seen["x-scheme-handler/https"]) print "x-scheme-handler/https=" desk
+                if (!seen["text/html"]) print "text/html=" desk
+                if (!seen["application/xhtml+xml"]) print "application/xhtml+xml=" desk
+                if (!seen["application/vnd.debian.binary-package"]) print "application/vnd.debian.binary-package=ankora-deb-installer.desktop"
+                if (!seen["application/x-deb"]) print "application/x-deb=ankora-deb-installer.desktop"
+                if (!seen["application/x-ms-dos-executable"]) print "application/x-ms-dos-executable=ankora-exe-advisor.desktop"
+                if (!seen["application/x-msdownload"]) print "application/x-msdownload=ankora-exe-advisor.desktop"
+                if (!seen["application/x-msi"]) print "application/x-msi=ankora-exe-advisor.desktop"
+            }
+            BEGIN {
+                in_def = 0
+                had_def = 0
+                emitted = 0
+            }
+            {
+                sub(/\r$/, "")
+                if ($0 ~ /^[[:space:]]*\[.*\][[:space:]]*$/) {
+                    if (in_def && !emitted) {
+                        emit_missing_defaults()
+                        emitted = 1
+                    }
+                    if ($0 ~ /^[[:space:]]*\[Default Applications\][[:space:]]*$/) {
+                        in_def = 1
+                        had_def = 1
+                    } else {
+                        in_def = 0
+                    }
+                    print $0
+                    next
+                }
+                if (in_def && $0 ~ /^[[:space:]]*[^#;][^=]*=/) {
+                    eq = index($0, "=")
+                    key = substr($0, 1, eq - 1)
+                    gsub(/^[[:space:]]+|[[:space:]]+$/, "", key)
+                    if (key == "x-scheme-handler/http" ||
+                        key == "x-scheme-handler/https" ||
+                        key == "text/html" ||
+                        key == "application/xhtml+xml") {
+                        if (!seen[key]) {
+                            print key "=" desk
+                            seen[key] = 1
+                        }
+                        next
+                    }
+                    seen[key] = 1
+                }
+                print $0
+            }
+            END {
+                if (!had_def) {
+                    print "[Default Applications]"
+                    emit_missing_defaults()
+                } else if (in_def && !emitted) {
+                    emit_missing_defaults()
+                }
+            }
+        ' "$target_file" > "$tmp_out" || {
+            rm -f "$tmp_out"
+            return 0
+        }
+    else
+        cat << MIME_EOF > "$tmp_out"
+[Default Applications]
+x-scheme-handler/http=${desktop_id}
+x-scheme-handler/https=${desktop_id}
+text/html=${desktop_id}
+application/xhtml+xml=${desktop_id}
+application/vnd.debian.binary-package=ankora-deb-installer.desktop
+application/x-deb=ankora-deb-installer.desktop
+application/x-ms-dos-executable=ankora-exe-advisor.desktop
+application/x-msdownload=ankora-exe-advisor.desktop
+application/x-msi=ankora-exe-advisor.desktop
+MIME_EOF
+    fi
+
+    mv -f "$tmp_out" "$target_file" 2>/dev/null || rm -f "$tmp_out"
+    chmod 0644 "$target_file" 2>/dev/null || true
+}
+
 apply_default_browser() {
     local bin_path="$1"
     local desktop_id="$2"
-    local mime_tmp u_name u_home u_grp f
+    local u_name u_home u_grp f
 
     if [ -x "$bin_path" ] && command -v update-alternatives >/dev/null 2>&1; then
         update-alternatives --install /usr/bin/x-www-browser x-www-browser "$bin_path" 220 >/dev/null 2>&1 || true
@@ -162,20 +258,9 @@ apply_default_browser() {
         update-alternatives --set gnome-www-browser "$bin_path" >/dev/null 2>&1 || true
     fi
 
-    mime_tmp=$(mktemp /tmp/ankora-mimeapps.XXXXXX) || return 0
-    cat << MIME_EOF > "$mime_tmp"
-[Default Applications]
-x-scheme-handler/http=${desktop_id}
-x-scheme-handler/https=${desktop_id}
-text/html=${desktop_id}
-application/xhtml+xml=${desktop_id}
-MIME_EOF
-
-    mkdir -p /etc/xdg /usr/share/applications /etc/skel/.config
-    cp -f "$mime_tmp" /etc/xdg/mimeapps.list
-    cp -f "$mime_tmp" /usr/share/applications/mimeapps.list
-    cp -f "$mime_tmp" /etc/skel/.config/mimeapps.list
-    chmod 0644 /etc/xdg/mimeapps.list /usr/share/applications/mimeapps.list /etc/skel/.config/mimeapps.list
+    update_mimeapps_file "/etc/xdg/mimeapps.list" "$desktop_id"
+    update_mimeapps_file "/usr/share/applications/mimeapps.list" "$desktop_id"
+    update_mimeapps_file "/etc/skel/.config/mimeapps.list" "$desktop_id"
 
     while IFS= read -r u_name; do
         [ -n "$u_name" ] || continue
@@ -183,12 +268,10 @@ MIME_EOF
         [ -n "$u_home" ] && [ -d "$u_home" ] || continue
         u_grp=$(id -gn "$u_name" 2>/dev/null || printf '%s' "$u_name")
         mkdir -p "${u_home}/.config" 2>/dev/null || continue
-        cp -f "$mime_tmp" "${u_home}/.config/mimeapps.list" 2>/dev/null || true
+        update_mimeapps_file "${u_home}/.config/mimeapps.list" "$desktop_id"
         chown "${u_name}:${u_grp}" "${u_home}/.config/mimeapps.list" 2>/dev/null || true
         chmod 0644 "${u_home}/.config/mimeapps.list" 2>/dev/null || true
     done < <(awk -F: '$3 >= 1000 && $3 < 65000 { print $1 }' /etc/passwd 2>/dev/null || true)
-
-    rm -f "$mime_tmp"
 
     # Xfce ve KDE sablonlarindaki tarayici kisayolini secilen tarayiciyla esitle
     if [ "$desktop_id" != "brave-browser.desktop" ]; then

@@ -1,6 +1,6 @@
 #!/bin/bash
 # ==============================================================================
-# Ankora Linux (Ayaz DE) — Masaüstü ve X11 Uyumluluk Köprüsü (ayaz-ctl)
+# Ankora Linux (Ayaz DE) - Masaüstü ve X11 Uyumluluk Köprüsü (ayaz-ctl)
 # Openbox, kısayollar ve Ayaz DE arasındaki köprüleme ve kontrol komutları
 # ==============================================================================
 set -euo pipefail
@@ -263,7 +263,11 @@ case "$CMD" in
         ;;
 
     lock)
-        # 6. Ekranı kilitle (LightDM aktifse varsayılan olarak LightDM kilit ekranı kullanılır)
+        # 6. Ekranı kilitle (AyazDE penceresi çalışıyorsa doğrudan AyazDE kilit ekranı tetiklenir)
+        if [ -n "$(get_ayaz_win_id)" ]; then
+            focus_and_send_key "ctrl+alt+l" "lock_screen"
+            exit 0
+        fi
         if [ -n "${XDG_SEAT_PATH:-}" ] || pgrep -x lightdm >/dev/null 2>&1; then
             if command -v light-locker-command >/dev/null 2>&1 && light-locker-command -l 2>/dev/null; then
                 exit 0

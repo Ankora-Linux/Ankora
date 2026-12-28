@@ -40,6 +40,60 @@ done
 unset _sys_opt
 apt-get clean >/dev/null 2>&1 || true
 
+# ZRAM: Tek kaynak sıkıştırılmış RAM takas alanı (systemd servisi)
+mkdir -p /usr/local/sbin /etc/systemd/system
+cat << 'ZRAMSETUP' > /usr/local/sbin/ankora-zram-setup
+#!/bin/sh
+case "${1:-start}" in
+  start)
+    modprobe zram num_devices=1 2>/dev/null || true
+    if [ -e /dev/zram0 ]; then
+      for alg in zstd lz4 lzo; do
+        if grep -q "$alg" /sys/block/zram0/comp_algorithm 2>/dev/null; then
+          echo "$alg" > /sys/block/zram0/comp_algorithm 2>/dev/null && break
+        fi
+      done
+      MEM_TOTAL_KB=$(awk '/^MemTotal:/ {print $2; exit}' /proc/meminfo 2>/dev/null || echo 0)
+      if [ -n "$MEM_TOTAL_KB" ] && [ "$MEM_TOTAL_KB" -gt 0 ] 2>/dev/null; then
+        DISKSIZE=$(( MEM_TOTAL_KB * 1024 / 2 ))
+      else
+        DISKSIZE=1073741824
+      fi
+      echo "$DISKSIZE" > /sys/block/zram0/disksize 2>/dev/null || true
+      mkswap /dev/zram0 >/dev/null 2>&1 || true
+      swapon -p 100 /dev/zram0 2>/dev/null || true
+    fi
+    ;;
+  stop)
+    swapoff /dev/zram0 2>/dev/null || true
+    echo 1 > /sys/block/zram0/reset 2>/dev/null || true
+    ;;
+esac
+exit 0
+ZRAMSETUP
+chmod 0755 /usr/local/sbin/ankora-zram-setup
+
+cat << 'ZRAMUNIT' > /etc/systemd/system/ankora-zram.service
+[Unit]
+Description=Ankora ZRAM Compressed Swap
+DefaultDependencies=no
+After=local-fs.target
+Before=swap.target multi-user.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/ankora-zram-setup start
+ExecStop=/usr/local/sbin/ankora-zram-setup stop
+
+[Install]
+WantedBy=multi-user.target
+ZRAMUNIT
+chmod 0644 /etc/systemd/system/ankora-zram.service
+systemctl disable zramswap.service 2>/dev/null || true
+systemctl mask zramswap.service 2>/dev/null || true
+systemctl enable ankora-zram.service 2>/dev/null || true
+
 # Kernel ZRAM bellek optimizasyonları (Linux 6.12 ZRAM zstd + performans kayıpsız düşük RAM)
 mkdir -p /etc/sysctl.d
 cat << 'SYSCTL_ZRAM' > /etc/sysctl.d/99-zram.conf

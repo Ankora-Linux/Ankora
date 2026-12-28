@@ -1,3 +1,4 @@
+use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -989,6 +990,50 @@ pub async fn launch_application(exec: String) -> Result<String, String> {
     Ok(format!("Uygulama çalıştırıldı: {}", clean))
 }
 
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct DefaultBrowserInfo {
+    pub id: String,
+    pub name: String,
+    pub exec: String,
+    pub desktop_id: String,
+}
+
+pub(crate) fn browser_info_from_id(selected: &str) -> Option<DefaultBrowserInfo> {
+    match selected.trim().to_ascii_lowercase().as_str() {
+        "brave" => Some(DefaultBrowserInfo {
+            id: "brave".to_string(),
+            name: "Brave Web Tarayıcı".to_string(),
+            exec: "/usr/bin/brave-browser".to_string(),
+            desktop_id: "brave-browser.desktop".to_string(),
+        }),
+        "brave-origin" => Some(DefaultBrowserInfo {
+            id: "brave-origin".to_string(),
+            name: "Brave Origin".to_string(),
+            exec: "/usr/bin/brave-origin".to_string(),
+            desktop_id: "brave-origin.desktop".to_string(),
+        }),
+        "chrome" => Some(DefaultBrowserInfo {
+            id: "chrome".to_string(),
+            name: "Google Chrome".to_string(),
+            exec: "/usr/bin/google-chrome-stable".to_string(),
+            desktop_id: "google-chrome.desktop".to_string(),
+        }),
+        "firefox" => Some(DefaultBrowserInfo {
+            id: "firefox".to_string(),
+            name: "Firefox ESR".to_string(),
+            exec: "/usr/bin/firefox-esr".to_string(),
+            desktop_id: "firefox-esr.desktop".to_string(),
+        }),
+        "zen" => Some(DefaultBrowserInfo {
+            id: "zen".to_string(),
+            name: "Zen Browser".to_string(),
+            exec: "/usr/local/bin/ankora-zen-browser".to_string(),
+            desktop_id: "app.zen_browser.zen.desktop".to_string(),
+        }),
+        _ => None,
+    }
+}
+
 pub(crate) fn resolve_selected_browser_bin(selected: &str) -> Option<&'static str> {
     match selected.trim() {
         "brave" => Some("/usr/bin/brave-browser"),
@@ -998,6 +1043,40 @@ pub(crate) fn resolve_selected_browser_bin(selected: &str) -> Option<&'static st
         "zen" => Some("/usr/local/bin/ankora-zen-browser"),
         _ => None,
     }
+}
+
+#[tauri::command]
+pub fn get_default_browser_info() -> Result<DefaultBrowserInfo, String> {
+    if let Ok(raw) = fs::read_to_string("/etc/ankora/selected-browser") {
+        if let Some(mut info) = browser_info_from_id(&raw) {
+            if info.id == "chrome"
+                && !Path::new(&info.exec).is_file()
+                && Path::new("/usr/bin/google-chrome").is_file()
+            {
+                info.exec = "/usr/bin/google-chrome".to_string();
+            }
+            return Ok(info);
+        }
+    }
+
+    let probes: &[(&str, &str)] = &[
+        ("brave", "/usr/bin/brave-browser"),
+        ("brave-origin", "/usr/bin/brave-origin"),
+        ("chrome", "/usr/bin/google-chrome-stable"),
+        ("chrome", "/usr/bin/google-chrome"),
+        ("firefox", "/usr/bin/firefox-esr"),
+        ("zen", "/usr/local/bin/ankora-zen-browser"),
+    ];
+    for (id, bin_path) in probes {
+        if Path::new(bin_path).is_file() {
+            if let Some(mut info) = browser_info_from_id(id) {
+                info.exec = (*bin_path).to_string();
+                return Ok(info);
+            }
+        }
+    }
+
+    Ok(browser_info_from_id("brave").expect("brave browser info is static"))
 }
 
 #[tauri::command]
@@ -1035,5 +1114,38 @@ pub fn system_browser_available() -> Result<bool, String> {
     #[cfg(not(target_os = "linux"))]
     {
         Ok(true)
+    }
+}
+
+#[cfg(test)]
+mod default_browser_tests {
+    use super::*;
+
+    #[test]
+    fn browser_info_maps_all_supported_selections() {
+        let cases = [
+            ("brave", "Brave Web Tarayıcı", "/usr/bin/brave-browser", "brave-browser.desktop"),
+            ("brave-origin", "Brave Origin", "/usr/bin/brave-origin", "brave-origin.desktop"),
+            ("chrome", "Google Chrome", "/usr/bin/google-chrome-stable", "google-chrome.desktop"),
+            ("firefox", "Firefox ESR", "/usr/bin/firefox-esr", "firefox-esr.desktop"),
+            ("zen", "Zen Browser", "/usr/local/bin/ankora-zen-browser", "app.zen_browser.zen.desktop"),
+        ];
+        for (id, name, exec, desktop_id) in cases {
+            let info = browser_info_from_id(&format!("  {} \n", id)).expect("supported browser");
+            assert_eq!(info.id, id);
+            assert_eq!(info.name, name);
+            assert_eq!(info.exec, exec);
+            assert_eq!(info.desktop_id, desktop_id);
+        }
+        assert_eq!(browser_info_from_id("unknown-browser"), None);
+    }
+
+    #[test]
+    fn get_default_browser_info_returns_valid_entry() {
+        let info = get_default_browser_info().expect("default browser info should succeed");
+        assert!(!info.id.is_empty());
+        assert!(!info.name.is_empty());
+        assert!(!info.exec.is_empty());
+        assert!(info.desktop_id.ends_with(".desktop"));
     }
 }
