@@ -215,7 +215,7 @@ monitor.alsa.rules = [
 WP_LOWMEM
 chmod 0644 /etc/wireplumber/wireplumber.conf.d/99-ankora-lowmem.conf
 
-# Dizüstü güç yönetimi: TLP + acpid + thermald + systemd-logind kapak uykusu + pil şarj eşiği servisi
+# Dizüstü güç yönetimi: TLP + thermald + systemd-logind kapak uykusu + pil şarj eşiği servisi
 mkdir -p /etc/tlp.d /etc/systemd/logind.conf.d /etc/systemd/journald.conf.d /etc/systemd/system.conf.d /etc/systemd/coredump.conf.d /etc/ankora
 cat << 'TLP_CONF' > /etc/tlp.d/99-ankora.conf
 TLP_ENABLE=1
