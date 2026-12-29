@@ -1268,7 +1268,7 @@
         });
       }
 
-      // 3. Periyodik Hafif Telemetre Sorgusu (8 sn, düşük bellekte 16 sn)
+      // 3. Periyodik Hafif Telemetre Sorgusu (8 sn, düşük bellek / Eco / baskıda 16 sn)
       this.updateTelemetry();
       this._teleTick = 0;
       this.pollTimer = setInterval(() => {
@@ -1276,16 +1276,20 @@
           return;
         }
         this._teleTick = (this._teleTick + 1) % 2;
-        if (document.body.classList.contains('low-spec') && this._teleTick === 1) return;
+        const throttled = document.body.classList.contains('low-spec') ||
+          this.isEcoMode ||
+          (window.RamOptimizer && window.RamOptimizer.pressureState !== 'normal');
+        if (throttled && this._teleTick === 1) return;
         this.updateTelemetry();
       }, 8000);
 
       // 4. Otomatik Akıllı Bellek Budayıcı (Background Auto Memory Reaper)
       // Sistem uzun süre açık kaldığında WebKitGTK bellek birikmesini önlemek için
-      // 10 dakikada bir yalnız hafif heap budama uygular (disk önbelleğini silmez).
+      // 5 dakikada bir yalnız hafif heap budama uygular (disk önbelleğini silmez).
       setInterval(() => {
+        if (document.body && document.body.classList.contains('is-dragging')) return;
         this.autoReapMemory();
-      }, 10 * 60 * 1000);
+      }, 5 * 60 * 1000);
 
       document.addEventListener('visibilitychange', () => {
         if (document.hidden) {
