@@ -41,16 +41,25 @@ if [ -z "$AYAZ_VERSION" ]; then
     exit 1
 fi
 
+ISO_FLAVOR_TAG=""
+if [ -n "${ANKORA_ISO_FLAVOR:-}" ]; then
+    _clean_flavor=$(printf '%s' "$ANKORA_ISO_FLAVOR" | tr -cd 'a-zA-Z0-9-' | tr '[:upper:]' '[:lower:]')
+    if [ -n "$_clean_flavor" ]; then
+        ISO_FLAVOR_TAG="-${_clean_flavor}"
+    fi
+    unset _clean_flavor
+fi
+
 if [ "$ANKORA_WORKSHOP" = "1" ]; then
-    ISO_NAME="ankora-linux-${AYAZ_VERSION}-${ANKORA_DE}-workshop-amd64.iso"
+    ISO_NAME="ankora-linux-${AYAZ_VERSION}${ISO_FLAVOR_TAG}-${ANKORA_DE}-workshop-amd64.iso"
 elif [ "$ANKORA_DE" = "ayaz" ] || [ "$ANKORA_DE" = "all" ]; then
-    ISO_NAME="ankora-linux-${AYAZ_VERSION}-ayaz-amd64.iso"
+    ISO_NAME="ankora-linux-${AYAZ_VERSION}${ISO_FLAVOR_TAG}-ayaz-amd64.iso"
 else
-    ISO_NAME="ankora-linux-${AYAZ_VERSION}-${ANKORA_DE}-amd64.iso"
+    ISO_NAME="ankora-linux-${AYAZ_VERSION}${ISO_FLAVOR_TAG}-${ANKORA_DE}-amd64.iso"
 fi
 
 # ISO9660 etiketi sürümü yansıtır; grub.cfg'deki search --label ile birebir
-# aynı etikettir — ikisi tek değişkenden üretilir, elle düzeltmeyin.
+# aynı etikettir; ikisi tek değişkenden üretilir, elle düzeltmeyin.
 VOLID="ANKORA_$(printf '%s' "$AYAZ_VERSION" | sed 's/\./_/g')"
 
 echo
