@@ -4,28 +4,29 @@ Bu depo, Ankora Linux projesinin resmî ana deposudur. Burada Ayaz Desktop Envir
 
 ## Proje genel bakış
 
-- Ana kullanım amacı: Devuan 6 (Excalibur) tabanlı Ankora Linux için hafif, kiosk odaklı masaüstü ortamı.
-- Güncel hedef sürüm: `5.2.0` (`Spark`)
+- Ana kullanım amacı: Ankora Linux (`main` dalında Debian 13 Trixie + `systemd`; yayımlanan kararlı `5.2.0 Spark` sürümünde Devuan 6 Excalibur + SysVinit) için hafif, kiosk odaklı masaüstü ortamı.
+- Güncel hedef sürüm: `5.2.0` (`Spark` kararlı; `v5.2.0-debian` deneysel `5.2 (Debian)` ön sürüm hattı)
 - Teknoloji yığını: Tauri 2.0 + Rust + WebKitGTK 4.1 (`libwebkit2gtk-4.1-dev`)
-- Sistem modeli: SysVinit tabanlı çalışma, systemd yerine
+- Sistem modeli: `main` dalında Debian 13 (Trixie) + `systemd` (`systemctl`, `loginctl`, `journalctl`); yayımlanan `5.2.0` sürümünde SysVinit
 - Paketleme: Canlı ISO üretimi (`scripts/build-iso.sh`) ve tam payload içeren `ayaz-de-latest-amd64.deb` (`scripts/package-deb.sh`, `/usr/bin/ayaz-de` ikilisi + `/usr/bin/ayaz` sembolik bağı)
 
 ## Kaynak haritası
 
 | Dosya | İçerik |
 |---|---|
-| `src/index.html` | Masaüstü arayüzü, pencereler, başlat menüsü |
+| `src/index.html` | Masaüstü arayüzü, ChromeOS Flex çizgisinde kilit ekranı, pencereler, başlat menüsü |
 | `src/app.js` | Ayaz DE ana başlatıcısı (orchestrator) |
-| `src/js/*.js` | 16 modüler alt sistem (565 paketlik mağaza, WM, dosya yöneticisi, Komut Merkezi, Quick Look, i18n, AI, ayarlar) |
-| `src/faces.js` | 5 arayüz yüzü (Arduvaz, Bostan, Bakır, Cıvata, Klasik) ve dock senkronu |
+| `src/js/*.js` | 24 modüler alt sistem (565 paketlik mağaza, WM, dosya yöneticisi, Kıyı rafı, `ram-optimizer.js`, Komut Merkezi, Quick Look, i18n, AI, ayarlar) |
+| `src/faces.js` | Masaüstü yüzleri (Arduvaz, Bostan, Bakır, Cıvata, Klasik, Yüz 5 Kıyı) ve dock senkronu |
 | `src/faces.css` | Yüzlere özel tasarım kuralları ve açık yüzey kontrastı |
-| `src/style.css` & `src/css/` | Tasarım sistemi, 12 tema ve Spark kabuk stilleri |
-| `src-tauri/src/` | Rust arka ucu (228 IPC komutu, `memory.rs`, `spark_compat.rs`, `security.rs`, `wm.rs`, `store.rs`, `files.rs`, `ai.rs`, `updater.rs`) |
-| `scripts/*.sh` & `scripts/iso-stages/` | ISO üretimi, `ankora-win-runner.sh`, `ankora-pre-upgrade-snap.sh`, `ayaz-wayland-session` ve güvenli yardımcılar |
+| `src/style.css` & `src/css/` | CSS `@layer` katmanları, 12 tema, kilit ekranı ve Spark/Kıyı kabuk stilleri (5 dosya) |
+| `src-tauri/src/` | Rust arka ucu (236 IPC komutu, `memory.rs`, `display.rs`, `storage.rs`, `shell_surfaces.rs`, `spark_compat.rs`, `security.rs`, `wm.rs`, `store.rs`, `files.rs`, `ai.rs`, `updater.rs`) |
+| `scripts/*.sh` & `scripts/iso-stages/` | Debian 13 + `systemd` ISO üretimi, `ankora-win-runner.sh`, `ankora-pre-upgrade-snap.sh`, `ayaz-wayland-session` ve güvenli yardımcılar |
+| `tests/` | 9 doğrulama paketi (`verify_all.py`, `test_bridge_logic.py`, `test_debian13_systemd_ram_gates.py`, `test_iso_usb_multimonitor_gates.py`, `test_ui_comprehensive.py`, `test_x11_openbox_smoke.py`, `test_store_data.js`, `validate_yaml.py`, `verify_plymouth.py`) |
 | `HARDWARE.md` | Desteklenen donanım ve akıllı tahta uyumluluk tablosu |
 | `SECURITY.md` | Güvenlik mimarisi ve STRIDE tehdit modeli |
 | `CHANGELOG.md` | Sürüm notları |
-| `third_party/` | Üçüncü parti paketler ve Devuan keyring dosyaları |
+| `third_party/` | Üçüncü parti paketler (`fairywren`, `fatih-kalem`) ve arşiv anahtarlık dosyaları |
 
 ## Geliştirme kuralları
 
@@ -150,6 +151,8 @@ tarihli satır olarak eklenir; silinmez.
   - PR #65-#71 ile Spark kabuk araçları (Komut Merkezi, Quick Look, Snap Layouts, Dinamik Ada, OOBE, TR/EN i18n, Linux `inotify`), performans kayıpsız düşük RAM motoru (`memory.rs` WebKitGTK C API, `malloc_trim(0)`, `THP=madvise`, `MGLRU`, `spawn_reaped`), UEFI Secure Boot (`shim-signed`, `EFI/BOOT`/`EFI/debian`/`EFI/devuan`), Btrfs `/@` + `/@home` Zaman Makinesi, `ankora-win-runner.sh` kapsül izolasyonu, Gitleaks CI (`secret-scan.yml`) ve ISO QA kapıları (`build-iso.yml`) `main` dalına (`639f9ae6`) alındı.
   - Yerel QEMU 11.2.0 canlı ölçümünde (`2048 MB` RAM, `2` vCPU) net boşta RAM kullanımı `v5.1.5` (`491,5 MB`) tabanından `382 MB` düzeyine (`free -m` `used`, sayfa önbelleği hariç; `1590 MB` kullanılabilir, `1002 MB` brüt ayrılmış) indi; `ankora-doctor` `7/7` ve `0` dış açık port doğrulandı.
   - `02b-core-tuning.sh` paket kurulumlarının (`earlyoom`, `grub-btrfs`, `tlp`, `acpid`, `thermald`, `picom`, CPU microcode) apt önbelleği temizlendikten sonra atlandığı saptanarak ilk `v5.2.0` yayını geri çekildi; `CHANGELOG.md`, `README.md`, `HARDWARE.md`, `SECURITY.md`, `AGENTS.md` ve Calamares `show.qml` / `ankora-install.desktop` metinleri `5.2.0 Spark` verileriyle güncellendi.
+- 2026-12-29: Debian 13 (Trixie) + `systemd` geçişi ve dokümantasyon senkronu (`#85`-`#91` sonrası):
+  - `main` dalı PR #85-#91 ile Debian 13 (`trixie`) + `systemd` tabanına, tek kaynak `ankora-zram.service` + maskeli `zramswap.service`, etkin `ufw.service`, ChromeOS Flex çizgisinde kilit ekranı + kabuksuz `unix_chkpwd` doğrulaması, dinamik tarayıcı seçimi, `RamOptimizer` (`src/js/ram-optimizer.js`), CSS `@layer` katmanları ve `-debian` ön sürüm (`prerelease: true`, `Ankora Linux 5.2 (Debian)`) iş akışına taşındı; `README.md`, `AGENTS.md`, `HARDWARE.md`, `SECURITY.md` ve `CHANGELOG.md` dosyaları `5.2.0` kararlı ile `main` Debian 13 hattını açıkça ayıracak şekilde eşitlendi (canlı Debian 13 ISO / `<= 600 MB` QEMU RAM ölçümü henüz bekleniyor).
 
 ## Not
 

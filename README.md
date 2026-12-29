@@ -34,17 +34,20 @@ yönetilir.
 Depoda yer alan temel bileşenler:
 
 - **Ayaz Desktop Environment (Ayaz DE)**: Rust + WebKitGTK 4.1 (Tauri 2.0)
-  üzerine kurulu, SysVinit tabanlı masaüstü ortamı (`228` Tauri IPC komutu)
+  üzerine kurulu, hafif masaüstü ortamı (`236` Tauri IPC komutu)
 - **Ankora Yapay Zekâ Asistanı**: yerel Ollama ve bulut sağlayıcılarla
   çalışan, beyaz liste denetimli sistem ajanı
 - **Yazılım Mağazası ve İç Güncelleme Kanalı**: Flathub/APT kaynaklarını
   birleştiren **565 paketlik** mağaza (`507` `.deb`, `52` Flatpak, `3` vendor,
   `2` sistem eylemi, `1` harici bağlantı) ve yayımlanan `.deb` paketi üzerinden
   sürüm içi yükseltme
-- **Devuan 6 Excalibur tabanlı sistem yapılandırmaları**: debootstrap düşük
-  seviye hattı, UEFI Secure Boot (`shim-signed`), Btrfs Zaman Makinesi
-  (`/@` ve `/@home`), GRUB/Plymouth Spark temaları, MEB okul sertifikasyon
-  araçları, CUPS/SANE yazıcı ve tarayıcı altyapısı
+- **Çift taban geçişi (`5.2.0 Spark` ve `main` Debian 13 hattı)**:
+  Yayımlanan kararlı `5.2.0 (Spark)` sürümü Devuan 6 Excalibur (SysVinit)
+  tabanlıdır. Güncel `main` geliştirme dalı ve deneysel `5.2 (Debian)` ön
+  sürüm hattı **Debian 13 (Trixie) + `systemd`** tabanına geçirilmiştir;
+  debootstrap düşük seviye hattı, UEFI Secure Boot (`shim-signed`), Btrfs
+  Zaman Makinesi (`/@` ve `/@home`), GRUB/Plymouth Spark temaları, MEB okul
+  sertifikasyon araçları, CUPS/SANE yazıcı ve tarayıcı altyapısı sunulur
 - **ISO üretim betikleri ve doğrulama araçları**
 
 Ayaz DE yalnız **Ankora Linux** ile dağıtılır. Tek kaynaklı ikili dosya
@@ -67,15 +70,18 @@ kaynakları boşalır; yeniden açılışta geri takılır.
 
 Ölçülen kaynak kullanımı ve bellek politikası:
 
-- **QEMU 11.2.0 canlı oturum ölçümü (`2048 MB` RAM, `2` vCPU):** `5.2.0 Spark`
-  oturumunda **net boşta RAM kullanımı `382 MB`** (`free -m` `used`, sayfa
-  önbelleği hariç `1590 MB` kullanılabilir; `5.1.5` sürümündeki `491,5 MB` net
-  tabanına göre `109,5 MB` / `%22,3` düşüş; brüt ayrılmış bellek `1002 MB`),
-  `127` süreç ve `0` dış açık port olarak ölçülmüştür.
-- **Çok katmanlı bellek motoru (`memory.rs` + `ankora-mem-tune`):** WebKitGTK 4.1
-  C API üzerinden RAM boyutuna uyarlanabilir `WebKitMemoryPressureSettings` ve
-  `WEBKIT_CACHE_MODEL_DOCUMENT_VIEWER`, açılış sonrası `malloc_trim(0)`, Linux
-  6.12 `THP=madvise`, `MGLRU` ve **ZRAM** (`zstd`/`lz4`, RAM'in `%50`'si)
+- **QEMU 11.2.0 canlı oturum ölçümü (`2048 MB` RAM, `2` vCPU, `5.2.0 Spark`):**
+  Yayımlanan son kararlı `5.2.0 Spark` (`4af63529`) sürümünde **net boşta RAM
+  kullanımı `341 MB`** (önceki `639f9ae6` ön derlemesinde `382 MB`, `5.1.5`
+  sürümünde `491,5 MB`), `127` süreç ve `0` dış açık port olarak ölçülmüştür.
+  `main` dalındaki Debian 13 (Trixie) + `systemd` tabanlı deneysel
+  `5.2 (Debian)` hattında canlı QEMU toplam sistem RAM ölçümü (`<= 600 MB`
+  hedefi) ISO derlemesi sonrası ayrıca doğrulanacaktır.
+- **Çok katmanlı bellek motoru (`memory.rs`, `ram-optimizer.js` ve `ankora-mem-tune`):**
+  WebKitGTK 4.1 C API üzerinden RAM boyutuna uyarlanabilir
+  `WebKitMemoryPressureSettings` ve `WEBKIT_CACHE_MODEL_DOCUMENT_VIEWER`,
+  açılış sonrası `malloc_trim(0)`, modüler `RamOptimizer` önbellek temizliği,
+  Linux 6.12 `THP=madvise`, `MGLRU` ve **ZRAM** (`zstd`/`lz4`, RAM'in `%50`'si)
   birlikte çalışır.
 - **Çift dil (TR / EN) kabuk ve sistem:** Açılış sihirbazı, GRUB canlı oturum
   seçeneği ve çalışma anı arayüz çevirisi (`src/js/i18n.js`) Türkçe ve İngilizce
@@ -86,12 +92,14 @@ kaynakları boşalır; yeniden açılışta geri takılır.
 
 ### Masaüstü ve 5.2.0 Spark Yenilikleri
 
-* **12 tam sistem teması ve 5 masaüstü yüzü (`Arduvaz` [varsayılan], `Bostan`, `Bakır`, `Cıvata`, `Klasik`)**:
+* **5 masaüstü yüzü (`Arduvaz` [varsayılan], `Bostan`, `Bakır`, `Cıvata`, `Klasik`, `Yüz 5 Kıyı`) ve 12 tam sistem teması**:
   Aydınlık, Arduvaz Koyu, Klasik Koyu, Gece Yarısı, Nordik, Orman, Kor,
   Arktik, Bakır, Bostan, Cıvata ve Cumhuriyet temaları (artı özel tema desteği)
-  ile 5 farklı kabuk düzeni arasında anında geçiş yapılabilir; açık iç ve harici
+  ile kabuk düzenleri arasında anında geçiş yapılabilir; açık iç ve harici
   X11 uygulamaları (Brave, VLC, LibreOffice vb.) tüm yüzlerin dock ve
-  panellerinde listelenir.
+  panellerinde listelenir. `main` dalında tam ekran duvar kâğıdı ve tek perde
+  bulanıklık (`blur(10px)`) kullanan kilit ekranı ile CSS `@layer` katman
+  mimarisini içerir.
 * **14 duvar kağıdı seçici kartı (SVG + fotoğraf)**: Kobalt Dalgalar, Kozmik
   Küreler, Karlı Şafak, Gece Zirve Yolu, Sonbahar Sisi ve yüzlere özel fotoğraf
   arka planların yanında vektörel SVG duvar kağıtları Ayarlar içinden seçilebilir.
@@ -115,8 +123,9 @@ kaynakları boşalır; yeniden açılışta geri takılır.
   çöp kutusu çözümleme, harici `.Trash-<uid>` desteği ve `.deb`/`.AppImage`
   grafik paket kurucu.
 * **Fatih Kalem 2 ve ETA dokunmatik tahta desteği**: FAZ 1/2/3 etkileşimli
-  tahtalar için `eta-touchdrv` `0.5.1` (`VID 6615` / `2621`, SysVinit + udev
-  köprüsü) ve 4 noktalı kalibrasyon aracı.
+  tahtalar için `eta-touchdrv` `0.5.1` (`VID 6615` / `2621`, `main` dalında
+  `systemd` + udev; kararlı `5.2.0` içinde SysVinit + udev köprüsü) ve 4 noktalı
+  kalibrasyon aracı.
 * **MEB Okul Sertifikası**: `sertifika.meb.gov.tr` ve sabitlenmiş SHA-256 yedek
   kaynaklı `meb-cert` kurulumu ile `mebcert-remove` eksiksiz kaldırma akışı.
 
@@ -153,9 +162,10 @@ kaynakları boşalır; yeniden açılışta geri takılır.
 
 ### Güvenlik
 
-* **Kilit ekranı ve pano koruması**: Girişim sınırlayıcı, 30 saniyelik tek
-  vuruşluk kilit açma yetkisi; `ankora_lock_on_startup` ve kilitliyken pano
-  sızıntısı engeli.
+* **Kilit ekranı ve pano koruması**: Girişim sınırlayıcı (`LOCK_ATTEMPTS`),
+  30 saniyelik tek vuruşluk kilit açma yetkisi, `main` dalında kurulu sistemlerde
+  kabuksuz `unix_chkpwd` parola doğrulaması (`verify_lock_credentials`),
+  `ankora_lock_on_startup` ve kilitliyken pano sızıntısı engeli.
 * **Tauri 2.0 IPC ve sıkı CSP**: `withGlobalTauri: false`, `dragDropEnabled: false`;
   `tauri.conf.json` ve `index.html` aynı CSP dizesini paylaşır (`script-src 'self' file:`,
   `object-src 'none'`; `img-src`, `connect-src`, `frame-src` beyaz listelidir).
@@ -176,9 +186,14 @@ kaynakları boşalır; yeniden açılışta geri takılır.
 
 ### Sistem
 
-* **Devuan 6.0 Excalibur** (SysVinit, Linux 6.12 LTS çekirdek hattı):
-  systemd yok; X11 `LightDM`/`Openbox` oturum yönetimi, `https://pkgmaster.devuan.org/merged`
-  depoları ve GPG parmak izi doğrulamalı `devuan-keyring`.
+* **Taban Sistem (`main`: Debian 13 Trixie + `systemd` | Kararlı `5.2.0`: Devuan 6.0 Excalibur + SysVinit)**:
+  `main` geliştirme dalında `systemd`, `systemd-sysv`, `libpam-systemd`,
+  `live-config-systemd`, `deb.debian.org` (`trixie`, `trixie-updates`) /
+  `security.debian.org/debian-security` (`trixie-security`) depoları ve resmi
+  `debian-archive-keyring.gpg` anahtarlığı kullanılır; `ufw` güvenlik duvarı
+  öntanımlı etkinken tek kaynak `ankora-zram.service` (`zramswap.service`
+  maskeli) ile bellek sıkıştırılır. Yayımlanan kararlı `5.2.0 (Spark)`
+  sürümü ise Devuan 6.0 Excalibur (SysVinit) tabanını korur.
 * **Hibrit canlı ISO & UEFI Secure Boot**: Aynı dosya hem BIOS (`isohdpfx` MBR)
   hem UEFI (`GPT bas-dat`, `shim-signed` + `grub-efi-amd64-signed`, `EFI/BOOT`,
   `EFI/debian`, `EFI/devuan`) firmware'den başlatılabilir; derleme sonunda
@@ -255,8 +270,9 @@ hata, `/tmp/ayaz.log` günlüğüyle birlikte bir terminal penceresinde gösteri
 ## Sürüm dağıtımı ve güncellenme akışı
 
 ```text
-git tag v5.2.0
-git push origin v5.2.0
+git tag v5.2.0           # Kararlı sürüm (Latest)
+git tag v5.2.0-debian    # Deneysel Debian 13 ön sürümü (Pre-release: "Ankora Linux 5.2 (Debian)")
+git push origin <etiket>
 ```
 
 `build-iso.yml` iş akışı tetiklenir ve sırasıyla:
@@ -264,13 +280,18 @@ git push origin v5.2.0
 1. Sürüm damgalarını doğrular (`tauri.conf.json` = `VERSION` = `Cargo.toml`
    = `Cargo.lock` = `package.json`).
 2. Güvenlik ve bütünlük denetimini çalıştırır (`verify_all.py`, `validate_yaml.py`,
-   `verify_plymouth.py`, `test_bridge_logic.py`, `test_store_data.js`, `cargo audit`).
+   `verify_plymouth.py`, `test_bridge_logic.py`, `test_store_data.js`,
+   `test_x11_openbox_smoke.py --xml-only`, `test_iso_usb_multimonitor_gates.py`,
+   `test_debian13_systemd_ram_gates.py`, `cargo audit`).
 3. Ayaz DE `.deb` paketini derler (`scripts/package-deb.sh`).
 4. `build-iso.sh` ile hibrit canlı ISO'yu üretir ve sistem alanını bayt
    düzeyinde doğrular (MBR 1 `0x80`, MBR 2 `0xef`, GPT `EFI PART`, `isohdpfx`).
 5. `SHA256SUMS` (+ isteğe bağlı GPG `.asc`) üretir, ISO'da GRUB `bg.png`/sürüm
-   kapısı ve Spark 5.2 paket denetimini çalıştırır, QEMU BIOS/UEFI önyükleme
-   kanıtı alır ve `publish-release` ile GitHub Releases'a yükler.
+   kapısı ve paket manifesti denetimini çalıştırır, QEMU BIOS/UEFI önyükleme
+   kanıtı alır ve `publish-release` ile GitHub Releases'a yükler. `-` içeren
+   etiketler (`v5.2.0-debian` gibi) kararlı `Latest` sürümünü ve web sitesi
+   indirme bağlantısını ezmemek için otomatik olarak `prerelease: true` ile
+   yayınlanır (`-debian` etiketleri `Ankora Linux 5.2 (Debian)` başlığını alır).
 
 ## Dizin yapısı
 
@@ -303,24 +324,27 @@ Ankora/
 │   ├── plymouth-theme-ankora/   # Açılış Spark splash teması
 │   └── xinitrc                  # X oturum başlangıç betiği (/usr/bin/ayaz-de + bwrap denemesi)
 ├── src/                         # Arayüz
-│   ├── css/                     # Spark kabuk biçim kuralları (spark-shell.css)
-│   ├── js/                      # 16 modüler alt sistem (core, wm, store [565 paket], store-modern, apps, files, desktop, settings, settings-hw, shell-ui, spark-shell, i18n, guide, system, ai, ecosystem)
+│   ├── css/                     # Kabuk, kilit ekranı, Kıyı rafı ve performans katmanları (5 dosya)
+│   ├── js/                      # 24 modüler alt sistem (core, wm, store [565 paket], store-modern, apps, files, desktop, display-manager, drive-store, ecosystem, focus-guard, guide, i18n, kiyi-shelf, ram-optimizer, settings, settings-hw, shell-surfaces, shell-ui, spark-shell, surface-roles, system, window-switcher, wm)
 │   ├── app.js                   # Ayaz DE ana başlatıcısı (orchestrator)
-│   ├── faces.js                 # 5 arayüz yüzü (Arduvaz, Bostan, Bakır, Cıvata, Klasik) ve dock senkronu
+│   ├── faces.js                 # Masaüstü yüzleri (Arduvaz, Bostan, Bakır, Cıvata, Klasik, Yüz 5 Kıyı) ve dock senkronu
 │   ├── faces.css                # Yüzlere özel tasarım kuralları ve açık yüzey kontrastı
 │   ├── guide-store.css          # Rehber ve mağaza yüzeyi stilleri
-│   ├── index.html               # Masaüstü, pencereler, başlat menüsü, mağaza
-│   ├── style.css                # Tasarım sistemi ve 12 tema
+│   ├── index.html               # Masaüstü, kilit ekranı, pencereler, başlat menüsü, mağaza
+│   ├── style.css                # Tasarım sistemi, CSS @layer katmanları ve 12 tema
 │   └── wallpaper-*.{svg,jpg}    # Vektörel SVG ve fotoğraf duvar kağıtları
-├── src-tauri/                   # Rust arka ucu (Tauri 2.0, 228 IPC komutu)
+├── src-tauri/                   # Rust arka ucu (Tauri 2.0, 236 IPC komutu)
 │   ├── Cargo.toml
 │   ├── tauri.conf.json          # Kiosk pencere kuralları, CSP, sürüm damgası
-│   └── src/                     # main.rs, ai.rs, common.rs, files.rs, hardware.rs, installer.rs, memory.rs, power.rs, security.rs, spark_compat.rs, store.rs, system.rs, terminal.rs, tests.rs, updater.rs, webapps.rs, wm.rs
+│   └── src/                     # main.rs, ai.rs, common.rs, display.rs, files.rs, hardware.rs, installer.rs, memory.rs, power.rs, security.rs, shell_surfaces.rs, spark_compat.rs, storage.rs, store.rs, system.rs, terminal.rs, tests.rs, updater.rs, webapps.rs, wm.rs
 ├── docs/dev-orchestrator/       # Yapılandırma orkestratörü ve beceri tanımları
 ├── tests/
-│   ├── test_bridge_logic.py     # Tek kaynak arka uç, sudoers ve güvenlik sözleşme testleri
+│   ├── test_bridge_logic.py     # Tek kaynak arka uç, kilit/tarayıcı ve güvenlik sözleşme testleri
+│   ├── test_debian13_systemd_ram_gates.py # Debian 13, systemd, ZRAM/UFW ve RAM kapıları
+│   ├── test_iso_usb_multimonitor_gates.py # ISO/USB/polkit ve çoklu monitör kapıları
 │   ├── test_store_data.js       # Mağaza veri doğrulama testi (565 paket)
-│   ├── test_ui_comprehensive.py # Headless tarayıcıda tema, yüz, dock ve mağaza testi
+│   ├── test_ui_comprehensive.py # Headless tarayıcıda tema, yüz, kilit ekranı, dock ve mağaza testi
+│   ├── test_x11_openbox_smoke.py # X11 + Openbox XML ve Xvfb duman testi
 │   ├── validate_yaml.py         # GitHub Actions ve Calamares YAML doğrulaması
 │   ├── verify_all.py            # ISO/GRUB/plymouth/kurulum betik yapısı denetimi
 │   └── verify_plymouth.py       # Plymouth Spark betik sözleşme denetimi

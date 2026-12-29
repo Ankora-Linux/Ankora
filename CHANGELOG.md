@@ -1,6 +1,16 @@
 # Ankora Linux: Sürüm Notları
 
 
+## [Unreleased] - 5.2 (Debian 13 Trixie + systemd Geliştirme Hattı)
+
+### Taban Geçişi, Kilit Ekranı, Yüz 5 Kıyı ve Ön Sürüm Yayını
+- **Debian 13 (Trixie) ve `systemd` Altyapısı (`#85`, `#86`, `#88`):** `01-debootstrap.sh`, `02-chroot-setup.sh`, `02b-core-tuning.sh`, `04-squashfs-iso.sh`, Calamares (`machineid.conf` `systemd: true`) ve Rust çekirdek modülleri (`system.rs`, `installer.rs`, `store.rs`, `ai.rs`, `hardware.rs`) `deb.debian.org` (`trixie`), `debian-archive-keyring`, `systemd`, `systemd-sysv`, `libpam-systemd` ve `live-config-systemd` yapısına geçirildi. Tek kaynak `ankora-zram.service` (`zramswap.service` maskeli) ve `ufw.service` (`ENABLED=yes`, `default deny incoming`) etkinleştirildi; Calamares tarayıcı betiği `.deb`/`.exe` MIME ilişkilerini koruyacak biçimde idempotent yapıldı.
+- **Yüz 5 Kıyı, Çoklu Monitör, USB Deposu ve `RamOptimizer` (`#81`, `#82`, `#84`, `#87`):** Modüler `display.rs` (`display-manager.js`) ve olay tabanlı `storage.rs` (`drive-store.js`), Yüz 5 Kıyı (`kiyi-shelf`) rafı, `src/js/ram-optimizer.js` modülü, CSS `@layer` (`kiyi`, `surfaces`, `overrides`) katmanlaması ve görünür metinlerin Debian 13 / `systemd` uyumu tamamlandı.
+- **ChromeOS Flex Kilit Ekranı, `unix_chkpwd` ve LightDM Cilası (`#88`, `#89`, `#90`):** Tam ekran duvar kâğıdı, tek perde `blur(10px)` (`!important` yok), durum hapları ve 3 güç düğmesiyle yenilenen `#screen-lock` (`src/css/lock-screen.css`) eklendi. Rust tarafında `get_lock_context`, `get_default_browser_info` ve tüm dallarda `LOCK_ATTEMPTS` üstel beklemesini koruyan kabuksuz `unix_chkpwd` kilit doğrulaması (`236` IPC komutu) eklendi; CSP içindeki `pkginfo.devuan.org` kalıntısı temizlendi ve yeni regresyon kapıları (`tests/test_debian13_systemd_ram_gates.py`, `tests/test_iso_usb_multimonitor_gates.py`, `tests/test_x11_openbox_smoke.py`) eklendi.
+- **Deneysel `5.2 (Debian)` Ön Sürüm Koruması (`.github/workflows/build-iso.yml`, `#91`):** `-` içeren etiketler (`v5.2.0-debian` gibi) kararlı `Latest` (`v5.2.0`) sürümünü ve web sitesini bozmaması için otomatik `prerelease: true` ile yayımlanır (`-debian` etiketleri `Ankora Linux 5.2 (Debian)` başlığını alır).
+- **Doğrulama Durumu:** CI kapıları yeşil geçmektedir; canlı Debian 13 ISO derlemesi ve `<= 600 MB` hedefi için QEMU RAM ölçümü henüz tamamlanmamıştır.
+
+
 ## [5.2.0] - 2026-12-26
 
 ### Spark: Düşük Bellek Motoru, Yeni Kabuk Araçları, UEFI Secure Boot ve Btrfs Zaman Makinesi

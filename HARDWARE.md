@@ -1,14 +1,14 @@
-# Ankora Linux Donanım Uyumluluk Rehberi (v5.2.0 Spark)
+# Ankora Linux Donanım Uyumluluk Rehberi (5.2.0 Spark & Debian 13 Hattı)
 
-Bu belge, **Ankora Linux 5.2.0 "Spark"** (Devuan 6.0 Excalibur tabanlı, SysVinit init sistemi, Linux 6.12 LTS çekirdek hattı ve Ayaz DE Tauri 2.0 / WebKitGTK 4.1 masaüstü ortamı) için hedeflenen donanım profillerini ve doğrulama durumunu listeler.
+Bu belge; yayımlanan kararlı **Ankora Linux 5.2.0 "Spark"** (Devuan 6.0 Excalibur tabanlı, SysVinit) ile güncel `main` geliştirme dalındaki deneysel **5.2 (Debian)** (**Debian 13 Trixie + systemd**, Linux 6.12 LTS ve Ayaz DE Tauri 2.0 / WebKitGTK 4.1) için hedeflenen donanım profillerini ve doğrulama durumunu listeler.
 
-> **Doğrulama durumu (2026-12-26):** v5.2.0 ("Spark") kaynak kodu, `.deb` paketleme, ISO QA kapıları ve **QEMU 11.2.0 BIOS/UEFI canlı önyükleme + bellek ölçümü** (`2048 MB` RAM, `2` vCPU: `382 MB` net boşta RAM [`free -m` `used`, sayfa önbelleği hariç; `1590 MB` kullanılabilir, `1002 MB` brüt ayrılmış], `986,8 MB` `zstd` ZRAM, `127` süreç, `0` dış port, `ankora-doctor` `7/7`) tamamlandı. Gerçek fiziksel donanımda (özellikle FATİH FAZ 1/2/3 tahtalar, dizüstü güç eşikleri ve çıplak metal kurulumlar) uçtan uca doğrulama henüz yapılmadı; test sonuçlarınızı GitHub Issues üzerinden bildirebilirsiniz.
+> **Doğrulama durumu:** Yayımlanan kararlı `v5.2.0` ("Spark", `4af63529`) sürümünde 2 GB QEMU canlı testinde `341 MB` net boşta RAM (önceki `639f9ae6` ön derlemesinde `382 MB`, `986,8 MB` `zstd` ZRAM, `127` süreç, `0` dış port, `ankora-doctor` `7/7`) ve BIOS/UEFI önyükleme doğrulanmıştır. `main` dalındaki **Debian 13 (Trixie) + systemd** (`5.2 (Debian)`) hattı için canlı QEMU RAM ölçümü ve gerçek fiziksel donanım (FATİH FAZ 1/2/3 tahtalar, dizüstü güç eşikleri ve çıplak metal kurulum) doğrulaması henüz tamamlanmamıştır.
 
 ---
 
 ## 1. Etkileşimli Akıllı Tahtalar (FATİH Projesi)
 
-Ankora Linux; okullardaki FAZ 1, FAZ 2 ve FAZ 3 etkileşimli tahtaların kızılötesi (IR) ve kapasitif dokunmatik çerçevelerini `scripts/xinitrc`, `scripts/ayaz-session`, `scripts/99-faz-touch.conf`, `scripts/99-faz-touch.rules` ve `scripts/eta-touchdrv` üzerinden yönetir. `ayaz-pkg-helper.sh` içindeki `vendor_eta_touchdrv` akışı resmî Pardus ETAP 25 `eta-touchdrv` (`0.5.1`) paketini sabitlenmiş SHA-256 doğrulamasıyla kurar ve SysVinit (`/etc/init.d/eta-touchdrv`) + udev (`99-ankora-eta-touchdrv.rules`) köprüsüyle çalıştırır.
+Ankora Linux; okullardaki FAZ 1, FAZ 2 ve FAZ 3 etkileşimli tahtaların kızılötesi (IR) ve kapasitif dokunmatik çerçevelerini `scripts/xinitrc`, `scripts/ayaz-session`, `scripts/99-faz-touch.conf`, `scripts/99-faz-touch.rules` ve `scripts/eta-touchdrv` üzerinden yönetir. `ayaz-pkg-helper.sh` içindeki `vendor_eta_touchdrv` akışı resmî Pardus ETAP 25 `eta-touchdrv` (`0.5.1`) paketini sabitlenmiş SHA-256 doğrulamasıyla kurar ve `main` dalında `systemd` + udev (`99-ankora-eta-touchdrv.rules`) köprüsüyle (kararlı `5.2.0` içinde SysVinit + udev) çalıştırır.
 
 | Tahta Nesli | Üretici | Dokunmatik Çerçeve | Yazılım Desteği | Donanımda Doğrulandı |
 | :--- | :--- | :--- | :--- | :--- |
@@ -44,7 +44,8 @@ Ankora Linux 5.2.0 Spark, eski masaüstü ve dizüstü bilgisayarlarda performan
 * **Çekirdek ve çalışma anı ayarı (`ankora-mem-tune` + `memory.rs`):** Linux 6.12 üzerinde `transparent_hugepage=madvise`, `MGLRU` (`0x0007`), `vm.vfs_cache_pressure=100`, WebKitGTK 4.1 C API bellek baskısı (`WEBKIT_CACHE_MODEL_DOCUMENT_VIEWER`) ve açılış sonrası `malloc_trim(0)` uygulanır. `4 GB` üstü sistemlerde `JSC_useDFGJIT` açık tutulur.
 * **Ölçülen QEMU 11.2.0 canlı bellek değerleri (`2048 MB` RAM, `2` vCPU):**
   * **Ankora Linux 5.1.5:** `491,5 MB` net boşta RAM (`128` süreç, `986,8 MB` `zstd` ZRAM).
-  * **Ankora Linux 5.2.0 Spark (`639f9ae6`):** **`382 MB`** net boşta RAM (`free -m` `used`, sayfa önbelleği hariç; `1590 MB` kullanılabilir bellek, `1002 MB` brüt ayrılmış bellek, `127` süreç, `986,8 MB` `zstd` ZRAM).
+  * **Ankora Linux 5.2.0 Spark (`639f9ae6` / `4af63529`):** **`382 MB`** (`639f9ae6` ön derleme) ve **`341 MB`** (`4af63529` final) net boşta RAM (`986,8 MB` `zstd` ZRAM).
+  * **Debian 13 + systemd (`main` / deneysel `5.2 (Debian)`):** ISO derlemesi ve QEMU canlı RAM ölçümü bekleniyor.
 
 | Bellek Miktarı | Öneri |
 | :--- | :--- |
@@ -58,7 +59,7 @@ Ankora Linux 5.2.0 Spark, eski masaüstü ve dizüstü bilgisayarlarda performan
 
 5.2.0 Spark ISO üretim betiklerinde yazdırma ve belge tarama altyapısı öntanımlı olarak kurulur:
 
-* **Yazıcı Desteği (CUPS)**: `cups`, `cups-client`, `cups-bsd`, `printer-driver-gutenprint` ve `system-config-printer` kurulu gelir. `cups` SysVinit servisi açılışta etkindir (`127.0.0.1:631`); `ankora` kullanıcısı `lp` grubuna üyedir.
+* **Yazıcı Desteği (CUPS)**: `cups`, `cups-client`, `cups-bsd`, `printer-driver-gutenprint` ve `system-config-printer` kurulu gelir. `main` dalında `cups.socket` soket aktivasyonuyla (kararlı `5.2.0` içinde SysVinit `cups` servisiyle) talep üzerine dinler (`127.0.0.1:631`); `ankora` kullanıcısı `lp` grubuna üyedir.
 * **Tarayıcı Desteği (SANE)**: `sane-utils`, `libsane1` ve `simple-scan` (Belge Tarayıcı) kurulu gelir; `ankora` kullanıcısı `scanner` grubuna üyedir.
 * **Kablosuz Ağ ve Ses**: `firmware-iwlwifi`, `firmware-realtek`, `firmware-atheros`, `firmware-brcm80211`, PipeWire / WirePlumber ve Bluetooth (`bluez`, `blueman`) yerleşiktir.
 
