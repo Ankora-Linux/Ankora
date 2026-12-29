@@ -58,13 +58,13 @@ pub(crate) fn apply_child_memory_env_policy(cmd: &mut Command) {
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub(crate) fn compute_webkit_memory_limit_mb(total_ram_mb: u64) -> u32 {
     if total_ram_mb <= 2048 {
-        140
+        120
     } else if total_ram_mb <= 4096 {
-        180
+        140
     } else if total_ram_mb <= 8192 {
-        210
+        160
     } else {
-        240
+        180
     }
 }
 
@@ -72,11 +72,11 @@ pub(crate) fn compute_webkit_memory_limit_mb(total_ram_mb: u64) -> u32 {
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub(crate) fn compute_standalone_webkit_memory_limit_mb(total_ram_mb: u64) -> u32 {
     if total_ram_mb <= 2048 {
-        112
+        96
     } else if total_ram_mb <= 4096 {
-        128
+        112
     } else {
-        160
+        128
     }
 }
 
@@ -267,15 +267,15 @@ mod tests {
 
     #[test]
     fn test_webkit_memory_limit_tiers() {
-        assert_eq!(compute_webkit_memory_limit_mb(1024), 140);
-        assert_eq!(compute_webkit_memory_limit_mb(2048), 140);
-        assert_eq!(compute_webkit_memory_limit_mb(4096), 180);
-        assert_eq!(compute_webkit_memory_limit_mb(8192), 210);
-        assert_eq!(compute_webkit_memory_limit_mb(16384), 240);
+        assert_eq!(compute_webkit_memory_limit_mb(1024), 120);
+        assert_eq!(compute_webkit_memory_limit_mb(2048), 120);
+        assert_eq!(compute_webkit_memory_limit_mb(4096), 140);
+        assert_eq!(compute_webkit_memory_limit_mb(8192), 160);
+        assert_eq!(compute_webkit_memory_limit_mb(16384), 180);
 
-        assert_eq!(compute_standalone_webkit_memory_limit_mb(2048), 112);
-        assert_eq!(compute_standalone_webkit_memory_limit_mb(4096), 128);
-        assert_eq!(compute_standalone_webkit_memory_limit_mb(8192), 160);
+        assert_eq!(compute_standalone_webkit_memory_limit_mb(2048), 96);
+        assert_eq!(compute_standalone_webkit_memory_limit_mb(4096), 112);
+        assert_eq!(compute_standalone_webkit_memory_limit_mb(8192), 128);
     }
 
     #[test]

@@ -391,11 +391,12 @@ if [ -r "$HOME/.config/ankora/night-light.conf" ] && command -v xrandr >/dev/nul
     unset _NL_GAMMA
 fi
 
-# Akıllı hafif VSync kompozitör (yalnız fiziksel GPU + >4 GB RAM)
-_COMP_ENABLED=1
+# Akıllı hafif VSync kompozitör (600 MB altı RAM hedefi için varsayılan kapalı;
+# kullanıcı Ayarlar'dan compositor.conf ENABLED=1 ile açabilir)
+_COMP_ENABLED=0
 if [ -r "$HOME/.config/ankora/compositor.conf" ]; then
     _COMP_CFG=$(sed -n 's/^ENABLED=//p' "$HOME/.config/ankora/compositor.conf" | head -n 1 | tr -cd '01')
-    [ "$_COMP_CFG" = "0" ] && _COMP_ENABLED=0
+    [ "$_COMP_CFG" = "1" ] && _COMP_ENABLED=1
     unset _COMP_CFG
 fi
 if [ "$_COMP_ENABLED" = "1" ] \
@@ -469,9 +470,9 @@ else
                 WEBKIT_NICOSIA_PAINTING_THREADS=2
             [ "$_AYAZ_A11Y" != "1" ] && set -- "$@" NO_AT_BRIDGE=1
             if [ "$_AYAZ_LOW_RAM" = "1" ]; then
-                set -- "$@" JSC_useDFGJIT=0 JSC_gcMaxHeapSize=134217728
+                set -- "$@" JSC_useDFGJIT=0 JSC_gcMaxHeapSize=117440512
             else
-                set -- "$@" JSC_gcMaxHeapSize=167772160
+                set -- "$@" JSC_gcMaxHeapSize=134217728
             fi
             env "$@" "$AYAZ_BIN" >>"$AYAZ_LOG" 2>&1
         else
