@@ -12,6 +12,11 @@ on:
         required: false
         type: boolean
         default: false
+      iso_flavor:
+        description: 'İsteğe bağlı ISO dosya adı eki (ör. debian)'
+        required: false
+        type: string
+        default: ''
   push:
     tags:
       - 'v*'
@@ -143,8 +148,10 @@ jobs:
           fi
 
       - name: Ankora Linux Canlı ISO Kalıbını Pişir (build-iso.sh)
+        env:
+          ANKORA_ISO_FLAVOR: ${{ contains(github.ref_name, '-debian') && 'debian' || inputs.iso_flavor }}
         run: |
-          sudo bash scripts/build-iso.sh
+          sudo ANKORA_ISO_FLAVOR="$ANKORA_ISO_FLAVOR" bash scripts/build-iso.sh
           sudo chown -R "$(id -u):$(id -g)" dist/
 
       - name: ISO + DEB Bütünlük Özeti ve İsteğe Bağlı GPG İmzalama
@@ -485,5 +492,6 @@ jobs:
         if: needs.build-iso.outputs.has_gpg_sigs == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ github.ref_name }}
         run: |
-          gh release upload "${{ github.ref_name }}" release-assets/*.asc -R "${{ github.repository }}" --clobber
+          gh release upload "$TAG_NAME" release-assets/*.asc -R "$GITHUB_REPOSITORY" --clobber
