@@ -48,11 +48,12 @@
       const used = Number(tele.memory_used_mb || 0);
       const total = Number(tele.memory_total_mb || 0);
       const ratio = total > 0 ? used / total : 0;
+      const isLowSpec = total <= 0 || total <= this.LOW_SPEC_THRESHOLD_MB;
 
       let nextState = 'normal';
-      if (used >= this.BUDGET_TARGET_MB || (total > 0 && ratio >= 0.78)) {
+      if ((isLowSpec && used >= this.BUDGET_TARGET_MB) || (total > 0 && ratio >= 0.78)) {
         nextState = 'high';
-      } else if (used >= this.ELEVATED_THRESHOLD_MB) {
+      } else if ((isLowSpec && used >= this.ELEVATED_THRESHOLD_MB) || (total > 0 && ratio >= 0.65)) {
         nextState = 'elevated';
       }
       this.pressureState = nextState;
