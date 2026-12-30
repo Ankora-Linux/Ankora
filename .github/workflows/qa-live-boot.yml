@@ -45,12 +45,12 @@ jobs:
           done
           [ -n "$OVMF_BIOS" ] || { echo "OVMF not found"; exit 1; }
 
-          qemu-img create -f qcow2 /tmp/iso/disk.qcow2 16G
+          truncate -s 16G /tmp/iso/disk.img
           qemu-system-x86_64 \
             -m 2048 -smp 2 \
             -bios "$OVMF_BIOS" \
             -cdrom /tmp/iso/ankora.iso \
-            -drive file=/tmp/iso/disk.qcow2,format=qcow2,if=virtio \
+            -drive file=/tmp/iso/disk.img,format=raw,if=virtio \
             -boot d \
             -vga std \
             -display none \
@@ -133,5 +133,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: qa-live-screenshots-${{ inputs.release_tag }}
-          path: /tmp/qa-shots/*.png
+          path: |
+            /tmp/qa-shots/*.png
+            /tmp/qa-shots/serial.log
           retention-days: 7
