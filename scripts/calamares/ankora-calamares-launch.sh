@@ -77,6 +77,8 @@ if sudo -n true 2>/dev/null; then
         DISPLAY="$DSP" \
         XAUTHORITY="$XAUTH" \
         QT_QPA_PLATFORM=xcb \
+        QT_ENABLE_HIGHDPI_SCALING=1 \
+        QT_SCALE_FACTOR_ROUNDING_POLICY=PassThrough \
         LANG="$APP_LANG" \
         LANGUAGE="$APP_LANGUAGE" \
         "$CALAMARES_BIN"
@@ -101,6 +103,8 @@ if [ -x /usr/bin/pkexec ]; then
         DISPLAY="$DSP" \
         XAUTHORITY="$XAUTH" \
         QT_QPA_PLATFORM=xcb \
+        QT_ENABLE_HIGHDPI_SCALING=1 \
+        QT_SCALE_FACTOR_ROUNDING_POLICY=PassThrough \
         LANG="$APP_LANG" \
         LANGUAGE="$APP_LANGUAGE" \
         "$CALAMARES_BIN"
@@ -113,6 +117,8 @@ exec env \
     DISPLAY="$DSP" \
     XAUTHORITY="$XAUTH" \
     QT_QPA_PLATFORM=xcb \
+    QT_ENABLE_HIGHDPI_SCALING=1 \
+    QT_SCALE_FACTOR_ROUNDING_POLICY=PassThrough \
     LANG="$APP_LANG" \
     LANGUAGE="$APP_LANGUAGE" \
     "$CALAMARES_BIN"
