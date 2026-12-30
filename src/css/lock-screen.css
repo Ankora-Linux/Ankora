@@ -1,6 +1,6 @@
 @layer surfaces {
 /* ============================================================================
-   AYAZ DE: CHROMEOS FLEX KİLİT EKRANI KATMANI
+   AYAZ DE: SADE VE NEONSUZ ARDUVAZ KİLİT EKRANI KATMANI
    (@layer surfaces içinde katman sırasıyla tanımlanır; perf-overrides.css
    düşük donanım / yazılım render / eco modda .lock-backdrop bulanıklığını
    otomatik sıfırlar.)
@@ -29,7 +29,7 @@
   position: absolute;
   inset: 0;
   z-index: 0;
-  background-color: #0b0e14;
+  background-color: #0b0d12;
   background-image: url('../wallpaper-arduvaz.jpg');
   background-size: cover;
   background-position: center;
@@ -41,7 +41,7 @@
   position: absolute;
   inset: 0;
   z-index: 1;
-  background: rgba(8, 12, 18, 0.58);
+  background: rgba(11, 13, 18, 0.62);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
 }
@@ -56,7 +56,7 @@
   justify-content: space-between;
   padding: 24px 32px;
   box-sizing: border-box;
-  color: #f8fafc;
+  color: #f3f5f8;
   font-family: 'Instrument Sans', 'IBM Plex Sans', 'Figtree', system-ui, -apple-system, sans-serif;
 }
 
@@ -74,7 +74,7 @@
   font-size: 14px;
   font-weight: 500;
   letter-spacing: 0.01em;
-  color: #f1f5f9;
+  color: #eef1f6;
 }
 
 #screen-lock .lock-brand-icon {
@@ -97,9 +97,9 @@
   height: 28px;
   padding: 0 12px;
   border-radius: 999px;
-  background: rgba(24, 30, 38, 0.80);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  color: #f1f5f9;
+  background: rgba(23, 27, 34, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #eef1f6;
   font-size: 12px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
@@ -131,15 +131,15 @@
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
   color: #ffffff;
-  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.36);
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.32);
 }
 
 #screen-lock .lock-big-date {
   margin-top: 10px;
   font-size: 16px;
   font-weight: 400;
-  color: #e2e8f0;
-  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.32);
+  color: #d6dce6;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.28);
 }
 
 #screen-lock .lock-auth-card {
@@ -162,12 +162,12 @@
   border-radius: 50%;
   padding: 10px;
   box-sizing: border-box;
-  background: rgba(12, 18, 28, 0.86);
-  border: 2px solid #38bdf8;
+  background: rgba(17, 20, 26, 0.88);
+  border: 1.5px solid rgba(154, 174, 202, 0.56);
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.36);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.32);
 }
 
 #screen-lock .lock-avatar {
@@ -182,7 +182,7 @@
 #screen-lock .lock-username {
   font-size: 15px;
   font-weight: 500;
-  color: #f8fafc;
+  color: #f3f5f8;
   letter-spacing: 0.01em;
 }
 
@@ -201,9 +201,9 @@
   min-width: 0;
   height: 44px;
   padding: 0 18px;
-  border-radius: 999px;
-  background: rgba(30, 36, 45, 0.84);
-  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 10px;
+  background: rgba(25, 29, 36, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.20);
   color: #ffffff;
   font-size: 14px;
   font-family: inherit;
@@ -212,24 +212,24 @@
 }
 
 #screen-lock .lock-input::placeholder {
-  color: #cbd5e1;
+  color: #b9c2d0;
   opacity: 1;
 }
 
 #screen-lock .lock-input:hover {
-  border-color: rgba(255, 255, 255, 0.36);
+  border-color: rgba(255, 255, 255, 0.34);
 }
 
 #screen-lock .lock-input:focus-visible {
-  outline: 2px solid #38bdf8;
+  outline: 2px solid #8aa0bf;
   outline-offset: 2px;
-  border-color: #38bdf8;
-  background: rgba(30, 36, 45, 0.94);
+  border-color: #8aa0bf;
+  background: rgba(25, 29, 36, 0.96);
 }
 
 #screen-lock .lock-input.error-shake {
   animation: lockShake 0.4s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
-  border-color: #f87171;
+  border-color: #d97373;
 }
 
 #screen-lock .lock-icon-btn {
@@ -238,11 +238,11 @@
   width: 44px;
   height: 44px;
   flex-shrink: 0;
-  border-radius: 50%;
+  border-radius: 10px;
   padding: 0;
-  background: rgba(34, 41, 51, 0.86);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  color: #f8fafc;
+  background: rgba(31, 36, 45, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #f3f5f8;
   opacity: 1;
   display: inline-flex;
   align-items: center;
@@ -252,8 +252,8 @@
 }
 
 #screen-lock .lock-icon-btn.btn-unlock {
-  background: rgba(56, 65, 78, 0.90);
-  border-color: rgba(255, 255, 255, 0.28);
+  background: #334e68;
+  border-color: rgba(255, 255, 255, 0.16);
 }
 
 #screen-lock .lock-icon-btn svg {
@@ -263,16 +263,16 @@
 }
 
 #screen-lock .lock-icon-btn:hover:not(:disabled) {
-  background: rgba(71, 85, 105, 0.94);
-  border-color: rgba(255, 255, 255, 0.42);
+  background: rgba(56, 68, 86, 0.94);
+  border-color: rgba(255, 255, 255, 0.34);
 }
 
 #screen-lock .lock-icon-btn:active:not(:disabled) {
-  transform: scale(0.96);
+  transform: scale(0.97);
 }
 
 #screen-lock .lock-icon-btn:focus-visible {
-  outline: 2px solid #38bdf8;
+  outline: 2px solid #8aa0bf;
   outline-offset: 2px;
 }
 
@@ -283,7 +283,7 @@
 
 #screen-lock .lock-hint-text {
   font-size: 12.5px;
-  color: #cbd5e1;
+  color: #b9c2d0;
   text-align: center;
   min-height: 18px;
   margin-top: 2px;
@@ -291,7 +291,7 @@
 
 #screen-lock .lock-error-msg {
   font-size: 12.5px;
-  color: #fca5a5;
+  color: #e69a9a;
   min-height: 18px;
   text-align: center;
   opacity: 0;
@@ -303,7 +303,7 @@
 }
 
 #screen-lock .lock-error-msg.success {
-  color: #86efac;
+  color: #9ac7ad;
 }
 
 #screen-lock .lock-bottom-bar {
@@ -317,10 +317,10 @@
 #screen-lock .lock-power-btn {
   height: 44px;
   padding: 0 18px;
-  border-radius: 999px;
-  background: rgba(24, 30, 38, 0.84);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  color: #f8fafc;
+  border-radius: 10px;
+  background: rgba(23, 27, 34, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #f3f5f8;
   font-size: 13px;
   font-weight: 500;
   font-family: inherit;
@@ -342,8 +342,8 @@
 }
 
 #screen-lock .lock-power-btn:hover:not(:disabled) {
-  background: rgba(51, 61, 76, 0.92);
-  border-color: rgba(255, 255, 255, 0.34);
+  background: rgba(45, 53, 66, 0.92);
+  border-color: rgba(255, 255, 255, 0.30);
 }
 
 #screen-lock .lock-power-btn:active:not(:disabled) {
@@ -351,12 +351,12 @@
 }
 
 #screen-lock .lock-power-btn.danger:hover:not(:disabled) {
-  background: rgba(185, 28, 28, 0.78);
-  border-color: rgba(248, 113, 113, 0.80);
+  background: rgba(153, 43, 43, 0.78);
+  border-color: rgba(217, 115, 115, 0.76);
 }
 
 #screen-lock .lock-power-btn:focus-visible {
-  outline: 2px solid #38bdf8;
+  outline: 2px solid #8aa0bf;
   outline-offset: 2px;
 }
 
