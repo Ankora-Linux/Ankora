@@ -214,6 +214,21 @@ fi
 install -m 0644 "$ROOT_DIR/scripts/ankora-grub-default" "$STAGE_ROOT/usr/share/ayaz/ankora-grub-default"
 install -m 0644 "$ROOT_DIR/scripts/plymouth-theme-ankora/ankora.plymouth" "$STAGE_ROOT/usr/share/ayaz/plymouth-theme-ankora/ankora.plymouth"
 install -m 0644 "$ROOT_DIR/scripts/plymouth-theme-ankora/ankora.script" "$STAGE_ROOT/usr/share/ayaz/plymouth-theme-ankora/ankora.script"
+for _ply_asset in logo-white.png wordmark.png; do
+    if [ -f "$ROOT_DIR/scripts/plymouth-theme-ankora/${_ply_asset}.b64" ]; then
+        if base64 -d "$ROOT_DIR/scripts/plymouth-theme-ankora/${_ply_asset}.b64" > "$STAGE_ROOT/usr/share/ayaz/plymouth-theme-ankora/${_ply_asset}" \
+           && [ -s "$STAGE_ROOT/usr/share/ayaz/plymouth-theme-ankora/${_ply_asset}" ]; then
+            chmod 0644 "$STAGE_ROOT/usr/share/ayaz/plymouth-theme-ankora/${_ply_asset}"
+        else
+            rm -f "$STAGE_ROOT/usr/share/ayaz/plymouth-theme-ankora/${_ply_asset}"
+            echo "[HATA] Plymouth varlığı çözümlenemedi: ${_ply_asset}.b64" >&2
+            exit 1
+        fi
+    elif [ -f "$ROOT_DIR/scripts/plymouth-theme-ankora/${_ply_asset}" ]; then
+        install -m 0644 "$ROOT_DIR/scripts/plymouth-theme-ankora/${_ply_asset}" "$STAGE_ROOT/usr/share/ayaz/plymouth-theme-ankora/${_ply_asset}"
+    fi
+done
+unset _ply_asset
 
 install -m 0644 "$ROOT_DIR/scripts/ayaz.desktop" "$STAGE_ROOT/usr/share/applications/ayaz.desktop"
 install -m 0644 "$ROOT_DIR/scripts/ayaz-session.desktop" "$STAGE_ROOT/usr/share/xsessions/ayaz.desktop"

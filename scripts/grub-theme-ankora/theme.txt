@@ -4,6 +4,7 @@
 # null src bitmap uyarısı tüm UEFI/BIOS makinelerde tamamen engellenir.
 # Yazı tipi "unicode": grub.cfg önce /boot/grub/fonts/unicode.pf2 dosyasını
 # yükler, tema ancak bundan sonra seçilir (Türkçe glifler dahildir).
+# Siyah-beyaz Plymouth ve mat Arduvaz LightDM ile aynı neonsuz monokrom palet.
 title-text: ""
 desktop-image: "bg.png"
 desktop-color: "#0b0e17"
@@ -24,20 +25,20 @@ terminal-font: "unicode"
     left = 0
     width = 100%
     align = "center"
-    text = "Ankora Linux 5.2.0  -  Spark  -  Ayaz DE"
-    color = "#94a3b8"
+    text = "Ankora Linux 5.3.0  -  Spark  -  Ayaz DE"
+    color = "#8b93a6"
     font = "unicode"
 }
 
 + boot_menu {
-    left = 10%
-    top = 23%
-    width = 80%
-    height = 49%
+    left = 12%
+    top = 24%
+    width = 76%
+    height = 48%
     item_font = "unicode"
-    item_color = "#cbd5e1"
-    selected_item_color = "#38bdf8"
-    item_height = 28
+    item_color = "#9aa3b2"
+    selected_item_color = "#ffffff"
+    item_height = 30
     item_padding = 6
     item_spacing = 4
     icon_width = 0
@@ -50,19 +51,19 @@ terminal-font: "unicode"
     width = 100%
     align = "center"
     text = "Canlı sistem diske dokunmaz  -  Güvenli Mod donanım sorunlarında kullanılır"
-    color = "#94a3b8"
+    color = "#8b93a6"
     font = "unicode"
 }
 
 + progress_bar {
     id = "__timeout__"
-    left = 30%
+    left = 34%
     top = 81%
-    width = 40%
-    height = 6
-    fg_color = "#2563eb"
-    bg_color = "#1e293b"
-    border_color = "#1e293b"
+    width = 32%
+    height = 3
+    fg_color = "#e2e6ef"
+    bg_color = "#1f232c"
+    border_color = "#1f232c"
     text = ""
 }
 
@@ -72,6 +73,6 @@ terminal-font: "unicode"
     width = 100%
     align = "center"
     text = "Seçim: Yukarı/Aşağı  -  Açılış: Enter  -  Düzenle: E  -  Komut: C"
-    color = "#94a3b8"
+    color = "#8b93a6"
     font = "unicode"
 }
