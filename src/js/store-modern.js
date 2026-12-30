@@ -17,7 +17,7 @@
     { id: 'whatsapp-webapp', name: 'WhatsApp (Masaüstü WebApp)', action: 'webapp-preset', presetSlug: 'whatsapp-web', desc: 'QR kodla masaüstünde ayrı pencere olarak çalışan WhatsApp Web uygulaması', cat: 'net', size: 'WebApp', featured: true, installed: false },
     { id: 'chatgpt-webapp', name: 'ChatGPT (Masaüstü WebApp)', action: 'webapp-preset', presetSlug: 'chatgpt', desc: 'OpenAI ChatGPT sohbet ve Codex çalışma alanı için ayrı pencere WebApp', cat: 'net', size: 'WebApp', installed: false },
     { id: 'claude-webapp', name: 'Claude AI (Masaüstü WebApp)', action: 'webapp-preset', presetSlug: 'claude', desc: 'Anthropic Claude için tarayıcı sekmelerinden bağımsız WebApp penceresi', cat: 'net', size: 'WebApp', installed: false },
-    { id: 'fatih-kalem', name: 'Fatih Kalem 2 (Akıllı Tahta)', deb: 'fatih-kalem', extUrlFallback: 'https://github.com/pardus/fatih-kalem', desc: 'Etkileşimli tahtalar için ekran kalemi; Pardus/ETA deposu veya GitHub kaynağından kurulur', cat: 'office', school: true, size: '2 MB', featured: true, installed: false },
+    { id: 'fatih-kalem', name: 'Fatih Kalem 2 (Akıllı Tahta)', deb: 'fatih-kalem', extUrlFallback: 'https://github.com/Ankora-Linux/Ankora/tree/main/third_party/fatih-kalem', desc: 'Etkileşimli tahtalar için ekran kalemi; sistemle ön kurulu gelir ve Ankora kaynağından yönetilir', cat: 'office', school: true, size: '2 MB', featured: true, installed: false },
     { id: 'pardus-image-writer', name: 'Pardus Disk Kalıbı Yazıcı', deb: 'pardus-image-writer', extUrlFallback: 'https://depo.pardus.org.tr/pardus/pool/main/p/pardus-image-writer/pardus-image-writer_0.9.0_all.deb', desc: 'TÜBİTAK ULAKBİM tarafından geliştirilen ISO/IMG dosyalarını USB belleğe güvenli yazdırma aracı', cat: 'sys', school: true, size: '1 MB', featured: true, installed: false },
     { id: 'pardus-usb-formatter', name: 'Pardus USB Biçimlendirici', deb: 'pardus-usb-formatter', extUrlFallback: 'https://depo.pardus.org.tr/pardus/pool/main/p/pardus-usb-formatter/pardus-usb-formatter_0.7.2_all.deb', desc: 'TÜBİTAK ULAKBİM USB bellek biçimlendirme aracı (FAT32, NTFS, exFAT, EXT4)', cat: 'sys', school: true, size: '1 MB', featured: true, installed: false }
   ];
@@ -218,7 +218,8 @@
         btnAdd.disabled = true;
         btnAdd.textContent = 'Ekleniyor...';
         try {
-          await TauriBridge.invoke('webapp_install', { slug, name, url, category: 'Özel', engine: 'brave-browser' });
+          const engine = (typeof WebAppStoreManager !== 'undefined' && WebAppStoreManager._defaultEngine) || 'firefox-esr';
+          await TauriBridge.invoke('webapp_install', { slug, name, url, category: 'Özel', engine });
           inName.value = '';
           inUrl.value = '';
           if (typeof XdgDesktopEngine !== 'undefined') await XdgDesktopEngine.rescanXdgApps(false);
@@ -255,12 +256,13 @@
           btnInstall.disabled = true;
           btnInstall.textContent = 'Kuruluyor...';
           try {
+            const engine = (typeof WebAppStoreManager !== 'undefined' && WebAppStoreManager._defaultEngine) || 'firefox-esr';
             await TauriBridge.invoke('webapp_install', {
               slug: p.slug,
               name: p.name,
               url: p.url,
               category: p.category || 'WebApp',
-              engine: 'brave-browser'
+              engine
             });
             if (typeof XdgDesktopEngine !== 'undefined') await XdgDesktopEngine.rescanXdgApps(false);
             btnInstall.textContent = 'Kuruldu';
@@ -397,8 +399,8 @@
         actions.insertBefore(qBtn, actions.firstChild);
       }
       if (actions && pkg.action === 'webapp-preset') {
-        const btn = actions.querySelector('.btn-pkg');
-        if (btn) btn.textContent = 'WebApp Kur';
+        const btn = actions.querySelector('.btn-pkg:not(.btn-pkg-open)');
+        if (btn && !pkg.installed) btn.textContent = 'WebApp Kur';
       }
       return card;
     };
@@ -415,20 +417,29 @@
           : null;
         if (preset) {
           try {
-            await TauriBridge.invoke('webapp_install', {
-              slug: preset.slug,
-              name: preset.name,
-              url: preset.url,
-              category: preset.category || 'WebApp',
-              engine: 'brave-browser'
-            });
-            this.syncInstalledState(pkg.id, true);
-            this.saveInstalledState();
-            if (typeof XdgDesktopEngine !== 'undefined') await XdgDesktopEngine.rescanXdgApps(false);
-            if (typeof ReportManager !== 'undefined') ReportManager.showToast(`${preset.name} WebApp olarak kuruldu.`, 'success');
+            if (pkg.installed) {
+              await TauriBridge.invoke('webapp_remove', { slug: preset.slug });
+              this.syncInstalledState(pkg.id, false);
+              this.saveInstalledState();
+              if (typeof XdgDesktopEngine !== 'undefined') await XdgDesktopEngine.rescanXdgApps(true);
+              if (typeof ReportManager !== 'undefined') ReportManager.showToast(`${preset.name} WebApp kaldırıldı.`, 'success');
+            } else {
+              const engine = (typeof WebAppStoreManager !== 'undefined' && WebAppStoreManager._defaultEngine) || 'firefox-esr';
+              await TauriBridge.invoke('webapp_install', {
+                slug: preset.slug,
+                name: preset.name,
+                url: preset.url,
+                category: preset.category || 'WebApp',
+                engine
+              });
+              this.syncInstalledState(pkg.id, true);
+              this.saveInstalledState();
+              if (typeof XdgDesktopEngine !== 'undefined') await XdgDesktopEngine.rescanXdgApps(false);
+              if (typeof ReportManager !== 'undefined') ReportManager.showToast(`${preset.name} WebApp olarak kuruldu.`, 'success');
+            }
             this.render(document.getElementById('store-search')?.value || '');
           } catch (err) {
-            this.showStoreStatus(`${preset.name} kurulamadı: ${err.message || err}`);
+            this.showStoreStatus(`${preset.name} işlemi başarısız: ${err.message || err}`);
           }
         }
         return;
@@ -446,6 +457,45 @@
         }
       }
     };
+
+    // Sonradan eklenen .deb (Pardus araçları) ve WebApp önayarlarının kurulum durumunu eşitle
+    if (typeof TauriBridge !== 'undefined' && typeof TauriBridge.invoke === 'function') {
+      TauriBridge.invoke('list_installed_deb_packages').then((list) => {
+        if (!Array.isArray(list)) return;
+        const installed = new Set(list.map((s) => String(s).trim()).filter(Boolean));
+        let changed = false;
+        NEW_OR_UPDATED_PACKAGES.forEach((entry) => {
+          if (!entry.deb) return;
+          const pkg = StoreManager.packages.find((p) => p.id === entry.id);
+          if (pkg && !pkg.installed && installed.has(entry.deb)) {
+            pkg.installed = true;
+            changed = true;
+          }
+        });
+        if (changed) {
+          StoreManager.saveInstalledState();
+          StoreManager.scheduleRenderIfOpen();
+        }
+      }).catch(() => {});
+
+      TauriBridge.invoke('webapp_list', {}).then((st) => {
+        const apps = st && Array.isArray(st.apps) ? st.apps : [];
+        const slugs = new Set(apps.map((a) => a && a.slug).filter(Boolean));
+        let changed = false;
+        NEW_OR_UPDATED_PACKAGES.forEach((entry) => {
+          if (entry.action !== 'webapp-preset' || !entry.presetSlug) return;
+          const pkg = StoreManager.packages.find((p) => p.id === entry.id);
+          if (pkg && pkg.installed !== slugs.has(entry.presetSlug)) {
+            pkg.installed = slugs.has(entry.presetSlug);
+            changed = true;
+          }
+        });
+        if (changed) {
+          StoreManager.saveInstalledState();
+          StoreManager.scheduleRenderIfOpen();
+        }
+      }).catch(() => {});
+    }
 
     if (StoreManager.tableBody) {
       StoreManager.render(document.getElementById('store-search')?.value || '');
