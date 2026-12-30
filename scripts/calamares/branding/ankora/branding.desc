@@ -4,7 +4,7 @@ componentName: ankora
 welcomeStyleCalamares: false
 welcomeExpandingLogo: true
 windowExpanding: normal
-windowSize: 960px,600px
+windowSize: 1080px,680px
 windowPlacement: center
 
 sidebar: widget
@@ -13,12 +13,12 @@ navigation: widget
 strings:
     productName:         "Ankora Linux"
     shortProductName:    "Ankora"
-    version:             "5.2.0 Spark"
-    shortVersion:        "5.2.0"
-    versionedName:       "Ankora Linux 5.2.0 (Spark)"
-    shortVersionedName:  "Ankora 5.2.0"
+    version:             "5.2 (Debian)"
+    shortVersion:        "5.2"
+    versionedName:       "Ankora Linux 5.2 (Debian)"
+    shortVersionedName:  "Ankora 5.2"
     bootloaderEntryName: "Ankora"
-    productUrl:          "https://github.com/Ankora-Linux/Ankora"
+    productUrl:          "https://ankora-linux.github.io/"
     supportUrl:          "https://github.com/Ankora-Linux/Ankora/issues"
     knownIssuesUrl:      "https://github.com/Ankora-Linux/Ankora/issues"
     releaseNotesUrl:     "https://github.com/Ankora-Linux/Ankora/releases"
@@ -31,9 +31,10 @@ images:
 
 slideshow:               "show.qml"
 slideshowAPI: 2
+stylesheet:              "stylesheet.qss"
 
 style:
-    SidebarBackground:        "#0b1120"
-    SidebarText:              "#cbd5e1"
-    SidebarTextCurrent:       "#f8fafc"
-    SidebarBackgroundCurrent: "#1d4ed8"
+    SidebarBackground:        "#1b1c26"
+    SidebarText:              "#a3a6be"
+    SidebarTextCurrent:       "#f5f6fa"
+    SidebarBackgroundCurrent: "#2563eb"

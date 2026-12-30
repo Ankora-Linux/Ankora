@@ -1,0 +1,330 @@
+/* ==========================================================================
+   Ankora Linux 5.2 (Debian) — Calamares Qt6 Stil Dosyası (stylesheet.qss)
+   DESIGN.md Arduvaz paleti + ChromeOS Flex OOBE kart ve hap düğme dili.
+   Parlama (glow) ve degrade yok; 4px ızgara ve >= 4.5:1 kontrast.
+   ========================================================================== */
+
+/* Ana uygulama ve genel tipografi */
+#mainApp,
+QMainWindow,
+QDialog {
+    background-color: #13141b;
+    color: #f5f6fa;
+    font-family: "Inter", "Noto Sans", "DejaVu Sans", sans-serif;
+    font-size: 14px;
+}
+
+QWidget {
+    color: #f5f6fa;
+    selection-background-color: #2563eb;
+    selection-color: #ffffff;
+}
+
+QLabel {
+    background-color: transparent;
+    color: #f5f6fa;
+}
+
+QLabel:disabled {
+    color: #6b7089;
+}
+
+/* Sol adım sütunu (#sidebarApp) */
+#sidebarApp {
+    background-color: #1b1c26;
+    border-right: 1px solid #2c2e3f;
+    min-width: 224px;
+    max-width: 248px;
+    padding: 20px 12px;
+}
+
+/* Alt gezinme şeridi (#navigationFrame) */
+#navigationFrame {
+    background-color: #1b1c26;
+    border-top: 1px solid #2c2e3f;
+    padding: 16px 24px;
+}
+
+/* Genel düğmeler — ChromeOS Flex hap (pill) biçimi */
+QPushButton {
+    background-color: #242533;
+    color: #f5f6fa;
+    border: 1px solid #32354a;
+    border-radius: 20px;
+    padding: 8px 20px;
+    min-height: 24px;
+    font-size: 14px;
+    font-weight: 500;
+}
+
+QPushButton:hover {
+    background-color: #2d2f42;
+    border-color: #464a66;
+}
+
+QPushButton:pressed {
+    background-color: #1f2130;
+}
+
+QPushButton:focus {
+    border: 1px solid #2563eb;
+    outline: none;
+}
+
+QPushButton:disabled {
+    background-color: #1a1b24;
+    color: #5e627a;
+    border-color: #252736;
+}
+
+/* Birincil İleri / Kur düğmesi */
+#view-button-next {
+    background-color: #2563eb;
+    color: #ffffff;
+    border: 1px solid #2563eb;
+    border-radius: 20px;
+    padding: 8px 28px;
+    font-weight: 600;
+}
+
+#view-button-next:hover {
+    background-color: #1d4ed8;
+    border-color: #1d4ed8;
+}
+
+#view-button-next:pressed {
+    background-color: #1e40af;
+    border-color: #1e40af;
+}
+
+#view-button-next:disabled {
+    background-color: #1e2942;
+    color: #6b7aa1;
+    border-color: #24314f;
+}
+
+/* Geri ve İptal düğmeleri — sakin ikincil stil */
+#view-button-back {
+    background-color: transparent;
+    color: #cbd5e1;
+    border: 1px solid #32354a;
+    border-radius: 20px;
+    padding: 8px 20px;
+}
+
+#view-button-back:hover {
+    background-color: #242533;
+    color: #f5f6fa;
+}
+
+#view-button-cancel {
+    background-color: transparent;
+    color: #9597b6;
+    border: 1px solid transparent;
+    border-radius: 20px;
+    padding: 8px 16px;
+}
+
+#view-button-cancel:hover {
+    background-color: #242533;
+    color: #f5f6fa;
+    border-color: #32354a;
+}
+
+/* Metin giriş alanları ve açılır kutular */
+QLineEdit,
+QComboBox,
+QSpinBox,
+QTextEdit,
+QPlainTextEdit {
+    background-color: #1b1c26;
+    color: #f5f6fa;
+    border: 1px solid #32354a;
+    border-radius: 12px;
+    padding: 10px 14px;
+    min-height: 22px;
+    font-size: 14px;
+}
+
+QLineEdit:focus,
+QComboBox:focus,
+QSpinBox:focus,
+QTextEdit:focus,
+QPlainTextEdit:focus {
+    border: 1px solid #2563eb;
+    background-color: #1e202c;
+}
+
+QComboBox::drop-down {
+    border: none;
+    width: 28px;
+}
+
+QComboBox QAbstractItemView {
+    background-color: #1b1c26;
+    color: #f5f6fa;
+    border: 1px solid #32354a;
+    border-radius: 12px;
+    padding: 4px;
+    selection-background-color: #2563eb;
+    selection-color: #ffffff;
+}
+
+/* Liste ve ağaç görünümleri (dil, klavye, paket, disk) */
+QListView,
+QTreeView,
+QTableView,
+QListWidget,
+QTreeWidget {
+    background-color: #1b1c26;
+    alternate-background-color: #171822;
+    color: #f5f6fa;
+    border: 1px solid #2c2e3f;
+    border-radius: 16px;
+    padding: 6px;
+    outline: none;
+}
+
+QListView::item,
+QTreeView::item,
+QListWidget::item,
+QTreeWidget::item {
+    padding: 10px 12px;
+    border-radius: 10px;
+    margin: 2px 0;
+}
+
+QListView::item:hover,
+QTreeView::item:hover,
+QListWidget::item:hover,
+QTreeWidget::item:hover {
+    background-color: #242533;
+}
+
+QListView::item:selected,
+QTreeView::item:selected,
+QListWidget::item:selected,
+QTreeWidget::item:selected {
+    background-color: #2563eb;
+    color: #ffffff;
+}
+
+/* Grup kutuları ve kart benzeri paneller */
+QGroupBox {
+    background-color: #1b1c26;
+    border: 1px solid #2c2e3f;
+    border-radius: 16px;
+    margin-top: 12px;
+    padding: 16px;
+    font-weight: 600;
+}
+
+QGroupBox::title {
+    subcontrol-origin: margin;
+    left: 16px;
+    padding: 0 6px;
+    color: #cbd5e1;
+}
+
+/* Seçim düğmeleri (Radio / CheckBox) */
+QRadioButton,
+QCheckBox {
+    spacing: 10px;
+    color: #f5f6fa;
+    padding: 6px 4px;
+}
+
+QRadioButton::indicator {
+    width: 18px;
+    height: 18px;
+    border-radius: 9px;
+    border: 2px solid #4a4e6b;
+    background-color: #13141b;
+}
+
+QRadioButton::indicator:checked {
+    border: 5px solid #2563eb;
+    background-color: #ffffff;
+}
+
+QCheckBox::indicator {
+    width: 18px;
+    height: 18px;
+    border-radius: 6px;
+    border: 2px solid #4a4e6b;
+    background-color: #13141b;
+}
+
+QCheckBox::indicator:checked {
+    border-color: #2563eb;
+    background-color: #2563eb;
+}
+
+/* Kurulum ilerleme çubuğu */
+QProgressBar {
+    background-color: #242533;
+    border: none;
+    border-radius: 8px;
+    text-align: center;
+    color: #f5f6fa;
+    font-size: 13px;
+    font-weight: 500;
+    min-height: 16px;
+}
+
+QProgressBar::chunk {
+    background-color: #2563eb;
+    border-radius: 8px;
+}
+
+/* İnce kaydırma çubukları */
+QScrollBar:vertical {
+    background: transparent;
+    width: 10px;
+    margin: 4px 2px;
+}
+
+QScrollBar::handle:vertical {
+    background: #35384f;
+    border-radius: 5px;
+    min-height: 32px;
+}
+
+QScrollBar::handle:vertical:hover {
+    background: #4b4f6e;
+}
+
+QScrollBar::add-line:vertical,
+QScrollBar::sub-line:vertical {
+    height: 0px;
+}
+
+QScrollBar:horizontal {
+    background: transparent;
+    height: 10px;
+    margin: 2px 4px;
+}
+
+QScrollBar::handle:horizontal {
+    background: #35384f;
+    border-radius: 5px;
+    min-width: 32px;
+}
+
+QScrollBar::add-line:horizontal,
+QScrollBar::sub-line:horizontal {
+    width: 0px;
+}
+
+QScrollArea {
+    background-color: transparent;
+    border: none;
+}
+
+QToolTip {
+    background-color: #242533;
+    color: #f5f6fa;
+    border: 1px solid #32354a;
+    border-radius: 8px;
+    padding: 6px 10px;
+}
