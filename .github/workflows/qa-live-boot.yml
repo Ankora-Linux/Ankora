@@ -7,7 +7,7 @@ on:
         description: 'Test edilecek Release etiketi'
         required: true
         type: string
-        default: 'v5.3.0-rc1'
+        default: 'v5.3.0-rc2'
 
 permissions:
   contents: read
@@ -52,7 +52,7 @@ jobs:
             -cdrom /tmp/iso/ankora.iso \
             -drive file=/tmp/iso/disk.img,format=raw,if=virtio \
             -boot d \
-            -vga std \
+            -vga std -device usb-tablet \
             -display none \
             -serial file:/tmp/qa-shots/serial.log \
             -monitor unix:/tmp/qemu-live.sock,server,nowait \
@@ -115,6 +115,31 @@ jobs:
                 print(f"Saved unique frame: {png} ({im.size})")
               os.remove(ppm)
             idx += 1
+
+          # Sistemi Kur (Calamares) penceresini ac ve ekran goruntusu al
+          mon("mouse_move 1152 5325")
+          time.sleep(0.2)
+          mon("mouse_button 1")
+          time.sleep(0.08)
+          mon("mouse_button 0")
+          time.sleep(0.12)
+          mon("mouse_button 1")
+          time.sleep(0.08)
+          mon("mouse_button 0")
+          for extra_idx, extra_wait in [(13, 18), (14, 15)]:
+            time.sleep(extra_wait)
+            ppm = f"/tmp/qa-shots/{extra_idx:02d}-calamares.ppm"
+            mon(f"screendump {ppm}")
+            time.sleep(0.4)
+            if os.path.isfile(ppm) and os.path.getsize(ppm) > 100:
+              im = Image.open(ppm)
+              h = hashlib.md5(im.tobytes()).hexdigest()
+              if h not in seen_hashes:
+                seen_hashes.add(h)
+                png = ppm.replace(".ppm", ".png")
+                im.save(png)
+                print(f"Saved Calamares frame: {png} ({im.size})")
+              os.remove(ppm)
 
           # Grub PNG'yi de cevir
           if os.path.isfile("/tmp/qa-shots/01-grub.ppm"):
