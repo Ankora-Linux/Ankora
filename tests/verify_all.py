@@ -519,7 +519,7 @@ def main():
         check("5.2 Spark çekirdek: GRUB bg.png, Plymouth Spark, Secure Boot, Btrfs ve dragDropEnabled",
               (ROOT / "scripts/grub-theme-ankora/bg.png.b64").is_file()
               and 'desktop-image: "bg.png"' in (ROOT / "scripts/grub-theme-ankora/theme.txt").read_text(encoding="utf-8")
-              and "Spark" in (ROOT / "scripts/plymouth-theme-ankora/ankora.script").read_text(encoding="utf-8")
+              and "Ankora Linux" in (ROOT / "scripts/plymouth-theme-ankora/ankora.script").read_text(encoding="utf-8")
               and '"dragDropEnabled": false' in tauri_conf_txt
               and 'defaultFileSystemType: "btrfs"' in part_conf_txt
               and "shim-signed" in iso
