@@ -42,8 +42,13 @@
     'ico-sliders': [
       { d: 'M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6' }
     ],
-    'ico-shield': [
-      { d: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z' }
+    'ico-sun': [
+      { tag: 'circle', cx: '12', cy: '12', r: '4' },
+      { d: 'M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41' }
+    ],
+    'ico-layout': [
+      { tag: 'rect', x: '3', y: '4', width: '18', height: '16', rx: '2' },
+      { d: 'M12 4v16' }
     ]
   };
 
@@ -83,7 +88,7 @@
 
   function isSensitiveField(target) {
     if (!target || typeof target.matches !== 'function') return false;
-    return target.matches('input[type="password"], [data-sensitive="true"], [autocomplete="current-password"], [autocomplete="new-password"]');
+    return target.matches('input[type="password"], [data-sensitive="true"], [autocomplete="current-password"], [autocomplete="new-password"], [autocomplete="one-time-code"]');
   }
 
   function isEditableTarget(target) {
@@ -91,7 +96,6 @@
     return target.matches('input, textarea, select, [contenteditable="true"]');
   }
 
-  // API anahtari, ozel anahtar, JWT veya Bearer belirteci iceren metinleri panoya alma
   const SECRET_PATTERNS = [
     /\bgh[pousr]_[A-Za-z0-9_]{20,}\b/,
     /\bgithub_pat_[A-Za-z0-9_]{20,}\b/,
@@ -223,6 +227,7 @@
       document.addEventListener('copy', (e) => this._onCopyOrCut(e));
       document.addEventListener('cut', (e) => this._onCopyOrCut(e));
       window.addEventListener('beforeunload', () => this.clear());
+      window.addEventListener('pagehide', () => this.clear());
       document.addEventListener('keydown', (e) => {
         if (e.altKey && e.shiftKey && String(e.key || '').toLowerCase() === 'v') {
           e.preventDefault();
@@ -265,7 +270,7 @@
       if (looksLikeSecret(text)) {
         this._blockedCount += 1;
         if (this._statusEl) {
-          this._statusEl.textContent = 'Gizli anahtar/token algılandı, geçmişe kaydedilmedi';
+          this._statusEl.textContent = 'Gizli anahtar algılandı, geçmişe eklenmedi';
         }
         return false;
       }
@@ -289,11 +294,11 @@
       const pop = el('aside', 'ankora-clipboard-popover');
       pop.id = 'ankora-clipboard-popover';
       pop.setAttribute('role', 'dialog');
-      pop.setAttribute('aria-label', 'Pano Geçmişi');
+      pop.setAttribute('aria-label', 'Pano geçmişi');
 
       const head = el('div', 'clip-head');
       const titleWrap = el('div', 'clip-title-wrap');
-      titleWrap.append(createSpriteIcon('ico-file-text'), el('span', 'clip-title', 'Pano Geçmişi'));
+      titleWrap.append(createSpriteIcon('ico-file-text'), el('span', 'clip-title', 'Pano geçmişi'));
       head.appendChild(titleWrap);
 
       const actions = el('div', 'clip-actions');
@@ -316,7 +321,7 @@
       searchWrap.appendChild(search);
 
       const list = el('div', 'clip-list');
-      const foot = el('div', 'clip-foot', 'Alt+Shift+V · Sır/token filtreli · Oturum içi');
+      const foot = el('div', 'clip-foot', 'Alt+Shift+V · Sır filtreli · Oturum içi');
 
       pop.append(head, searchWrap, list, foot);
       document.body.appendChild(pop);
@@ -341,7 +346,7 @@
 
       if (filtered.length === 0) {
         this._listEl.appendChild(
-          el('div', 'clip-empty', q ? 'Eşleşen pano kaydı yok' : 'Henüz kopyalanmış metin yok')
+          el('div', 'clip-empty', q ? 'Eşleşen kayıt yok' : 'Henüz kopyalanmış metin yok')
         );
         return;
       }
@@ -649,14 +654,15 @@
     _collectActions(query) {
       const actions = [];
 
-      // Anlik guvenli hesap makinesi
       const calcRes = safeCalculate(query);
       if (calcRes !== null) {
         actions.push({
           title: `= ${calcRes}`,
-          subtitle: `${query.trim()} · Sonucu panoya kopyala`,
+          meta: query.trim(),
+          shortcut: 'Kopyala',
           group: 'Hesap',
           icon: 'ico-sliders',
+          keywords: 'hesapla',
           run: async () => {
             try {
               if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
@@ -667,13 +673,13 @@
         });
       }
 
-      // Temel sistem eylemleri
       actions.push(
         {
-          title: 'Açık / Koyu Modu Değiştir',
-          subtitle: 'Mevcut yüzü koruyarak tema modunu çevirir',
-          group: 'Görünüm',
-          icon: 'ico-sliders',
+          title: 'Açık / Koyu modu değiştir',
+          shortcut: '',
+          group: 'Hızlı eylemler',
+          icon: 'ico-sun',
+          keywords: 'tema karanlik aydinlik dark light',
           run: () => {
             if (window.ThemeManager && typeof window.ThemeManager.toggle === 'function') {
               window.ThemeManager.toggle();
@@ -683,45 +689,51 @@
           }
         },
         {
-          title: 'Pano Geçmişini Aç',
-          subtitle: 'Son kopyalanan metinlerde ara (Alt+Shift+V)',
-          group: 'Araçlar',
+          title: 'Pano geçmişini aç',
+          shortcut: 'Alt+Shift+V',
+          group: 'Hızlı eylemler',
           icon: 'ico-file-text',
+          keywords: 'kopya clipboard',
           run: () => ClipboardHistory.open()
         },
         {
-          title: 'Odak Sayacını Başlat / Durdur (25 dk)',
-          subtitle: 'Rahatsız Etme modunu açar ve sayacı başlatır',
-          group: 'Araçlar',
+          title: 'Odak sayacı (25 dk)',
+          shortcut: '',
+          group: 'Hızlı eylemler',
           icon: 'ico-clock',
+          keywords: 'pomodoro rahatsiz etme dnd',
           run: () => FocusTimer.toggle()
         },
         {
-          title: 'Aktif Pencereyi Sola Yasla',
-          subtitle: 'Ekranın sol yarısına hizala (Alt+Sol)',
+          title: 'Pencereyi sola yasla',
+          shortcut: 'Alt+←',
           group: 'Pencere',
-          icon: 'ico-grid',
+          icon: 'ico-layout',
+          keywords: 'snap sol yarim hizala',
           run: () => WindowSnap.snapActive('left')
         },
         {
-          title: 'Aktif Pencereyi Sağa Yasla',
-          subtitle: 'Ekranın sağ yarısına hizala (Alt+Sağ)',
+          title: 'Pencereyi sağa yasla',
+          shortcut: 'Alt+→',
           group: 'Pencere',
-          icon: 'ico-grid',
+          icon: 'ico-layout',
+          keywords: 'snap sag yarim hizala',
           run: () => WindowSnap.snapActive('right')
         },
         {
-          title: 'Aktif Pencereyi Tam Ekran Yap',
-          subtitle: 'Çalışma alanına yay (Alt+Yukarı)',
+          title: 'Pencereyi tam ekran yap',
+          shortcut: 'Alt+↑',
           group: 'Pencere',
           icon: 'ico-grid',
+          keywords: 'snap buyut maximize',
           run: () => WindowSnap.snapActive('max')
         },
         {
-          title: 'Modern Kurulum Sihirbazını Aç',
-          subtitle: 'Ankora ilk açılış ve tema sihirbazı',
+          title: 'Kurulum sihirbazı',
+          shortcut: '',
           group: 'Sistem',
           icon: 'ico-download',
+          keywords: 'oobe ilk acilis',
           run: () => {
             if (window.AnkoraModernOobe && typeof window.AnkoraModernOobe.open === 'function') {
               window.AnkoraModernOobe.open(1);
@@ -730,20 +742,20 @@
         }
       );
 
-      // 5 Yuz hizli gecisleri
       const faces = [
-        { id: 'default', label: 'Arduvaz Yüzüne Geç' },
-        { id: '2', label: 'Bakır Yüzüne Geç' },
-        { id: '3', label: 'Bostan Yüzüne Geç' },
-        { id: '8', label: 'Cıvata Yüzüne Geç' },
-        { id: '5', label: 'Kıyı Yüzüne Geç' }
+        { id: 'default', label: 'Arduvaz yüzü' },
+        { id: '2', label: 'Bakır yüzü' },
+        { id: '3', label: 'Bostan yüzü' },
+        { id: '8', label: 'Cıvata yüzü' },
+        { id: '5', label: 'Kıyı yüzü' }
       ];
       faces.forEach((f) => {
         actions.push({
           title: f.label,
-          subtitle: 'AyazDE masaüstü yüzünü anında uygular',
+          shortcut: '',
           group: 'Yüzler',
           icon: 'ico-sliders',
+          keywords: 'tema gorunum face',
           run: () => {
             if (window.FaceManager && typeof window.FaceManager.apply === 'function') {
               window.FaceManager.apply(f.id);
@@ -754,15 +766,15 @@
         });
       });
 
-      // DOM'daki Ayarlar sekmelerini dinamik ekle
       document.querySelectorAll('#win-settings .settings-nav-item').forEach((nav) => {
         const label = (nav.textContent || '').trim();
         if (!label) return;
         actions.push({
-          title: `Ayarlar: ${label}`,
-          subtitle: 'Ayarlar penceresinde ilgili sekmeyi açar',
+          title: label,
+          shortcut: '',
           group: 'Ayarlar',
           icon: 'ico-sliders',
+          keywords: 'ayarlar settings',
           run: () => {
             const win = document.getElementById('win-settings');
             if (win && typeof WindowManager !== 'undefined' && typeof WindowManager.open === 'function') {
@@ -773,16 +785,16 @@
         });
       });
 
-      // DOM'daki acik pencereleri dinamik ekle
       document.querySelectorAll('.window.open:not(.ws-hide)').forEach((win) => {
         const span = win.querySelector('.window-meta span, .window-title');
         const label = span ? span.textContent.trim() : win.id;
         if (!label) return;
         actions.push({
           title: label,
-          subtitle: 'Açık pencereyi öne getir',
-          group: 'Pencereler',
+          shortcut: '',
+          group: 'Açık pencereler',
           icon: 'ico-grid',
+          keywords: 'pencere window',
           run: () => {
             win.classList.remove('minimized');
             if (typeof WindowManager !== 'undefined' && typeof WindowManager.bringToFront === 'function') {
@@ -793,12 +805,12 @@
       });
 
       const q = String(query || '').trim().toLowerCase();
-      if (!q) return actions.slice(0, 8);
+      if (!q) return actions.slice(0, 6);
       return actions.filter((a) =>
         a.title.toLowerCase().includes(q)
-        || a.subtitle.toLowerCase().includes(q)
         || a.group.toLowerCase().includes(q)
-      ).slice(0, 10);
+        || (a.keywords && a.keywords.includes(q))
+      ).slice(0, 8);
     },
 
     _build() {
@@ -808,7 +820,7 @@
       backdrop.id = 'ankora-command-palette';
       backdrop.setAttribute('role', 'dialog');
       backdrop.setAttribute('aria-modal', 'true');
-      backdrop.setAttribute('aria-label', 'Komut Paleti');
+      backdrop.setAttribute('aria-label', 'Komut paleti');
       backdrop.addEventListener('click', (e) => {
         if (e.target === backdrop) this.close();
       });
@@ -819,19 +831,32 @@
       searchRow.appendChild(createSpriteIcon('ico-search'));
       const input = el('input', 'palette-input');
       input.type = 'search';
-      input.placeholder = 'Uygulama, ayar, yüz veya hesaplama yazın (ör. 1280/2)';
+      input.placeholder = 'Komut, ayar veya hesaplama ara';
       input.setAttribute('aria-label', 'Komut ara');
       input.addEventListener('input', () => {
         this._selected = 0;
         this._render();
       });
-      const kbd = el('span', 'palette-kbd', 'ESC');
+      const kbd = el('kbd', 'palette-kbd', 'Esc');
       searchRow.append(input, kbd);
 
       const list = el('div', 'palette-list');
       list.setAttribute('role', 'listbox');
 
-      const foot = el('div', 'palette-foot', 'Ctrl+Space · Yukarı/Aşağı seç · Enter çalıştır · Alt+Ok pencere yasla');
+      const foot = el('div', 'palette-foot');
+      const footLeft = el('div', 'palette-foot-hints');
+      footLeft.append(
+        el('kbd', 'palette-kbd', '↑↓'),
+        el('span', '', 'Seç'),
+        el('kbd', 'palette-kbd', 'Enter'),
+        el('span', '', 'Çalıştır')
+      );
+      const footRight = el('div', 'palette-foot-hints');
+      footRight.append(
+        el('kbd', 'palette-kbd', 'Ctrl+Space'),
+        el('span', '', 'Aç / Kapat')
+      );
+      foot.append(footLeft, footRight);
 
       card.append(searchRow, list, foot);
       backdrop.appendChild(card);
@@ -854,30 +879,32 @@
       }
 
       if (this._items.length === 0) {
-        this._listEl.appendChild(el('div', 'palette-empty', 'Eşleşen komut veya ayar bulunamadı'));
+        this._listEl.appendChild(el('div', 'palette-empty', 'Eşleşen komut bulunamadı'));
         return;
       }
 
+      let lastGroup = '';
       this._items.forEach((item, idx) => {
+        if (item.group !== lastGroup) {
+          lastGroup = item.group;
+          this._listEl.appendChild(el('div', 'palette-section-label', item.group));
+        }
+
         const btn = el('button', `palette-item${idx === this._selected ? ' is-selected' : ''}`);
         btn.type = 'button';
         btn.setAttribute('role', 'option');
         btn.setAttribute('aria-selected', idx === this._selected ? 'true' : 'false');
 
         const main = el('div', 'palette-item-main');
-        main.append(
-          createSpriteIcon(item.icon || 'ico-sliders'),
-          (() => {
-            const txt = el('div', 'palette-item-text');
-            txt.append(
-              el('span', 'palette-item-title', item.title),
-              el('span', 'palette-item-sub', item.subtitle)
-            );
-            return txt;
-          })()
-        );
-        const badge = el('span', 'palette-item-group', item.group);
-        btn.append(main, badge);
+        main.append(createSpriteIcon(item.icon || 'ico-sliders'), el('span', 'palette-item-title', item.title));
+        if (item.meta) {
+          main.appendChild(el('span', 'palette-item-meta', item.meta));
+        }
+        btn.appendChild(main);
+
+        if (item.shortcut) {
+          btn.appendChild(el('kbd', 'palette-kbd', item.shortcut));
+        }
 
         btn.addEventListener('mouseenter', () => {
           this._selected = idx;
@@ -953,27 +980,27 @@
 
     const btnSearch = el('button', 'qs-modern-tool-btn');
     btnSearch.type = 'button';
-    btnSearch.title = 'Evrensel Komut Paleti (Ctrl+Space)';
+    btnSearch.title = 'Komut paleti (Ctrl+Space)';
     btnSearch.append(createSpriteIcon('ico-search'), el('span', '', 'Ara'));
     btnSearch.addEventListener('click', () => CommandPalette.open());
 
     const btnClip = el('button', 'qs-modern-tool-btn');
     btnClip.type = 'button';
-    btnClip.title = 'Pano Geçmişi (Alt+Shift+V)';
+    btnClip.title = 'Pano geçmişi (Alt+Shift+V)';
     btnClip.append(createSpriteIcon('ico-file-text'), el('span', '', 'Pano'));
     btnClip.addEventListener('click', () => ClipboardHistory.toggle());
 
     const btnFocus = el('button', 'qs-modern-tool-btn');
     btnFocus.type = 'button';
     btnFocus.setAttribute('aria-pressed', 'false');
-    btnFocus.title = '25 dakikalık odak sayacı ve Rahatsız Etme';
+    btnFocus.title = '25 dakikalık odak sayacı';
     btnFocus.append(createSpriteIcon('ico-clock'), el('span', '', 'Odak'));
     btnFocus.addEventListener('click', () => FocusTimer.toggle());
     FocusTimer._qsBtn = btnFocus;
 
     const btnOobe = el('button', 'qs-modern-tool-btn');
     btnOobe.type = 'button';
-    btnOobe.title = 'Modern Kurulum ve İlk Açılış Sihirbazı';
+    btnOobe.title = 'Kurulum sihirbazı';
     btnOobe.append(createSpriteIcon('ico-download'), el('span', '', 'Kurulum'));
     btnOobe.addEventListener('click', () => {
       if (window.AnkoraModernOobe && typeof window.AnkoraModernOobe.open === 'function') {
