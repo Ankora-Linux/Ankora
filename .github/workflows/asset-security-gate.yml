@@ -1,0 +1,42 @@
+name: Varlık ve Gizli Dosya Güvenlik Kapısı
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  asset-security-gate:
+    name: İkili Dosya, .b64 ve Hassas Dosya Denetimi
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Depoyu indir
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Güvenlik kapısını çalıştır
+        env:
+          GATE_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          GATE_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python3 scripts/security-asset-gate.py
+
+      - name: PR commit yazar denetimi (bilgilendirme)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          AUTHORS=$(git log --format='%an <%ae>' "${BASE_SHA}..${HEAD_SHA}" | sort -u)
+          echo "PR yazarları:"
+          echo "$AUTHORS"
+          if echo "$AUTHORS" | grep -qi 'openbotgit\[bot\]'; then
+            echo "::warning::PR içinde openbotgit[bot] commit'i tespit edildi. Kanal kuralına göre commit'ler Parsozkn hesabından gönderilmelidir."
+          fi
