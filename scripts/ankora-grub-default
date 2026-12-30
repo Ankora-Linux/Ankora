@@ -1,9 +1,11 @@
 # Ankora Linux — kurulu sistem GRUB öntanımlıları (/etc/default/grub)
 # Kurulum aracı (Calamares / Rust köprü) bu dosyayı /target/etc/default/grub
 # konumuna yazar; ardından update-grub çalıştırılır.
+# Tek işletim sisteminde menü gizlenir (Shift/Esc ile açılır); os-prober başka
+# sistem algılarsa GRUB menüyü otomatik gösterir.
 GRUB_DEFAULT=0
-GRUB_TIMEOUT_STYLE=menu
-GRUB_TIMEOUT=5
+GRUB_TIMEOUT_STYLE=hidden
+GRUB_TIMEOUT=2
 GRUB_DISTRIBUTOR="Ankora Linux"
 GRUB_CMDLINE_LINUX_DEFAULT="quiet splash loglevel=3 vt.global_cursor_default=0 rd.udev.log_level=3 systemd.show_status=auto rd.systemd.show_status=auto transparent_hugepage=madvise"
 GRUB_CMDLINE_LINUX=""

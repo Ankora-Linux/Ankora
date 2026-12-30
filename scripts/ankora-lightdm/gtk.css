@@ -1,7 +1,6 @@
 /* ==========================================================================
- * Ankora Linux LightDM GTK3 Greeter Theme (ChromeOS Flex / Boxless Matte)
- * Boxless transparent login area, #38bdf8 circular avatar ring, pill inputs,
- * dark translucent top panel, solid colors only.
+ * Ankora Linux LightDM GTK3 Greeter Theme (Matte Arduvaz / Flicker-Free)
+ * Plymouth siyah/koyu zemin ve yeni OOBE ile uyumlu neonsuz mat tasarim.
  * ========================================================================== */
 
 window,
@@ -16,7 +15,7 @@ window,
 }
 
 #login_window {
-  color: #f8fafc;
+  color: #f4f6fa;
   background-color: transparent;
   background-image: none;
   border: none;
@@ -27,28 +26,28 @@ window,
 
 #user_image {
   border-radius: 999px;
-  border: 2px solid #38bdf8;
-  background-color: rgba(11, 16, 24, 0.72);
+  border: 2px solid #8fa3bf;
+  background-color: rgba(19, 21, 25, 0.82);
   padding: 4px;
   box-shadow: none;
 }
 
 #login_window label {
-  color: #f1f5f9;
+  color: #eef1f6;
   font-weight: 500;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.70);
 }
 
 #login_window entry,
 #login_window combobox,
 #login_window combobox button,
 #user_combobox button {
-  background-color: rgba(15, 20, 30, 0.62);
+  background-color: rgba(19, 21, 25, 0.78);
   background-image: none;
-  color: #f8fafc;
-  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: #f4f6fa;
+  border: 1px solid rgba(255, 255, 255, 0.20);
   border-radius: 999px;
-  min-height: 42px;
+  min-height: 44px;
   min-width: 288px;
   padding: 6px 18px;
   font-size: 14px;
@@ -58,30 +57,30 @@ window,
 #login_window entry:hover,
 #login_window combobox button:hover,
 #user_combobox button:hover {
-  background-color: rgba(20, 27, 40, 0.74);
-  border-color: rgba(255, 255, 255, 0.36);
+  background-color: rgba(26, 29, 35, 0.88);
+  border-color: rgba(255, 255, 255, 0.34);
 }
 
 #login_window entry:focus,
 #login_window combobox button:focus {
-  background-color: rgba(16, 23, 35, 0.84);
-  border-color: #38bdf8;
+  background-color: rgba(22, 25, 31, 0.94);
+  border-color: #a5b4cb;
   box-shadow: none;
 }
 
 #login_window entry selection {
-  background-color: #0284c7;
+  background-color: #334e68;
   color: #ffffff;
 }
 
 #login_button {
-  background-color: rgba(255, 255, 255, 0.16);
+  background-color: #e2e6ef;
   background-image: none;
-  color: #f8fafc;
-  border: 1px solid rgba(255, 255, 255, 0.30);
+  color: #131519;
+  border: 1px solid #d5dbe6;
   border-radius: 999px;
-  min-height: 40px;
-  min-width: 140px;
+  min-height: 44px;
+  min-width: 144px;
   padding: 6px 24px;
   font-size: 14px;
   font-weight: 600;
@@ -90,46 +89,46 @@ window,
 }
 
 #login_button:hover {
-  background-color: #0284c7;
-  border-color: #38bdf8;
-  color: #ffffff;
+  background-color: #f4f6fa;
+  border-color: #ffffff;
+  color: #0b0d12;
 }
 
 #login_button:active {
-  background-color: #0369a1;
-  border-color: #38bdf8;
-  color: #ffffff;
+  background-color: #cfd6e4;
+  border-color: #bfc8d8;
+  color: #0b0d12;
 }
 
 #cancel_button {
-  background-color: rgba(15, 20, 30, 0.62);
+  background-color: rgba(19, 21, 25, 0.78);
   background-image: none;
-  color: #e2e8f0;
+  color: #e2e6ef;
   border: 1px solid rgba(255, 255, 255, 0.20);
   border-radius: 999px;
-  min-height: 40px;
+  min-height: 44px;
   padding: 6px 20px;
   box-shadow: none;
 }
 
 #cancel_button:hover {
-  background-color: rgba(30, 41, 59, 0.78);
+  background-color: rgba(34, 38, 46, 0.88);
   border-color: rgba(255, 255, 255, 0.34);
 }
 
 #greeter_infobar,
 #greeter_infobar.error {
-  background-color: rgba(127, 29, 29, 0.88);
+  background-color: rgba(127, 29, 29, 0.90);
   color: #fef2f2;
-  border: 1px solid rgba(248, 113, 113, 0.42);
+  border: 1px solid rgba(248, 113, 113, 0.40);
   border-radius: 999px;
   padding: 6px 16px;
 }
 
 #panel_window {
-  background-color: rgba(10, 14, 22, 0.56);
+  background-color: rgba(11, 13, 18, 0.78);
   background-image: none;
-  color: #f1f5f9;
+  color: #eef1f6;
   border: none;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   box-shadow: none;
@@ -144,7 +143,7 @@ window,
 
 #panel_window menubar > menuitem {
   background-color: transparent;
-  color: #e5eaf2;
+  color: #e2e6ef;
   border-radius: 999px;
   padding: 5px 12px;
   margin: 0 2px;
@@ -153,7 +152,7 @@ window,
 
 #panel_window menubar > menuitem:hover,
 #panel_window menubar > menuitem:active {
-  background-color: rgba(255, 255, 255, 0.14);
+  background-color: rgba(255, 255, 255, 0.12);
   color: #ffffff;
 }
 
@@ -161,20 +160,20 @@ window,
   font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.15px;
-  color: #f8fafc;
+  color: #f4f6fa;
   text-shadow: none;
 }
 
 menu,
 #panel_window menu,
 #login_window menu {
-  background-color: rgba(15, 20, 30, 0.94);
+  background-color: rgba(19, 21, 25, 0.96);
   background-image: none;
-  color: #f1f5f9;
+  color: #eef1f6;
   border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 12px;
+  border-radius: 10px;
   padding: 4px;
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.50);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.48);
 }
 
 menu menuitem,
@@ -182,12 +181,12 @@ menu menuitem,
 #login_window menu menuitem {
   border-radius: 8px;
   padding: 7px 12px;
-  color: #e2e8f0;
+  color: #e2e6ef;
 }
 
 menu menuitem:hover,
 #panel_window menu menuitem:hover,
 #login_window menu menuitem:hover {
-  background-color: #0284c7;
+  background-color: #334e68;
   color: #ffffff;
 }

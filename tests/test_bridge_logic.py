@@ -277,8 +277,8 @@ def test_lockscreen_lightdm_and_mime_gates():
         "LightDM #login_window arka planı şeffaf (transparent) olmalı"
     )
     m_avatar = re.search(r"#user_image\s*\{([^}]*)\}", gtk_css, re.S)
-    assert m_avatar and "#38bdf8" in m_avatar.group(1), (
-        "LightDM #user_image #38bdf8 mavi halkaya sahip olmalı"
+    assert m_avatar and "#8fa3bf" in m_avatar.group(1), (
+        "LightDM #user_image mat arduvaz (#8fa3bf) halkaya sahip olmalı"
     )
     assert "round-user-image=true" in lightdm_conf, "50-ankora.conf round-user-image=true içermeli"
 

@@ -1,0 +1,15 @@
+[Unit]
+Description=Ankora Linux Cevrimdisi Guncelleme Uygulayici
+ConditionPathExists=/var/lib/ankora/pending-offline-update
+After=local-fs.target
+Before=display-manager.service lightdm.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/ankora-offline-update apply
+TimeoutStartSec=900
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
