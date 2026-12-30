@@ -59,7 +59,7 @@
       { id: 'scratch', name: 'Scratch 3 (Güncel Sürüm)', flatpak: 'edu.mit.Scratch', desc: 'Blok tabanlı kodlama ile oyun ve animasyon yapmayı öğreten güncel Scratch masaüstü sürümü', cat: 'dev', school: true, size: '180 MB', featured: true, installed: false },
       { id: 'gcompris', name: 'GCompris Eğitim Paketi', deb: 'gcompris-qt', desc: '2-10 yaş için 100ü aşkın eğitsel etkinlik: okuma, matematik, fen ve bilgisayar kullanımı', cat: 'util', school: true, size: '95 MB', featured: true, installed: false },
       { id: 'tuxmath', name: 'TuxMath Matematik Oyunu', deb: 'tuxmath', desc: 'Dört işlemi arcade oyunuyla öğreten eğlenceli matematik alıştırması', cat: 'util', school: true, size: '18 MB', installed: false },
-      { id: 'stellarium', name: 'Stellarium planetaryumu', deb: 'stellarium', desc: 'Fen ve astronomi dersleri için gerçek zamanlı gökyüzü ve gezegen simülasyonu', cat: 'graphics', school: true, size: '110 MB', installed: false },
+      { id: 'stellarium', name: 'Stellarium Planetaryumu', deb: 'stellarium', desc: 'Fen ve astronomi dersleri için gerçek zamanlı gökyüzü ve gezegen simülasyonu', cat: 'graphics', school: true, size: '110 MB', installed: false },
       { id: 'geogebra', name: 'GeoGebra Matematik', flatpak: 'org.geogebra.GeoGebra', desc: 'Geometri, cebir ve grafik çizimleri için ders standardı etkileşimli matematik aracı', cat: 'office', school: true, size: '120 MB', installed: false },
       { id: 'tuxtype', name: 'TuxTyping Klavye Öğretmeni', deb: 'tuxtype', desc: 'On parmak hızlı yazmayı oyunla öğreten klavye alıştırma programı', cat: 'util', school: true, size: '22 MB', installed: false },
 
@@ -368,7 +368,7 @@
       { id: 'gnucash', name: 'GnuCash Çift Kayıtlı Muhasebe', deb: 'gnucash', desc: 'Küçük işletmeler ve kişisel finans için fatura, mizan ve bilanço yazılımı', cat: 'office', size: '68 MB', installed: false },
       { id: 'osmo', name: 'Osmo Kişisel Ajanda ve Takvim', deb: 'osmo', desc: 'İnternet bağlantısı gerektirmeyen yerel takvim, görev listesi ve kişi rehberi', cat: 'office', size: '3 MB', installed: false },
       { id: 'focuswriter', name: 'FocusWriter Dikkat Dağıtmayan Yazar', deb: 'focuswriter', desc: 'Tam ekran daktilo sesi, günlük kelime hedefi ve zamanlayıcılı metin yazarı', cat: 'office', size: '14 MB', installed: false },
-      { id: 'goldendict', name: 'GoldenDict Çevrimdışı Çoklu Sözlük', deb: 'goldendict', desc: 'StarDict, Babylon ve Wikipedia paketlerini tek pencerede arayan kapsamlı sözlük', cat: 'office', size: '16 MB', installed: false },
+      { id: 'goldendict', name: 'GoldenDict-ng Çevrimdışı Çoklu Sözlük', deb: 'goldendict-ng', desc: 'StarDict, Babylon ve Wikipedia paketlerini tek pencerede arayan kapsamlı sözlük', cat: 'office', size: '16 MB', installed: false },
 
       // 11c. YAZILIM GELİŞTİRME & MÜHENDİSLİK (16)
       { id: 'qtcreator', name: 'Qt Creator C++/QML IDE', deb: 'qtcreator', desc: 'Masaüstü ve gömülü sistemler için görsel arayüz tasarımcılı C++ geliştirme ortamı', cat: 'dev', size: '95 MB', installed: false },
@@ -386,7 +386,7 @@
       { id: 'clang-format', name: 'Clang-Format Kod Biçimlendirici', deb: 'clang-format', desc: 'C, C++, Java ve JavaScript kodlarını kurumsal stil kurallarına göre otomatik hizalama', cat: 'dev', size: '5 MB', installed: false },
       { id: 'meson', name: 'Meson Modern Derleme Sistemi', deb: 'meson', desc: 'Ninja arka ucuyla çalışan hızlı ve okunabilir proje yapılandırma motoru', cat: 'dev', size: '4 MB', installed: false },
       { id: 'autoconf', name: 'GNU Autoconf Yapılandırma Üretici', deb: 'autoconf', desc: 'UNIX kaynak paketleri için taşınabilir configure betikleri üreten derleme aracı', cat: 'dev', size: '3 MB', installed: false },
-      { id: 'pkg-config', name: 'pkg-config Derleme Bayrak Çözücü', deb: 'pkg-config', desc: 'C/C++ kütüphanelerinin başlık ve bağlayıcı bayraklarını derleyiciye bildiren araç', cat: 'dev', size: '1 MB', installed: false },
+      { id: 'pkg-config', name: 'pkgconf (pkg-config) Derleme Bayrak Çözücü', deb: 'pkgconf', desc: 'C/C++ kütüphanelerinin başlık ve bağlayıcı bayraklarını derleyiciye bildiren araç', cat: 'dev', size: '1 MB', installed: false },
 
       // 11d. SES, VİDEO & MEDYA (14)
       { id: 'qmmp', name: 'Qmmp Winamp Tarzı Müzik Çalar', deb: 'qmmp', desc: 'Klasik Winamp görünüm temalarını ve 10 bant ekolayzeri destekleyen ses oynatıcı', cat: 'media', size: '14 MB', installed: false },
@@ -444,9 +444,9 @@
       { id: 'partclone', name: 'Partclone Bölüm Yedekleme Motoru', deb: 'partclone', desc: 'Yalnızca dolu disk bloklarını okuyarak hızlı bölüm imajı alma ve geri yükleme aracı', cat: 'sys', size: '3 MB', installed: false },
       { id: 'nvme-cli', name: 'nvme-cli NVMe SSD Yönetim Aracı', deb: 'nvme-cli', desc: 'M.2 NVMe disklerin sağlık yüzdesi, sıcaklık ve donanım yazılımı bilgilerini okuma', cat: 'sys', size: '2 MB', installed: false },
       { id: 'hdparm', name: 'hdparm SATA Disk Hız ve Güç Aracı', deb: 'hdparm', desc: 'Sabit disk okuma hızı testi ve uyku süresi parametrelerini yapılandırma', cat: 'sys', size: '1 MB', installed: false },
-      { id: 'keepassxc', name: 'KeePassXC Şifre Kasası Yöneticisi', deb: 'keepassxc', desc: 'Parolaları çevrimdışı AES-256 şifreli veritabanında güvenle saklama ve otomatik doldurma', cat: 'util', size: '28 MB', installed: false },
+      { id: 'keepassxc', name: 'KeePassXC Şifre Kasası Yöneticisi', deb: 'keepassxc-full', desc: 'Parolaları çevrimdışı AES-256 şifreli veritabanında güvenle saklama ve otomatik doldurma', cat: 'util', size: '28 MB', installed: false },
       { id: 'galculator', name: 'Galculator Bilimsel ve Cebirsel Hesap', deb: 'galculator', desc: 'Standart, bilimsel, finansal ve programcı (HEX/BIN) modlarına sahip hesap makinesi', cat: 'util', size: '3 MB', installed: false },
-      { id: 'xarchiver', name: 'Xarchiver Hafif Arşiv Yöneticisi', deb: 'xarchiver', desc: '7z, ZIP, RAR, TAR.GZ veXZ arşivlerini görsel pencerede açma ve oluşturma aracı', cat: 'util', size: '4 MB', installed: false },
+      { id: 'xarchiver', name: 'Xarchiver Hafif Arşiv Yöneticisi', deb: 'xarchiver', desc: '7z, ZIP, RAR, TAR.GZ ve XZ arşivlerini görsel pencerede açma ve oluşturma aracı', cat: 'util', size: '4 MB', installed: false },
       { id: 'engrampa', name: 'Engrampa Arşiv ve Sıkıştırma Yöneticisi', deb: 'engrampa', desc: 'Şifreli arşivleri, çok parçalı paketleri ve ISO dosyalarını açan görsel arşivci', cat: 'util', size: '8 MB', installed: false },
       { id: 'onboard', name: 'Onboard Dokunmatik Ekran Klavyesi', deb: 'onboard', desc: 'Akıllı tahtalar ve dokunmatik ekranlar için özelleştirilebilir Türkçe ekran klavyesi', cat: 'util', school: true, size: '9 MB', installed: false },
 
@@ -1161,6 +1161,16 @@
           if (typeof WindowManager !== 'undefined') WindowManager.open('win-webapp-store');
           return;
         }
+        if (pkg.action === 'webapp-preset' && pkg.presetSlug) {
+          const preset = (typeof WebAppStoreManager !== 'undefined' && Array.isArray(WebAppStoreManager.presets))
+            ? WebAppStoreManager.presets.find((pr) => pr.slug === pkg.presetSlug)
+            : null;
+          if (preset && preset.url) {
+            await TauriBridge.invoke('open_url', { url: preset.url });
+            Terminal.log(`[BAŞARILI] ${pkg.name} açıldı.`, 'success');
+          }
+          return;
+        }
         if (pkg.flatpak) {
           await TauriBridge.invoke('launch_application', { exec: `flatpak run ${pkg.flatpak}` });
           if (typeof WindowManager !== 'undefined' && typeof WindowManager.refreshNativeWindows === 'function') {
@@ -1191,7 +1201,13 @@
           'cloc', 'shellcheck', 'strace', 'ltrace', 'cppcheck', 'clang-format',
           'sshfs', 'exfatprogs', 'partclone', 'nvme-cli', 'dosfstools', 'ntfs-3g',
           'wipe', 'secure-delete', 'tlp', 'winetricks', 'r-base', 'jupyter-notebook',
-          'qemu-system-x86'
+          'qemu-system-x86', 'pkgconf', 'build-essential', 'python3-venv', 'podman',
+          'distrobox', 'ffmpeg', 'sox', 'flac', 'vorbis-tools', 'optipng', 'jpegoptim',
+          'libimage-exiftool-perl', 'potrace', 'pngquant', 'webp', 'mp3wrap', 'id3v2',
+          'cdparanoia', 'hdparm', 'lftp', 'wavemon', 'speedtest-cli', 'qpdf', 'pandoc',
+          'ghostscript', 'tesseract-ocr', 'ncdu', 'iotop', 'iftop', 'inxi', 'glances',
+          'atop', 'nmon', 'cmus', 'micro', 'lazygit', 'tig', 'mutt', 'irssi', 'powertop',
+          'dmidecode', 'ethtool', 'lsscsi', 'chkrootkit', 'rkhunter'
         ]);
         if ((pkg.deb && CLI_SHELL_PKGS.has(pkg.deb)) || CLI_SHELL_PKGS.has(pkg.id)) {
           const cliCmd = pkg.deb === 'qemu-system-x86' ? 'qemu-system-x86_64' : (pkg.deb || pkg.id);
@@ -1226,7 +1242,9 @@
           'timeshift': 'pkexec timeshift-gtk',
           'gparted': 'pkexec /usr/sbin/gparted',
           'synaptic': 'pkexec /usr/sbin/synaptic',
-          'gufw': 'pkexec gufw-pkexec'
+          'gufw': 'pkexec gufw-pkexec',
+          'goldendict-ng': 'goldendict',
+          'keepassxc-full': 'keepassxc'
         };
         const xdgApps = (typeof XdgDesktopEngine !== 'undefined' && Array.isArray(XdgDesktopEngine.installedApps))
           ? XdgDesktopEngine.installedApps

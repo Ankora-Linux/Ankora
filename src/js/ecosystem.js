@@ -43,8 +43,8 @@
       ],
       student: [
         { id: 'libreoffice', name: 'LibreOffice', desc: 'Ödev, sunum ve tablo düzenleme ofis paketi', deb: 'libreoffice' },
-        { id: 'geogebra', name: 'GeoGebra', desc: 'Matematik ve geometri çizim aracı', deb: 'geogebra' },
-        { id: 'anki', name: 'Anki', desc: 'Aralıklı tekrar bilgi kartı uygulaması', deb: 'anki' },
+        { id: 'geogebra', name: 'GeoGebra', desc: 'Matematik ve geometri çizim aracı (Flathub)', flatpak: 'org.geogebra.GeoGebra' },
+        { id: 'anki', name: 'Anki', desc: 'Aralıklı tekrar bilgi kartı uygulaması (Flathub)', flatpak: 'net.ankiweb.Anki' },
         { id: 'evince', name: 'Evince PDF', desc: 'Hızlı PDF ve belge okuyucu', deb: 'evince' }
       ],
       dev: [
@@ -451,7 +451,9 @@
         }
         if (status) status.textContent = `${pkg.name} kuruluyor...`;
         try {
-          if (pkg.vendor) {
+          if (pkg.flatpak) {
+            await TauriBridge.invoke('install_flatpak_app', { appId: pkg.flatpak });
+          } else if (pkg.vendor) {
             await TauriBridge.invoke('install_vendor_package', { vendor: pkg.vendor });
           } else {
             await TauriBridge.invoke('install_deb_package', { packageName: pkg.deb });
