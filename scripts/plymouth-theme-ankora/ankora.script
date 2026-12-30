@@ -1,6 +1,6 @@
-# Ankora Linux 5.2.0 (Spark) Plymouth acilis betigi (script eklentisi).
-# Mat koyu arduvaz zemin (#0b0e17), sade tipografi ve akici "Spark" kivilcim
-# ilerleme cizgisi (gereksiz parlama/susleme yok, antislop minimalist tasarim).
+# Ankora Linux modern Plymouth acilis betigi (script eklentisi).
+# Saf siyah zemin (#000000), ortalanmis yatay monokrom beyaz logo + "Ankora Linux"
+# marka yazisi ve altta ince monokrom ilerleme cizgisi (neonsuz, sade tasarim).
 # API: yalnizca stok "script" temasinin kullandigi guvenli islevler:
 # Sprite.SetImage ile sabit sprite'lar guncellenir (kare basina yeni sprite yok),
 # Math.Int ve Window.GetWidth kullanilir.
@@ -14,79 +14,107 @@ if (screen_h <= 0) screen_h = 768;
 win_x = Window.GetX ();
 win_y = Window.GetY ();
 
-# Mat koyu arduvaz tek renk zemin (#0b0e17)
-Plymouth.SetBackgroundTopColor (0.043, 0.055, 0.090);
-Plymouth.SetBackgroundBottomColor (0.043, 0.055, 0.090);
+# Saf siyah tek renk zemin (#000000 — UEFI/BIOS ekranindan geciste pariltisiz)
+Plymouth.SetBackgroundTopColor (0.0, 0.0, 0.0);
+Plymouth.SetBackgroundBottomColor (0.0, 0.0, 0.0);
 
-# Renk paleti (Ankora Spark: arduvaz + net elektrik mavisi + buz beyaz ucu)
-bar_bg_r = 0.118; bar_bg_g = 0.161; bar_bg_b = 0.231;
-bar_fg_r = 0.145; bar_fg_g = 0.388; bar_fg_b = 0.922;
-spark_r  = 0.549; spark_g  = 0.859; spark_b  = 1.000;
-txt_r    = 0.961; txt_g    = 0.973; txt_b    = 0.992;
-sub_r    = 0.580; sub_g    = 0.639; sub_b    = 0.722;
-msg_r    = 0.420; msg_g    = 0.490; msg_b    = 0.590;
+# Monokrom notr palet (sifir neon, sifir parlama)
+track_r = 0.133; track_g = 0.133; track_b = 0.149;
+fill_r  = 0.886; fill_g  = 0.894; fill_b  = 0.914;
+txt_r   = 0.961; txt_g   = 0.969; txt_b   = 0.980;
+msg_r   = 0.541; msg_g   = 0.561; msg_b   = 0.600;
 
-# Ankora amblemi (logo.png mevcutsa olceklenir, yoksa yalnizca tipografi gosterilir)
-emblem_raw = Image ("logo.png");
+# Logo olcegi (ekran yuksekliginin %8.8'i, 48-84 px araliginda)
+logo_sz = Math.Int (screen_h * 0.088);
+if (logo_sz < 48) logo_sz = 48;
+if (logo_sz > 84) logo_sz = 84;
+
+# Monokrom beyaz logo oncelikli; yoksa standart logo.png yedegi
+emblem_raw = Image ("logo-white.png");
+if (!emblem_raw) {
+    emblem_raw = Image ("logo.png");
+}
+
 has_emblem = 0;
-emblem_bottom_y = win_y + screen_h * 0.38;
 if (emblem_raw) {
     emblem_w = emblem_raw.GetWidth ();
     emblem_h = emblem_raw.GetHeight ();
     if (emblem_w > 0 && emblem_h > 0) {
-        target_sz = Math.Int (screen_h * 0.11);
-        if (target_sz < 64) target_sz = 64;
-        if (target_sz > 104) target_sz = 104;
-        emblem_img = emblem_raw.Scale (target_sz, target_sz);
+        emblem_img = emblem_raw.Scale (logo_sz, logo_sz);
         emblem_spr = Sprite (emblem_img);
-        emblem_x = win_x + (screen_w - target_sz) / 2;
-        emblem_y = win_y + screen_h * 0.34 - target_sz / 2;
-        emblem_spr.SetPosition (emblem_x, emblem_y, 12);
-        emblem_spr.SetOpacity (0.94);
-        emblem_bottom_y = emblem_y + target_sz + 22;
+        emblem_spr.SetOpacity (0.0);
         has_emblem = 1;
     }
 }
 
-# Ana marka basligi ve merkezi surum alt basligi (03-desktop-assets.sh tarafindan damgalanir)
-title_img = Image.Text ("ANKORA", txt_r, txt_g, txt_b, "Sans Bold 32");
-title_spr = Sprite (title_img);
-title_y = emblem_bottom_y;
-title_spr.SetPosition (win_x + (screen_w - title_img.GetWidth ()) / 2, title_y, 10);
+# Modern "Ankora Linux" marka yazisi: yuksek cozunurluklu wordmark.png oncelikli,
+# yoksa initrd yazi tipiyle Image.Text yedegi
+wm_raw = Image ("wordmark.png");
+wm_img = 0;
+wm_w = 0;
+wm_h = 0;
+if (wm_raw) {
+    wm_raw_w = wm_raw.GetWidth ();
+    wm_raw_h = wm_raw.GetHeight ();
+    if (wm_raw_w > 0 && wm_raw_h > 0) {
+        wm_h = Math.Int (logo_sz * 0.64);
+        if (wm_h < 28) wm_h = 28;
+        wm_w = Math.Int (wm_h * wm_raw_w / wm_raw_h);
+        if (wm_w < 120) wm_w = 120;
+        wm_img = wm_raw.Scale (wm_w, wm_h);
+    }
+}
+if (!wm_img) {
+    wm_img = Image.Text ("Ankora Linux", txt_r, txt_g, txt_b, "Sans Bold 26");
+    wm_w = wm_img.GetWidth ();
+    wm_h = wm_img.GetHeight ();
+}
 
-sub_img = Image.Text ("Ankora Linux 5.2.0  |  Spark", sub_r, sub_g, sub_b, "Sans 12");
-sub_spr = Sprite (sub_img);
-sub_y = title_y + title_img.GetHeight () + 10;
-sub_spr.SetPosition (win_x + (screen_w - sub_img.GetWidth ()) / 2, sub_y, 10);
+wm_spr = Sprite (wm_img);
+wm_spr.SetOpacity (0.0);
 
-# Ince geometrik Spark ilerleme rayi (3 px yukseklik)
-bar_w = Math.Int (screen_w * 0.30);
-if (bar_w < 220) bar_w = 220;
-if (bar_w > 360) bar_w = 360;
-bar_h = 3;
-bar_x = win_x + (screen_w - bar_w) / 2;
-bar_y = sub_y + sub_img.GetHeight () + 32;
+# Yatay kilitli yerlesim: [Logo] [bosluk] [Ankora Linux] tam ekrana ortali
+center_y = win_y + Math.Int (screen_h * 0.49);
+lock_gap = Math.Int (logo_sz * 0.34);
 
-bar_bg_img = Image.New (bar_w, bar_h, bar_bg_r, bar_bg_g, bar_bg_b, 1);
+if (has_emblem == 1) {
+    total_w = logo_sz + lock_gap + wm_w;
+    left_x = win_x + Math.Int ((screen_w - total_w) / 2);
+    emblem_spr.SetPosition (left_x, center_y - Math.Int (logo_sz / 2), 12);
+    wm_spr.SetPosition (left_x + logo_sz + lock_gap, center_y - Math.Int (wm_h / 2), 12);
+} else {
+    wm_spr.SetPosition (win_x + Math.Int ((screen_w - wm_w) / 2), center_y - Math.Int (wm_h / 2), 12);
+}
+
+# Altta ince monokrom ilerleme cizgisi (2 px yukseklik, dikkat dagitmaz)
+bar_w = Math.Int (screen_w * 0.18);
+if (bar_w < 160) bar_w = 160;
+if (bar_w > 240) bar_w = 240;
+bar_h = 2;
+bar_x = win_x + Math.Int ((screen_w - bar_w) / 2);
+bar_y = win_y + Math.Int (screen_h * 0.78);
+
+bar_bg_img = Image.New (bar_w, bar_h, track_r, track_g, track_b, 1);
 bar_bg_spr = Sprite (bar_bg_img);
 bar_bg_spr.SetPosition (bar_x, bar_y, 5);
+bar_bg_spr.SetOpacity (0.0);
 
-bar_fg_img = Image.New (1, bar_h, bar_fg_r, bar_fg_g, bar_fg_b, 1);
+bar_fg_img = Image.New (1, bar_h, fill_r, fill_g, fill_b, 1);
 bar_fg_spr = Sprite (bar_fg_img);
 bar_fg_spr.SetPosition (bar_x, bar_y, 6);
-bar_fg_spr.SetOpacity (0);
+bar_fg_spr.SetOpacity (0.0);
 
-# Spark uc isigi: ilk acilista ray boyunca kayar, ilerleme gelince uca oturur
-spark_w = 24;
-spark_img = Image.New (spark_w, bar_h, spark_r, spark_g, spark_b, 1);
-spark_spr = Sprite (spark_img);
-spark_spr.SetPosition (bar_x, bar_y, 8);
-spark_spr.SetOpacity (0.95);
+# Ilk acilista ilerleme gelene dek sakin kayan monokrom isaretci
+runner_w = 28;
+runner_img = Image.New (runner_w, bar_h, fill_r, fill_g, fill_b, 1);
+runner_spr = Sprite (runner_img);
+runner_spr.SetPosition (bar_x, bar_y, 7);
+runner_spr.SetOpacity (0.0);
 
 # Sistem durum mesaji (tek sprite, yeniden kullanilir)
 msg_spr = Sprite ();
-msg_spr.SetPosition (win_x + screen_w / 2, bar_y + 26, 10);
-msg_spr.SetOpacity (0);
+msg_spr.SetPosition (win_x + Math.Int (screen_w / 2), bar_y + 20, 10);
+msg_spr.SetOpacity (0.0);
 
 # Animasyon durumu
 tick = 0;
@@ -97,16 +125,21 @@ last_fill_w = -1;
 fun refresh_callback () {
     tick = tick + 1;
 
-    # Yumusak amblem nefes ritmi (sade opaklik gecisi, 140 kare)
-    if (has_emblem == 1) {
-        phase = tick - Math.Int (tick / 140) * 140;
-        if (phase < 70) {
-            t = phase / 70.0;
-        } else {
-            t = (140 - phase) / 70.0;
+    # Yumusak acilis belirmesi (24 kare), ardindan sabit ve sakin gorunum
+    if (tick <= 24) {
+        ft = tick / 24.0;
+        fade = ft * ft * (3.0 - 2.0 * ft);
+        if (has_emblem == 1) {
+            emblem_spr.SetOpacity (fade);
         }
-        eased = t * t * (3.0 - 2.0 * t);
-        emblem_spr.SetOpacity (0.84 + 0.16 * eased);
+        wm_spr.SetOpacity (fade);
+        bar_bg_spr.SetOpacity (fade * 0.85);
+    } else if (tick == 25) {
+        if (has_emblem == 1) {
+            emblem_spr.SetOpacity (1.0);
+        }
+        wm_spr.SetOpacity (1.0);
+        bar_bg_spr.SetOpacity (0.85);
     }
 
     # Ilerleme cubugu enterpolasyonu
@@ -135,29 +168,34 @@ fun refresh_callback () {
     if (fill_w != last_fill_w) {
         last_fill_w = fill_w;
         if (fill_w > 0) {
-            bar_fg_img = Image.New (fill_w, bar_h, bar_fg_r, bar_fg_g, bar_fg_b, 1);
+            bar_fg_img = Image.New (fill_w, bar_h, fill_r, fill_g, fill_b, 1);
             bar_fg_spr.SetImage (bar_fg_img);
-            bar_fg_spr.SetOpacity (1);
+            bar_fg_spr.SetOpacity (0.95);
         } else {
-            bar_fg_spr.SetOpacity (0);
+            bar_fg_spr.SetOpacity (0.0);
         }
     }
 
-    # Spark uc animasyonu: ilerleme yoksa zarif kayan kivilcim, varsa ilerleme ucunda sabit
-    if (fill_w < 6) {
-        s_phase = tick - Math.Int (tick / 90) * 90;
-        s_t = s_phase / 90.0;
+    # Ilerleme yoksa sakin monokrom kayici, ilerleme gelince gizlenir
+    if (fill_w < 4) {
+        s_phase = tick - Math.Int (tick / 96) * 96;
+        if (s_phase < 48) {
+            s_t = s_phase / 48.0;
+        } else {
+            s_t = (96 - s_phase) / 48.0;
+        }
         s_eased = s_t * s_t * (3.0 - 2.0 * s_t);
-        travel = bar_w - spark_w;
+        travel = bar_w - runner_w;
         if (travel < 1) travel = 1;
-        spark_x = bar_x + Math.Int (travel * s_eased);
-        spark_spr.SetPosition (spark_x, bar_y, 8);
-        spark_spr.SetOpacity (0.88);
+        runner_x = bar_x + Math.Int (travel * s_eased);
+        runner_spr.SetPosition (runner_x, bar_y, 7);
+        if (tick <= 24) {
+            runner_spr.SetOpacity ((tick / 24.0) * 0.72);
+        } else {
+            runner_spr.SetOpacity (0.72);
+        }
     } else {
-        spark_x = bar_x + fill_w - spark_w;
-        if (spark_x < bar_x) spark_x = bar_x;
-        spark_spr.SetPosition (spark_x, bar_y, 8);
-        spark_spr.SetOpacity (0.95);
+        runner_spr.SetOpacity (0.0);
     }
 }
 
@@ -174,10 +212,10 @@ fun message_callback (text) {
     if (text) {
         msg_img = Image.Text (text, msg_r, msg_g, msg_b, "Sans 10");
         msg_spr.SetImage (msg_img);
-        msg_spr.SetPosition (win_x + (screen_w - msg_img.GetWidth ()) / 2, bar_y + 26, 10);
-        msg_spr.SetOpacity (0.88);
+        msg_spr.SetPosition (win_x + Math.Int ((screen_w - msg_img.GetWidth ()) / 2), bar_y + 20, 10);
+        msg_spr.SetOpacity (0.85);
     } else {
-        msg_spr.SetOpacity (0);
+        msg_spr.SetOpacity (0.0);
     }
 }
 
