@@ -1,18 +1,31 @@
 // Ayaz DE Modulu: modern-oobe.js
-// ChromeOS Flex esinli iki sutunlu tam ekran ilk acilis ve kurulum sihirbazi.
-// Yalnizca guvenli DOM dugumleriyle, CSP uyumlu, tembel (lazy) olusturma ile bosta 0 RAM yuku.
+// Sade, neonsuz, gercek Ankora logolu ve gercek sistem ikonlu kurulum sihirbazi.
+// Guvenli DOM dugumleriyle (sifir innerHTML), CSP uyumlu, tembel (lazy) olusturma ile bosta 0 RAM yuku.
 (() => {
   'use strict';
 
   const FACES = [
-    { id: 'default', name: 'Arduvaz', sub: 'Sade ve dengeli', color: '#1d4ed8' },
-    { id: '2', name: 'Bakır', sub: 'Sıcak taş ve bakır', color: '#8a4b10' },
-    { id: '3', name: 'Bostan', sub: 'Adaçayı ve doğal yeşil', color: '#1d6b43' },
-    { id: '8', name: 'Cıvata', sub: 'Kompakt geliştirici', color: '#334155' },
-    { id: '5', name: 'Kıyı', sub: 'Sol dikey raf düzeni', color: '#0e6b78' }
+    { id: 'default', name: 'Arduvaz', sub: 'Sade ve dengeli', color: '#334e68' },
+    { id: '2', name: 'Bakır', sub: 'Sıcak taş ve bakır', color: '#7a4b2a' },
+    { id: '3', name: 'Bostan', sub: 'Adaçayı ve doğal yeşil', color: '#2e5a44' },
+    { id: '8', name: 'Cıvata', sub: 'Kompakt geliştirici', color: '#374151' },
+    { id: '5', name: 'Kıyı', sub: 'Sol dikey raf düzeni', color: '#2a5c66' }
   ];
 
   const SVG_NS = 'http://www.w3.org/2000/svg';
+
+  const ICON_FALLBACKS = {
+    'ico-check': [{ tag: 'polyline', points: '20 6 9 17 4 12' }],
+    'ico-bulb': [
+      { d: 'M9 18h6M10 22h4' },
+      { d: 'M12 2a6 6 0 0 0-3.6 10.8c.7.5 1 1.2 1.1 1.9l.1.6h4.8l.1-.7c.1-.7.4-1.4 1.1-1.9A6 6 0 0 0 12 2z' }
+    ],
+    'ico-zap': [{ d: 'M3 12h3.5l2.5 6.5 4.5-13 2.5 6.5H21' }],
+    'ico-eye': [
+      { d: 'M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z' },
+      { tag: 'circle', cx: '12', cy: '12', r: '3' }
+    ]
+  };
 
   function createSvg(paths) {
     const svg = document.createElementNS(SVG_NS, 'svg');
@@ -20,13 +33,61 @@
     svg.setAttribute('aria-hidden', 'true');
     svg.setAttribute('class', 'oobe-ico');
     paths.forEach((def) => {
-      const el = document.createElementNS(SVG_NS, def.tag || 'path');
+      const node = document.createElementNS(SVG_NS, def.tag || 'path');
       Object.keys(def).forEach((k) => {
-        if (k !== 'tag') el.setAttribute(k, def[k]);
+        if (k !== 'tag') node.setAttribute(k, def[k]);
       });
-      svg.appendChild(el);
+      svg.appendChild(node);
     });
     return svg;
+  }
+
+  function createSpriteIcon(symbolId) {
+    if (document.getElementById(symbolId)) {
+      const svg = document.createElementNS(SVG_NS, 'svg');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('aria-hidden', 'true');
+      svg.setAttribute('class', 'glyph oobe-ico');
+      const use = document.createElementNS(SVG_NS, 'use');
+      use.setAttribute('href', `#${symbolId}`);
+      svg.appendChild(use);
+      return svg;
+    }
+    return createSvg(ICON_FALLBACKS[symbolId] || [{ d: 'M12 12h.01' }]);
+  }
+
+  function createThemeIcon(isDark) {
+    if (isDark) {
+      return createSvg([
+        { tag: 'circle', cx: '12', cy: '12', r: '5' },
+        { tag: 'line', x1: '12', y1: '1', x2: '12', y2: '3' },
+        { tag: 'line', x1: '12', y1: '21', x2: '12', y2: '23' },
+        { tag: 'line', x1: '4.22', y1: '4.22', x2: '5.64', y2: '5.64' },
+        { tag: 'line', x1: '18.36', y1: '18.36', x2: '19.78', y2: '19.78' },
+        { tag: 'line', x1: '1', y1: '12', x2: '3', y2: '12' },
+        { tag: 'line', x1: '21', y1: '12', x2: '23', y2: '12' },
+        { tag: 'line', x1: '4.22', y1: '19.78', x2: '5.64', y2: '18.36' },
+        { tag: 'line', x1: '18.36', y1: '5.64', x2: '19.78', y2: '4.22' }
+      ]);
+    }
+    return createSvg([{ d: 'M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z' }]);
+  }
+
+  function createLogoImg(cls, size) {
+    const img = document.createElement('img');
+    img.className = cls;
+    img.src = 'logo.png';
+    img.width = size;
+    img.height = size;
+    img.alt = '';
+    img.setAttribute('aria-hidden', 'true');
+    img.addEventListener('error', () => {
+      if (img.dataset.fallbackTried !== '1') {
+        img.dataset.fallbackTried = '1';
+        img.src = 'logo.svg';
+      }
+    });
+    return img;
   }
 
   function el(tag, cls, text) {
@@ -79,10 +140,11 @@
     _injectLaunchers() {
       const welcomeTopbar = document.querySelector('#win-welcome .wslide-topbar');
       if (welcomeTopbar && !document.getElementById('btn-open-modern-oobe')) {
-        const btn = el('button', 'oobe-launcher-btn', 'Modern Kurulum');
+        const btn = el('button', 'oobe-launcher-btn');
         btn.id = 'btn-open-modern-oobe';
         btn.type = 'button';
         btn.title = 'Tam ekran modern kurulum ve ilk açılış sihirbazını aç';
+        btn.append(createLogoImg('oobe-launcher-logo', 16), el('span', '', 'Modern Kurulum'));
         btn.addEventListener('click', () => this.open(1));
         welcomeTopbar.appendChild(btn);
       }
@@ -123,16 +185,22 @@
       const btnTheme = el('button', 'oobe-btn-ghost');
       btnTheme.type = 'button';
       btnTheme.setAttribute('aria-label', 'Aydınlık veya koyu moda geç');
+      const themeIconSlot = el('span', 'oobe-theme-ico-slot');
+      themeIconSlot.appendChild(createThemeIcon(this._isDark));
       const themeLabel = el('span', '', this._isDark ? 'Açık Mod' : 'Koyu Mod');
-      btnTheme.append(
-        createSvg([{ d: 'M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z' }]),
-        themeLabel
-      );
+      btnTheme.append(themeIconSlot, themeLabel);
       btnTheme.addEventListener('click', () => this._toggleTheme());
 
-      const btnClose = el('button', 'oobe-btn-ghost', 'Kapat');
+      const btnClose = el('button', 'oobe-btn-ghost');
       btnClose.type = 'button';
       btnClose.setAttribute('aria-label', 'Kurulum sihirbazını kapat');
+      btnClose.append(
+        createSvg([
+          { tag: 'line', x1: '18', y1: '6', x2: '6', y2: '18' },
+          { tag: 'line', x1: '6', y1: '6', x2: '18', y2: '18' }
+        ]),
+        el('span', '', 'Kapat')
+      );
       btnClose.addEventListener('click', () => this.close());
 
       topRight.append(btnTheme, btnClose);
@@ -168,6 +236,7 @@
         btnNext,
         nextLabel,
         themeLabel,
+        themeIconSlot,
         meta,
         steps: [step1, step2, step3, step4]
       };
@@ -175,14 +244,25 @@
       return root;
     },
 
-    _makeBrandImg() {
-      const img = el('img', 'oobe-brand-icon');
-      img.src = 'logo.svg';
-      img.width = 36;
-      img.height = 36;
-      img.alt = '';
-      img.setAttribute('aria-hidden', 'true');
-      return img;
+    _makeBrandLockup() {
+      const wrap = el('div', 'oobe-brand');
+      wrap.append(
+        createLogoImg('oobe-brand-icon', 38),
+        el('span', 'oobe-brand-name', 'Ankora Linux')
+      );
+      return wrap;
+    },
+
+    _updateThemeButton() {
+      if (this._refs.themeLabel) {
+        this._refs.themeLabel.textContent = this._isDark ? 'Açık Mod' : 'Koyu Mod';
+      }
+      if (this._refs.themeIconSlot) {
+        while (this._refs.themeIconSlot.firstChild) {
+          this._refs.themeIconSlot.removeChild(this._refs.themeIconSlot.firstChild);
+        }
+        this._refs.themeIconSlot.appendChild(createThemeIcon(this._isDark));
+      }
     },
 
     _buildStep1() {
@@ -201,9 +281,9 @@
       const p2 = el(
         'p',
         'oobe-copy',
-        "Kuruluma henüz hazır değilsen USB bellek üzerinden canlı dene. Mevcut işletim sistemine ve verilerine dokunulmaz."
+        'Kuruluma henüz hazır değilsen USB bellek üzerinden canlı dene. Mevcut işletim sistemine ve verilerine dokunulmaz.'
       );
-      left.append(this._makeBrandImg(), title, p1, p2);
+      left.append(this._makeBrandLockup(), title, p1, p2);
 
       const right = el('div', 'oobe-right');
       right.setAttribute('role', 'radiogroup');
@@ -213,21 +293,14 @@
         'install',
         "Ankora Linux'u diske kur",
         'Calamares ile GPT/UEFI ve Btrfs bölümlemesini hazırla',
-        [
-          { d: 'M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z' },
-          { d: 'M12 12v6' },
-          { d: 'M9.5 15.5L12 18l2.5-2.5' }
-        ],
+        'icons/linux/installer.svg',
         true
       );
       const cardLive = this._makeChoiceCard(
         'live',
         'Önce canlı dene',
         "Diski değiştirmeden AyazDE masaüstünü USB'den çalıştır",
-        [
-          { tag: 'rect', x: '4', y: '4', width: '16', height: '12', rx: '2' },
-          { d: 'M8 20h8M12 16v4' }
-        ],
+        'icons/linux/apps.svg',
         false
       );
 
@@ -241,7 +314,7 @@
       return step;
     },
 
-    _makeChoiceCard(value, titleText, descText, iconPaths, checked) {
+    _makeChoiceCard(value, titleText, descText, iconSrc, checked) {
       const btn = el('button', 'oobe-choice-card');
       btn.type = 'button';
       btn.setAttribute('role', 'radio');
@@ -250,7 +323,13 @@
 
       const icoWrap = el('span', 'oobe-choice-icon');
       icoWrap.setAttribute('aria-hidden', 'true');
-      icoWrap.appendChild(createSvg(iconPaths));
+      const img = document.createElement('img');
+      img.className = 'oobe-choice-img';
+      img.src = iconSrc;
+      img.width = 36;
+      img.height = 36;
+      img.alt = '';
+      icoWrap.appendChild(img);
 
       const textWrap = el('span', 'oobe-choice-text');
       textWrap.append(
@@ -260,7 +339,7 @@
 
       const checkWrap = el('span', 'oobe-choice-check');
       checkWrap.setAttribute('aria-hidden', 'true');
-      checkWrap.appendChild(createSvg([{ tag: 'polyline', points: '20 6 9 17 4 12' }]));
+      checkWrap.appendChild(createSpriteIcon('ico-check'));
 
       btn.append(icoWrap, textWrap, checkWrap);
       return btn;
@@ -273,7 +352,7 @@
       const split = el('div', 'oobe-split');
       const left = el('div', 'oobe-left');
       left.append(
-        this._makeBrandImg(),
+        this._makeBrandLockup(),
         el('h2', 'oobe-title', 'Masaüstü yüzünü seç'),
         el(
           'p',
@@ -316,9 +395,7 @@
           document.body.setAttribute('data-face', this._selectedFace);
         }
         this._syncFromEnvironment();
-        if (this._refs.themeLabel) {
-          this._refs.themeLabel.textContent = this._isDark ? 'Açık Mod' : 'Koyu Mod';
-        }
+        this._updateThemeButton();
       });
 
       buttons.forEach((b) => grid.appendChild(b));
@@ -336,7 +413,7 @@
       const split = el('div', 'oobe-split');
       const left = el('div', 'oobe-left');
       left.append(
-        this._makeBrandImg(),
+        this._makeBrandLockup(),
         el('h2', 'oobe-title', 'Konfor ve performans'),
         el(
           'p',
@@ -348,6 +425,7 @@
       const right = el('div', 'oobe-right');
       right.append(
         this._makePrefRow(
+          'ico-bulb',
           'Gece Işığı',
           'Akşam saatlerinde sıcak ekran tonu ile göz yorgunluğunu azalt',
           this._prefs.nightLight,
@@ -363,6 +441,7 @@
           }
         ),
         this._makePrefRow(
+          'ico-zap',
           'Düşük RAM Eko Modu',
           '2 GB ve 4 GB RAM cihazlarda bulanıklığı kapatıp belleği korur',
           this._prefs.ecoRam,
@@ -376,6 +455,7 @@
           }
         ),
         this._makePrefRow(
+          'ico-eye',
           'Hareketi Azalt',
           'Pencere ve panel geçişlerini sadeleştirir',
           this._prefs.reducedMotion,
@@ -392,13 +472,20 @@
       return step;
     },
 
-    _makePrefRow(titleText, descText, initial, onChange) {
+    _makePrefRow(iconId, titleText, descText, initial, onChange) {
       const row = el('div', 'oobe-pref-row');
+      const lead = el('div', 'oobe-pref-lead');
+      const ico = el('span', 'oobe-pref-icon');
+      ico.setAttribute('aria-hidden', 'true');
+      ico.appendChild(createSpriteIcon(iconId));
+
       const info = el('div', 'oobe-pref-info');
       info.append(
         el('span', 'oobe-pref-title', titleText),
         el('span', 'oobe-pref-desc', descText)
       );
+      lead.append(ico, info);
+
       const sw = el('button', 'oobe-switch');
       sw.type = 'button';
       sw.setAttribute('role', 'switch');
@@ -409,7 +496,7 @@
         sw.setAttribute('aria-checked', String(next));
         onChange(next);
       });
-      row.append(info, sw);
+      row.append(lead, sw);
       return row;
     },
 
@@ -420,7 +507,7 @@
       const split = el('div', 'oobe-split');
       const left = el('div', 'oobe-left');
       left.append(
-        this._makeBrandImg(),
+        this._makeBrandLockup(),
         el('h2', 'oobe-title', 'Başlamaya hazırsın'),
         el(
           'p',
@@ -490,9 +577,7 @@
         document.body.classList.toggle('theme-light', !this._isDark);
         document.body.classList.toggle('is-light-theme', !this._isDark);
       }
-      if (this._refs.themeLabel) {
-        this._refs.themeLabel.textContent = this._isDark ? 'Açık Mod' : 'Koyu Mod';
-      }
+      this._updateThemeButton();
       this._updateSummary();
     },
 
@@ -577,9 +662,7 @@
           b.setAttribute('aria-checked', String(b.dataset.value === this._selectedFace));
         });
       }
-      if (this._refs.themeLabel) {
-        this._refs.themeLabel.textContent = this._isDark ? 'Açık Mod' : 'Koyu Mod';
-      }
+      this._updateThemeButton();
       this._renderStep();
       this._root.classList.add('is-open');
 

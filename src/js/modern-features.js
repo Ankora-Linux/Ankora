@@ -1,10 +1,55 @@
 // Ayaz DE Modulu: modern-features.js
-// Sistemi bozmayan, sifir bosta RAM tuketimli modern masaustu ozellikleri:
+// Sistemi bozmayan, gercek AyazDE sprite ikonlu, sifir bosta RAM tuketimli araclar:
 // 1) Guvenli Pano Gecmisi (Alt+Shift+V) - yalnizca oturum ici, parola/kilit ekraninda otomatik duraklar.
-// 2) Hafif Odak Sayaci (25 dk Pomodoro + Rahatsiz Etme) - yalnizca aktifken zamanlayici calisir.
+// 2) Hafif Odak Sayaci (25 dk + Rahatsiz Etme) - yalnizca aktifken zamanlayici calisir.
 // 3) Ayarlar arama kutusunda Enter ile ilk sonuca atlama ve Escape ile temizleme.
 (() => {
   'use strict';
+
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+
+  const ICON_FALLBACKS = {
+    'ico-file-text': [
+      { d: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z' },
+      { d: 'M14 2v6h6' },
+      { d: 'M16 13H8M16 17H8' }
+    ],
+    'ico-clock': [
+      { tag: 'circle', cx: '12', cy: '12', r: '9' },
+      { d: 'M12 7v5l3 2' }
+    ],
+    'ico-download': [
+      { d: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4' },
+      { tag: 'polyline', points: '7 10 12 15 17 10' },
+      { tag: 'line', x1: '12', y1: '15', x2: '12', y2: '3' }
+    ],
+    'ico-trash': [
+      { d: 'M3 6h18' },
+      { d: 'M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2' }
+    ]
+  };
+
+  function createSpriteIcon(symbolId) {
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('class', 'glyph ayaz-feat-ico');
+    if (document.getElementById(symbolId)) {
+      const use = document.createElementNS(SVG_NS, 'use');
+      use.setAttribute('href', `#${symbolId}`);
+      svg.appendChild(use);
+      return svg;
+    }
+    const defs = ICON_FALLBACKS[symbolId] || [{ d: 'M12 12h.01' }];
+    defs.forEach((def) => {
+      const node = document.createElementNS(SVG_NS, def.tag || 'path');
+      Object.keys(def).forEach((k) => {
+        if (k !== 'tag') node.setAttribute(k, def[k]);
+      });
+      svg.appendChild(node);
+    });
+    return svg;
+  }
 
   function el(tag, cls, text) {
     const node = document.createElement(tag);
@@ -39,7 +84,7 @@
       document.addEventListener('copy', (e) => this._onCopyOrCut(e));
       document.addEventListener('cut', (e) => this._onCopyOrCut(e));
       document.addEventListener('keydown', (e) => {
-        if ((e.altKey && e.shiftKey && e.key.toLowerCase() === 'v')) {
+        if (e.altKey && e.shiftKey && e.key.toLowerCase() === 'v') {
           e.preventDefault();
           this.toggle();
         } else if (e.key === 'Escape' && this.isOpen()) {
@@ -47,7 +92,6 @@
         }
       });
 
-      // Kilit ekrani acildiginda pano acilirini kapat
       const lockEl = document.getElementById('screen-lock');
       if (lockEl && typeof MutationObserver !== 'undefined') {
         const obs = new MutationObserver(() => {
@@ -93,11 +137,14 @@
       pop.setAttribute('aria-label', 'Pano Geçmişi');
 
       const head = el('div', 'clip-head');
-      head.appendChild(el('span', 'clip-title', 'Pano Geçmişi'));
+      const titleWrap = el('div', 'clip-title-wrap');
+      titleWrap.append(createSpriteIcon('ico-file-text'), el('span', 'clip-title', 'Pano Geçmişi'));
+      head.appendChild(titleWrap);
 
       const actions = el('div', 'clip-actions');
-      const btnClear = el('button', 'clip-head-btn', 'Temizle');
+      const btnClear = el('button', 'clip-head-btn');
       btnClear.type = 'button';
+      btnClear.append(createSpriteIcon('ico-trash'), el('span', '', 'Temizle'));
       btnClear.addEventListener('click', () => {
         this._items = [];
         this._renderList();
@@ -111,7 +158,7 @@
       const searchWrap = el('div', 'clip-search-wrap');
       const search = el('input', 'clip-search');
       search.type = 'search';
-      search.placeholder = 'Panoda ara...';
+      search.placeholder = 'Panoda ara';
       search.setAttribute('aria-label', 'Pano geçmişinde ara');
       search.addEventListener('input', () => this._renderList());
       searchWrap.appendChild(search);
@@ -142,7 +189,7 @@
 
       if (filtered.length === 0) {
         this._listEl.appendChild(
-          el('div', 'clip-empty', q ? 'Eşleşen pano kaydı yok.' : 'Henüz kopyalanmış metin yok.')
+          el('div', 'clip-empty', q ? 'Eşleşen pano kaydı yok' : 'Henüz kopyalanmış metin yok')
         );
         return;
       }
@@ -160,11 +207,11 @@
               await navigator.clipboard.writeText(item.text);
             }
             if (this._statusEl) {
-              this._statusEl.textContent = 'Panoya kopyalandı.';
+              this._statusEl.textContent = 'Panoya kopyalandı';
             }
           } catch (_) {
             if (this._statusEl) {
-              this._statusEl.textContent = 'Pano erişimi engellendi.';
+              this._statusEl.textContent = 'Pano erişimi engellendi';
             }
           }
           setTimeout(() => this.close(), 180);
@@ -231,7 +278,7 @@
       btnStop.type = 'button';
       btnStop.addEventListener('click', () => this.stop());
 
-      pill.append(label, timeEl, btnToggle, btnStop);
+      pill.append(createSpriteIcon('ico-clock'), label, timeEl, btnToggle, btnStop);
       document.body.appendChild(pill);
 
       this._pill = pill;
@@ -308,21 +355,24 @@
 
     const bar = el('div', 'qs-modern-tools');
 
-    const btnClip = el('button', 'qs-modern-tool-btn', 'Pano');
+    const btnClip = el('button', 'qs-modern-tool-btn');
     btnClip.type = 'button';
     btnClip.title = 'Pano Geçmişi (Alt+Shift+V)';
+    btnClip.append(createSpriteIcon('ico-file-text'), el('span', '', 'Pano'));
     btnClip.addEventListener('click', () => ClipboardHistory.toggle());
 
-    const btnFocus = el('button', 'qs-modern-tool-btn', 'Odak 25dk');
+    const btnFocus = el('button', 'qs-modern-tool-btn');
     btnFocus.type = 'button';
     btnFocus.setAttribute('aria-pressed', 'false');
     btnFocus.title = '25 dakikalık odak sayacı ve Rahatsız Etme';
+    btnFocus.append(createSpriteIcon('ico-clock'), el('span', '', 'Odak 25dk'));
     btnFocus.addEventListener('click', () => FocusTimer.toggle());
     FocusTimer._qsBtn = btnFocus;
 
-    const btnOobe = el('button', 'qs-modern-tool-btn', 'Kurulum');
+    const btnOobe = el('button', 'qs-modern-tool-btn');
     btnOobe.type = 'button';
     btnOobe.title = 'Modern Kurulum ve İlk Açılış Sihirbazı';
+    btnOobe.append(createSpriteIcon('ico-download'), el('span', '', 'Kurulum'));
     btnOobe.addEventListener('click', () => {
       if (window.AnkoraModernOobe && typeof window.AnkoraModernOobe.open === 'function') {
         window.AnkoraModernOobe.open(1);

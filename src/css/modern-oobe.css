@@ -1,28 +1,28 @@
 @layer surfaces {
 /* ============================================================================
-   AYAZ DE: CHROMEOS FLEX ESINLI MODERN OOBE & KURULUM SIHIRBAZI
-   Referans: ChromiumOS oobe-adaptive-dialog + cr-card-radio-group geometrisi.
-   4px izgarasi, >= 44px dokunmatik hedefler, WCAG AA (>= 4.5:1), temiz @layer sirasi.
-   perf-overrides.css son yuklendigi icin dusuk RAM/yazilim render kurallari korunur.
+   AYAZ DE: SADE VE NEONSUZ MODERN OOBE & KURULUM SIHIRBAZI
+   Referans: ChromiumOS oobe-adaptive-dialog + DESIGN.md Arduvaz yonu.
+   Mat yuzeyler, parlama/neon yok, 4px izgarasi, >= 44px dokunmatik hedefler,
+   WCAG AA (>= 4.5:1). perf-overrides.css son yuklendigi icin dusuk RAM korunur.
    ============================================================================ */
 
 #ankora-modern-oobe {
-  --oobe-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --oobe-backdrop: rgba(15, 20, 28, 0.56);
-  --oobe-surface: #fafbfc;
+  --oobe-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --oobe-backdrop: rgba(12, 14, 20, 0.50);
+  --oobe-surface: #f7f8fa;
   --oobe-surface-raised: #ffffff;
-  --oobe-surface-muted: #f0f3f7;
-  --oobe-border: rgba(20, 24, 33, 0.10);
-  --oobe-border-strong: rgba(20, 24, 33, 0.20);
-  --oobe-ink-1: #141821;
-  --oobe-ink-2: #434b5c;
-  --oobe-ink-3: #5e677a;
-  --oobe-accent: #1d4ed8;
-  --oobe-accent-hover: #1e40af;
+  --oobe-surface-muted: #eef0f4;
+  --oobe-border: rgba(17, 24, 39, 0.09);
+  --oobe-border-strong: rgba(17, 24, 39, 0.18);
+  --oobe-ink-1: #161922;
+  --oobe-ink-2: #4b5263;
+  --oobe-ink-3: #687082;
+  --oobe-accent: #334e68;
+  --oobe-accent-hover: #243b53;
   --oobe-accent-ink: #ffffff;
-  --oobe-accent-soft: #e8f0fe;
-  --oobe-accent-soft-ink: #172554;
-  --oobe-shadow: 0 20px 56px rgba(15, 23, 42, 0.18), 0 2px 10px rgba(15, 23, 42, 0.08);
+  --oobe-accent-soft: #eaeff4;
+  --oobe-accent-soft-ink: #1b2a38;
+  --oobe-shadow: 0 12px 32px rgba(15, 20, 30, 0.12);
 
   position: fixed;
   inset: 0;
@@ -32,13 +32,11 @@
   justify-content: center;
   padding: 24px;
   background-color: var(--oobe-backdrop);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
-  transition: opacity 200ms var(--oobe-ease), visibility 200ms var(--oobe-ease);
-  font-family: 'Figtree', 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
+  transition: opacity 180ms var(--oobe-ease), visibility 180ms var(--oobe-ease);
+  font-family: var(--font-sans, 'Figtree', 'IBM Plex Sans', system-ui, -apple-system, sans-serif);
   color: var(--oobe-ink-1);
 }
 
@@ -48,138 +46,144 @@
   pointer-events: auto;
 }
 
-/* Yuz 2: Bakir (Referans gorseldeki sicak tas/krem ve bakir tonlari) */
+/* Yuz 2: Bakir (Sicak mat tas ve yumusak toprak tonu) */
 body[data-face="2"] #ankora-modern-oobe {
-  --oobe-surface: #fdf7f0;
+  --oobe-surface: #faf6f2;
   --oobe-surface-raised: #ffffff;
-  --oobe-surface-muted: #f5ebe0;
-  --oobe-border: rgba(45, 32, 20, 0.11);
-  --oobe-border-strong: rgba(45, 32, 20, 0.22);
-  --oobe-ink-1: #231912;
-  --oobe-ink-2: #544234;
-  --oobe-ink-3: #6c5848;
-  --oobe-accent: #8a4b10;
-  --oobe-accent-hover: #6e3b0c;
+  --oobe-surface-muted: #f2ebe3;
+  --oobe-border: rgba(45, 32, 20, 0.10);
+  --oobe-border-strong: rgba(45, 32, 20, 0.20);
+  --oobe-ink-1: #231a14;
+  --oobe-ink-2: #57483d;
+  --oobe-ink-3: #706053;
+  --oobe-accent: #7a4b2a;
+  --oobe-accent-hover: #623b20;
   --oobe-accent-ink: #ffffff;
-  --oobe-accent-soft: #f9dfc3;
-  --oobe-accent-soft-ink: #2b1808;
+  --oobe-accent-soft: #f2e7dc;
+  --oobe-accent-soft-ink: #2c1b0e;
 }
 
-/* Yuz 3: Bostan (Adacayi ve orman yesili) */
+/* Yuz 3: Bostan (Mat adacayi ve orman yesili) */
 body[data-face="3"] #ankora-modern-oobe {
-  --oobe-surface: #f7faf7;
+  --oobe-surface: #f6f8f6;
   --oobe-surface-raised: #ffffff;
-  --oobe-surface-muted: #ebf2ec;
-  --oobe-border: rgba(20, 38, 28, 0.10);
-  --oobe-border-strong: rgba(20, 38, 28, 0.20);
-  --oobe-ink-1: #132219;
-  --oobe-ink-2: #3b5244;
-  --oobe-ink-3: #526a5b;
-  --oobe-accent: #1d6b43;
-  --oobe-accent-hover: #155434;
+  --oobe-surface-muted: #ebf0ec;
+  --oobe-border: rgba(20, 38, 28, 0.09);
+  --oobe-border-strong: rgba(20, 38, 28, 0.19);
+  --oobe-ink-1: #16211b;
+  --oobe-ink-2: #44574c;
+  --oobe-ink-3: #5d7064;
+  --oobe-accent: #2e5a44;
+  --oobe-accent-hover: #224534;
   --oobe-accent-ink: #ffffff;
-  --oobe-accent-soft: #d9f0e2;
-  --oobe-accent-soft-ink: #0f3822;
+  --oobe-accent-soft: #e4eee8;
+  --oobe-accent-soft-ink: #142c20;
 }
 
-/* Yuz 8: Civata (Endustriyel grafit ve celik) */
+/* Yuz 8: Civata (Notr grafit ve celik) */
 body[data-face="8"] #ankora-modern-oobe {
-  --oobe-surface: #f8f9fa;
+  --oobe-surface: #f7f7f8;
   --oobe-surface-raised: #ffffff;
-  --oobe-surface-muted: #eceef2;
-  --oobe-border: rgba(24, 24, 27, 0.14);
-  --oobe-border-strong: rgba(24, 24, 27, 0.28);
+  --oobe-surface-muted: #eceef0;
+  --oobe-border: rgba(24, 24, 27, 0.11);
+  --oobe-border-strong: rgba(24, 24, 27, 0.22);
   --oobe-ink-1: #18181b;
-  --oobe-ink-2: #46464f;
-  --oobe-ink-3: #60606b;
-  --oobe-accent: #1e293b;
-  --oobe-accent-hover: #0f172a;
+  --oobe-ink-2: #4b4b53;
+  --oobe-ink-3: #686872;
+  --oobe-accent: #374151;
+  --oobe-accent-hover: #1f2937;
   --oobe-accent-ink: #ffffff;
-  --oobe-accent-soft: #e2e8f0;
-  --oobe-accent-soft-ink: #0f172a;
+  --oobe-accent-soft: #e8eaee;
+  --oobe-accent-soft-ink: #18181b;
 }
 
-/* Yuz 5: Kiyi (Kiyi kayragi ve camgobegi) */
+/* Yuz 5: Kiyi (Mat kiyi kayragi) */
 body[data-face="5"] #ankora-modern-oobe {
-  --oobe-surface: #f6fafb;
+  --oobe-surface: #f5f8f9;
   --oobe-surface-raised: #ffffff;
-  --oobe-surface-muted: #e8f1f3;
-  --oobe-border: rgba(15, 39, 46, 0.10);
-  --oobe-border-strong: rgba(15, 39, 46, 0.20);
-  --oobe-ink-1: #0f252b;
-  --oobe-ink-2: #38535c;
-  --oobe-ink-3: #4f6c75;
-  --oobe-accent: #0e6b78;
-  --oobe-accent-hover: #0a545e;
+  --oobe-surface-muted: #e9eff1;
+  --oobe-border: rgba(15, 39, 46, 0.09);
+  --oobe-border-strong: rgba(15, 39, 46, 0.19);
+  --oobe-ink-1: #122328;
+  --oobe-ink-2: #41565d;
+  --oobe-ink-3: #5b7178;
+  --oobe-accent: #2a5c66;
+  --oobe-accent-hover: #1f4750;
   --oobe-accent-ink: #ffffff;
-  --oobe-accent-soft: #d4eff3;
-  --oobe-accent-soft-ink: #083840;
+  --oobe-accent-soft: #e3eef0;
+  --oobe-accent-soft-ink: #122c32;
 }
 
-/* Koyu Tema (Tum 5 yuzde notr grafit zemin + yuksek kontrast) */
+/* Koyu Tema (DESIGN.md Arduvaz notrleri, sifir neon, sakin kontrast) */
 body.theme-dark #ankora-modern-oobe,
 body.theme-classic-dark #ankora-modern-oobe,
 body:not(.is-light-theme):not(.theme-light):not(.theme-bostan):not(.theme-civata) #ankora-modern-oobe {
-  --oobe-backdrop: rgba(8, 10, 14, 0.68);
-  --oobe-surface: #181b22;
-  --oobe-surface-raised: #21252f;
-  --oobe-surface-muted: #272c38;
-  --oobe-border: rgba(255, 255, 255, 0.10);
-  --oobe-border-strong: rgba(255, 255, 255, 0.20);
-  --oobe-ink-1: #f3f5f8;
-  --oobe-ink-2: #b9c0ce;
-  --oobe-ink-3: #8e97aa;
-  --oobe-accent: #e5eaf4;
-  --oobe-accent-hover: #ffffff;
-  --oobe-accent-ink: #111318;
-  --oobe-accent-soft: #263147;
-  --oobe-accent-soft-ink: #f3f5f8;
-  --oobe-shadow: 0 24px 64px rgba(0, 0, 0, 0.50);
+  --oobe-backdrop: rgba(8, 10, 14, 0.66);
+  --oobe-surface: #13141b;
+  --oobe-surface-raised: #1b1c26;
+  --oobe-surface-muted: #242533;
+  --oobe-border: rgba(255, 255, 255, 0.09);
+  --oobe-border-strong: rgba(255, 255, 255, 0.18);
+  --oobe-ink-1: #f0f2f6;
+  --oobe-ink-2: #a3a6be;
+  --oobe-ink-3: #8387a0;
+  --oobe-accent: #e2e6ef;
+  --oobe-accent-hover: #f5f7fa;
+  --oobe-accent-ink: #13141b;
+  --oobe-accent-soft: #252836;
+  --oobe-accent-soft-ink: #f0f2f6;
+  --oobe-shadow: 0 16px 40px rgba(0, 0, 0, 0.36);
 }
 
 body.theme-bakir #ankora-modern-oobe,
 body.theme-dark[data-face="2"] #ankora-modern-oobe {
-  --oobe-surface: #1e1915;
-  --oobe-surface-raised: #28211c;
-  --oobe-surface-muted: #322923;
-  --oobe-accent: #f3d5b5;
-  --oobe-accent-hover: #fae4cc;
-  --oobe-accent-ink: #23160c;
-  --oobe-accent-soft: #3d2c1e;
-  --oobe-accent-soft-ink: #fbe9d6;
+  --oobe-surface: #1b1714;
+  --oobe-surface-raised: #241f1b;
+  --oobe-surface-muted: #2e2823;
+  --oobe-accent: #e4cdb6;
+  --oobe-accent-hover: #f0decb;
+  --oobe-accent-ink: #1d150f;
+  --oobe-accent-soft: #312720;
+  --oobe-accent-soft-ink: #f4e6d8;
 }
 
 body.theme-dark[data-face="3"] #ankora-modern-oobe {
-  --oobe-surface: #151c18;
-  --oobe-surface-raised: #1e2722;
-  --oobe-surface-muted: #25302a;
-  --oobe-accent-soft: #1d3627;
-  --oobe-accent-soft-ink: #e5f7ec;
+  --oobe-surface: #141a16;
+  --oobe-surface-raised: #1c241f;
+  --oobe-surface-muted: #242e28;
+  --oobe-accent: #d4e4da;
+  --oobe-accent-hover: #e5f0e9;
+  --oobe-accent-ink: #121c16;
+  --oobe-accent-soft: #1f2c24;
+  --oobe-accent-soft-ink: #e4f0e8;
 }
 
 body.theme-dark[data-face="5"] #ankora-modern-oobe {
-  --oobe-surface: #141c1f;
-  --oobe-surface-raised: #1d272b;
-  --oobe-surface-muted: #243136;
-  --oobe-accent-soft: #16363c;
-  --oobe-accent-soft-ink: #dff6f9;
+  --oobe-surface: #131a1c;
+  --oobe-surface-raised: #1b2427;
+  --oobe-surface-muted: #232e32;
+  --oobe-accent: #d4e5e8;
+  --oobe-accent-hover: #e5f1f3;
+  --oobe-accent-ink: #101c1f;
+  --oobe-accent-soft: #1e2b2f;
+  --oobe-accent-soft-ink: #e2eff1;
 }
 
 /* Ana OOBE Kart Diyalog Cercevesi */
 #ankora-modern-oobe .oobe-dialog {
   width: 100%;
-  max-width: 960px;
-  min-height: 540px;
+  max-width: 920px;
+  min-height: 520px;
   max-height: calc(100vh - 48px);
   background: var(--oobe-surface);
   border: 1px solid var(--oobe-border);
-  border-radius: 24px;
+  border-radius: 20px;
   box-shadow: var(--oobe-shadow);
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  transform: translateY(8px);
-  transition: transform 220ms var(--oobe-ease);
+  transform: translateY(6px);
+  transition: transform 200ms var(--oobe-ease);
 }
 
 #ankora-modern-oobe.is-open .oobe-dialog {
@@ -188,7 +192,7 @@ body.theme-dark[data-face="5"] #ankora-modern-oobe {
 
 #ankora-modern-oobe .oobe-progress {
   width: 100%;
-  height: 3px;
+  height: 2px;
   background: var(--oobe-surface-muted);
   flex-shrink: 0;
 }
@@ -197,10 +201,10 @@ body.theme-dark[data-face="5"] #ankora-modern-oobe {
   height: 100%;
   width: 25%;
   background: var(--oobe-accent);
-  transition: width 260ms var(--oobe-ease);
+  transition: width 220ms var(--oobe-ease);
 }
 
-/* Ust Gezinme Cubugu (< Geri + Koyu/Acik + Kapat) */
+/* Ust Gezinme Cubugu */
 #ankora-modern-oobe .oobe-topbar {
   display: flex;
   align-items: center;
@@ -221,13 +225,13 @@ body.theme-dark[data-face="5"] #ankora-modern-oobe {
 #ankora-modern-oobe .oobe-btn-ghost {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-height: 44px;
   padding: 0 14px;
   border-radius: 10px;
   border: 1px solid transparent;
   background: transparent;
-  color: var(--oobe-accent);
+  color: var(--oobe-ink-2);
   font-size: 14px;
   font-weight: 500;
   cursor: pointer;
@@ -235,13 +239,13 @@ body.theme-dark[data-face="5"] #ankora-modern-oobe {
 }
 
 #ankora-modern-oobe .oobe-btn-ghost {
-  color: var(--oobe-ink-2);
   border-color: var(--oobe-border);
   background: var(--oobe-surface-raised);
 }
 
 #ankora-modern-oobe .oobe-btn-back:hover:not(:disabled) {
   background: var(--oobe-surface-muted);
+  color: var(--oobe-ink-1);
 }
 
 #ankora-modern-oobe .oobe-btn-ghost:hover:not(:disabled) {
@@ -251,11 +255,16 @@ body.theme-dark[data-face="5"] #ankora-modern-oobe {
 }
 
 #ankora-modern-oobe .oobe-btn-back:disabled {
-  opacity: 0.4;
+  opacity: 0.38;
   cursor: not-allowed;
 }
 
-/* Iki Sutunlu Uyarlanabilir Govde (ChromiumOS oobe-adaptive-dialog) */
+#ankora-modern-oobe button:focus-visible {
+  outline: 2px solid var(--oobe-accent);
+  outline-offset: 2px;
+}
+
+/* Iki Sutunlu Sade Govde */
 #ankora-modern-oobe .oobe-body {
   flex: 1;
   overflow-y: auto;
@@ -286,18 +295,33 @@ body.theme-dark[data-face="5"] #ankora-modern-oobe {
   gap: 16px;
 }
 
+/* Gercek Ankora Logosu ve Marka Satiri */
+#ankora-modern-oobe .oobe-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
 #ankora-modern-oobe .oobe-brand-icon {
-  width: 36px;
-  height: 36px;
+  width: 38px;
+  height: 38px;
   object-fit: contain;
   display: block;
+  flex-shrink: 0;
+}
+
+#ankora-modern-oobe .oobe-brand-name {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--oobe-ink-1);
 }
 
 #ankora-modern-oobe .oobe-title {
   margin: 0;
-  font-size: clamp(26px, 3vw, 34px);
+  font-size: clamp(24px, 2.8vw, 32px);
   font-weight: 500;
-  line-height: 1.18;
+  line-height: 1.2;
   letter-spacing: -0.02em;
   color: var(--oobe-ink-1);
 }
@@ -312,25 +336,25 @@ body.theme-dark[data-face="5"] #ankora-modern-oobe {
 #ankora-modern-oobe .oobe-right {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
 }
 
-/* ChromeOS Flex cr-card-radio-button Secim Kartlari */
+/* Sade Radyo Secim Kartlari */
 #ankora-modern-oobe .oobe-choice-card {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: 16px;
   width: 100%;
-  min-height: 112px;
+  min-height: 104px;
   padding: 20px 52px 20px 20px;
-  border-radius: 16px;
+  border-radius: 14px;
   border: 1.5px solid var(--oobe-border);
   background: var(--oobe-surface-raised);
   color: var(--oobe-ink-1);
   text-align: left;
   cursor: pointer;
-  transition: background-color 150ms ease, border-color 150ms ease, transform 120ms ease;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 100ms ease;
 }
 
 #ankora-modern-oobe .oobe-choice-card:hover {
@@ -339,7 +363,7 @@ body.theme-dark[data-face="5"] #ankora-modern-oobe {
 }
 
 #ankora-modern-oobe .oobe-choice-card:active {
-  transform: scale(0.992);
+  transform: scale(0.994);
 }
 
 #ankora-modern-oobe .oobe-choice-card[aria-checked="true"] {
@@ -349,18 +373,20 @@ body.theme-dark[data-face="5"] #ankora-modern-oobe {
 }
 
 #ankora-modern-oobe .oobe-choice-icon {
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
+  width: 44px;
+  height: 44px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  color: var(--oobe-accent);
+  color: var(--oobe-ink-2);
 }
 
-#ankora-modern-oobe .oobe-choice-card[aria-checked="true"] .oobe-choice-icon {
-  color: var(--oobe-accent-soft-ink);
+#ankora-modern-oobe .oobe-choice-img {
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+  display: block;
 }
 
 #ankora-modern-oobe .oobe-choice-text {
@@ -385,7 +411,7 @@ body.theme-dark[data-face="5"] #ankora-modern-oobe {
 
 #ankora-modern-oobe .oobe-choice-card[aria-checked="true"] .oobe-choice-desc {
   color: var(--oobe-accent-soft-ink);
-  opacity: 0.88;
+  opacity: 0.86;
 }
 
 #ankora-modern-oobe .oobe-choice-check {
@@ -402,7 +428,7 @@ body.theme-dark[data-face="5"] #ankora-modern-oobe {
   background: var(--oobe-accent);
   color: var(--oobe-accent-ink);
   opacity: 0;
-  transition: opacity 150ms ease;
+  transition: opacity 140ms ease;
 }
 
 #ankora-modern-oobe .oobe-choice-card[aria-checked="true"] .oobe-choice-check {
@@ -422,7 +448,7 @@ body.theme-dark[data-face="5"] #ankora-modern-oobe {
   gap: 12px;
   min-height: 56px;
   padding: 12px 16px;
-  border-radius: 14px;
+  border-radius: 12px;
   border: 1.5px solid var(--oobe-border);
   background: var(--oobe-surface-raised);
   color: var(--oobe-ink-1);
@@ -443,8 +469,8 @@ body.theme-dark[data-face="5"] #ankora-modern-oobe {
 }
 
 #ankora-modern-oobe .oobe-face-dot {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
   flex-shrink: 0;
   border: 1px solid rgba(0, 0, 0, 0.14);
@@ -469,7 +495,7 @@ body.theme-dark[data-face="5"] #ankora-modern-oobe {
 
 #ankora-modern-oobe .oobe-face-btn[aria-checked="true"] .oobe-face-sub {
   color: var(--oobe-accent-soft-ink);
-  opacity: 0.85;
+  opacity: 0.84;
 }
 
 /* Adim 3: Hizli Tercih Satirlari */
@@ -479,10 +505,27 @@ body.theme-dark[data-face="5"] #ankora-modern-oobe {
   justify-content: space-between;
   gap: 16px;
   min-height: 64px;
-  padding: 14px 18px;
-  border-radius: 14px;
+  padding: 14px 16px;
+  border-radius: 12px;
   border: 1px solid var(--oobe-border);
   background: var(--oobe-surface-raised);
+}
+
+#ankora-modern-oobe .oobe-pref-lead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+#ankora-modern-oobe .oobe-pref-icon {
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--oobe-ink-2);
+  flex-shrink: 0;
 }
 
 #ankora-modern-oobe .oobe-pref-info {
@@ -504,14 +547,14 @@ body.theme-dark[data-face="5"] #ankora-modern-oobe {
 
 #ankora-modern-oobe .oobe-switch {
   position: relative;
-  width: 48px;
-  height: 28px;
-  border-radius: 14px;
+  width: 46px;
+  height: 26px;
+  border-radius: 13px;
   border: 1px solid var(--oobe-border-strong);
   background: var(--oobe-surface-muted);
   cursor: pointer;
   flex-shrink: 0;
-  transition: background-color 160ms ease, border-color 160ms ease;
+  transition: background-color 150ms ease, border-color 150ms ease;
 }
 
 #ankora-modern-oobe .oobe-switch::after {
@@ -519,11 +562,11 @@ body.theme-dark[data-face="5"] #ankora-modern-oobe {
   position: absolute;
   top: 3px;
   left: 3px;
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
   background: var(--oobe-ink-2);
-  transition: transform 160ms var(--oobe-ease), background-color 160ms ease;
+  transition: transform 150ms var(--oobe-ease), background-color 150ms ease;
 }
 
 #ankora-modern-oobe .oobe-switch[aria-checked="true"] {
@@ -540,7 +583,7 @@ body.theme-dark[data-face="5"] #ankora-modern-oobe {
 #ankora-modern-oobe .oobe-summary {
   display: flex;
   flex-direction: column;
-  border-radius: 16px;
+  border-radius: 12px;
   border: 1px solid var(--oobe-border);
   background: var(--oobe-surface-raised);
   overflow: hidden;
@@ -551,7 +594,7 @@ body.theme-dark[data-face="5"] #ankora-modern-oobe {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 14px 18px;
+  padding: 14px 16px;
   border-bottom: 1px solid var(--oobe-border);
   font-size: 14px;
 }
@@ -575,7 +618,7 @@ body.theme-dark[data-face="5"] #ankora-modern-oobe {
   min-height: 20px;
 }
 
-/* Alt Cubuk ve ChromeOS Flex Hap Ileri Dugmesi */
+/* Alt Cubuk */
 #ankora-modern-oobe .oobe-footer {
   display: flex;
   align-items: center;
@@ -605,7 +648,7 @@ body.theme-dark[data-face="5"] #ankora-modern-oobe {
   font-size: 14px;
   font-weight: 500;
   cursor: pointer;
-  transition: background-color 140ms ease, transform 120ms ease;
+  transition: background-color 140ms ease, transform 100ms ease;
 }
 
 #ankora-modern-oobe .oobe-btn-primary:hover {
@@ -613,9 +656,10 @@ body.theme-dark[data-face="5"] #ankora-modern-oobe {
 }
 
 #ankora-modern-oobe .oobe-btn-primary:active {
-  transform: scale(0.98);
+  transform: scale(0.985);
 }
 
+/* Tek cizgi kalinligi (1.8) ve monokrom ikon olcusu */
 #ankora-modern-oobe .oobe-ico {
   width: 18px;
   height: 18px;
@@ -627,18 +671,13 @@ body.theme-dark[data-face="5"] #ankora-modern-oobe {
   flex-shrink: 0;
 }
 
-#ankora-modern-oobe .oobe-choice-icon .oobe-ico {
-  width: 24px;
-  height: 24px;
-}
-
 #ankora-modern-oobe .oobe-choice-check .oobe-ico {
   width: 14px;
   height: 14px;
-  stroke-width: 2.4;
+  stroke-width: 2.2;
 }
 
-/* Mobil ve Dar Ekranlar (R-03) */
+/* Mobil ve Dar Ekranlar */
 @media (max-width: 820px) {
   #ankora-modern-oobe {
     padding: 12px;
@@ -646,7 +685,7 @@ body.theme-dark[data-face="5"] #ankora-modern-oobe {
 
   #ankora-modern-oobe .oobe-dialog {
     min-height: 0;
-    border-radius: 18px;
+    border-radius: 16px;
   }
 
   #ankora-modern-oobe .oobe-topbar,
@@ -666,6 +705,13 @@ body.theme-dark[data-face="5"] #ankora-modern-oobe {
 
   #ankora-modern-oobe .oobe-face-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #ankora-modern-oobe,
+  #ankora-modern-oobe * {
+    transition-duration: 0.01ms;
   }
 }
 }

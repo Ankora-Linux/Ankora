@@ -1,20 +1,20 @@
 @layer surfaces {
 /* ============================================================================
-   AYAZ DE: MODERN TEMA INCE AYARLARI VE HAFIF MASAUSTU ARACLARI
-   Tum 5 yuzde (Arduvaz, Bakir, Bostan, Civata, Kiyi) tutarli 4px ritmi,
-   tek gecis egrisi, net odak halkalari, Pano Gecmisi ve Odak Sayaci.
+   AYAZ DE: SADE VE NEONSUZ TEMA INCE AYARLARI VE HAFIF MASAUSTU ARACLARI
+   Tum 5 yuzde mat yuzeyler, 4px ritmi, tek gecis egrisi, gercek ikon hizalamasi.
    ============================================================================ */
 
 :root {
-  --ayaz-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ayaz-ease: cubic-bezier(0.16, 1, 0.3, 1);
   --ayaz-radius-ctrl: 10px;
   --ayaz-radius-card: 14px;
   --ayaz-radius-pill: 999px;
+  --ayaz-muted-accent: #334e68;
 }
 
-/* 1. Hizli Ayarlar (Kontrol Merkezi) Dokunmatik Kapsul ve Surgu Iyilestirmesi */
+/* 1. Hizli Ayarlar (Kontrol Merkezi) Sade Kapsul ve Surgu Duzeni */
 #quick-settings-popover {
-  border-radius: 18px;
+  border-radius: 16px;
   padding: 16px;
 }
 
@@ -24,32 +24,32 @@
 
 #quick-settings-popover .qs-tile-btn {
   min-height: 52px;
-  border-radius: 14px;
+  border-radius: 12px;
   padding: 10px 12px;
-  transition: background-color 150ms var(--ayaz-ease), border-color 150ms var(--ayaz-ease), color 150ms var(--ayaz-ease), transform 110ms ease;
+  transition: background-color 140ms var(--ayaz-ease), border-color 140ms var(--ayaz-ease), color 140ms var(--ayaz-ease), transform 100ms ease;
 }
 
 #quick-settings-popover .qs-tile-btn:active {
-  transform: scale(0.98);
+  transform: scale(0.985);
 }
 
-/* Yuz bazli Hizli Ayarlar ve Ayarlar aktif vurgu uyumu */
+/* Yuz bazli sakin kenarlik uyumu (neon/parlama yok) */
 body[data-face="2"] #quick-settings-popover .qs-tile-btn.active,
 body[data-face="2"] #win-settings .settings-nav-item.active {
-  border-color: rgba(216, 140, 90, 0.55);
+  border-color: rgba(122, 75, 42, 0.42);
 }
 
 body[data-face="3"] #quick-settings-popover .qs-tile-btn.active,
 body[data-face="3"] #win-settings .settings-nav-item.active {
-  border-color: rgba(29, 107, 67, 0.55);
+  border-color: rgba(46, 90, 68, 0.42);
 }
 
 body[data-face="5"] #quick-settings-popover .qs-tile-btn.active,
 body[data-face="5"] #win-settings .settings-nav-item.active {
-  border-color: rgba(14, 107, 120, 0.55);
+  border-color: rgba(42, 92, 102, 0.42);
 }
 
-/* 2. Ayarlar Sol Menu ve Arama Kutusu Ince Ayari */
+/* 2. Ayarlar Sol Menu ve Arama Kutusu */
 #win-settings .settings-filter-input {
   min-height: 36px;
   border-radius: var(--ayaz-radius-ctrl);
@@ -63,36 +63,44 @@ body[data-face="5"] #win-settings .settings-nav-item.active {
   transition: background-color 140ms ease, color 140ms ease;
 }
 
-/* 3. Karsilayici Icindeki Modern Kurulum Acici Dugme */
+/* 3. Karsilayici Icindeki Logolu Modern Kurulum Acici */
 .oobe-launcher-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 34px;
+  gap: 8px;
+  min-height: 36px;
   padding: 0 14px;
-  border-radius: var(--ayaz-radius-pill);
-  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.24));
-  background: var(--bg-surface, rgba(255, 255, 255, 0.08));
+  border-radius: var(--ayaz-radius-ctrl);
+  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.22));
+  background: var(--bg-surface, rgba(128, 128, 128, 0.06));
   color: var(--text-primary, inherit);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 500;
   cursor: pointer;
   transition: background-color 140ms ease, border-color 140ms ease;
 }
 
 .oobe-launcher-btn:hover {
-  background: var(--bg-surface-hover, rgba(255, 255, 255, 0.14));
-  border-color: var(--accent-active, #2563eb);
+  background: var(--bg-surface-hover, rgba(128, 128, 128, 0.12));
+  border-color: var(--border-strong, rgba(128, 128, 128, 0.36));
 }
 
-/* 4. Hizli Ayarlar Alt Arac Cubugu (Pano Gecmisi + Odak + Kurulum) */
+.oobe-launcher-logo {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+  display: block;
+}
+
+/* 4. Hizli Ayarlar Alt Arac Cubugu (Gercek Ikonlu) */
 .qs-modern-tools {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   margin-top: 12px;
   padding-top: 12px;
-  border-top: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.18));
+  border-top: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.16));
 }
 
 .qs-modern-tool-btn {
@@ -103,8 +111,8 @@ body[data-face="5"] #win-settings .settings-nav-item.active {
   min-height: 36px;
   padding: 6px 8px;
   border-radius: var(--ayaz-radius-ctrl);
-  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.18));
-  background: var(--bg-surface, rgba(255, 255, 255, 0.05));
+  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.16));
+  background: var(--bg-surface, rgba(128, 128, 128, 0.05));
   color: var(--text-primary, inherit);
   font-size: 12px;
   font-weight: 500;
@@ -114,14 +122,25 @@ body[data-face="5"] #win-settings .settings-nav-item.active {
 }
 
 .qs-modern-tool-btn:hover {
-  background: var(--bg-surface-hover, rgba(255, 255, 255, 0.11));
-  border-color: var(--accent-active, #2563eb);
+  background: var(--bg-surface-hover, rgba(128, 128, 128, 0.12));
+  border-color: var(--border-strong, rgba(128, 128, 128, 0.32));
 }
 
 .qs-modern-tool-btn[aria-pressed="true"] {
-  background: var(--accent-active, #1d4ed8);
-  border-color: var(--accent-active, #1d4ed8);
+  background: var(--ayaz-muted-accent);
+  border-color: var(--ayaz-muted-accent);
   color: #ffffff;
+}
+
+.ayaz-feat-ico {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex-shrink: 0;
 }
 
 /* 5. Pano Gecmisi Acilir Paneli (Alt+Shift+V) */
@@ -135,17 +154,17 @@ body[data-face="5"] #win-settings .settings-nav-item.active {
   max-height: 440px;
   display: flex;
   flex-direction: column;
-  border-radius: 16px;
-  border: 1px solid var(--border-subtle, rgba(20, 24, 33, 0.14));
+  border-radius: 14px;
+  border: 1px solid var(--border-subtle, rgba(20, 24, 33, 0.12));
   background: var(--window-bg, #ffffff);
-  color: var(--text-primary, #141821);
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.22);
+  color: var(--text-primary, #161922);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16);
   overflow: hidden;
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
-  transform: translateY(8px);
-  transition: opacity 160ms var(--ayaz-ease), transform 160ms var(--ayaz-ease), visibility 160ms ease;
+  transform: translateY(6px);
+  transition: opacity 150ms var(--ayaz-ease), transform 150ms var(--ayaz-ease), visibility 150ms ease;
 }
 
 #ankora-clipboard-popover.is-open {
@@ -160,7 +179,13 @@ body[data-face="5"] #win-settings .settings-nav-item.active {
   align-items: center;
   justify-content: space-between;
   padding: 12px 14px;
-  border-bottom: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.16));
+  border-bottom: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.14));
+  gap: 8px;
+}
+
+#ankora-clipboard-popover .clip-title-wrap {
+  display: inline-flex;
+  align-items: center;
   gap: 8px;
 }
 
@@ -176,10 +201,13 @@ body[data-face="5"] #win-settings .settings-nav-item.active {
 }
 
 #ankora-clipboard-popover .clip-head-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   min-height: 30px;
   padding: 0 10px;
   border-radius: 8px;
-  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.2));
+  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.18));
   background: transparent;
   color: var(--text-secondary, inherit);
   font-size: 12px;
@@ -188,7 +216,7 @@ body[data-face="5"] #win-settings .settings-nav-item.active {
 
 #ankora-clipboard-popover .clip-head-btn:hover {
   color: var(--text-primary, inherit);
-  background: var(--bg-surface-hover, rgba(128, 128, 128, 0.1));
+  background: var(--bg-surface-hover, rgba(128, 128, 128, 0.10));
 }
 
 #ankora-clipboard-popover .clip-search-wrap {
@@ -200,8 +228,8 @@ body[data-face="5"] #win-settings .settings-nav-item.active {
   min-height: 34px;
   padding: 6px 10px;
   border-radius: 8px;
-  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.24));
-  background: var(--bg-surface, rgba(128, 128, 128, 0.06));
+  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.22));
+  background: var(--bg-surface, rgba(128, 128, 128, 0.05));
   color: var(--text-primary, inherit);
   font-size: 13px;
   box-sizing: border-box;
@@ -234,7 +262,7 @@ body[data-face="5"] #win-settings .settings-nav-item.active {
 
 #ankora-clipboard-popover .clip-item:hover {
   background: var(--bg-surface-hover, rgba(128, 128, 128, 0.10));
-  border-color: var(--accent-active, #2563eb);
+  border-color: var(--border-strong, rgba(128, 128, 128, 0.30));
 }
 
 #ankora-clipboard-popover .clip-text {
@@ -279,12 +307,12 @@ body[data-face="5"] #win-settings .settings-nav-item.active {
   align-items: center;
   gap: 8px;
   min-height: 36px;
-  padding: 4px 10px 4px 14px;
+  padding: 4px 10px 4px 12px;
   border-radius: var(--ayaz-radius-pill);
-  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.24));
-  background: var(--window-bg, #181b22);
-  color: var(--text-primary, #f3f5f8);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.20);
+  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.22));
+  background: var(--window-bg, #1b1c26);
+  color: var(--text-primary, #f0f2f6);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.16);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
@@ -302,7 +330,7 @@ body[data-face="5"] #win-settings .settings-nav-item.active {
   min-height: 28px;
   padding: 0 10px;
   border-radius: var(--ayaz-radius-pill);
-  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.24));
+  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.22));
   background: transparent;
   color: inherit;
   font-size: 12px;
@@ -310,7 +338,7 @@ body[data-face="5"] #win-settings .settings-nav-item.active {
 }
 
 #ankora-focus-pill .focus-pill-btn:hover {
-  background: var(--bg-surface-hover, rgba(128, 128, 128, 0.14));
+  background: var(--bg-surface-hover, rgba(128, 128, 128, 0.12));
 }
 
 /* Hareketi azalt tercihi */
