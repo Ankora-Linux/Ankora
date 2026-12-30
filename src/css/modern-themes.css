@@ -6,15 +6,16 @@
 
 :root {
   --ayaz-ease: cubic-bezier(0.16, 1, 0.3, 1);
-  --ayaz-radius-ctrl: 10px;
+  --ayaz-radius-ctrl: 8px;
   --ayaz-radius-card: 14px;
   --ayaz-radius-pill: 999px;
   --ayaz-muted-accent: #334e68;
+  --ayaz-slate-edge: #6f86a8;
 }
 
 /* 1. Hizli Ayarlar (Kontrol Merkezi) Sade Kapsul ve Surgu Duzeni */
 #quick-settings-popover {
-  border-radius: 16px;
+  border-radius: 14px;
   padding: 16px;
 }
 
@@ -23,9 +24,9 @@
 }
 
 #quick-settings-popover .qs-tile-btn {
-  min-height: 52px;
-  border-radius: 12px;
-  padding: 10px 12px;
+  min-height: 48px;
+  border-radius: 10px;
+  padding: 8px 12px;
   transition: background-color 140ms var(--ayaz-ease), border-color 140ms var(--ayaz-ease), color 140ms var(--ayaz-ease), transform 100ms ease;
 }
 
@@ -72,8 +73,8 @@ body[data-face="5"] #win-settings .settings-nav-item.active {
   min-height: 36px;
   padding: 0 14px;
   border-radius: var(--ayaz-radius-ctrl);
-  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.22));
-  background: var(--bg-surface, rgba(128, 128, 128, 0.06));
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
+  background: var(--bg-surface, rgba(255, 255, 255, 0.04));
   color: var(--text-primary, inherit);
   font-size: 13px;
   font-weight: 500;
@@ -82,8 +83,8 @@ body[data-face="5"] #win-settings .settings-nav-item.active {
 }
 
 .oobe-launcher-btn:hover {
-  background: var(--bg-surface-hover, rgba(128, 128, 128, 0.12));
-  border-color: var(--border-strong, rgba(128, 128, 128, 0.36));
+  background: var(--bg-surface-hover, rgba(255, 255, 255, 0.08));
+  border-color: var(--border-strong, rgba(255, 255, 255, 0.16));
 }
 
 .oobe-launcher-logo {
@@ -97,22 +98,22 @@ body[data-face="5"] #win-settings .settings-nav-item.active {
 .qs-modern-tools {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
+  gap: 8px;
   margin-top: 12px;
   padding-top: 12px;
-  border-top: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.16));
+  border-top: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
 }
 
 .qs-modern-tool-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  min-height: 36px;
-  padding: 6px 6px;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 8px;
   border-radius: var(--ayaz-radius-ctrl);
-  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.16));
-  background: var(--bg-surface, rgba(128, 128, 128, 0.05));
+  border: 1px solid transparent;
+  background: var(--bg-surface, rgba(255, 255, 255, 0.05));
   color: var(--text-primary, inherit);
   font-size: 12px;
   font-weight: 500;
@@ -122,8 +123,8 @@ body[data-face="5"] #win-settings .settings-nav-item.active {
 }
 
 .qs-modern-tool-btn:hover {
-  background: var(--bg-surface-hover, rgba(128, 128, 128, 0.12));
-  border-color: var(--border-strong, rgba(128, 128, 128, 0.32));
+  background: var(--bg-surface-hover, rgba(255, 255, 255, 0.10));
+  border-color: var(--border-subtle, rgba(255, 255, 255, 0.10));
 }
 
 .qs-modern-tool-btn[aria-pressed="true"] {
@@ -133,11 +134,11 @@ body[data-face="5"] #win-settings .settings-nav-item.active {
 }
 
 .ayaz-feat-ico {
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.8;
+  stroke-width: 1.6;
   stroke-linecap: round;
   stroke-linejoin: round;
   flex-shrink: 0;
@@ -151,14 +152,14 @@ body[data-face="5"] #win-settings .settings-nav-item.active {
   z-index: 99960;
   width: 340px;
   max-width: calc(100vw - 24px);
-  max-height: 440px;
+  max-height: 420px;
   display: flex;
   flex-direction: column;
   border-radius: 14px;
-  border: 1px solid var(--border-subtle, rgba(20, 24, 33, 0.12));
-  background: var(--window-bg, #ffffff);
-  color: var(--text-primary, #161922);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16);
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
+  background: var(--window-bg, #16181f);
+  color: var(--text-primary, #eceef3);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.34);
   overflow: hidden;
   opacity: 0;
   visibility: hidden;
@@ -178,8 +179,8 @@ body[data-face="5"] #win-settings .settings-nav-item.active {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 14px;
-  border-bottom: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.14));
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.07));
   gap: 8px;
 }
 
@@ -191,7 +192,7 @@ body[data-face="5"] #win-settings .settings-nav-item.active {
 
 #ankora-clipboard-popover .clip-title {
   font-size: 13.5px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 #ankora-clipboard-popover .clip-actions {
@@ -204,19 +205,19 @@ body[data-face="5"] #win-settings .settings-nav-item.active {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  min-height: 30px;
+  min-height: 28px;
   padding: 0 10px;
-  border-radius: 8px;
-  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.18));
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
   background: transparent;
-  color: var(--text-secondary, inherit);
+  color: var(--text-secondary, #98a0b0);
   font-size: 12px;
   cursor: pointer;
 }
 
 #ankora-clipboard-popover .clip-head-btn:hover {
   color: var(--text-primary, inherit);
-  background: var(--bg-surface-hover, rgba(128, 128, 128, 0.10));
+  background: var(--bg-surface-hover, rgba(255, 255, 255, 0.08));
 }
 
 #ankora-clipboard-popover .clip-search-wrap {
@@ -228,8 +229,8 @@ body[data-face="5"] #win-settings .settings-nav-item.active {
   min-height: 34px;
   padding: 6px 10px;
   border-radius: 8px;
-  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.22));
-  background: var(--bg-surface, rgba(128, 128, 128, 0.05));
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.09));
+  background: var(--bg-surface, rgba(255, 255, 255, 0.04));
   color: var(--text-primary, inherit);
   font-size: 13px;
   box-sizing: border-box;
@@ -238,10 +239,12 @@ body[data-face="5"] #win-settings .settings-nav-item.active {
 #ankora-clipboard-popover .clip-list {
   flex: 1;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.25) transparent;
   padding: 8px 10px 12px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 
 #ankora-clipboard-popover .clip-item {
@@ -251,18 +254,17 @@ body[data-face="5"] #win-settings .settings-nav-item.active {
   gap: 8px;
   width: 100%;
   padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.14));
-  background: var(--bg-surface, rgba(128, 128, 128, 0.04));
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
   color: var(--text-primary, inherit);
   text-align: left;
   cursor: pointer;
-  transition: background-color 130ms ease, border-color 130ms ease;
+  transition: background-color 120ms ease;
 }
 
 #ankora-clipboard-popover .clip-item:hover {
-  background: var(--bg-surface-hover, rgba(128, 128, 128, 0.10));
-  border-color: var(--border-strong, rgba(128, 128, 128, 0.30));
+  background: var(--bg-surface-hover, rgba(255, 255, 255, 0.07));
 }
 
 #ankora-clipboard-popover .clip-text {
@@ -278,7 +280,7 @@ body[data-face="5"] #win-settings .settings-nav-item.active {
 
 #ankora-clipboard-popover .clip-time {
   font-size: 11px;
-  color: var(--text-secondary, #71717a);
+  color: var(--text-secondary, #8d94a3);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -287,14 +289,14 @@ body[data-face="5"] #win-settings .settings-nav-item.active {
   padding: 24px 12px;
   text-align: center;
   font-size: 13px;
-  color: var(--text-secondary, #71717a);
+  color: var(--text-secondary, #8d94a3);
 }
 
 #ankora-clipboard-popover .clip-foot {
-  padding: 8px 14px;
-  border-top: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.14));
+  padding: 8px 16px;
+  border-top: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.07));
   font-size: 11.5px;
-  color: var(--text-secondary, #71717a);
+  color: var(--text-secondary, #8d94a3);
 }
 
 /* 6. Hafif Odak Sayaci Hapi (Yalnizca calisirken gorunur) */
@@ -306,13 +308,13 @@ body[data-face="5"] #win-settings .settings-nav-item.active {
   display: none;
   align-items: center;
   gap: 8px;
-  min-height: 36px;
-  padding: 4px 10px 4px 12px;
+  min-height: 34px;
+  padding: 4px 8px 4px 12px;
   border-radius: var(--ayaz-radius-pill);
-  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.22));
-  background: var(--window-bg, #1b1c26);
-  color: var(--text-primary, #f0f2f6);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.16);
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.10));
+  background: var(--window-bg, #16181f);
+  color: var(--text-primary, #eceef3);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
@@ -322,15 +324,15 @@ body[data-face="5"] #win-settings .settings-nav-item.active {
 }
 
 #ankora-focus-pill .focus-pill-time {
-  font-weight: 600;
+  font-weight: 500;
   letter-spacing: 0.02em;
 }
 
 #ankora-focus-pill .focus-pill-btn {
-  min-height: 28px;
+  min-height: 26px;
   padding: 0 10px;
   border-radius: var(--ayaz-radius-pill);
-  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.22));
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.10));
   background: transparent;
   color: inherit;
   font-size: 12px;
@@ -338,10 +340,10 @@ body[data-face="5"] #win-settings .settings-nav-item.active {
 }
 
 #ankora-focus-pill .focus-pill-btn:hover {
-  background: var(--bg-surface-hover, rgba(128, 128, 128, 0.12));
+  background: var(--bg-surface-hover, rgba(255, 255, 255, 0.08));
 }
 
-/* 7. Evrensel Komut Paleti (Ctrl+Space / Alt+Space) */
+/* 7. Evrensel Komut Paleti (Ctrl+Space / Alt+Space) - Unslop Mat Arduvaz */
 #ankora-command-palette {
   position: fixed;
   inset: 0;
@@ -349,8 +351,8 @@ body[data-face="5"] #win-settings .settings-nav-item.active {
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  padding: 12vh 16px 16px;
-  background: rgba(11, 13, 18, 0.48);
+  padding: 13vh 16px 16px;
+  background: rgba(10, 12, 16, 0.42);
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
@@ -364,13 +366,13 @@ body[data-face="5"] #win-settings .settings-nav-item.active {
 }
 
 #ankora-command-palette .ankora-palette-card {
-  width: 560px;
+  width: 520px;
   max-width: 100%;
-  border-radius: 16px;
-  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.22));
-  background: var(--window-bg, #191b22);
+  border-radius: 14px;
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.09));
+  background: var(--window-bg, #16181f);
   color: var(--text-primary, #eceef3);
-  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.28);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
   overflow: hidden;
   transform: translateY(-6px);
   transition: transform 150ms var(--ayaz-ease);
@@ -383,62 +385,119 @@ body[data-face="5"] #win-settings .settings-nav-item.active {
 #ankora-command-palette .palette-search-row {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.16));
+  gap: 12px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.07));
+}
+
+#ankora-command-palette .palette-search-row .ayaz-feat-ico {
+  color: var(--text-secondary, #8d94a3);
 }
 
 #ankora-command-palette .palette-input {
   flex: 1;
   min-width: 0;
-  height: 32px;
+  height: 28px;
   border: none;
   background: transparent;
   color: inherit;
   font-size: 14.5px;
+  font-weight: 400;
   font-family: inherit;
   outline: none;
 }
 
+#ankora-command-palette .palette-input::placeholder {
+  color: var(--text-secondary, #7e8696);
+}
+
 #ankora-command-palette .palette-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 22px;
+  padding: 0 6px;
+  border-radius: 5px;
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.10));
+  background: var(--bg-surface, rgba(255, 255, 255, 0.04));
+  color: var(--text-secondary, #959dad);
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace;
   font-size: 11px;
-  font-weight: 600;
-  padding: 3px 7px;
-  border-radius: 6px;
-  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.24));
-  color: var(--text-secondary, #8d94a3);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
 }
 
 #ankora-command-palette .palette-list {
-  max-height: 340px;
+  max-height: 360px;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.22) transparent;
   padding: 8px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
+}
+
+#ankora-command-palette .palette-list::-webkit-scrollbar,
+#ankora-clipboard-popover .clip-list::-webkit-scrollbar {
+  width: 6px;
+}
+
+#ankora-command-palette .palette-list::-webkit-scrollbar-track,
+#ankora-clipboard-popover .clip-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+#ankora-command-palette .palette-list::-webkit-scrollbar-thumb,
+#ankora-clipboard-popover .clip-list::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.22);
+  border-radius: 999px;
+}
+
+#ankora-command-palette .palette-section-label {
+  padding: 8px 12px 4px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-secondary, #7e8696);
+}
+
+#ankora-command-palette .palette-section-label:first-child {
+  padding-top: 4px;
 }
 
 #ankora-command-palette .palette-item {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   width: 100%;
-  min-height: 44px;
-  padding: 8px 12px;
-  border-radius: 10px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 8px;
   border: 1px solid transparent;
   background: transparent;
   color: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background-color 110ms ease, border-color 110ms ease;
+  transition: background-color 100ms ease;
 }
 
 #ankora-command-palette .palette-item.is-selected,
 #ankora-command-palette .palette-item:hover {
-  background: var(--bg-surface-hover, rgba(128, 128, 128, 0.12));
-  border-color: var(--border-subtle, rgba(128, 128, 128, 0.22));
+  background: var(--bg-surface-hover, rgba(255, 255, 255, 0.07));
+}
+
+#ankora-command-palette .palette-item.is-selected::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 2.5px;
+  border-radius: 2px;
+  background: var(--ayaz-slate-edge);
 }
 
 #ankora-command-palette .palette-item-main {
@@ -449,11 +508,12 @@ body[data-face="5"] #win-settings .settings-nav-item.active {
   flex: 1;
 }
 
-#ankora-command-palette .palette-item-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
+#ankora-command-palette .palette-item-main .ayaz-feat-ico {
+  color: var(--text-secondary, #959dad);
+}
+
+#ankora-command-palette .palette-item.is-selected .palette-item-main .ayaz-feat-ico {
+  color: var(--text-primary, #eceef3);
 }
 
 #ankora-command-palette .palette-item-title {
@@ -464,35 +524,35 @@ body[data-face="5"] #win-settings .settings-nav-item.active {
   text-overflow: ellipsis;
 }
 
-#ankora-command-palette .palette-item-sub {
-  font-size: 11.5px;
-  color: var(--text-secondary, #8d94a3);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-#ankora-command-palette .palette-item-group {
-  font-size: 11px;
-  padding: 3px 8px;
-  border-radius: 999px;
-  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.20));
-  color: var(--text-secondary, #8d94a3);
-  white-space: nowrap;
+#ankora-command-palette .palette-item-meta {
+  font-size: 12px;
+  color: var(--text-secondary, #7e8696);
+  font-variant-numeric: tabular-nums;
 }
 
 #ankora-command-palette .palette-empty {
-  padding: 24px 12px;
+  padding: 28px 12px;
   text-align: center;
   font-size: 13px;
   color: var(--text-secondary, #8d94a3);
 }
 
 #ankora-command-palette .palette-foot {
-  padding: 8px 16px;
-  border-top: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.14));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.07));
+  background: rgba(255, 255, 255, 0.015);
   font-size: 11.5px;
   color: var(--text-secondary, #8d94a3);
+}
+
+#ankora-command-palette .palette-foot-hints {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 /* 8. Akilli Pencere Yerlestirme Hayalet Cercevesi (Alt+Ok) */
