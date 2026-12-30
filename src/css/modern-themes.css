@@ -93,11 +93,11 @@ body[data-face="5"] #win-settings .settings-nav-item.active {
   display: block;
 }
 
-/* 4. Hizli Ayarlar Alt Arac Cubugu (Gercek Ikonlu) */
+/* 4. Hizli Ayarlar Alt Arac Cubugu (Gercek Ikonlu, 4 dugme) */
 .qs-modern-tools {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
   margin-top: 12px;
   padding-top: 12px;
   border-top: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.16));
@@ -107,9 +107,9 @@ body[data-face="5"] #win-settings .settings-nav-item.active {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 5px;
   min-height: 36px;
-  padding: 6px 8px;
+  padding: 6px 6px;
   border-radius: var(--ayaz-radius-ctrl);
   border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.16));
   background: var(--bg-surface, rgba(128, 128, 128, 0.05));
@@ -339,6 +339,176 @@ body[data-face="5"] #win-settings .settings-nav-item.active {
 
 #ankora-focus-pill .focus-pill-btn:hover {
   background: var(--bg-surface-hover, rgba(128, 128, 128, 0.12));
+}
+
+/* 7. Evrensel Komut Paleti (Ctrl+Space / Alt+Space) */
+#ankora-command-palette {
+  position: fixed;
+  inset: 0;
+  z-index: 99970;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 12vh 16px 16px;
+  background: rgba(11, 13, 18, 0.48);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 140ms var(--ayaz-ease), visibility 140ms ease;
+}
+
+#ankora-command-palette.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+#ankora-command-palette .ankora-palette-card {
+  width: 560px;
+  max-width: 100%;
+  border-radius: 16px;
+  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.22));
+  background: var(--window-bg, #191b22);
+  color: var(--text-primary, #eceef3);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.28);
+  overflow: hidden;
+  transform: translateY(-6px);
+  transition: transform 150ms var(--ayaz-ease);
+}
+
+#ankora-command-palette.is-open .ankora-palette-card {
+  transform: translateY(0);
+}
+
+#ankora-command-palette .palette-search-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.16));
+}
+
+#ankora-command-palette .palette-input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 14.5px;
+  font-family: inherit;
+  outline: none;
+}
+
+#ankora-command-palette .palette-kbd {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.24));
+  color: var(--text-secondary, #8d94a3);
+}
+
+#ankora-command-palette .palette-list {
+  max-height: 340px;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+#ankora-command-palette .palette-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 110ms ease, border-color 110ms ease;
+}
+
+#ankora-command-palette .palette-item.is-selected,
+#ankora-command-palette .palette-item:hover {
+  background: var(--bg-surface-hover, rgba(128, 128, 128, 0.12));
+  border-color: var(--border-subtle, rgba(128, 128, 128, 0.22));
+}
+
+#ankora-command-palette .palette-item-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+#ankora-command-palette .palette-item-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+#ankora-command-palette .palette-item-title {
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#ankora-command-palette .palette-item-sub {
+  font-size: 11.5px;
+  color: var(--text-secondary, #8d94a3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#ankora-command-palette .palette-item-group {
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.20));
+  color: var(--text-secondary, #8d94a3);
+  white-space: nowrap;
+}
+
+#ankora-command-palette .palette-empty {
+  padding: 24px 12px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-secondary, #8d94a3);
+}
+
+#ankora-command-palette .palette-foot {
+  padding: 8px 16px;
+  border-top: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.14));
+  font-size: 11.5px;
+  color: var(--text-secondary, #8d94a3);
+}
+
+/* 8. Akilli Pencere Yerlestirme Hayalet Cercevesi (Alt+Ok) */
+#ankora-snap-preview {
+  position: fixed;
+  z-index: 99940;
+  border-radius: 12px;
+  border: 2px solid rgba(111, 134, 168, 0.65);
+  background: rgba(51, 78, 104, 0.14);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+
+#ankora-snap-preview.is-visible {
+  opacity: 1;
 }
 
 /* Hareketi azalt tercihi */
