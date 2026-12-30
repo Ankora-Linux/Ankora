@@ -80,7 +80,9 @@ jobs:
             gnupg \
             qemu-system-x86 \
             ovmf \
-            python3-yaml
+            python3-yaml \
+            dpkg-dev \
+            apt-utils
 
       - name: Tauri CLI Kur
         run: cargo install tauri-cli --version "^2"
@@ -124,6 +126,7 @@ jobs:
           python3 tests/test_x11_openbox_smoke.py --xml-only
           python3 tests/test_iso_usb_multimonitor_gates.py
           python3 tests/test_debian13_systemd_ram_gates.py
+          python3 tests/test_ci_modernization_gates.py
           (cd src-tauri && cargo audit)
           npm audit --audit-level=high || echo "::warning::NPM bağımlılık uyarısı"
 
@@ -146,6 +149,26 @@ jobs:
             echo "::error::Ayaz DE .deb paketi veya .sha256 özeti üretilemedi!"
             exit 1
           fi
+
+      - name: Statik APT Deposu Oluştur (ankora-apt-repo.tar.gz)
+        run: |
+          mkdir -p dist/apt-repo/pool/main
+          cp dist/ayaz-de-latest-amd64.deb dist/apt-repo/pool/main/
+          (
+            cd dist/apt-repo
+            dpkg-scanpackages --multiversion pool/main > Packages
+            gzip -9c Packages > Packages.gz
+            apt-ftparchive \
+              -o APT::FTPArchive::Release::Origin="Ankora Linux" \
+              -o APT::FTPArchive::Release::Label="Ankora Linux" \
+              -o APT::FTPArchive::Release::Suite="trixie" \
+              -o APT::FTPArchive::Release::Codename="trixie" \
+              -o APT::FTPArchive::Release::Architectures="amd64" \
+              -o APT::FTPArchive::Release::Components="main" \
+              release . > Release
+          )
+          tar -C dist -czf dist/ankora-apt-repo.tar.gz apt-repo
+          rm -rf dist/apt-repo
 
       - name: Ankora Linux Canlı ISO Kalıbını Pişir (build-iso.sh)
         env:
@@ -432,6 +455,20 @@ jobs:
           done
           echo "[OK] Seri/debug günlüklerinde kritik önyükleme hatası bulunmadı."
 
+      - name: CycloneDX SBOM Üret ve Bütünlük Özeti Güncelle
+        run: |
+          SBOM_OUT="dist/ankora-linux-${{ env.ankora_version }}-sbom.json"
+          python3 scripts/generate-sbom.py \
+            --version "${{ env.ankora_version }}" \
+            --manifest /tmp/iso-qa/ayaz-manifest.txt \
+            --cargo-lock src-tauri/Cargo.lock \
+            --npm-lock package-lock.json \
+            --output "$SBOM_OUT"
+          (
+            cd dist
+            sha256sum ankora-apt-repo.tar.gz "$(basename "$SBOM_OUT")" >> SHA256SUMS
+          )
+
       - name: QEMU Önyükleme Ekran ve Günlük Kanıtlarını Yükle
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -453,6 +490,8 @@ jobs:
             ${{ env.iso_file }}.sha256
             dist/ayaz-de-latest-amd64.deb
             dist/ayaz-de-latest-amd64.deb.sha256
+            dist/ankora-apt-repo.tar.gz
+            dist/*-sbom.json
             dist/SHA256SUMS
             dist/*.asc
           retention-days: 14
@@ -480,11 +519,13 @@ jobs:
             release-assets/*.iso.sha256
             release-assets/ayaz-de-latest-amd64.deb
             release-assets/ayaz-de-latest-amd64.deb.sha256
+            release-assets/ankora-apt-repo.tar.gz
+            release-assets/*-sbom.json
             release-assets/SHA256SUMS
           generate_release_notes: true
           name: ${{ contains(github.ref_name, '-debian') && 'Ankora Linux 5.2 (Debian)' || format('Ankora Linux {0} ({1})', needs.build-iso.outputs.ankora_version, github.ref_name) }}
           draft: false
-          prerelease: ${{ contains(github.ref_name, '-') }}
+          prerelease: ${{ contains(github.ref_name, '-rc') || contains(github.ref_name, '-alpha') || contains(github.ref_name, '-beta') }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 

@@ -100,6 +100,7 @@ jobs:
           python3 tests/test_x11_openbox_smoke.py
           python3 tests/test_iso_usb_multimonitor_gates.py
           python3 tests/test_debian13_systemd_ram_gates.py
+          python3 tests/test_ci_modernization_gates.py
       - name: Kabuk Betik Denetimi (bash -n & shellcheck)
         run: |
           shopt -s nullglob
