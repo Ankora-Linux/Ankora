@@ -96,6 +96,28 @@ sed -i -E "s|Ankora Linux [0-9]+(\.[0-9]+)+[[:space:]]*\|[[:space:]]*[A-Za-z0-9_
     "$CHROOT_DIR/usr/share/ayaz/plymouth-theme-ankora/ankora.script" \
     "$CHROOT_DIR/usr/share/plymouth/themes/ankora/ankora.script" 2>/dev/null || true
 cp "$ROOT_DIR/assets/logo.png" "$CHROOT_DIR/usr/share/plymouth/themes/ankora/logo.png" 2>/dev/null || true
+# Monokrom beyaz logo ve wordmark PNG varlıklarını .b64 kaynaklarından çöz (siyah-beyaz Plymouth)
+for _ply_asset in logo-white.png wordmark.png; do
+    _ply_b64="$ROOT_DIR/scripts/plymouth-theme-ankora/${_ply_asset}.b64"
+    _ply_raw="$ROOT_DIR/scripts/plymouth-theme-ankora/${_ply_asset}"
+    _ply_dst1="$CHROOT_DIR/usr/share/ayaz/plymouth-theme-ankora/${_ply_asset}"
+    _ply_dst2="$CHROOT_DIR/usr/share/plymouth/themes/ankora/${_ply_asset}"
+    if [ -f "$_ply_b64" ]; then
+        if base64 -d "$_ply_b64" > "$_ply_dst1" && [ -s "$_ply_dst1" ]; then
+            chmod 0644 "$_ply_dst1"
+            cp -f "$_ply_dst1" "$_ply_dst2"
+            chmod 0644 "$_ply_dst2"
+        else
+            rm -f "$_ply_dst1" "$_ply_dst2"
+            echo "[HATA] Plymouth varlığı çözümlenemedi: $_ply_b64" >&2
+            exit 1
+        fi
+    elif [ -f "$_ply_raw" ]; then
+        install -m 0644 "$_ply_raw" "$_ply_dst1"
+        install -m 0644 "$_ply_raw" "$_ply_dst2"
+    fi
+done
+unset _ply_asset _ply_b64 _ply_raw _ply_dst1 _ply_dst2
 if chroot "$CHROOT_DIR" plymouth-set-default-theme -R ankora 2>"$WORK_DIR/plymouth-theme.log"; then
     echo "[OK] Plymouth teması: ankora"
 else
@@ -112,7 +134,22 @@ if [ -d "$ROOT_DIR/scripts/calamares" ]; then
     cp -f "$ROOT_DIR/scripts/calamares/modules/"* "$CHROOT_DIR/etc/calamares/modules/" 2>/dev/null || true
     cp -f "$ROOT_DIR/scripts/calamares/branding/ankora/branding.desc" "$CHROOT_DIR/etc/calamares/branding/ankora/branding.desc"
     cp -f "$ROOT_DIR/scripts/calamares/branding/ankora/show.qml" "$CHROOT_DIR/etc/calamares/branding/ankora/show.qml"
-    cp -f "$ROOT_DIR/assets/logo.png" "$CHROOT_DIR/etc/calamares/branding/ankora/logo.png" 2>/dev/null || true
+    if [ -f "$ROOT_DIR/scripts/calamares/branding/ankora/stylesheet.qss" ]; then
+        install -m 0644 "$ROOT_DIR/scripts/calamares/branding/ankora/stylesheet.qss" \
+            "$CHROOT_DIR/etc/calamares/branding/ankora/stylesheet.qss"
+    fi
+    sed -i -E \
+        -e "s|(version:[[:space:]]*\")[0-9]+(\.[0-9]+)+([[:space:]]*\(Debian\)\")|\1${AYAZ_VERSION}\3|g" \
+        -e "s|(shortVersion:[[:space:]]*\")[0-9]+(\.[0-9]+)+(\")|\1${AYAZ_VERSION}\3|g" \
+        -e "s|(versionedName:[[:space:]]*\"Ankora Linux )[0-9]+(\.[0-9]+)+([[:space:]]*\(Debian\)\")|\1${AYAZ_VERSION}\3|g" \
+        -e "s|(shortVersionedName:[[:space:]]*\"Ankora )[0-9]+(\.[0-9]+)+(\")|\1${AYAZ_VERSION}\3|g" \
+        "$CHROOT_DIR/etc/calamares/branding/ankora/branding.desc" 2>/dev/null || true
+    if [ -s "$CHROOT_DIR/usr/share/plymouth/themes/ankora/logo-white.png" ]; then
+        install -m 0644 "$CHROOT_DIR/usr/share/plymouth/themes/ankora/logo-white.png" \
+            "$CHROOT_DIR/etc/calamares/branding/ankora/logo.png"
+    else
+        cp -f "$ROOT_DIR/assets/logo.png" "$CHROOT_DIR/etc/calamares/branding/ankora/logo.png" 2>/dev/null || true
+    fi
     cp -f "$ROOT_DIR/assets/wallpaper-mountain.jpg" "$CHROOT_DIR/etc/calamares/branding/ankora/welcome.jpg" 2>/dev/null || true
     cp -f "$ROOT_DIR/assets/wallpaper-mountain.jpg" "$CHROOT_DIR/etc/calamares/branding/ankora/slide-1.jpg" 2>/dev/null || true
     cp -f "$ROOT_DIR/src/wallpaper-kobalt.jpg" "$CHROOT_DIR/etc/calamares/branding/ankora/slide-2.jpg" 2>/dev/null || true
@@ -147,6 +184,9 @@ if [ -d "$ROOT_DIR/scripts/calamares" ]; then
     fi
 
     for _cal_req in \
+        "$CHROOT_DIR/etc/calamares/branding/ankora/stylesheet.qss" \
+        "$CHROOT_DIR/usr/share/plymouth/themes/ankora/logo-white.png" \
+        "$CHROOT_DIR/usr/share/plymouth/themes/ankora/wordmark.png" \
         "$CHROOT_DIR/etc/calamares/modules/mount.conf" \
         "$CHROOT_DIR/etc/calamares/modules/packagechooser-browser.conf" \
         "$CHROOT_DIR/etc/calamares/modules/contextualprocess-browser.conf" \
@@ -173,6 +213,10 @@ if [ -d "$ROOT_DIR/scripts/calamares" ]; then
             "$CHROOT_DIR/home/ankora/Masaüstü/ankora-install.desktop"
         install -m 0755 "$ROOT_DIR/scripts/calamares/ankora-install.desktop" \
             "$CHROOT_DIR/home/ankora/Desktop/ankora-install.desktop"
+        sed -i -E "s/Ankora Linux [0-9]+(\.[0-9]+)+/Ankora Linux ${AYAZ_VERSION}/g" \
+            "$CHROOT_DIR/usr/share/applications/ankora-install.desktop" \
+            "$CHROOT_DIR/home/ankora/Masaüstü/ankora-install.desktop" \
+            "$CHROOT_DIR/home/ankora/Desktop/ankora-install.desktop" 2>/dev/null || true
         chown 1000:1000 "$CHROOT_DIR/home/ankora/Masaüstü/ankora-install.desktop" \
             "$CHROOT_DIR/home/ankora/Desktop/ankora-install.desktop" 2>/dev/null || true
     fi
