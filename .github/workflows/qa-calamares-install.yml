@@ -1,0 +1,318 @@
+name: Ankora Linux Calamares Tam Kurulum ve Reboot QA
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Test edilecek Release etiketi'
+        required: true
+        type: string
+        default: 'v5.3.0'
+
+permissions:
+  contents: read
+
+jobs:
+  calamares-full-install:
+    name: Calamares Diske Kurulum & Kurulu Sistem Açılış Testi
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+
+    steps:
+      - name: Kaynak Kodları İndir (Checkout)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: QEMU ve OVMF Kur
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 ovmf python3-pil curl
+
+      - name: Release ISO İndir
+        run: |
+          mkdir -p /tmp/iso
+          TAG="${{ inputs.release_tag }}"
+          ISO_URL=$(curl -fsSL "https://api.github.com/repos/${{ github.repository }}/releases/tags/${TAG}" | python3 -c "import sys,json; d=json.load(sys.stdin); print(next(a['browser_download_url'] for a in d['assets'] if a['name'].endswith('.iso')))")
+          echo "Downloading: $ISO_URL"
+          curl -fL --retry 3 -o /tmp/iso/ankora.iso "$ISO_URL"
+          ls -lh /tmp/iso/ankora.iso
+
+      - name: Calamares Kurulum ve Kurulu Diskten Açılış Testi
+        run: |
+          mkdir -p /tmp/qa-install
+          OVMF_CODE=""
+          for cand in /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_CODE.fd /usr/share/ovmf/OVMF.fd; do
+            if [ -f "$cand" ]; then OVMF_CODE="$cand"; break; fi
+          done
+          [ -n "$OVMF_CODE" ] || { echo "OVMF_CODE not found"; exit 1; }
+
+          OVMF_VARS=""
+          for cand in /usr/share/OVMF/OVMF_VARS_4M.fd /usr/share/OVMF/OVMF_VARS.fd; do
+            if [ -f "$cand" ]; then OVMF_VARS="$cand"; break; fi
+          done
+
+          KVM_ARGS=""
+          if [ -w /dev/kvm ]; then
+            KVM_ARGS="-enable-kvm -cpu host"
+            echo "KVM enabled!"
+          else
+            echo "KVM not available, using TCG"
+          fi
+
+          truncate -s 20G /tmp/iso/disk.img
+          if [ -n "$OVMF_VARS" ]; then
+            cp "$OVMF_VARS" /tmp/iso/OVMF_VARS.fd
+            BIOS_ARGS="-drive if=pflash,format=raw,readonly=on,file=$OVMF_CODE -drive if=pflash,format=raw,file=/tmp/iso/OVMF_VARS.fd"
+          else
+            BIOS_ARGS="-bios $OVMF_CODE"
+          fi
+
+          qemu-system-x86_64 $KVM_ARGS \
+            -m 3072 -smp 2 \
+            $BIOS_ARGS \
+            -cdrom /tmp/iso/ankora.iso \
+            -drive file=/tmp/iso/disk.img,format=raw,if=virtio \
+            -boot d \
+            -vga std -usb -device usb-tablet \
+            -display none \
+            -serial file:/tmp/qa-install/live-serial.log \
+            -monitor unix:/tmp/qemu-live.sock,server,nowait \
+            -qmp unix:/tmp/qemu-qmp.sock,server,nowait \
+            -daemonize -pidfile /tmp/qemu-live.pid
+
+          python3 - << 'PYEOF'
+          import os, socket, time, hashlib, json
+          from PIL import Image
+
+          def connect_qemu(mon_sock, qmp_sock):
+            for _ in range(40):
+              if os.path.exists(mon_sock) and os.path.exists(qmp_sock): break
+              time.sleep(0.25)
+            s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            s.settimeout(4.0)
+            s.connect(mon_sock)
+            q = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            q.settimeout(4.0)
+            q.connect(qmp_sock)
+            def qmp_recv():
+              buf = b""
+              while True:
+                c = q.recv(4096)
+                if not c: break
+                buf += c
+                if b"\n" in buf: break
+              return buf.decode("utf-8", errors="replace")
+            def qmp(cmd, args=None):
+              p = {"execute": cmd}
+              if args is not None: p["arguments"] = args
+              q.sendall((json.dumps(p) + "\n").encode())
+              return qmp_recv()
+            qmp_recv()
+            qmp("qmp_capabilities")
+            def drain():
+              buf = b""
+              while True:
+                try:
+                  c = s.recv(4096)
+                  if not c: break
+                  buf += c
+                  if b"(qemu)" in buf: break
+                except socket.timeout:
+                  break
+              return buf
+            def mon(cmd):
+              s.sendall((cmd + "\n").encode())
+              return drain()
+            drain()
+            return s, q, mon, qmp
+
+          def qmp_click(qmp, x, y, double=False):
+            qmp("input-send-event", {"events": [
+              {"type": "abs", "data": {"axis": "x", "value": x}},
+              {"type": "abs", "data": {"axis": "y", "value": y}},
+            ]})
+            time.sleep(0.25)
+            for i in range(2 if double else 1):
+              qmp("input-send-event", {"events": [{"type": "btn", "data": {"down": True, "button": "left"}}]})
+              time.sleep(0.08)
+              qmp("input-send-event", {"events": [{"type": "btn", "data": {"down": False, "button": "left"}}]})
+              if double and i == 0: time.sleep(0.12)
+
+          KEY_MAP = {" ": "spc", "\t": "tab", "\n": "ret"}
+          def type_str(mon, txt):
+            for ch in txt:
+              mon(f"sendkey {KEY_MAP.get(ch, ch)}")
+              time.sleep(0.06)
+
+          def snap(mon, name):
+            ppm = f"/tmp/qa-install/{name}.ppm"
+            png = f"/tmp/qa-install/{name}.png"
+            mon(f"screendump {ppm}")
+            time.sleep(0.4)
+            if os.path.isfile(ppm) and os.path.getsize(ppm) > 100:
+              im = Image.open(ppm)
+              h = hashlib.md5(im.tobytes()).hexdigest()
+              im.save(png)
+              os.remove(ppm)
+              print(f"Saved {png} ({im.size}) hash={h[:10]}")
+              return h
+            return None
+
+          s, q, mon, qmp = connect_qemu("/tmp/qemu-live.sock", "/tmp/qemu-qmp.sock")
+          time.sleep(5)
+          mon("sendkey ret")
+          print("Booting live ISO...")
+          time.sleep(190)
+          snap(mon, "01-live-desktop")
+
+          # Sistemi Kur simgesine cift tikla
+          print("Launching Calamares via Sistemi Kur...")
+          qmp_click(qmp, 1475, 6553, double=True)
+          time.sleep(25)
+          snap(mon, "02-cal-welcome")
+
+          # 1. Welcome -> Next (26574, 29695)
+          qmp_click(qmp, 26574, 29695)
+          time.sleep(3)
+          snap(mon, "03-cal-locale")
+
+          # 2. Locale -> Next
+          qmp_click(qmp, 26574, 29695)
+          time.sleep(3)
+          snap(mon, "04-cal-keyboard")
+
+          # 3. Keyboard -> Next
+          qmp_click(qmp, 26574, 29695)
+          time.sleep(5)
+          snap(mon, "05-cal-partition-before")
+
+          # 4. Partition: Diski sil radio (14745, 8519) -> Next
+          qmp_click(qmp, 14745, 8519)
+          time.sleep(2)
+          snap(mon, "06-cal-partition-selected")
+          qmp_click(qmp, 26574, 29695)
+          time.sleep(4)
+          snap(mon, "07-cal-users-before")
+
+          # 5. Users: Full name field (14745, 8192) -> type ankora + tab + tab + tab + ankora123 + tab + ankora123
+          qmp_click(qmp, 14745, 8192)
+          time.sleep(0.5)
+          type_str(mon, "ankora\t\t\tankora123\tankora123")
+          time.sleep(1.5)
+          snap(mon, "08-cal-users-filled")
+          qmp_click(qmp, 26574, 29695)
+          time.sleep(4)
+          snap(mon, "09-cal-browser")
+
+          # 6. Browser -> Next
+          qmp_click(qmp, 26574, 29695)
+          time.sleep(4)
+          snap(mon, "10-cal-netinstall")
+
+          # 7. Netinstall -> Next
+          qmp_click(qmp, 26574, 29695)
+          time.sleep(4)
+          snap(mon, "11-cal-summary")
+
+          # 8. Summary -> Kur (26574, 29695) -> Confirm dialog (ret)
+          qmp_click(qmp, 26574, 29695)
+          time.sleep(2)
+          snap(mon, "12-cal-confirm")
+          mon("sendkey ret")
+          time.sleep(5)
+          snap(mon, "13-cal-installing-start")
+
+          # 9. Poll installation progress up to 18 minutes
+          last_h = None
+          for step in range(36):
+            time.sleep(30)
+            h = snap(mon, f"14-cal-progress-{step+1:02d}")
+            if step >= 4 and h == last_h:
+              # Ekran degismediyse bir kere daha bekle, hala ayniysa kurulum bitmis olabilir
+              time.sleep(20)
+              h2 = snap(mon, f"15-cal-final-check")
+              if h2 == h:
+                print(f"Screen stabilized at step {step+1}, assuming install finished.")
+                break
+            last_h = h
+
+          try:
+            mon("quit")
+          except OSError:
+            pass
+          s.close()
+          q.close()
+          PYEOF
+
+          # Kurulu diskten (CDROM olmadan) boot testi!
+          rm -f /tmp/qemu-live.sock /tmp/qemu-qmp.sock /tmp/qemu-live.pid
+          echo "Booting from installed disk..."
+          qemu-system-x86_64 $KVM_ARGS \
+            -m 2048 -smp 2 \
+            $BIOS_ARGS \
+            -drive file=/tmp/iso/disk.img,format=raw,if=virtio \
+            -boot c \
+            -vga std -usb -device usb-tablet \
+            -display none \
+            -serial file:/tmp/qa-install/installed-serial.log \
+            -monitor unix:/tmp/qemu-inst.sock,server,nowait \
+            -daemonize -pidfile /tmp/qemu-inst.pid
+
+          python3 - << 'PYEOF'
+          import os, socket, time, hashlib
+          from PIL import Image
+
+          sock_path = "/tmp/qemu-inst.sock"
+          for _ in range(30):
+            if os.path.exists(sock_path): break
+            time.sleep(0.2)
+          s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+          s.settimeout(3.0)
+          s.connect(sock_path)
+          def drain():
+            buf = b""
+            while True:
+              try:
+                c = s.recv(4096)
+                if not c: break
+                buf += c
+                if b"(qemu)" in buf: break
+              except socket.timeout:
+                break
+            return buf
+          def mon(cmd):
+            s.sendall((cmd + "\n").encode())
+            return drain()
+          drain()
+
+          seen = set()
+          for target in [5, 15, 30, 60, 100, 140, 180]:
+            time.sleep(target if target == 5 else (target - prev))
+            prev = target
+            ppm = f"/tmp/qa-install/boot-t{target:03d}s.ppm"
+            mon(f"screendump {ppm}")
+            time.sleep(0.4)
+            if os.path.isfile(ppm) and os.path.getsize(ppm) > 100:
+              im = Image.open(ppm)
+              h = hashlib.md5(im.tobytes()).hexdigest()
+              if h not in seen:
+                seen.add(h)
+                png = ppm.replace(".ppm", ".png")
+                im.save(png)
+                print(f"Installed boot frame: {png}")
+              os.remove(ppm)
+          try:
+            mon("quit")
+          except OSError:
+            pass
+          s.close()
+          PYEOF
+
+      - name: Kurulum ve Açılış Kanıtlarını Yükle
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qa-calamares-install-${{ inputs.release_tag }}
+          path: |
+            /tmp/qa-install/*.png
+            /tmp/qa-install/*.log
+          retention-days: 7
