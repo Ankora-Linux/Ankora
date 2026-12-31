@@ -164,43 +164,43 @@ jobs:
           time.sleep(190)
           snap(mon, "01-live-desktop")
 
-          # Sistemi Kur simgesine cift tikla
+          # Sistemi Kur simgesine cift tikla ve tam cizim icin 35s bekle
           print("Launching Calamares via Sistemi Kur...")
           qmp_click(qmp, 1475, 6553, double=True)
-          time.sleep(25)
+          time.sleep(35)
           snap(mon, "02-cal-welcome")
 
           # 1. Welcome -> Next (26574, 29695)
           qmp_click(qmp, 26574, 29695)
-          time.sleep(3)
+          time.sleep(5)
           snap(mon, "03-cal-locale")
 
           # 2. Locale -> Next
           qmp_click(qmp, 26574, 29695)
-          time.sleep(3)
+          time.sleep(5)
           snap(mon, "04-cal-keyboard")
 
           # 3. Keyboard -> Next
           qmp_click(qmp, 26574, 29695)
-          time.sleep(5)
+          time.sleep(6)
           snap(mon, "05-cal-partition-before")
 
           # 4. Partition: Diski sil radio (14745, 8519) -> Next
           qmp_click(qmp, 14745, 8519)
-          time.sleep(2)
+          time.sleep(3)
           snap(mon, "06-cal-partition-selected")
           qmp_click(qmp, 26574, 29695)
-          time.sleep(4)
+          time.sleep(5)
           snap(mon, "07-cal-users-before")
 
-          # 5. Users: Full name field (14745, 8192) -> type ankora + tab + tab + tab + ankora123 + tab + ankora123
-          qmp_click(qmp, 14745, 8192)
+          # 5. Users: Tam Adiniz alani (11000, 5000) -> ankora + tab + tab + tab + ankora123 + tab + ankora123
+          qmp_click(qmp, 11000, 5000)
           time.sleep(0.5)
           type_str(mon, "ankora\t\t\tankora123\tankora123")
-          time.sleep(1.5)
+          time.sleep(2)
           snap(mon, "08-cal-users-filled")
           qmp_click(qmp, 26574, 29695)
-          time.sleep(4)
+          time.sleep(5)
           snap(mon, "09-cal-browser")
 
           # 6. Browser -> Next
