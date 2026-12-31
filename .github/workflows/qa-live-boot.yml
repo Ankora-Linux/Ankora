@@ -129,7 +129,7 @@ jobs:
                 time.sleep(0.12)
 
           KEY_MAP = {
-            " ": "spc", "-": "minus", "/": "shift-7", "*": "minus", "\n": "ret"
+            " ": "spc", "-": "equal", "/": "shift-7", "*": "minus", "\n": "ret"
           }
           def type_str(txt):
             for ch in txt:
@@ -182,9 +182,9 @@ jobs:
           time.sleep(3)
           print("Clicking Sistem Terminali (xterm) button (20480, 5898)...")
           qmp_abs_click(20480, 5898, double=False)
-          time.sleep(3)
-          type_str("/usr/local/bin/ankora*calamares*launch\n")
-          time.sleep(14)
+          time.sleep(5)
+          type_str("ankora-calamares-launch\n")
+          time.sleep(15)
 
           mon("screendump /tmp/qa-shots/14-calamares.ppm")
           time.sleep(0.4)
