@@ -52,7 +52,7 @@ jobs:
             -cdrom /tmp/iso/ankora.iso \
             -drive file=/tmp/iso/disk.img,format=raw,if=virtio \
             -boot d \
-            -vga std -device usb-tablet \
+            -vga std -usb -device usb-tablet \
             -display none \
             -serial file:/tmp/qa-shots/serial.log \
             -monitor unix:/tmp/qemu-live.sock,server,nowait \
