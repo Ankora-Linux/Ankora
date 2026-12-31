@@ -169,29 +169,19 @@ jobs:
           # 1. Yontem: QMP mutlak koordinat ile Sistemi Kur masaustu simgesine cift tikla
           print("Trying QMP absolute double-click on Sistemi Kur (1475, 6553)...")
           qmp_abs_click(1475, 6553, double=True)
-          time.sleep(15)
+          time.sleep(12)
           mon("screendump /tmp/qa-shots/13-calamares.ppm")
           time.sleep(0.4)
-          cal_opened = False
           if os.path.isfile("/tmp/qa-shots/13-calamares.ppm"):
-            im = Image.open("/tmp/qa-shots/13-calamares.ppm")
-            h = hashlib.md5(im.tobytes()).hexdigest()
-            im.save("/tmp/qa-shots/13-calamares.png")
+            Image.open("/tmp/qa-shots/13-calamares.ppm").save("/tmp/qa-shots/13-calamares.png")
             os.remove("/tmp/qa-shots/13-calamares.ppm")
-            if h not in seen_hashes:
-              seen_hashes.add(h)
-              cal_opened = True
-              print("Calamares opened via desktop icon!")
 
-          # 2. Yontem (yedek): Dock uzerindeki Terminal'i acip ankora-calamares-launch calistir
-          if not cal_opened:
-            print("Desktop icon did not change screen; trying Terminal dock icon (18185, 31456)...")
-            qmp_abs_click(18185, 31456, double=False)
-            time.sleep(4)
-            type_str("ankora-calamares-launch &\n")
-            time.sleep(14)
-          else:
-            time.sleep(6)
+          # 2. Yontem: Dock uzerindeki Terminal'i acip ankora-calamares-launch calistir
+          print("Opening Terminal from dock (18185, 31456) and launching ankora-calamares-launch...")
+          qmp_abs_click(18185, 31456, double=False)
+          time.sleep(4)
+          type_str("ankora-calamares-launch\n")
+          time.sleep(14)
 
           mon("screendump /tmp/qa-shots/14-calamares.ppm")
           time.sleep(0.4)
