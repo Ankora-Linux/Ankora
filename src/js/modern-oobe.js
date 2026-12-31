@@ -632,12 +632,12 @@
         if (window.TauriBridge && typeof window.TauriBridge.invoke === 'function') {
           this._statusNote.textContent = 'Calamares kurulum aracı başlatılıyor...';
           try {
-            await window.TauriBridge.invoke('launch_calamares');
+            await window.TauriBridge.invoke('launch_calamares_installer', {});
             this.close();
             return;
           } catch (_) {
             try {
-              await window.TauriBridge.invoke('launch_app', { cmd: 'ankora-calamares-launch.sh' });
+              await window.TauriBridge.invoke('launch_application', { exec: 'ankora-calamares-launch' });
               this.close();
               return;
             } catch (__) {

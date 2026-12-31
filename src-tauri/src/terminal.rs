@@ -744,6 +744,16 @@ pub async fn launch_application(exec: String) -> Result<String, String> {
         return Err("Uygulama komutu belirtilmedi.".to_string());
     }
 
+    // Canlı masaüstü 'Sistemi Kur' simgesi veya dahili çağrılar internal:win-installer
+    // gönderirse ':' güvenlik filtresini gevşetmeden doğrudan güvenli Calamares
+    // başlatıcısına yönlendir.
+    if clean == "internal:win-installer" {
+        return match crate::installer::launch_calamares_installer()? {
+            true => Ok("Ankora Linux Kurulum Programı başlatıldı.".to_string()),
+            false => Err("Calamares kurulum programı bu sistemde bulunamadı.".to_string()),
+        };
+    }
+
     if has_disallowed_shell_metachars(clean) {
         return Err(
             "Güvenlik Hatası: Uygulama komutunda kabuk kontrol karakterleri tespit edildi."
