@@ -184,7 +184,7 @@ jobs:
           qmp_abs_click(20480, 5898, double=False)
           time.sleep(5)
           type_str("ankora-calamares-launch\n")
-          time.sleep(15)
+          time.sleep(30)
 
           mon("screendump /tmp/qa-shots/14-calamares.ppm")
           time.sleep(0.4)
