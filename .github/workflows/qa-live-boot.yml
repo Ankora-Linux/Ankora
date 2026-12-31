@@ -129,7 +129,7 @@ jobs:
                 time.sleep(0.12)
 
           KEY_MAP = {
-            " ": "spc", "-": "minus", "&": "shift-7", "\n": "ret"
+            " ": "spc", "-": "minus", "/": "shift-7", "*": "minus", "\n": "ret"
           }
           def type_str(txt):
             for ch in txt:
@@ -176,11 +176,14 @@ jobs:
             Image.open("/tmp/qa-shots/13-calamares.ppm").save("/tmp/qa-shots/13-calamares.png")
             os.remove("/tmp/qa-shots/13-calamares.ppm")
 
-          # 2. Yontem: Dock uzerindeki Terminal'i acip ankora-calamares-launch calistir
-          print("Opening Terminal from dock (18185, 31456) and launching ankora-calamares-launch...")
+          # 2. Yontem: Dock uzerindeki Terminal'i ac -> Sistem Terminali (xterm) -> ankora-calamares-launch
+          print("Opening Terminal from dock (18185, 31456)...")
           qmp_abs_click(18185, 31456, double=False)
-          time.sleep(4)
-          type_str("ankora-calamares-launch\n")
+          time.sleep(3)
+          print("Clicking Sistem Terminali (xterm) button (16000, 7209)...")
+          qmp_abs_click(16000, 7209, double=False)
+          time.sleep(3)
+          type_str("/usr/local/bin/ankora*calamares*launch\n")
           time.sleep(14)
 
           mon("screendump /tmp/qa-shots/14-calamares.ppm")
