@@ -1751,12 +1751,17 @@
           return;
         }
       }
-      if (app.targetWindow || (app.exec && String(app.exec).startsWith('internal:'))) {
-        const winId = app.targetWindow || String(app.exec).replace('internal:', '');
-        if (winId) {
+      if (app.targetWindow || (app.exec && app.exec.startsWith('internal:'))) {
+        const winId = app.targetWindow || app.exec.replace('internal:', '');
+        if (winId && typeof WindowManager !== 'undefined' && typeof WindowManager.open === 'function') {
           WindowManager.open(winId);
           return;
         }
+        const winEl = winId ? document.getElementById(winId) : null;
+        if (winEl) {
+          WindowManager.open(winEl);
+        }
+        return;
       }
       const cliTools = [
         'htop', 'btop', 'top', 'neovim', 'nvim', 'vim', 'vi', 'nano', 'tmux', 'screen',
