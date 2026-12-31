@@ -196,7 +196,7 @@ jobs:
           # 5. Users: Tam Adiniz alani (11000, 5000) -> ankora + tab + tab + tab + ankora123 + tab + ankora123
           qmp_click(qmp, 11000, 5000)
           time.sleep(0.5)
-          type_str(mon, "ankora\t\t\tankora123\tankora123")
+          type_str(mon, "pars\t\t\tankora123\tankora123")
           time.sleep(2)
           snap(mon, "08-cal-users-filled")
           qmp_click(qmp, 26574, 29695)
