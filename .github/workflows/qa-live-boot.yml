@@ -36,7 +36,7 @@ jobs:
           curl -fL --retry 3 -o /tmp/iso/ankora.iso "$ISO_URL"
           ls -lh /tmp/iso/ankora.iso
 
-      - name: QEMU UEFI Canlı Açılış ve Ekran Görüntüleri (Plymouth + Masaüstü)
+      - name: QEMU UEFI Canlı Açılış ve Ekran Görüntüleri (Plymouth + Masaüstü + Calamares)
         run: |
           mkdir -p /tmp/qa-shots
           OVMF_BIOS=""
@@ -56,20 +56,45 @@ jobs:
             -display none \
             -serial file:/tmp/qa-shots/serial.log \
             -monitor unix:/tmp/qemu-live.sock,server,nowait \
+            -qmp unix:/tmp/qemu-qmp.sock,server,nowait \
             -daemonize -pidfile /tmp/qemu-live.pid
 
           python3 - << 'PYEOF'
-          import os, socket, time, hashlib
+          import os, socket, time, hashlib, json
           from PIL import Image
 
           sock_path = "/tmp/qemu-live.sock"
+          qmp_path = "/tmp/qemu-qmp.sock"
           for _ in range(30):
-            if os.path.exists(sock_path): break
+            if os.path.exists(sock_path) and os.path.exists(qmp_path): break
             time.sleep(0.2)
 
           s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
           s.settimeout(3.0)
           s.connect(sock_path)
+
+          q = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+          q.settimeout(3.0)
+          q.connect(qmp_path)
+
+          def qmp_recv():
+            buf = b""
+            while True:
+              chunk = q.recv(4096)
+              if not chunk: break
+              buf += chunk
+              if b"\n" in buf: break
+            return buf.decode("utf-8", errors="replace")
+
+          def qmp(cmd, args=None):
+            payload = {"execute": cmd}
+            if args is not None:
+              payload["arguments"] = args
+            q.sendall((json.dumps(payload) + "\n").encode())
+            return qmp_recv()
+
+          qmp_recv()
+          qmp("qmp_capabilities")
 
           def drain():
             buf = b""
@@ -87,6 +112,31 @@ jobs:
             s.sendall((cmd + "\n").encode())
             return drain()
 
+          def qmp_abs_click(x, y, double=False):
+            qmp("input-send-event", {
+              "events": [
+                {"type": "abs", "data": {"axis": "x", "value": x}},
+                {"type": "abs", "data": {"axis": "y", "value": y}},
+              ]
+            })
+            time.sleep(0.25)
+            clicks = 2 if double else 1
+            for i in range(clicks):
+              qmp("input-send-event", {"events": [{"type": "btn", "data": {"down": True, "button": "left"}}]})
+              time.sleep(0.08)
+              qmp("input-send-event", {"events": [{"type": "btn", "data": {"down": False, "button": "left"}}]})
+              if i + 1 < clicks:
+                time.sleep(0.12)
+
+          KEY_MAP = {
+            " ": "spc", "-": "minus", "&": "shift-7", "\n": "ret"
+          }
+          def type_str(txt):
+            for ch in txt:
+              k = KEY_MAP.get(ch, ch)
+              mon(f"sendkey {k}")
+              time.sleep(0.05)
+
           drain()
           # GRUB ekranini yakala ve Enter gonder
           time.sleep(5)
@@ -94,7 +144,7 @@ jobs:
           mon("sendkey ret")
 
           # Plymouth ve canli masaustu asamalari boyunca araliklarla kare yakala
-          timestamps = [12, 20, 28, 38, 50, 70, 95, 125, 160, 200, 240]
+          timestamps = [12, 20, 28, 38, 50, 70, 95, 125, 160, 200]
           start = time.monotonic()
           seen_hashes = set()
           idx = 2
@@ -116,30 +166,39 @@ jobs:
               os.remove(ppm)
             idx += 1
 
-          # Sistemi Kur (Calamares) penceresini ac ve ekran goruntusu al
-          mon("mouse_move 1152 5325")
-          time.sleep(0.2)
-          mon("mouse_button 1")
-          time.sleep(0.08)
-          mon("mouse_button 0")
-          time.sleep(0.12)
-          mon("mouse_button 1")
-          time.sleep(0.08)
-          mon("mouse_button 0")
-          for extra_idx, extra_wait in [(13, 18), (14, 15)]:
-            time.sleep(extra_wait)
-            ppm = f"/tmp/qa-shots/{extra_idx:02d}-calamares.ppm"
-            mon(f"screendump {ppm}")
-            time.sleep(0.4)
-            if os.path.isfile(ppm) and os.path.getsize(ppm) > 100:
-              im = Image.open(ppm)
-              h = hashlib.md5(im.tobytes()).hexdigest()
-              if h not in seen_hashes:
-                seen_hashes.add(h)
-                png = ppm.replace(".ppm", ".png")
-                im.save(png)
-                print(f"Saved Calamares frame: {png} ({im.size})")
-              os.remove(ppm)
+          # 1. Yontem: QMP mutlak koordinat ile Sistemi Kur masaustu simgesine cift tikla
+          print("Trying QMP absolute double-click on Sistemi Kur (1475, 6553)...")
+          qmp_abs_click(1475, 6553, double=True)
+          time.sleep(15)
+          mon("screendump /tmp/qa-shots/13-calamares.ppm")
+          time.sleep(0.4)
+          cal_opened = False
+          if os.path.isfile("/tmp/qa-shots/13-calamares.ppm"):
+            im = Image.open("/tmp/qa-shots/13-calamares.ppm")
+            h = hashlib.md5(im.tobytes()).hexdigest()
+            im.save("/tmp/qa-shots/13-calamares.png")
+            os.remove("/tmp/qa-shots/13-calamares.ppm")
+            if h not in seen_hashes:
+              seen_hashes.add(h)
+              cal_opened = True
+              print("Calamares opened via desktop icon!")
+
+          # 2. Yontem (yedek): Dock uzerindeki Terminal'i acip ankora-calamares-launch calistir
+          if not cal_opened:
+            print("Desktop icon did not change screen; trying Terminal dock icon (18185, 31456)...")
+            qmp_abs_click(18185, 31456, double=False)
+            time.sleep(4)
+            type_str("ankora-calamares-launch &\n")
+            time.sleep(14)
+          else:
+            time.sleep(6)
+
+          mon("screendump /tmp/qa-shots/14-calamares.ppm")
+          time.sleep(0.4)
+          if os.path.isfile("/tmp/qa-shots/14-calamares.ppm"):
+            Image.open("/tmp/qa-shots/14-calamares.ppm").save("/tmp/qa-shots/14-calamares.png")
+            os.remove("/tmp/qa-shots/14-calamares.ppm")
+            print("Saved 14-calamares.png")
 
           # Grub PNG'yi de cevir
           if os.path.isfile("/tmp/qa-shots/01-grub.ppm"):
@@ -151,6 +210,7 @@ jobs:
           except OSError:
             pass
           s.close()
+          q.close()
           PYEOF
 
       - name: Ekran Görüntülerini Yükle
