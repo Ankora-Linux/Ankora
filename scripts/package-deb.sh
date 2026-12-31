@@ -144,6 +144,20 @@ DPkg::Pre-Invoke { "if [ -x /usr/local/sbin/ankora-pre-upgrade-snap ]; then /usr
 APT_BTRFS_SNAP
     chmod 0644 "$STAGE_ROOT/etc/apt/apt.conf.d/80-ankora-btrfs-snapshot"
 fi
+if [ -f "$ROOT_DIR/scripts/ankora-power-profile.sh" ]; then
+    install -m 0755 "$ROOT_DIR/scripts/ankora-power-profile.sh" "$STAGE_ROOT/usr/local/bin/ankora-power-profile"
+fi
+if [ -f "$ROOT_DIR/scripts/ankora-offline-update.sh" ]; then
+    install -m 0755 "$ROOT_DIR/scripts/ankora-offline-update.sh" "$STAGE_ROOT/usr/local/sbin/ankora-offline-update"
+fi
+if [ -f "$ROOT_DIR/scripts/ankora-offline-update.service" ]; then
+    mkdir -p "$STAGE_ROOT/etc/systemd/system"
+    install -m 0644 "$ROOT_DIR/scripts/ankora-offline-update.service" "$STAGE_ROOT/etc/systemd/system/ankora-offline-update.service"
+fi
+if [ -f "$ROOT_DIR/scripts/99-ankora-vm-tuning.conf" ]; then
+    mkdir -p "$STAGE_ROOT/etc/sysctl.d"
+    install -m 0644 "$ROOT_DIR/scripts/99-ankora-vm-tuning.conf" "$STAGE_ROOT/etc/sysctl.d/99-ankora-vm-tuning.conf"
+fi
 if [ -f "$ROOT_DIR/scripts/ankora-deb-installer.sh" ]; then
     install -m 0755 "$ROOT_DIR/scripts/ankora-deb-installer.sh" "$STAGE_ROOT/usr/local/bin/ankora-deb-installer"
 fi
@@ -451,7 +465,8 @@ chmod 0755 /usr/bin/ayaz-de /usr/bin/ayaz-session /usr/bin/ayaz-wayland-session 
     /usr/local/bin/ankora-win-runner /usr/local/sbin/ankora-ensure-default-session \
     /usr/local/bin/ankora-plasma-wayland \
     /usr/local/bin/ankora-plasma-x11 /usr/local/sbin/ankora-sync-base-files \
-    /usr/local/sbin/ankora-boot-health /usr/local/sbin/ankora-pre-upgrade-snap 2>/dev/null || true
+    /usr/local/sbin/ankora-boot-health /usr/local/sbin/ankora-pre-upgrade-snap \
+    /usr/local/bin/ankora-power-profile /usr/local/sbin/ankora-offline-update 2>/dev/null || true
 
 # Merkezi base-files sürüm/kimlik dosyalarını kurulan ayaz-de sürümüyle tek kaynaktan eşitle
 # (dpkg /etc/ankora/base-files conffile'ını eski sürümde tutmuş olsa bile yeni sürüm yazılır)

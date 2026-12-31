@@ -337,6 +337,22 @@ DPkg::Pre-Invoke { "if [ -x /usr/local/sbin/ankora-pre-upgrade-snap ]; then /usr
 APT_BTRFS_SNAP
     chmod 0644 "$CHROOT_DIR/etc/apt/apt.conf.d/80-ankora-btrfs-snapshot"
 fi
+if [ -f "$ROOT_DIR/scripts/ankora-power-profile.sh" ]; then
+    install -m 0755 "$ROOT_DIR/scripts/ankora-power-profile.sh" "$CHROOT_DIR/usr/local/bin/ankora-power-profile"
+fi
+if [ -f "$ROOT_DIR/scripts/ankora-offline-update.sh" ]; then
+    mkdir -p "$CHROOT_DIR/usr/local/sbin"
+    install -m 0755 "$ROOT_DIR/scripts/ankora-offline-update.sh" "$CHROOT_DIR/usr/local/sbin/ankora-offline-update"
+fi
+if [ -f "$ROOT_DIR/scripts/ankora-offline-update.service" ]; then
+    mkdir -p "$CHROOT_DIR/etc/systemd/system"
+    install -m 0644 "$ROOT_DIR/scripts/ankora-offline-update.service" "$CHROOT_DIR/etc/systemd/system/ankora-offline-update.service"
+    chroot "$CHROOT_DIR" systemctl enable ankora-offline-update.service >/dev/null 2>&1 || true
+fi
+if [ -f "$ROOT_DIR/scripts/99-ankora-vm-tuning.conf" ]; then
+    mkdir -p "$CHROOT_DIR/etc/sysctl.d"
+    install -m 0644 "$ROOT_DIR/scripts/99-ankora-vm-tuning.conf" "$CHROOT_DIR/etc/sysctl.d/99-ankora-vm-tuning.conf"
+fi
 if [ -f "$ROOT_DIR/scripts/ankora-deb-installer.sh" ]; then
     install -m 0755 "$ROOT_DIR/scripts/ankora-deb-installer.sh" "$CHROOT_DIR/usr/local/bin/ankora-deb-installer"
 fi
