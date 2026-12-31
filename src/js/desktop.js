@@ -215,7 +215,7 @@
           exec: 'internal:win-installer',
           targetWindow: 'win-installer',
           cat: 'sys',
-          comment: 'Ankora Linux 5.2 Sabit Diske Kurulum Sihirbazı',
+          comment: 'Ankora Linux 5.3 Sabit Diske Kurulum Sihirbazı',
           isBuiltin: true,
           is_installed_by_user: true,
           on_desktop: true
@@ -1751,11 +1751,10 @@
           return;
         }
       }
-      if (app.targetWindow || (app.exec && app.exec.startsWith('internal:'))) {
-        const winId = app.targetWindow || app.exec.replace('internal:', '');
-        const winEl = document.getElementById(winId);
-        if (winEl) {
-          WindowManager.open(winEl);
+      if (app.targetWindow || (app.exec && String(app.exec).startsWith('internal:'))) {
+        const winId = app.targetWindow || String(app.exec).replace('internal:', '');
+        if (winId) {
+          WindowManager.open(winId);
           return;
         }
       }
